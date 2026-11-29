@@ -132,7 +132,7 @@ describe("property: no digit run of 9+ survives tokenization", () => {
     const int = (n: number) => Math.floor(rnd() * n);
     const pick = <T,>(a: T[]) => a[int(a.length)];
     const digits = (n: number) => Array.from({ length: n }, () => int(10)).join("");
-    const seps = ["", " ", "-", "."];
+    const seps = ["", " ", "-", ".", "  ", " -", ". ", ", ", "/", "_", ") ", String.fromCharCode(0xa0), String.fromCharCode(0x202f)];
     const grouped = (total: number) => {
       const sep = pick(seps);
       let out = "";
@@ -155,7 +155,7 @@ describe("property: no digit run of 9+ survives tokenization", () => {
     for (let i = 0; i < 600; i++) {
       const len = 9 + int(10);
       let id: string;
-      switch (int(4)) {
+      switch (int(7)) {
         case 0:
           id = "+" + pick(["91", "62"]) + pick(seps) + grouped(10);
           break;
@@ -164,6 +164,15 @@ describe("property: no digit run of 9+ survives tokenization", () => {
           break;
         case 2:
           id = grouped(len);
+          break;
+        case 3:
+          id = pick(["x@ybl", "user@123", "a@my-bank.com", "ab.cd@okaxis", "q@y", "me@mail.example.org"]);
+          break;
+        case 4:
+          id = grouped(len).replace(/[0-9]/g, (d) => String.fromCodePoint(0x966 + Number(d)));
+          break;
+        case 5:
+          id = grouped(len).replace(/[0-9]/g, (d) => String.fromCodePoint(0xff10 + Number(d)));
           break;
         default:
           id = grouped(len);
