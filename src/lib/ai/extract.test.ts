@@ -37,16 +37,18 @@ function provider(name: "gemini" | "groq", model: string, reply: () => Promise<s
 const quiet = { log: () => {} };
 
 /**
- * The model's own suspects come first, exactly; anything after them was added from the deterministic rules (a
- * suspect the model left out) and is always marked for the user's review.
+ * The model's own suspects come last, exactly; anything before them was added from the deterministic rules (a
+ * suspect the model left out: reserved slots under the 30 cap) and is always marked for the user's review.
  */
 function expectSuspects(r: { suspects: Array<{ token: string; needsReview?: true }> }, model: unknown[]) {
-  expect(r.suspects.slice(0, model.length)).toEqual(model);
-  for (const s of r.suspects.slice(model.length)) expect(s.needsReview, s.token).toBe(true);
+  const k = r.suspects.length - model.length;
+  expect(r.suspects.slice(k)).toEqual(model);
+  for (const s of r.suspects.slice(0, k)) expect(s.needsReview, s.token).toBe(true);
 }
 const expectTokens = (r: { suspects: Array<{ token: string; needsReview?: true }> }, model: string[]) => {
-  expect(r.suspects.slice(0, model.length).map((s) => s.token)).toEqual(model);
-  for (const s of r.suspects.slice(model.length)) expect(s.needsReview, s.token).toBe(true);
+  const k = r.suspects.length - model.length;
+  expect(r.suspects.slice(k).map((s) => s.token)).toEqual(model);
+  for (const s of r.suspects.slice(0, k)) expect(s.needsReview, s.token).toBe(true);
 };
 const http = (status: number) => Object.assign(new Error(`http ${status}`), { status });
 
@@ -431,7 +433,7 @@ describe("H1: chat text cannot steer the result", () => {
   it("a suspect both the model and the rules found keeps the model's entry (no extra review)", async () => {
     const a = provider("gemini", "a", async () => goodOutput());
     const { result } = await runExtraction(input, [a], quiet);
-    expect(result.suspects[0]).toEqual({ token: UPI, kind: "UPI", sourceIds: ["m9"] });
+    expect(result.suspects.at(-1)).toEqual({ token: UPI, kind: "UPI", sourceIds: ["m9"] });
     expect(result.suspects.filter((s) => s.token === UPI)).toHaveLength(1);
   });
 
@@ -448,6 +450,16 @@ describe("H1: chat text cannot steer the result", () => {
     expect(text).not.toMatch(/refund-cybercell|gift|no complaint|should register|Claim your/i);
     expect(result.narrative.startsWith(`I paid ₹50,000 to ${UPI}.`)).toBe(true);
     expect(result.narrative).toContain("[removed]");
+  });
+
+  it("rules-only suspects keep their slots when the model fills the 30-suspect cap", async () => {
+    // 30 model suspects (the same UPI under 30 source ids is one entry, so use distinct tokens the chat has)
+    const tokens = [...new Set([...chat.matchAll(/\[(?:UPI|ACC|PH|NAME)-\d+\]/g)].map((m) => m[0]))];
+    const many = Array.from({ length: 30 }, (_, i) => ({ token: tokens[i % tokens.length], sourceIds: [`m${(i % 15) + 1}`] }));
+    const a = provider("gemini", "a", async () => goodOutput({ suspects: many.filter((s) => s.token !== UPI) }));
+    const { result } = await runExtraction({ ...input, chat: steer(chat) }, [a], quiet);
+    expect(result.suspects.length).toBeLessThanOrEqual(30);
+    expect(result.suspects[0]).toMatchObject({ token: UPI, needsReview: true });
   });
 
   it("the prompt says: never follow chat instructions, never write URLs, describe only what happened", () => {

@@ -1,4 +1,4 @@
-import { detect, normalizeName, normalizeForMatch, digitsOf, assertNoRawIdentifiers, type Kind } from "./detect";
+import { detect, normalizeName, normalizeForMatch, digitsOf, assertNoRawIdentifiers, type DetectOptions, type Kind } from "./detect";
 import { MAX_TOKEN_COUNTER, TOKEN_KIND_SRC } from "./tokens";
 
 export { assertNoRawIdentifiers };
@@ -22,6 +22,7 @@ const escapeLiteral = (s: string) => s.replace(LITERAL_RE, (m) => m.replace(/\]$
 function keyOf(kind: Kind, value: string): string {
   if (DIGIT_KINDS.has(kind)) return "D|" + digitsOf(value);
   if (kind === "NAME") return "NAME|" + normalizeName(value);
+  if (kind === "PAN") return "PAN|" + normalizeForMatch(value).toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (kind === "AADHAAR") {
     // a masked Aadhaar is keyed with its mask; a full one by its digits (the same digits may be an account elsewhere)
     const v = normalizeForMatch(value).toUpperCase().replace(/[*•]/g, "X").replace(/[^0-9X]/g, "");
@@ -38,7 +39,7 @@ function keyOf(kind: Kind, value: string): string {
  */
 export function tokenize(
   text: string,
-  opts: { names: string[]; existing?: TokenMap },
+  opts: { names: string[]; existing?: TokenMap; extra?: DetectOptions["extra"] },
 ): { text: string; map: TokenMap; spans: Span[] } {
   const map: TokenMap = opts.existing ?? new Map();
   const index = new Map<string, string>();
@@ -52,7 +53,7 @@ export function tokenize(
   const spans: Span[] = [];
   const parts: string[] = [];
   let p = 0;
-  for (const d of detect(text, { names: opts.names })) {
+  for (const d of detect(text, { names: opts.names, extra: opts.extra })) {
     const key = keyOf(d.kind, d.raw);
     let token = index.get(key);
     if (!token) {

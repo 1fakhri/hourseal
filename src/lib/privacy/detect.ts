@@ -22,7 +22,14 @@ export type Detection = {
   normalized: string;
 };
 
-export type DetectOptions = { names?: string[] };
+export type DetectOptions = {
+  names?: string[];
+  /**
+   * Spans the caller already knows are identifiers (the chat pass marks a bare reply such as "482915" after "send the
+   * OTP" as a code): taken first, as they are, and included in the guard fixpoint. detect() stays pure.
+   */
+  extra?: Array<{ start: number; end: number; kind: Kind }>;
+};
 type Span = { start: number; end: number };
 
 // Zero-width padding emitted after a digit that needs more than one UTF-16 unit; it is neither a
@@ -251,29 +258,36 @@ function maskSpans(text: string, spans: Span[], fill: string = MASK): string {
 
 // ---- guard shapes: PAN, masked Aadhaar, one-time codes. One function each, shared by detect and the guard. ----
 
-// India PAN: five letters, four digits, a letter.
+// India PAN: five letters, four digits, a letter ("ABCDE1234F", any case); also written with spaces or hyphens
+// between the parts ("ABCDE 1234 F", "ABCDE-1234-F"), in capitals only, so prose ("since 2026 a") never matches.
 const PAN_SRC = String.raw`\b[A-Z]{5}\d{4}[A-Z]\b`;
+const PAN_SPACED_SRC = String.raw`\b[A-Z]{5}(?:[ \-]\d{4}[ \-]?|\d{4}[ \-])[A-Z]\b`;
 // Aadhaar written 4-4-4 with at least one group masked (X, *, bullet) and at least one group of digits. An
 // unmasked 12-digit Aadhaar is a digit run (classifyNumber names it AADHAAR next to the keyword; the window rule
 // refuses it raw).
 const AAD_GROUP = String.raw`(?:\d{4}|[Xx*•]{4})`;
 const AADHAAR_MASKED_SRC = String.raw`(?<![\p{L}\p{N}*•])${AAD_GROUP}[ \-]?${AAD_GROUP}[ \-]?${AAD_GROUP}(?![\p{L}\p{N}*•])`;
-// A one-time code: 4-8 digits (single spaces or hyphens allowed between them) within OTP_WINDOW characters of
-// a keyword. Not part of a longer number (no digit next to it through one separator), not an amount (no currency
-// before, no currency word after), not a message id of the AI chat format ("\nm1234 | ").
-const OTP_KEYWORD_SRC = String.raw`\b(?:otp|one[ \-]time (?:password|code|pin)|passcode|codes?|kode|pin|verification|verifikasi)\b`;
+// A one-time code: 4-8 digits (one space, hyphen, dot or comma allowed between any two: "482 915", "48.29.15",
+// "4829,15") within OTP_WINDOW characters of a keyword. "otp", "kode" and "passcode" may run straight into the code
+// ("OTP482915", "kodenya"). Not part of a longer number (no digit next to it through one separator), not an amount
+// (no currency before, no currency word after), not a message id of the AI chat format ("\nm1234 | ").
+const OTP_KEYWORD_SRC =
+  String.raw`\b(?:otp|kode|passcode)|\b(?:one[ \-]time (?:password|code|pin)|codes?|pin|verification|verifikasi)\b`;
+/** A one-time-code keyword (also used by the chat pass to read a bare reply as a code). */
+export const OTP_KEYWORD_RE = new RegExp(OTP_KEYWORD_SRC, "i");
 const OTP_RUN_SRC =
   String.raw`(?<![\d\x01][ .,:/\-]?)(?<!(?:Rp|IDR|Rs\.?|₹|INR)[ ]?)(?<!(?:^|\n)m)` +
-  String.raw`\d\x01*(?:[ \-]?\d\x01*){3,7}(?![ .,:/\-]?\d)(?![ ]?(?:rupees?|rs\b|inr\b|rupiah|rb\b|ribu|juta|k\b|lakh|crore))`;
+  String.raw`\d\x01*(?:[ .,\-]?\d\x01*){3,7}(?![ .,:/\-]?\d)(?![ ]?(?:rupees?|rs\b|inr\b|rupiah|rb\b|ribu|juta|k\b|lakh|crore))`;
 // "20 November 2026", "Nov 20, 2026": a year next to a month name is not a code.
 const MONTH = String.raw`(?:jan(?:uary|uari)?|feb(?:ruary|ruari)?|mar(?:ch|et)?|apr(?:il)?|may|mei|jun[ei]?|jul[iy]?|aug(?:ust)?|agu(?:stus)?|sep(?:t(?:ember)?)?|o[ck]t(?:ober)?|nov(?:ember)?|de[cs](?:ember)?)`;
 const MONTH_DATE_SRC = String.raw`(?<![\p{L}\d])(?:\d{1,2}(?:st|nd|rd|th)? )?${MONTH}\.?,? (?:\d{1,2},? )?(?:19|20)\d\d(?!\d)`;
-const OTP_WINDOW = 20;
+const OTP_WINDOW = 40;
 
 type Shape = Span & { kind: "PAN" | "AADHAAR" | "OTP" };
 
 function panSpans(s: string): Span[] {
-  return matchAll(new RegExp(PAN_SRC, "gi"), s);
+  const all = [...matchAll(new RegExp(PAN_SRC, "gi"), s), ...matchAll(new RegExp(PAN_SPACED_SRC, "g"), s)];
+  return all.sort((a, b) => a.start - b.start).filter((x, i, xs) => i === 0 || x.start >= xs[i - 1].end);
 }
 
 function maskedAadhaarSpans(s: string): Span[] {
@@ -330,15 +344,19 @@ function collapse(text: string, spans: Span[]): { s: string; at: number[] } {
   return { s: parts.join(""), at };
 }
 
-// ---- titled names: a title, then 1-3 capitalized words (case-sensitive, so plain words stay) ----
+// ---- titled names: a title (any case), then 1-3 capitalized words (case-sensitive, so plain words stay) ----
 
-const TITLES = [
-  "Sub-Inspector", "Inspector", "Officer", "Constable", "SI", "DCP", "ACP", "CBI",
-  "Mrs", "Mr", "Ms", "Dr", "Shri", "Smt", "Bapak", "Pak", "Ibu", "Bu", "Mbak", "Mas",
-];
-const NAME_WORD = String.raw`\p{Lu}\p{Ll}+`;
+// Titles that are never abbreviated: no period after them, so "selesai Bu. Mohon transfer" is a sentence end.
+const TITLES = ["Sub-Inspector", "Inspector", "Officer", "Constable", "SI", "DCP", "ACP", "CBI", "Bapak", "Pak", "Ibu", "Bu", "Mbak", "Mas"];
+// Abbreviated titles: the period is allowed ("Mr. Sharma", "Insp. Vikram").
+const DOT_TITLES = ["Insp", "Mrs", "Mr", "Ms", "Dr", "Smt", "Shri"];
+const anyCase = (t: string) => t.replace(/[A-Za-z]/g, (c) => `[${c.toUpperCase()}${c.toLowerCase()}]`);
+const TITLE_SRC = String.raw`(?:(?:${TITLES.map(anyCase).join("|")})|(?:${DOT_TITLES.map(anyCase).join("|")})\.?)`;
+// "Rathore", "RATHORE" (text in capitals), "O'Brien", "Mehta-Rao"
+const CAP = String.raw`\p{Lu}(?:\p{Ll}+|\p{Lu}+)`;
+const NAME_WORD = String.raw`(?:\p{Lu}['’]\p{Lu}\p{Ll}+|${CAP})(?:-${CAP})?`;
 const TITLED_NAME_SRC =
-  String.raw`(?<![\p{L}\p{N}])(?:(?:${TITLES.join("|")})\.?[ ]{1,3}){1,3}` +
+  String.raw`(?<![\p{L}\p{N}])(?:${TITLE_SRC}[ ]{1,3}){1,3}` +
   String.raw`(${NAME_WORD}(?:[ ]{1,3}${NAME_WORD}){0,2})(?![\p{L}\p{N}])`;
 
 function detectTitledNames(base: string, text: string, out: Detection[]): void {
@@ -461,7 +479,12 @@ function detectNames(base: string, text: string, names: string[], out: Detection
 export function detect(text: string, opts: DetectOptions = {}): Detection[] {
   const norm = normalizeForMatch(text);
   const out: Detection[] = [];
-  detectHandles(norm, text, out);
+  for (const x of opts.extra ?? []) {
+    if (x.end <= x.start || x.start < 0 || x.end > text.length || out.some((d) => d.start < x.end && x.start < d.end)) continue;
+    const raw = text.slice(x.start, x.end);
+    out.push({ kind: x.kind, start: x.start, end: x.end, raw, normalized: digitsOf(norm.slice(x.start, x.end)) || norm.slice(x.start, x.end) });
+  }
+  detectHandles(maskSpans(norm, out), text, out);
   let base = maskSpans(norm, out);
 
   for (const s of compatDigitSpans(text)) {

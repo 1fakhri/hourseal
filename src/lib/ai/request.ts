@@ -5,6 +5,7 @@
 import type { ChatMessage } from "@/lib/chat/parse";
 import { parseAmounts, type ReceiptFields } from "@/lib/ocr/receipt";
 import { assertNoRawIdentifiers, tokenize, type Kind, type TokenMap } from "@/lib/privacy/tokenize";
+import { normalizeForMatch, OTP_KEYWORD_RE } from "@/lib/privacy/detect";
 import { TOKEN_SRC } from "@/lib/privacy/tokens";
 import { formatChatForAi } from "./prompt";
 import { MAX_CHAT_CHARS, RECEIPT_KEYS, type ExtractionRequest, type ReceiptKey } from "./schema";
@@ -24,6 +25,42 @@ export function isPaymentLike(m: ChatMessage): boolean {
 
 export type PreparedChat = { text: string; kept: number; total: number; windowed: boolean };
 
+// A message that is only a code: 4-8 digits, single spaces, dots or commas between them ("482915", "731 554").
+const BARE_CODE = /^\s*\d(?:[ .,]?\d){3,7}\s*$/;
+const CODE_CONTEXT = 3;
+
+/**
+ * Ids of messages that are only a code and follow, within the last CODE_CONTEXT messages, one that mentions an OTP /
+ * code / kode / PIN / verification (from either side: "Tell me the OTP" … "482915"). The header between the two
+ * puts the reply out of the detector's keyword window, so the chat pass marks it.
+ */
+export function bareCodeReplies(messages: ChatMessage[]): Set<string> {
+  const out = new Set<string>();
+  messages.forEach((m, i) => {
+    if (m.system || !BARE_CODE.test(normalizeForMatch(m.text))) return;
+    if (messages.slice(Math.max(0, i - CODE_CONTEXT), i).some((p) => !p.system && OTP_KEYWORD_RE.test(p.text))) out.add(m.id);
+  });
+  return out;
+}
+
+/** formatChatForAi, plus the spans of the bare codes (each is the whole body, at the end of its line). */
+function formatWithCodes(ms: ChatMessage[], codes: Set<string>): { text: string; extra: Array<{ start: number; end: number; kind: "OTP" }> } {
+  const extra: Array<{ start: number; end: number; kind: "OTP" }> = [];
+  let off = 0;
+  const lines = ms.map((m) => {
+    const line = formatChatForAi([m]);
+    if (codes.has(m.id)) {
+      const lead = m.text.length - m.text.trimStart().length;
+      const trail = m.text.length - m.text.trimEnd().length;
+      const body = off + line.length - m.text.length;
+      extra.push({ start: body + lead, end: off + line.length - trail, kind: "OTP" });
+    }
+    off += line.length + 1;
+    return line;
+  });
+  return { text: lines.join("\n"), extra };
+}
+
 /**
  * The chat as the AI receives it. When the whole chat is longer than `max` characters (after
  * tokenizing), keeps the messages from 30 minutes before the first payment-like message to the end,
@@ -38,7 +75,11 @@ export function prepareChat(
 ): PreparedChat {
   const max = opts.max ?? MAX_CHAT_CHARS;
   const total = messages.length;
-  const tok = (ms: ChatMessage[], map: TokenMap) => tokenize(formatChatForAi(ms), { names: opts.names, existing: map }).text;
+  const codes = bareCodeReplies(messages);
+  const tok = (ms: ChatMessage[], map: TokenMap) => {
+    const f = formatWithCodes(ms, codes);
+    return tokenize(f.text, { names: opts.names, existing: map, extra: f.extra }).text;
+  };
   const commit = (ms: ChatMessage[], windowed: boolean): PreparedChat => ({
     text: tok(ms, opts.map),
     kept: ms.length,
@@ -70,7 +111,8 @@ export function prepareChat(
   // one message left and still too long: tokenize it whole, then keep the start of the tokenized text
   if (tok(kept, new Map(opts.map)).length > max) {
     const scratch = new Map(opts.map);
-    const full = tokenize(formatChatForAi(kept), { names: opts.names, existing: scratch }).text;
+    const f = formatWithCodes(kept, codes);
+    const full = tokenize(f.text, { names: opts.names, existing: scratch, extra: f.extra }).text;
     const text = cutTokenized(full, max);
     for (const t of text.matchAll(TOKEN_G)) if (!opts.map.has(t[0]) && scratch.has(t[0])) opts.map.set(t[0], scratch.get(t[0])!);
     return { text, kept: 1, total, windowed: true };

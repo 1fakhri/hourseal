@@ -21,7 +21,7 @@ export const en = {
     cta: "I just got scammed",
     demo: "Try the demo case",
     trust: {
-      ai: "The AI never sees your account numbers or codes",
+      ai: "The AI never sees your account numbers or UPI IDs",
       files: "Your files stay on your phone",
       filed: "Nothing is filed without you",
     },

@@ -103,7 +103,11 @@ test("privacy: no request to any host but our origin + Supabase carries a raw id
   }
   for (const r of extracts) {
     const json = JSON.parse(r.postData()!);
-    expect(() => assertNoRawIdentifiers(r.postData()!)).not.toThrow();
+    // everything but the case id (a random UUID such as "84866905-6b94-…" trips the 9-digit rule on its own about
+    // 14% of the time; it is ours, not the user's, and the server guards only chat, receipt and victimSender)
+    const { caseId: _caseId, ...content } = json;
+    void _caseId;
+    expect(() => assertNoRawIdentifiers(JSON.stringify(content))).not.toThrow();
     for (const v of [json.chat, ...Object.values(json.receipt as Record<string, string>)]) expect(() => assertNoRawIdentifiers(v)).not.toThrow();
     expect(json.victimSender).toMatch(/^\[NAME-\d+\]$/);
   }

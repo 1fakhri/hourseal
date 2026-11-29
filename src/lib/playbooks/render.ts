@@ -38,7 +38,6 @@ type Ctx = {
   acct?: { f: ReviewField; i: number }; // account-scoped form
   pay?: Pay; // payment-scoped rendering
   inline?: boolean; // letters: notes go inline in the text
-  hasTimelineField?: boolean; // the review built a chronology field (confirmed or not)
 };
 type Acc = { notes: string[]; missing: boolean };
 
@@ -68,7 +67,6 @@ function fmtTime(value: string, meta: CaseMeta, style: "full" | "clock"): string
 /** The chronology as letters and forms carry it: one "20 Nov 2026, 9:41 PM: summary" line per event. */
 export const chronologyText = (events: Array<{ at: string; summary: string }>, tz: string): string =>
   events.map((e) => `${fmtTime(e.at, { tz } as CaseMeta, "full")}: ${e.summary}`).join("\n");
-const fmtTimeline = (meta: CaseMeta): string => chronologyText(meta.timeline ?? [], meta.tz);
 
 // ---- payments, payees, accounts ----
 function buildPays(by: Map<string, ReviewField[]>): Pay[] {
@@ -202,9 +200,9 @@ function token(name: string, star: boolean, fmt: string | undefined, ctx: Ctx, a
     return ms === null ? null : parts(ms, ctx.meta.tz).date;
   }
   if (name === "meta.timeline") {
-    // the reviewed chronology when the review has one (only once confirmed: unconfirmed AI text is filtered out)
-    if (ctx.hasTimelineField) return ctx.by.get("scam.timeline")?.[0]?.value.trim() || null;
-    return fmtTimeline(ctx.meta) || null;
+    // only the reviewed chronology, once confirmed (unconfirmed AI text is filtered out). A case reviewed before the
+    // chronology field existed has none: its AI timeline was never read by the user, so it is not used.
+    return ctx.by.get("scam.timeline")?.[0]?.value.trim() || null;
   }
   if (name === "payments.count") return ctx.pays.length ? String(ctx.pays.length) : null;
   if (name === "payments.total") return totalText(ctx);
@@ -309,7 +307,6 @@ function renderCallCard(lines: Template[], ctx: Ctx): RenderedLine[] {
 }
 
 export function renderPlaybook(pb: Playbook, all: ReviewField[], meta: CaseMeta): RenderedPlaybook {
-  const hasTimelineField = all.some((f) => f.key === "scam.timeline");
   const fields = all.filter((f) => !AI_TEXT.has(f.key) || f.confirmed);
   const by = new Map<string, ReviewField[]>();
   for (const f of fields) by.set(f.key, [...(by.get(f.key) ?? []), f]);
@@ -317,7 +314,7 @@ export function renderPlaybook(pb: Playbook, all: ReviewField[], meta: CaseMeta)
   const suspects = fields.filter((f) => f.key === "suspect.upi" || f.key === "suspect.account");
   const accounts = by.get("suspect.account") ?? [];
   const exact = pays.length > 0 && pays.every((p) => suspects.some((s) => s.payIdxs?.includes(p.idx)));
-  const ctx: Ctx = { by, meta, pays, suspects, accounts, exact, hasTimelineField };
+  const ctx: Ctx = { by, meta, pays, suspects, accounts, exact };
 
   const callCard = pb.callCard ? { number: pb.callCard.number, lines: renderCallCard(pb.callCard.lines, ctx) } : undefined;
 

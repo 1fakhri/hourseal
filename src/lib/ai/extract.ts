@@ -33,15 +33,17 @@ export const DEFAULTS = { timeoutMs: 10_000, hedgeMs: 6_000, budgetMs: 20_000 } 
 const MAX_SUSPECTS = 30;
 
 /**
- * The model's suspects, then every suspect the deterministic rules found that the model did not list (union by
- * token), each marked needsReview. The rules apply the same victim policy (roles.ts), so excluded tokens stay out.
+ * Every suspect the deterministic rules found that the model did not list (union by token), each marked
+ * needsReview, then the model's suspects. The rules' entries come first so they keep their slots under the
+ * 30-suspect cap: a model talked into listing 30 decoys cannot push the real UPI out. The rules apply the same
+ * victim policy (roles.ts), so excluded tokens stay out.
  */
 export function mergeRuleSuspects(model: ModelOutput, rules: Pick<ModelOutput, "suspects">): ModelOutput {
   const have = new Set(model.suspects.map((s) => s.token));
   const extra = rules.suspects
     .filter((s) => !have.has(s.token))
     .map((s) => ({ token: s.token, kind: s.kind, sourceIds: s.sourceIds, needsReview: true as const }));
-  return { ...model, suspects: [...model.suspects, ...extra].slice(0, MAX_SUSPECTS) };
+  return { ...model, suspects: [...extra, ...model.suspects].slice(0, MAX_SUSPECTS) };
 }
 
 const defaultLog = (line: AttemptLog) => console.info(JSON.stringify({ route: "extract", ...line }));

@@ -13,7 +13,7 @@ const tok = (t: string, names: string[] = []) => {
   return r.text;
 };
 
-describe("OTP: 4-8 digits within ~20 characters of OTP / code / kode / PIN / verification", () => {
+describe("OTP: 4-8 digits within ~40 characters of OTP / code / kode / PIN / verification", () => {
   it.each([
     ["Kode OTP-nya 482915", "Kode OTP-nya [OTP-1]"],
     ["OTP 482915", "OTP [OTP-1]"],
@@ -32,7 +32,7 @@ describe("OTP: 4-8 digits within ~20 characters of OTP / code / kode / PIN / ver
   it("is not a code without a keyword nearby, and amounts, dates, times and years stay", () => {
     for (const t of [
       "I paid 482915 already", // no keyword
-      "OTP sent. ".padEnd(40, ".") + " 4829", // keyword too far away
+      "OTP sent. ".padEnd(60, ".") + " 4829", // keyword too far away (over 40 characters)
       "the code expires on 20/11/2026",
       "kode berlaku sampai 20-11-2026 21:38",
       "verification fee Rs 5000",
@@ -110,8 +110,10 @@ describe("NAME: a title followed by 1-3 capitalized words", () => {
     expect(tok(input)).toBe(out);
   });
 
-  it("needs the title's capitalization and a capitalized name (case-sensitive), so plain words stay", () => {
-    for (const t of ["inspector rathore", "the officer said", "ibu saya", "pak, tolong", "Mr sharma", "MR SHARMA", "Inspector RATHORE", "Bu, mohon"]) {
+  it("needs a capitalized (or all-capitals) name after the title, so plain words stay", () => {
+    expect(tok("MR SHARMA")).toBe("MR [NAME-1]");
+    expect(tok("Inspector RATHORE")).toBe("Inspector [NAME-1]");
+    for (const t of ["inspector rathore", "the officer said", "ibu saya", "pak, tolong", "Mr sharma", "Bu, mohon", "selesai Bu. Mohon transfer"]) {
       expect(kinds(t).filter((k) => k.startsWith("NAME")), t).toEqual([]);
     }
   });
@@ -177,6 +179,10 @@ describe("ReDoS safety of the new rules (ratio bound)", () => {
     ["titles", "Inspector ".repeat(20_000)],
     ["title names", "Mr Abc Def Ghi Jkl ".repeat(10_000)],
     ["capitalized", "Pak " + "Abc ".repeat(50_000)],
+    ["titles any case (p4)", "Pak ".repeat(7_500) + "pAK ".repeat(7_500)],
+    ["code runs (p4)", "code 1-".repeat(4_300)],
+    ["dotted codes", "OTP 1.2.3.4.5,6,7 ".repeat(5_000)],
+    ["all caps names", "INSPECTOR " + "ABC-DEF ".repeat(20_000)],
   ])("%s stays within 50x the time of benign input of the same length", (_n, input) => {
     const run = (s: string) => () => {
       const r = tokenize(s, { names: ["Meera Iyer"] });

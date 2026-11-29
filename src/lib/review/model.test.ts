@@ -204,6 +204,13 @@ describe("India review (rules provider)", () => {
     expect(letters).toContain(tl.value.split("\n")[0]);
   });
 
+  it("a case reviewed before the chronology field existed never falls back to the unconfirmed AI timeline", () => {
+    const r = applyReview(india("Meera Iyer"), emptyReviewState());
+    const old = r.fields.filter((f) => f.key !== "scam.timeline");
+    const m = { ...meta("in", "Asia/Kolkata"), timeline: [{ at: "2026-11-20T21:41:00+05:30", actor: "scammer", summary: "UNREVIEWED AI SUMMARY" }] };
+    expect(JSON.stringify(renderPlaybook(indiaPlaybook, old, m))).not.toContain("UNREVIEWED AI SUMMARY");
+  });
+
   it("letters never carry an unconfirmed story or chronology", () => {
     const r = applyReview(india("Meera Iyer"), emptyReviewState());
     const story = r.fields.find((f) => f.key === "scam.narrative")!;

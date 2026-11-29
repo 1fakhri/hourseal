@@ -114,7 +114,7 @@ describe("assertNoRawIdentifiers", () => {
   });
 
   it("accepts tokens and short numbers", () => {
-    expect(() => assertNoRawIdentifiers("[ACC-1] [UPI-12] [NIK-3] [OTP-1] [AADHAAR-2] [PAN-1] OTP [OTP-1] @bob Rp 12.500.000 and 482915")).not.toThrow();
+    expect(() => assertNoRawIdentifiers("[ACC-1] [UPI-12] [NIK-3] [OTP-1] [AADHAAR-2] [PAN-1] OTP [OTP-1] @bob Rp 12.500.000 and then, a good while later in the same message, 482915")).not.toThrow();
   });
   it("refuses a raw one-time code, Aadhaar or PAN", () => {
     expect(() => assertNoRawIdentifiers("OTP 482915")).toThrow();

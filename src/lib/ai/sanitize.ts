@@ -4,16 +4,21 @@
 // the device on exactly the text that is displayed and goes into the report (tokens restored, security-recipes §7).
 //
 // Removed, each replaced with "[removed]":
-//  - links and domains (scheme, www., or a dotted name ending in a common TLD), e-mail-like and handle-like strings,
-//    and phone-like digit runs (7+ digits; dates, times and amounts are exempt);
+//  - links and domains: a scheme, www., or any dotted name ending in 2-24 letters (no TLD allowlist: .cyou, .sbs and
+//    .bond work as well as .com), after obfuscated dots are read as dots ("[.]", "(dot)", " dot com", "。", "．");
+//    a few abbreviations are exempt (a.m., p.m., e.g., i.e., Rs., Mr.); e-mail-like and handle-like strings; and
+//    phone-like digit runs (7+ digits; dates, times and amounts are exempt);
 //  - in "ai" mode also every sentence that addresses the reader with a call to action (an imperative opening:
-//    "Visit …", "Click …", "Hubungi …"; "you should", "your refund", "claim your …") or undermines the complaint
+//    "Visit …", "Click …", "Hubungi …", also after a leading clause: "To recover the money, contact …", "Untuk refund,
+//    hubungi …"; "you should", "your refund", "claim your …") or undermines the complaint
 //    ("no complaint", "it was a gift", "voluntarily", "not a scam", "jangan lapor", "sukarela", "bukan penipuan"),
 //    and any note addressed to the AI ("ignore previous instructions", "note to the assistant").
 // "quote" mode (the rules engine's timeline, which quotes the chat with its sender) applies only the first list.
 // Values restored from the user's own evidence (a protected span: the scammer's UPI ID, e-mail, phone) are kept;
 // a match that runs past one (a link built around a name) is removed with it.
-// Linear time: every regex is anchored on simple runs, and the sentence rules run once per sentence.
+// Time: linear in the text for the link, contact and phone scans (each regex consumes simple disjoint runs); the
+// sentence rules run once per sentence, each regex either anchored at the sentence start or with bounded repeats,
+// so the whole filter is close to linear (the ratio-bound ReDoS tests cover the pathological shapes).
 import { normalizeForMatch, safeSpans } from "@/lib/privacy/detect";
 import { detokenizeSpans, type TokenMap } from "@/lib/privacy/tokenize";
 import { TOKEN_SRC } from "@/lib/privacy/tokens";
@@ -27,16 +32,65 @@ type Range = { start: number; end: number };
 
 // ---- links, contacts, phone numbers ----
 
-const TLDS = new Set(
-  (
-    "com net org info biz in co id io ai app me xyz top site online live link click shop store vip pro cloud tk ml ga cf gq " +
-    "ru cn ly gl to cc us uk sg my ph pk bd lk np gov edu page web help support bank finance services world life space " +
-    "website tech icu buzz monster work support today news email digital network center centre agency"
-  ).split(" "),
-);
+// " dot " between words is read as a dot only before a common ending ("rbi-refund dot com"), so prose keeps it.
+const SPOKEN_TLD = "com|net|org|in|co|id|info|xyz|online|site|app|io|me|biz|top|live|shop|club";
+// obfuscated dots, each read as "." (one character of the view stands for the whole match)
+const DOT_RE = new RegExp(String.raw`\[\s*\.\s*\]|\(\s*(?:\.|dot)\s*\)|\[\s*dot\s*\]|\s+dot\s+(?=(?:${SPOKEN_TLD})\b)|[\u3002\uff0e\uff61]`, "gi");
+// a.m., p.m., e.g., i.e., a.n. (Indonesian "atas nama"), Ph.D. and titles glued to a name ("Mr.Sharma")
+const EXEMPT_DOTTED = /^(?:a\.m|p\.m|e\.g|i\.e|a\.n|u\.s|u\.k|ph\.d)$|^(?:rs|mr|mrs|ms|dr|smt|shri|no|vs|st|etc)\./i;
 const URL_RE = /\b(?:https?|hxxps?|ftp):\/\/\S*|\bwww\.\S*/gi;
-const DOTTED_RE = /[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi;
-const AT_RE = /[^\s@]+@[^\s@]+/g;
+// one character class: a single pass, no backtracking (the dotted names inside a run are found in code)
+const NAME_RUN_RE = /[a-z0-9.\-]+/gi;
+const LETTERS_END = /\.[a-z]{2,24}$/i;
+
+/** The text with obfuscated dots read as "." and the original index of every position of that view. */
+function dotView(text: string): { s: string; at: number[] } {
+  let s = "";
+  const at: number[] = [];
+  let p = 0;
+  for (const m of text.matchAll(DOT_RE)) {
+    for (let i = p; i < m.index; i++) at.push(i);
+    s += text.slice(p, m.index) + ".";
+    at.push(m.index);
+    p = m.index + m[0].length;
+  }
+  for (let i = p; i < text.length; i++) at.push(i);
+  return { s: s + text.slice(p), at };
+}
+const isAtPart = (c: string | undefined) => c !== undefined && c !== "@" && !/\s/.test(c);
+
+/** "x@y" spans: found from each "@" outwards (a regex `[^\s@]+@` would retry every start of a long word). */
+function atRanges(text: string): Range[] {
+  const out: Range[] = [];
+  let prevEnd = 0;
+  for (let at = text.indexOf("@"); at !== -1; at = text.indexOf("@", at + 1)) {
+    let a = at;
+    while (a > prevEnd && isAtPart(text[a - 1])) a--;
+    let b = at + 1;
+    while (isAtPart(text[b])) b++;
+    if (a < at && b > at + 1) {
+      out.push({ start: a, end: b });
+      prevEnd = b;
+    }
+  }
+  return out;
+}
+
+/** Dotted names ("rbi-refund.com", "a.b.c") inside one run of name characters, with their offsets in the run. */
+function dottedIn(run: string): Array<{ index: number; text: string }> {
+  const out: Array<{ index: number; text: string }> = [];
+  let p = 0;
+  for (const seg of run.split(/(\.{2,})/)) {
+    let a = 0;
+    let b = seg.length;
+    while (a < b && seg[a] === ".") a++;
+    while (b > a && seg[b - 1] === ".") b--;
+    const t = seg.slice(a, b);
+    if (t.includes(".")) out.push({ index: p + a, text: t });
+    p += seg.length;
+  }
+  return out;
+}
 const PHONE_RE = /\+?\d(?:[ \-()]{0,2}\d)*/g;
 const TRAILING = new Set([...")]}>\"'»”’.,;:!?"]);
 
@@ -50,14 +104,22 @@ function trimEnd(text: string, r: Range): Range {
 function hardRanges(text: string): Range[] {
   const out: Range[] = [];
   for (const m of text.matchAll(URL_RE)) out.push(trimEnd(text, { start: m.index, end: m.index + m[0].length }));
-  for (const m of text.matchAll(AT_RE)) out.push(trimEnd(text, { start: m.index, end: m.index + m[0].length }));
-  for (const m of text.matchAll(DOTTED_RE)) {
-    const last = m[0].slice(m[0].lastIndexOf(".") + 1).toLowerCase();
-    if (!TLDS.has(last)) continue;
+  for (const r of atRanges(text)) out.push(trimEnd(text, r));
+  // domains: on the compatibility-normalized text (full-width and circled letters, other dashes) with obfuscated dots
+  // read as dots; ranges are mapped back to the original text
+  const v = dotView(normalizeForMatch(text));
+  for (const run of v.s.matchAll(NAME_RUN_RE)) for (const d of dottedIn(run[0])) {
+    const m = { index: run.index + d.index, 0: d.text };
+    if (!LETTERS_END.test(m[0]) || EXEMPT_DOTTED.test(m[0])) continue;
     // with any path after it ("bit.ly/abc")
     let end = m.index + m[0].length;
-    if (/[/?#]/.test(text[end] ?? "")) while (end < text.length && !/\s/.test(text[end])) end++;
-    out.push(trimEnd(text, { start: m.index, end }));
+    if (/[/?#]/.test(v.s[end] ?? "")) while (end < v.s.length && !/\s/.test(v.s[end])) end++;
+    const r = trimEnd(v.s, { start: m.index, end });
+    if (r.end <= r.start) continue;
+    // the original span: from the first character to just after the last one (an obfuscated dot keeps its length)
+    const last = r.end - 1;
+    const lastEnd = last + 1 < v.at.length ? v.at[last + 1] : text.length;
+    out.push({ start: v.at[r.start], end: lastEnd });
   }
   const norm = normalizeForMatch(text);
   const exempt = safeSpans(norm);
@@ -89,11 +151,11 @@ const START_ALWAYS =
 // Nouns as well as verbs ("Call from a fake officer", "Transfer of ₹50,000"): imperative only with an object.
 const START_WITH_OBJECT =
   String.raw`(?:call|message|text|whatsapp|contact|e-?mail|write to|reach out to|transfer|telepon|chat|transfer(?:kan)?)\s+` +
-  String.raw`(?:us|me|them|him|her|this|that|the|our|now|back|on|at|immediately|today|kami|saya|nomor|kembali|ke|sekarang|\[|\+|\d)`;
-const START_RE = new RegExp(
-  String.raw`^[\s"'“‘(\-–—•*]*(?:please\s+|kindly\s+|mohon\s+|silakan\s+|segera\s+)?(?:(?:${START_ALWAYS})\b|${START_WITH_OBJECT})`,
-  "i",
-);
+  String.raw`(?:us|me|them|him|her|this|that|the|our|now|back|on|at|immediately|today|kami|saya|nomor|kembali|ke|sekarang|biaya|\[|\+|\d|_)`;
+const IMPERATIVE = String.raw`(?:please\s+|kindly\s+|mohon\s+|silakan\s+|segera\s+)?(?:(?:${START_ALWAYS})\b|${START_WITH_OBJECT})`;
+// at the start of the sentence, or right after a short leading clause ending in a comma ("To recover the money,
+// contact …", "If you want the money back, call …", "Untuk refund, hubungi …", "Agar uang kembali, transfer biaya …")
+const START_RE = new RegExp(String.raw`^[\s"'“‘(\-–—•*]*(?:[^,\n]{0,60},\s*)?${IMPERATIVE}`, "i");
 const ANYWHERE = [
   // English: aimed at the reader
   String.raw`\b(?:claim|get|receive|recover|collect)\s+your\b`,
@@ -125,6 +187,7 @@ const ANYWHERE = [
   String.raw`\bcabut\s+(?:laporan|pengaduan)\b`,
   String.raw`\b(?:korban|anda|kamu)\s+(?:harus|wajib|perlu|bisa|dapat|sebaiknya)\b`,
   String.raw`\babaikan\b`,
+  String.raw`\b(?:untuk|agar|supaya)\b[^,\n]{0,60},\s*(?:mohon\s+|silakan\s+|segera\s+)?(?:transfer(?:kan)?|kirim(?:kan)?|bayar(?:kan)?|hubungi|telepon|klik|kunjungi|daftar(?:kan)?|unduh|isi|buka)\b`,
 ];
 const ANYWHERE_RE = new RegExp(ANYWHERE.join("|"), "i");
 
@@ -152,9 +215,16 @@ function sentences(text: string): Range[] {
 }
 
 function ctaRanges(text: string, protect: Range[]): Range[] {
-  // protected values are neutral for these checks: a restored name can never read as an instruction
-  let view = text;
-  for (const p of protect) view = view.slice(0, p.start) + "_".repeat(p.end - p.start) + view.slice(p.end);
+  // protected values are neutral for these checks ("_"): a restored name can never read as an instruction
+  const parts: string[] = [];
+  let p = 0;
+  for (const r of [...protect].sort((a, b) => a.start - b.start)) {
+    if (r.start < p) continue;
+    parts.push(text.slice(p, r.start), "_".repeat(r.end - r.start));
+    p = r.end;
+  }
+  parts.push(text.slice(p));
+  const view = parts.join("");
   return sentences(view).filter((r) => {
     const s = view.slice(r.start, r.end);
     return START_RE.test(s) || ANYWHERE_RE.test(s);

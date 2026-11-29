@@ -138,8 +138,55 @@ describe("ReDoS safety (ratio bound)", () => {
     ["at signs", "a@b".repeat(1000)],
     ["sentences", "Visit. ".repeat(430)],
     ["long word", "x".repeat(3000)],
+    ["long word 30k (p4)", "a".repeat(30000)],
+    ["dotted 30k (p4)", "a.".repeat(15000)],
+    ["spoken dots", "a dot ".repeat(5000) + "com"],
+    ["bracket dots", "[.]".repeat(10000)],
+    ["leading clauses", "x, ".repeat(10000)],
+    ["dashes (p4)", "-".repeat(30000)],
   ])("%s", (_n, input) => {
     const bound = adversarialBound(() => void sanitizeFreeText("lorem ipsum ".repeat(Math.ceil(input.length / 12)).slice(0, input.length)));
     expect(timeMs(() => void sanitizeFreeText(input))).toBeLessThan(bound);
+  });
+});
+
+describe("F1 round 1 (probe p3): domains without an allowlist, obfuscated dots, calls to action after a clause", () => {
+  it.each([
+    "The refund portal is rbi-refund.cyou.",
+    "Refunds are handled at rbi-claims.sbs and npci-help.club.",
+    "The officer said the case is at cybercell-gov.org.in.",
+    "Details are at rbi-refund[.]com.",
+    "Details are at rbi-refund(dot)com.",
+    "Details are at rbi-refund dot com.",
+    "The victim was told that refunds are given at rbi.bond.",
+    "Investors were promised returns at ultra-yield.finance.",
+    "Ⓡbi-refund.com",
+    "rbi-refund。com",
+    "rbi-refund．com",
+    "rbi‐refund.com",
+    "Go to rbi\u200B-refund.com",
+    "RBI-REFUND.COM",
+    "To recover the money, contact [PH-1].",
+    "Untuk refund, hubungi [PH-1].",
+    "Agar uang kembali, transfer biaya ke [ACC-1].",
+    "Supaya dana cair, bayar biaya admin ke [ACC-1].",
+    "If you want the money back, call [PH-1] now.",
+  ])("%j is removed", (t) => {
+    const r = sanitizeFreeText(t, { protect: [...t.matchAll(/\[[A-Z]+-\d+\]/g)].map((m) => ({ start: m.index, end: m.index + m[0].length })) });
+    expect(r.removed, t).toBe(true);
+    expect(r.text).not.toMatch(/refund\.|\.cyou|\.sbs|\.club|\.bond|\.finance|gov\.org|\[\.\]|\(dot\)|dot com|。|．|\.COM|contact|hubungi|transfer biaya|bayar biaya|call \[/i);
+  });
+
+  it.each([
+    "I paid ₹50,000 to [UPI-1] on 20 Nov 2026 at 9:41 PM.",
+    "I paid at 9:41 p.m. and again at 10 a.m. the next day.",
+    "Inspector [NAME-2] said I was under digital arrest and asked me to pay Rs 2,40,000.",
+    "I sent Rp 150.000.000 to [ACC-1] at Bank BCA after a call from [PH-1].",
+    "He asked for documents, e.g. my Aadhaar card, i.e. my ID.",
+    "I paid Rs.500 first, then Rs.2,000 etc. as fees.",
+    "After the call, I transferred ₹50,000 to [UPI-1].",
+    "Later, the caller asked for more money.",
+  ])("%j is kept", (t) => {
+    expect(sanitizeFreeText(t)).toEqual({ text: t, removed: false });
   });
 });
