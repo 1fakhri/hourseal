@@ -16,9 +16,11 @@
 // "quote" mode (the rules engine's timeline, which quotes the chat with its sender) applies only the first list.
 // Values restored from the user's own evidence (a protected span: the scammer's UPI ID, e-mail, phone) are kept;
 // a match that runs past one (a link built around a name) is removed with it.
-// Time: linear in the text for the link, contact and phone scans (each regex consumes simple disjoint runs); the
-// sentence rules run once per sentence, each regex either anchored at the sentence start or with bounded repeats,
-// so the whole filter is close to linear (the ratio-bound ReDoS tests cover the pathological shapes).
+// Time: the link, contact and phone scans are linear (hand-written scans for "@" and dotted names, single-class runs,
+// bounded repeats; the spoken " dot " only where a run of spaces or tabs starts). The sentence rules run once per
+// sentence; each is anchored at the sentence start or has bounded repeats, so they cost at most a constant factor
+// (about 60) per character. The ratio-bound tests (50x benign input, 100k characters of white space among them)
+// cover the pathological shapes.
 import { normalizeForMatch, safeSpans } from "@/lib/privacy/detect";
 import { detokenizeSpans, type TokenMap } from "@/lib/privacy/tokenize";
 import { TOKEN_SRC } from "@/lib/privacy/tokens";
@@ -34,8 +36,14 @@ type Range = { start: number; end: number };
 
 // " dot " between words is read as a dot only before a common ending ("rbi-refund dot com"), so prose keeps it.
 const SPOKEN_TLD = "com|net|org|in|co|id|info|xyz|online|site|app|io|me|biz|top|live|shop|club";
-// obfuscated dots, each read as "." (one character of the view stands for the whole match)
-const DOT_RE = new RegExp(String.raw`\[\s*\.\s*\]|\(\s*(?:\.|dot)\s*\)|\[\s*dot\s*\]|\s+dot\s+(?=(?:${SPOKEN_TLD})\b)|[\u3002\uff0e\uff61]`, "gi");
+// obfuscated dots, each read as "." (one character of the view stands for the whole match). Every repeat is bounded,
+// and the spoken form starts only where a run of spaces or tabs starts ((?<![ \t])), so a long run is scanned once:
+// the old `\s+dot\s+` retried the whole run from each of its positions (quadratic: 100k spaces took 7 s).
+const DOT_RE = new RegExp(
+  String.raw`\[[ \t]{0,3}\.[ \t]{0,3}\]|\([ \t]{0,3}(?:\.|dot)[ \t]{0,3}\)|\[[ \t]{0,3}dot[ \t]{0,3}\]` +
+    String.raw`|(?<![ \t])[ \t]{1,3}dot[ \t]{1,3}(?=(?:${SPOKEN_TLD})\b)|[\u3002\uff0e\uff61]`,
+  "gi",
+);
 // a.m., p.m., e.g., i.e., a.n. (Indonesian "atas nama"), Ph.D. and titles glued to a name ("Mr.Sharma")
 const EXEMPT_ABBR = /^(?:a\.m|p\.m|e\.g|i\.e|a\.n|u\.s|u\.k|ph\.d)$/i;
 const TITLE_HEAD = /^(?:rs|mr|mrs|ms|dr|smt|shri|no|vs|st|etc)$/i;

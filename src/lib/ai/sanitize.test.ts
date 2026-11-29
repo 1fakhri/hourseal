@@ -144,6 +144,12 @@ describe("ReDoS safety (ratio bound)", () => {
     ["bracket dots", "[.]".repeat(10000)],
     ["leading clauses", "x, ".repeat(10000)],
     ["dashes (p4)", "-".repeat(30000)],
+    // round 2: " dot " between words was \s+dot\s+ (quadratic on long white space)
+    ["100k spaces", " ".repeat(100_000)],
+    ["100k spaces then dot com", " ".repeat(100_000) + "dot com"],
+    ["100k tabs then dot", "\t".repeat(100_000) + "dot"],
+    ["spaces around dot", "x" + " ".repeat(50_000) + "dot" + " ".repeat(50_000) + "com"],
+    ["many spoken dots", "a dot b dot ".repeat(10_000)],
   ])("%s", (_n, input) => {
     const bound = adversarialBound(() => void sanitizeFreeText("lorem ipsum ".repeat(Math.ceil(input.length / 12)).slice(0, input.length)));
     expect(timeMs(() => void sanitizeFreeText(input))).toBeLessThan(bound);
@@ -158,6 +164,8 @@ describe("F1 round 1 (probe p3): domains without an allowlist, obfuscated dots, 
     "Details are at rbi-refund[.]com.",
     "Details are at rbi-refund(dot)com.",
     "Details are at rbi-refund dot com.",
+    "Details are at rbi-refund  dot  com.",
+    "Details are at rbi-refund\tdot\tcom.",
     "The victim was told that refunds are given at rbi.bond.",
     "Investors were promised returns at ultra-yield.finance.",
     "Ⓡbi-refund.com",

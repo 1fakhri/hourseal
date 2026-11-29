@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { adversarialBound, timeMs } from "@/lib/testing/timing";
 import { buildAiRequest, prepareChat } from "@/lib/ai/request";
 import { formatChatForAi } from "@/lib/ai/prompt";
 import { parseWhatsAppExport, type ChatMessage } from "@/lib/chat/parse";
@@ -81,6 +82,61 @@ describe("I1: one-time codes the first round let through", () => {
     // each token holds exactly the code, nothing around it ("4829 15" has the digits of "482915": the same token)
     expect([...map.values()].filter((v) => v.kind === "OTP").map((v) => v.value)).toEqual(["482915", "731 554"]);
     expect(r.text).toMatch(/m6 \| [^\n]*: \n +\[OTP-1\]/);
+  });
+
+  // round 2 (reviewer probe p6): the bare reply three messages after "Please share the OTP sent to your phone"
+  it.each([
+    "482915",
+    "731 554",
+    "\n482915\n",
+    "  731 554  ",
+    "48.29.15",
+    "4829,15",
+    "482-915",
+    "482915.",
+    "4829  15",
+    '"482915"',
+    "“482915”",
+    "(482915)",
+    "482915!",
+    "\u{1D7D2}\u{1D7D6}\u{1D7D0}\u{1D7D7}\u{1D7CF}\u{1D7D3}", // mathematical bold 482915
+    "४८२९१५",
+    "482\u200B915",
+    "482915\r\n",
+    "48291511",
+    "4829",
+  ])("bare reply %j after an OTP request is never sent raw", (reply) => {
+    const chat = [
+      msg("m1", "Scam", "Please share the OTP sent to your phone", 40),
+      msg("m2", "Rahul", "ok wait", 41),
+      msg("m3", "Scam", "hurry sir", 42),
+      msg("m4", "Rahul", reply, 43),
+    ];
+    const map: TokenMap = new Map();
+    const r = prepareChat(chat, { names: ["Scam", "Rahul"], map });
+    expect(() => assertNoRawIdentifiers(r.text)).not.toThrow();
+    const last = r.text.slice(r.text.indexOf("m4 | "));
+    const body = last.slice(last.indexOf("]: ") + 3);
+    expect(body, JSON.stringify(reply)).toMatch(/\[OTP-1\]/);
+    // nothing digit-like is left in the reply: ASCII, Devanagari or mathematical digits
+    expect(body.replace(/\[OTP-1\]/, ""), JSON.stringify(reply)).not.toMatch(/[\p{Nd}]/u);
+    expect([...map.values()].find((v) => v.kind === "OTP")?.value.replace(/\D/g, "").length ?? 0).toBeGreaterThanOrEqual(reply === "4829" ? 4 : 0);
+  });
+
+  it("a reply that is not only a code, or comes more than 3 messages later, stays as written", () => {
+    const mk = (texts: Array<[string, string]>) => texts.map(([s, t], i) => msg(`m${i + 1}`, s, t, 40 + i));
+    const far = prepareChat(mk([["Scam", "send OTP"], ["Rahul", "a"], ["Scam", "b"], ["Rahul", "c"], ["Rahul", "482915"]]), { names: ["Scam", "Rahul"], map: new Map() });
+    expect(far.text.split("\n").pop()).toMatch(/: 482915$/);
+    const amount = prepareChat(mk([["Scam", "send OTP"], ["Rahul", "I paid Rs 50000"]]), { names: ["Scam", "Rahul"], map: new Map() });
+    expect(amount.text).toContain("I paid Rs 50000");
+  });
+
+  it("bare-code detection stays linear on 100k characters of white space (ratio bound)", () => {
+    const run = (text: string) => () => void prepareChat([msg("m1", "Scam", "send the OTP", 40), msg("m2", "Rahul", text, 41)], { names: ["Scam", "Rahul"], map: new Map(), max: 1_000_000 });
+    const bound = adversarialBound(run("lorem ipsum ".repeat(Math.ceil(100_000 / 12)).slice(0, 100_000)));
+    for (const ws of [" ".repeat(100_000), " ".repeat(100_000) + "x", "\t ".repeat(50_000) + "4", '"'.repeat(50_000) + "482915"]) {
+      expect(timeMs(run(ws))).toBeLessThan(bound);
+    }
   });
 
   it("amounts and dates near a keyword stay", () => {

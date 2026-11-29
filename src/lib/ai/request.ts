@@ -25,8 +25,12 @@ export function isPaymentLike(m: ChatMessage): boolean {
 
 export type PreparedChat = { text: string; kept: number; total: number; windowed: boolean };
 
-// A message that is only a code: 4-8 digits, single spaces, dots or commas between them ("482915", "731 554").
-const BARE_CODE = /^\s*\d(?:[ .,]?\d){3,7}\s*$/;
+// A code: 4-8 digits with up to two spaces, dots, commas or hyphens between any two ("482915", "731 554",
+// "482-915", "4829  15"). Run on normalizeForMatch output, where a Unicode digit is an ASCII digit and a digit that
+// needs two UTF-16 units (mathematical bold "𝟒") is followed by the \x01 filler.
+const CODE_SRC = String.raw`\d\x01*(?:[ .,\-]{0,2}\d\x01*){3,7}`;
+// A message that is only a code, perhaps quoted or bracketed, perhaps with a closing "." or "!": '"482915"', "482915.".
+const BARE_CODE = new RegExp(String.raw`^\s*["'“”‘’(\[]*${CODE_SRC}["'“”‘’)\].!]*\s*$`);
 const CODE_CONTEXT = 3;
 
 /**
@@ -43,8 +47,8 @@ export function bareCodeReplies(messages: ChatMessage[]): Set<string> {
   return out;
 }
 
-// the code itself inside a bare-code body (the body is only white space around it)
-const CODE_IN_BODY = /\d(?:[ .,]?\d){3,7}/;
+// the code itself inside a bare-code body (only white space, quotes, brackets or a closing mark around it)
+const CODE_IN_BODY = new RegExp(CODE_SRC);
 
 /**
  * formatChatForAi, plus the span of each bare code. Located in the body exactly as formatted (continuation lines
