@@ -177,3 +177,28 @@ describe("the 30-suspect cap keeps the payment destination (flood)", () => {
     });
   }
 });
+
+describe("the hint never takes a question away (reviewer's G probes, probe-f3r2/probes/d3b.ts)", () => {
+  const lines = (s: string) => ["20/11/2026, 21:40 - Officer Desk: Hello", H("Pay the fee to the number I gave on the call"), V(s)];
+  const paid = (tok: (d: string) => string) => ({
+    ...EMPTY,
+    payments: [{ amount: "5000", currency: "INR", toToken: tok("50100123456789"), sourceIds: ["m3"] }],
+    suspects: [{ token: tok("50100123456789"), sourceIds: ["m3"] }],
+  });
+  it("G1 the victim's own line names the account: asked", () => {
+    const r = run(lines("I have transferred ₹5,000 to 50100123456789"), { victim: "Asha Rao", model: paid });
+    for (const rows of [r.rows.rules, r.rows.model]) expect(rowFor(rows, "50100123456789")).toMatchObject({ ask: true });
+  });
+  it("G2 the same, after 'case no': still asked, with the generic question (the money went there)", () => {
+    const r = run(lines("I have transferred ₹5,000 to case no 50100123456789"), { victim: "Asha Rao", model: paid });
+    for (const rows of [r.rows.rules, r.rows.model]) {
+      const row = rowFor(rows, "50100123456789")!;
+      expect(row.ask).toBe(true);
+      expect(row.reason ?? "").not.toContain("case number");
+    }
+  });
+  it("G3 'transferred ₹5,000 for ack no …' (rules): asked", () => {
+    const r = run(lines("I have transferred ₹5,000 for ack no 31411250012345"), { victim: "Asha Rao" });
+    expect(rowFor(r.rows.rules, "31411250012345")).toMatchObject({ ask: true });
+  });
+});

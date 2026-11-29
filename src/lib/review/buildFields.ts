@@ -346,7 +346,7 @@ export function buildReviewFields(
     const caseLike = !!map.get(s.token)?.caseLike;
     if (caseLike && !paidTo) {
       check = worse(check, { status: "needs-check", reason: CASE_LIKE_REASON });
-    } else if (s.needsReview && !caseLike) {
+    } else if (s.needsReview) {
       check = worse(check, { status: "needs-check", reason: "The AI was not sure about this one. Check it against the chat." });
     }
     const payIdxs = x.payments.flatMap((p, i) => (p.toToken === s.token ? [i] : []));
