@@ -57,4 +57,29 @@ describe("parseReceipt", () => {
     expect(parseAmount("IDR 2,500,000")).toEqual({ value: "2500000", currency: "IDR" });
     expect(parseAmount("no money here")).toBeNull();
   });
+
+  it("does not read letters-then-digits as a currency (false positives)", () => {
+    for (const s of ["Transfers 2026", "Doctors 500", "Corp 5", "Rsvp 12", "Burp 300", "Ref 12345"]) {
+      expect(parseAmount(s, "IN")).toBeNull();
+      expect(parseAmount(s, "ID")).toBeNull();
+    }
+    const w = (text: string, y: number) => ({ text, bbox: { x0: 0, y0: y, x1: 50, y1: y + 20 }, conf: 90 });
+    const f = parseReceipt({ text: "Doctors 500", words: [w("Doctors", 0), w("500", 0)] }, "IN");
+    expect(f.amount).toBeNull();
+  });
+
+  it("accepts yen/euro as rupee only for India and flags it for checking", () => {
+    expect(parseAmount("¥49,999.00", "IN")).toEqual({ value: "49999.00", currency: "INR", lookalike: true });
+    expect(parseAmount("€ 500", "IN")).toMatchObject({ currency: "INR", lookalike: true });
+    expect(parseAmount("¥49,999.00", "ID")).toBeNull();
+    expect(parseAmount("€500")).toBeNull();
+    expect(parseAmount("₹500", "IN")).toEqual({ value: "500", currency: "INR" });
+    const ind = parseReceipt(fx("upi-receipt.ocr.json"), "IN");
+    expect(ind.amount?.value).toBe("49999.00");
+    expect(ind.amount?.lookalike).toBe(true);
+    expect(ind.amount?.conf).toBeLessThanOrEqual(30);
+    expect(ind.currency?.lookalike).toBe(true);
+    const idn = parseReceipt(fx("upi-receipt.ocr.json"), "ID");
+    expect(idn.amount).toBeNull();
+  });
 });

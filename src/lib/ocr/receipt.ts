@@ -6,14 +6,17 @@ export type Bbox = { x0: number; y0: number; x1: number; y1: number };
 export type OcrWord = { text: string; bbox: Bbox; conf: number };
 export type OcrResult = { text: string; words: OcrWord[] };
 export type Country = "IN" | "ID";
-export type Field = { value: string; bbox?: Bbox; conf?: number } | null;
+// lookalike: the currency sign was a misread glyph (yen/euro read as rupee); treat as "needs your check".
+export type Field = { value: string; bbox?: Bbox; conf?: number; lookalike?: true } | null;
 type Key = "amount" | "currency" | "time" | "ref" | "payee" | "payer" | "bank";
 // `account` (payee account number) and `payeeName` are extras beyond the seven core fields.
 export type ReceiptFields = Record<Key | "account" | "payeeName", Field>;
 
 // ---- amounts ----
-// OCR often reads the rupee sign as a yen/euro sign, so those count as rupee lookalikes.
-const CUR_RE = /(₹|¥|€|Rs\.?|INR|Rp\.?|IDR)\s*(\d[\d.,]*\d|\d)/i;
+// OCR often reads the rupee sign as a yen/euro sign; those count as rupee only for Indian receipts.
+// The symbol must not be glued to a preceding letter ("Doctors 500", "Corp 5") or a following one.
+const CUR_RE = /(?<![A-Za-z])(₹|¥|€|Rs\.?|INR|Rp\.?|IDR)(?![A-Za-z])\s*(\d[\d.,]*\d|\d)/i;
+const LOOKALIKE_CONF = 30;
 
 function currencyOf(sym: string): "INR" | "IDR" {
   return /^(rp|idr)/i.test(sym) ? "IDR" : "INR";
@@ -34,11 +37,20 @@ function normalizeNumber(raw: string): string | null {
   return frac ? `${int}.${frac}` : int;
 }
 
-export function parseAmount(text: string): { value: string; currency: "INR" | "IDR" } | null {
+export type ParsedAmount = { value: string; currency: "INR" | "IDR"; lookalike?: true };
+
+function matchAmount(text: string, country?: Country): { m: RegExpExecArray; parsed: ParsedAmount } | null {
   const m = CUR_RE.exec(text);
   if (!m) return null;
+  const lookalike = m[1] === "¥" || m[1] === "€";
+  if (lookalike && country !== "IN") return null;
   const value = normalizeNumber(m[2]);
-  return value ? { value, currency: currencyOf(m[1]) } : null;
+  if (!value) return null;
+  return { m, parsed: { value, currency: currencyOf(m[1]), ...(lookalike ? { lookalike: true as const } : {}) } };
+}
+
+export function parseAmount(text: string, country?: Country): ParsedAmount | null {
+  return matchAmount(text, country)?.parsed ?? null;
 }
 
 // ---- lines ----
@@ -152,21 +164,29 @@ export function parseReceipt(ocr: OcrResult, country: Country): ReceiptFields {
 
   // Amount: the biggest currency-tagged figure (receipts print the headline amount largest).
   let best: Field = null;
-  let bestCur: "INR" | "IDR" | null = null;
+  let bestParsed: ParsedAmount | null = null;
   for (const ln of lines) {
-    const m = CUR_RE.exec(ln.text);
-    if (!m) continue;
-    const parsed = parseAmount(ln.text);
-    if (!parsed) continue;
-    const f = field(ln, m.index, m.index + m[0].length, parsed.value);
-    if (!best || height(f) > height(best)) {
+    const r = matchAmount(ln.text, country);
+    if (!r) continue;
+    const f = field(ln, r.m.index, r.m.index + r.m[0].length, r.parsed.value);
+    if (!f) continue;
+    if (r.parsed.lookalike) {
+      f.lookalike = true;
+      f.conf = Math.min(f.conf ?? LOOKALIKE_CONF, LOOKALIKE_CONF);
+    }
+    // a certain amount beats a lookalike one; otherwise the largest print wins
+    const better =
+      !best ||
+      (!!best.lookalike && !f.lookalike) ||
+      (!!best.lookalike === !!f.lookalike && height(f) > height(best));
+    if (better) {
       best = f;
-      bestCur = parsed.currency;
+      bestParsed = r.parsed;
     }
   }
-  if (best && bestCur) {
+  if (best && bestParsed) {
     out.amount = best;
-    out.currency = { value: bestCur, bbox: best.bbox, conf: best.conf };
+    out.currency = { value: bestParsed.currency, bbox: best.bbox, conf: best.conf, ...(best.lookalike ? { lookalike: true as const } : {}) };
   }
 
   for (const ln of lines) {

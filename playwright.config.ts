@@ -1,17 +1,39 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// Default project runs against the production build. Specs that need /dev/* harness pages (which
+// exist only outside production) live in the "chromium-dev" project, served by a separate dev
+// server on :3001. CI never reuses a running server.
+const reuse = !process.env.CI;
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
   retries: process.env.CI ? 1 : 0,
   reporter: "list",
-  use: { baseURL: "http://localhost:3000", trace: "on-first-retry" },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: {
-    // dev server: /dev/* harness pages exist only outside production builds
-    command: "npm run dev",
-    url: "http://localhost:3000",
-    reuseExistingServer: !process.env.CI,
-    timeout: 240_000,
-  },
+  use: { trace: "on-first-retry" },
+  projects: [
+    {
+      name: "chromium",
+      testIgnore: /\.dev\.spec\.ts$/,
+      use: { ...devices["Desktop Chrome"], baseURL: "http://localhost:3000" },
+    },
+    {
+      name: "chromium-dev",
+      testMatch: /\.dev\.spec\.ts$/,
+      use: { ...devices["Desktop Chrome"], baseURL: "http://localhost:3001" },
+    },
+  ],
+  webServer: [
+    {
+      command: "npm run build && npm run start",
+      url: "http://localhost:3000",
+      reuseExistingServer: reuse,
+      timeout: 240_000,
+    },
+    {
+      command: "npx next dev -p 3001",
+      url: "http://localhost:3001",
+      reuseExistingServer: reuse,
+      timeout: 120_000,
+    },
+  ],
 });
