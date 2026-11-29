@@ -89,7 +89,9 @@ export function parseWhatsAppExport(text: string, opts: ParseOptions): ParseResu
       if (m && !format) format = "android";
     }
     if (m) {
-      let [a, b, c] = [Number(m[1]), Number(m[2]), Number(m[3])];
+      let a = Number(m[1]);
+      const b = Number(m[2]);
+      const c = Number(m[3]);
       let y = c;
       if (m[1].length === 4) {
         // yyyy-mm-dd style: treat as y, month, day -> order a=day via swap

@@ -1,0 +1,86 @@
+import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+
+export type LocalCase = {
+  id: string;
+  country: "in" | "id";
+  role: "victim" | "family";
+  tz: string;
+  openedAt: string;
+  scamAt?: string;
+  isDemo: boolean;
+  status: "evidence" | "review" | "report" | "sealed";
+};
+
+export type LocalFile = {
+  id: string;
+  caseId: string;
+  kind: "chat_export" | "receipt" | "screenshot";
+  name: string;
+  mime: string;
+  size: number;
+  sha256: string;
+  blob: Blob;
+  addedAt: string;
+};
+
+export type SlotKey = "fields" | "extraction" | "tokenMap" | "receipts" | "rendered" | "packs";
+
+type Slot = { caseId: string; key: SlotKey; value: unknown; isMap: boolean };
+
+interface GHDB extends DBSchema {
+  cases: { key: string; value: LocalCase };
+  files: { key: string; value: LocalFile; indexes: { caseId: string } };
+  slots: { key: [string, string]; value: Slot };
+}
+
+let dbp: Promise<IDBPDatabase<GHDB>> | null = null;
+function db() {
+  dbp ??= openDB<GHDB>("goldenhour", 1, {
+    upgrade(d) {
+      d.createObjectStore("cases", { keyPath: "id" });
+      d.createObjectStore("files", { keyPath: "id" }).createIndex("caseId", "caseId");
+      d.createObjectStore("slots", { keyPath: ["caseId", "key"] });
+    },
+  });
+  return dbp;
+}
+
+export async function saveCase(c: LocalCase): Promise<void> {
+  await (await db()).put("cases", c);
+}
+export async function getCase(id: string): Promise<LocalCase | undefined> {
+  return (await db()).get("cases", id);
+}
+export async function listCases(): Promise<LocalCase[]> {
+  const all = await (await db()).getAll("cases");
+  return all.sort((a, b) => b.openedAt.localeCompare(a.openedAt));
+}
+export async function addFile(f: LocalFile): Promise<void> {
+  await (await db()).put("files", f);
+}
+export async function listFiles(caseId: string): Promise<LocalFile[]> {
+  const all = await (await db()).getAllFromIndex("files", "caseId", caseId);
+  return all.sort((a, b) => a.addedAt.localeCompare(b.addedAt));
+}
+
+export async function saveJson<T>(caseId: string, key: SlotKey, value: T): Promise<void> {
+  const isMap = value instanceof Map;
+  const stored = isMap ? Array.from((value as Map<unknown, unknown>).entries()) : value;
+  await (await db()).put("slots", { caseId, key, value: stored, isMap });
+}
+export async function getJson<T>(caseId: string, key: SlotKey): Promise<T | undefined> {
+  const s = await (await db()).get("slots", [caseId, key]);
+  if (!s) return undefined;
+  return (s.isMap ? new Map(s.value as [unknown, unknown][]) : s.value) as T;
+}
+
+export async function deleteCase(caseId: string): Promise<void> {
+  const d = await db();
+  const tx = d.transaction(["cases", "files", "slots"], "readwrite");
+  await tx.objectStore("cases").delete(caseId);
+  const files = tx.objectStore("files");
+  for (const k of await files.index("caseId").getAllKeys(caseId)) await files.delete(k);
+  const slots = tx.objectStore("slots");
+  for (const k of await slots.getAllKeys()) if (k[0] === caseId) await slots.delete(k);
+  await tx.done;
+}
