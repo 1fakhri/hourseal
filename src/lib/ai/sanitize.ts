@@ -17,7 +17,7 @@
 // Values restored from the user's own evidence (a protected span: the scammer's UPI ID, e-mail, phone) are kept;
 // a match that runs past one (a link built around a name) is removed with it.
 // Time: the link, contact and phone scans are linear (hand-written scans for "@" and dotted names, single-class runs,
-// bounded repeats; the spoken " dot " only where a run of spaces or tabs starts). The sentence rules run once per
+// bounded repeats; obfuscated dots on a view with white space collapsed). The sentence rules run once per
 // sentence; each is anchored at the sentence start or has bounded repeats, so they cost at most a constant factor
 // (about 60) per character. The ratio-bound tests (50x benign input, 100k characters of white space among them)
 // cover the pathological shapes.
@@ -36,14 +36,29 @@ type Range = { start: number; end: number };
 
 // " dot " between words is read as a dot only before a common ending ("rbi-refund dot com"), so prose keeps it.
 const SPOKEN_TLD = "com|net|org|in|co|id|info|xyz|online|site|app|io|me|biz|top|live|shop|club";
-// obfuscated dots, each read as "." (one character of the view stands for the whole match). Every repeat is bounded,
-// and the spoken form starts only where a run of spaces or tabs starts ((?<![ \t])), so a long run is scanned once:
-// the old `\s+dot\s+` retried the whole run from each of its positions (quadratic: 100k spaces took 7 s).
+// Obfuscated dots, each read as "." (one character of the view stands for the whole match). They are matched on a
+// view where every run of white space (spaces, tabs, newlines, NBSP, em spaces, any \s) is one space, so the
+// single-space forms below cover any amount of any white space, and no repeat can retry a long run (the old
+// `\s+dot\s+` did, quadratically: 100k spaces took 7 s).
 const DOT_RE = new RegExp(
-  String.raw`\[[ \t]{0,3}\.[ \t]{0,3}\]|\([ \t]{0,3}(?:\.|dot)[ \t]{0,3}\)|\[[ \t]{0,3}dot[ \t]{0,3}\]` +
-    String.raw`|(?<![ \t])[ \t]{1,3}dot[ \t]{1,3}(?=(?:${SPOKEN_TLD})\b)|[\u3002\uff0e\uff61]`,
+  String.raw`\[ ?\. ?\]|\( ?(?:\.|dot) ?\)|\[ ?dot ?\]| dot (?=(?:${SPOKEN_TLD})\b)|[\u3002\uff0e\uff61]`,
   "gi",
 );
+const WS = /\s/;
+
+/** `text` with each run of white space as one space, and the original index of every position of that view. */
+function collapseSpace(text: string): { s: string; at: number[] } {
+  const parts: string[] = [];
+  const at: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (WS.test(text[i])) {
+      if (i > 0 && WS.test(text[i - 1])) continue;
+      parts.push(" ");
+    } else parts.push(text[i]);
+    at.push(i);
+  }
+  return { s: parts.join(""), at };
+}
 // a.m., p.m., e.g., i.e., a.n. (Indonesian "atas nama"), Ph.D. and titles glued to a name ("Mr.Sharma")
 const EXEMPT_ABBR = /^(?:a\.m|p\.m|e\.g|i\.e|a\.n|u\.s|u\.k|ph\.d)$/i;
 const TITLE_HEAD = /^(?:rs|mr|mrs|ms|dr|smt|shri|no|vs|st|etc)$/i;
@@ -63,19 +78,23 @@ const URL_RE = /\b(?:https?|hxxps?|ftp):\/\/\S*|\bwww\.\S*/gi;
 const NAME_RUN_RE = /[a-z0-9.\-]+/gi;
 const LETTERS_END = /\.[a-z]{2,24}$/i;
 
-/** The text with obfuscated dots read as "." and the original index of every position of that view. */
+/**
+ * The text with white space collapsed and obfuscated dots read as ".", and the original index of every position of
+ * that view (both steps compose, so a range in the view maps back to the original text).
+ */
 function dotView(text: string): { s: string; at: number[] } {
+  const c = collapseSpace(text);
   let s = "";
   const at: number[] = [];
   let p = 0;
-  for (const m of text.matchAll(DOT_RE)) {
-    for (let i = p; i < m.index; i++) at.push(i);
-    s += text.slice(p, m.index) + ".";
-    at.push(m.index);
+  for (const m of c.s.matchAll(DOT_RE)) {
+    for (let i = p; i < m.index; i++) at.push(c.at[i]);
+    s += c.s.slice(p, m.index) + ".";
+    at.push(c.at[m.index]);
     p = m.index + m[0].length;
   }
-  for (let i = p; i < text.length; i++) at.push(i);
-  return { s: s + text.slice(p), at };
+  for (let i = p; i < c.s.length; i++) at.push(c.at[i]);
+  return { s: s + c.s.slice(p), at };
 }
 const isAtPart = (c: string | undefined) => c !== undefined && c !== "@" && !/\s/.test(c);
 
