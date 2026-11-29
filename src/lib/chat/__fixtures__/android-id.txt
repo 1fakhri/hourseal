@@ -1,0 +1,11 @@
+12/11/2026 09.30 - Pesan dan panggilan terenkripsi secara end-to-end. Tidak seorang pun di luar chat ini yang dapat membaca atau mendengarkannya.
+12/11/2026 09.41 - Dewi Lestari: Halo, saya mau tanya soal kartu kredit saya.
+12/11/2026 09.43 - CS Bank Nusantara: Selamat pagi Ibu Dewi, kami dari Customer Service Bank Nusantara. Terdeteksi transaksi mencurigakan di kartu Ibu sebesar Rp 12.500.000.
+12/11/2026 09.44 - CS Bank Nusantara: Untuk membatalkan transaksi, mohon kirimkan kode OTP yang masuk ke HP Ibu.
+Jika tidak, kartu akan diblokir hari ini.
+12/11/2026 09.46 - Dewi Lestari: Kode OTP-nya 482915
+12/11/2026 09.51 - CS Bank Nusantara: Baik Bu, mohon transfer biaya verifikasi Rp 2.500.000 ke rekening BCA 0231847562 a.n. PT Verifikasi Aman.
+12/11/2026 09.52 - CS Bank Nusantara: <Media tidak disertakan>
+12/11/2026 10.02 - Dewi Lestari: Sudah saya transfer. Hubungi saya di 0812-3456-7890.
+12/11/2026 10.03 - Dewi Lestari: IMG-20261112-WA0003.jpg (file attached)
+12/11/2026 14.20 - Dewi Lestari: Saldo saya berkurang Rp 15.000.000. Saya baru sadar ini penipuan.
