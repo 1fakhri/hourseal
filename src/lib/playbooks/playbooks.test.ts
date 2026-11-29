@@ -383,7 +383,8 @@ describe("F3: documents never carry UI strings; instructions are Do-this rows", 
     role: "victim" as const,
     tz: "Asia/Jakarta",
     openedAt: "2026-11-20T22:00:00+07:00",
-    timeline: [{ at: "2026-11-20T21:14:00+07:00", actor: "victim", summary: "x" }],
+    timeline: [{ at: "2026-11-20T21:30:00+07:00", actor: "victim", summary: "x" }],
+    chatStart: "2026-11-20T21:14:00+07:00",
   };
   const two = (): ReviewField[] => [
     fld("payment.amount", "2500000", { payIdx: 0 }),
@@ -461,5 +462,44 @@ describe("F3: documents never carry UI strings; instructions are Do-this rows", 
         expect(t).not.toMatch(/Not found|check your receipt|please check/);
       }
     }
+  });
+});
+
+describe("F3 round 1: seal lines in letters", () => {
+  const text = ["Evidence: a tamper-evident copy of my evidence is verifiable at {{verifyUrl}}", "Evidence pack sealed at {{sealedAt}} (independent timestamp)", "", "Yours faithfully,"].join("\n");
+  it("before sealing, the lines are left out (no placeholder text to copy or print)", async () => {
+    const { fillSeal } = await import("./render");
+    const out = fillSeal(text, undefined, "Asia/Kolkata");
+    expect(out).toBe(["", "Yours faithfully,"].join("\n"));
+    expect(out).not.toMatch(/\[|added when you seal|diisi/);
+    const id = fillSeal("Bukti: {{verifyUrl}}\nBukti disegel pada {{sealedAtId}}.\nDemikian.", undefined, "Asia/Jakarta");
+    expect(id).toBe("Demikian.");
+  });
+  it("after sealing, the real link and time (local first, then UTC and the authority)", async () => {
+    const { fillSeal } = await import("./render");
+    const out = fillSeal(text, { verifyUrl: "https://goldenhour-help.vercel.app/verify/abc", tsaTime: "2026-11-29T15:41:16Z", tsa: "FreeTSA" }, "Asia/Kolkata");
+    expect(out).toContain("verifiable at https://goldenhour-help.vercel.app/verify/abc");
+    expect(out).toContain("sealed at 29 Nov 2026, 9:11 PM (15:41 UTC, FreeTSA)");
+  });
+});
+
+describe("F3 round 1: Indonesian dates and the first contact", () => {
+  const idMeta = { country: "id" as const, role: "victim" as const, tz: "Asia/Jakarta", openedAt: "2026-11-30T05:00:00+07:00", chatStart: "2026-11-30T04:19:00+07:00" };
+  const fs = (): ReviewField[] => [
+    fld("payment.amount", "2500000"),
+    fld("payment.time", "2026-11-30T04:51:00+07:00"),
+    fld("suspect.account", "7712 0098 341"),
+    fld("victim.account", "0011223344"),
+  ];
+  it("IASC time fields are in the Indonesian format", () => {
+    const r = renderPlaybook(indonesiaPlaybook, fs(), idMeta);
+    const t = r.forms[0].steps.flatMap((s) => s.fields).find((f) => f.label.startsWith("Waktu Transfer"))!;
+    expect(t.value).toBe("30 Nov 2026, 04.51 WIB");
+  });
+  it("the chronology's first contact is the chat's first message time, not the AI timeline", () => {
+    const l = renderPlaybook(indonesiaPlaybook, fs(), { ...idMeta, timeline: [{ at: "2026-11-30T04:30:00+07:00", actor: "scammer", summary: "x" }] }).letters[0].text;
+    expect(l).toContain("Percakapan dengan pelaku melalui WhatsApp dimulai pada 30 November 2026 pukul 04.19 WIB.");
+    const none = renderPlaybook(indonesiaPlaybook, fs(), { ...idMeta, chatStart: undefined, timeline: [{ at: "2026-11-30T04:30:00+07:00", actor: "scammer", summary: "x" }] }).letters[0].text;
+    expect(none).not.toContain("Percakapan dengan pelaku");
   });
 });

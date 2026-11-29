@@ -3,12 +3,23 @@
 // over and redrawn in the bundled Noto Sans bold. Everything the on-device OCR already reads reliably on the sample
 // (the amount with its rupee sign, the payee, the UTR, the account) stays exactly as it was; the redrawn values are
 // plain digits and letters, which OCR reads in any clean sans.
+//
+// The rows are at fixed positions of the known template (measured from the static files; receiptImage.test.ts checks
+// them against the PNGs), so no pixel is read back: colour management (Safari, iOS) cannot move them. If anything
+// fails, the static sample is used as it is, so the demo never breaks.
 import type { DemoReceipt } from "./timeline";
 
 const PAD_X = 44;
 const FAMILY = "GH Receipt";
-let fontReady: Promise<string> | null = null;
 
+/** The y of each row's bottom rule in the static samples (scripts/make-demo-receipt.mjs, make-demo-files.mjs). */
+export const RECEIPT_RULES: Record<string, number[]> = {
+  "in-receipt.png": [399, 459, 519, 579, 639],
+  "id-receipt-1.png": [315, 375, 435, 495, 555],
+  "id-receipt-2.png": [315, 375, 435, 495, 555],
+};
+
+let fontReady: Promise<string> | null = null;
 function loadFont(): Promise<string> {
   fontReady ??= (async () => {
     try {
@@ -22,42 +33,26 @@ function loadFont(): Promise<string> {
   return fontReady;
 }
 
-async function loadImage(src: string): Promise<HTMLImageElement> {
-  const img = new Image();
-  img.decoding = "async";
-  img.src = src;
-  await img.decode();
-  return img;
+async function staticReceipt(name: string): Promise<Blob> {
+  const res = await fetch(`/demo/${name}`);
+  if (!res.ok) throw new Error("demo file missing");
+  return res.blob();
 }
 
-/** The y of each row's bottom border: the light grey rule across the whole row (grey at the left, middle and right). */
-function rowBorders(ctx: CanvasRenderingContext2D, width: number, height: number): number[] {
-  const cols = [PAD_X + 4, Math.round(width / 2), width - PAD_X - 4].map((x) => ctx.getImageData(x, 0, 1, height).data);
-  const grey = (d: Uint8ClampedArray, y: number) => {
-    const [r, g, b] = [d[y * 4], d[y * 4 + 1], d[y * 4 + 2]];
-    return r > 215 && r < 240 && Math.abs(r - g) < 4 && Math.abs(r - b) < 4;
-  };
-  const ys: number[] = [];
-  for (let y = 0; y < height; y++) {
-    if (cols.every((d) => grey(d, y)) && (ys.length === 0 || y - ys[ys.length - 1] > 4)) ys.push(y);
-  }
-  return ys;
-}
-
-export async function drawReceipt(r: DemoReceipt): Promise<Blob> {
-  const [family, img] = await Promise.all([loadFont(), loadImage(`/demo/${r.name}`)]);
+async function redraw(r: DemoReceipt, sample: Blob): Promise<Blob> {
+  const rules = RECEIPT_RULES[r.name];
+  if (!rules || rules.length !== r.rows.length) throw new Error("demo receipt layout");
+  const [family, bitmap] = await Promise.all([loadFont(), createImageBitmap(sample)]);
   const canvas = document.createElement("canvas");
-  canvas.width = img.naturalWidth;
-  canvas.height = img.naturalHeight;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-  ctx.drawImage(img, 0, 0);
-
-  const borders = rowBorders(ctx, canvas.width, canvas.height);
-  if (borders.length !== r.rows.length) throw new Error("demo receipt layout");
-  const rowH = borders[1] - borders[0];
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("no canvas");
+  ctx.drawImage(bitmap, 0, 0);
+  const rowH = rules[1] - rules[0];
   for (const i of r.changed) {
-    const top = (i === 0 ? borders[0] - rowH : borders[i - 1]) + 2;
-    const bottom = borders[i] - 1;
+    const top = (i === 0 ? rules[0] - rowH : rules[i - 1]) + 2;
+    const bottom = rules[i] - 1;
     // the value sits on the right; the label on the left is kept as it is
     const x0 = Math.round(canvas.width * 0.42);
     ctx.fillStyle = "#ffffff";
@@ -69,4 +64,14 @@ export async function drawReceipt(r: DemoReceipt): Promise<Blob> {
     ctx.fillText(r.rows[i][1], canvas.width - PAD_X, Math.round((top + bottom) / 2) + 1);
   }
   return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("receipt image"))), "image/png"));
+}
+
+/** This case's receipt; the static sample when it cannot be drawn (the case keeps its own payment time). */
+export async function drawReceipt(r: DemoReceipt): Promise<Blob> {
+  const sample = await staticReceipt(r.name);
+  try {
+    return await redraw(r, sample);
+  } catch {
+    return sample;
+  }
 }

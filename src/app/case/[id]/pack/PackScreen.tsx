@@ -85,7 +85,7 @@ async function sealCase(c: LocalCase, data: CaseData, onStep: (n: number) => voi
     throw new SealFail(msg);
   }
   const s = (await res.json()) as { slug: string; tsa: string; tsaTime: string; tsr: string; version: number; packId: string };
-  const meta = caseMetaOf(c, data.extraction, data.map);
+  const meta = caseMetaOf(c, data.extraction, data.map, data.chat);
   const record: PackRecord = {
     version: s.version,
     packId: s.packId,
@@ -227,7 +227,7 @@ function Certificate({ c, data, pack, justSealed = false }: { c: LocalCase; data
     try {
       const { buildPdf } = await import("@/lib/pack/pdf");
       const blob = await buildPdf({
-        caseMeta: caseMetaOf(c, data.extraction, data.map),
+        caseMeta: caseMetaOf(c, data.extraction, data.map, data.chat),
         rendered: pack.rendered,
         files,
         manifest: pack.manifest,

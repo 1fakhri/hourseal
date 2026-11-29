@@ -193,7 +193,12 @@ export const en = {
       done: "I've called 1930",
       doneNote: "Tap this after the call so we can count your 24 hours.",
       called: "You called 1930 at {time}.",
-      calledNext: "Next: add your evidence so your portal answers are ready.",
+      calledNext: {
+        evidence: "Next: add your evidence so your portal answers are ready.",
+        review: "Next: check what we found so your portal answers are ready.",
+        report: "Next: copy your answers into cybercrime.gov.in, then seal your evidence.",
+        sealed: "Next: send the letter to your bank and register on cybercrime.gov.in.",
+      },
       undo: "Undo",
     },
     iasc: {
@@ -528,6 +533,7 @@ export const en = {
       building: "Making the PDF…",
       pdfError: "We couldn't make the PDF on this phone. Copy the letter instead.",
       needsTitle: "Needs you before you send it",
+      needsSeal: "the verify link (seal your evidence pack first; it is added then)",
       needsBody: "Fill in the blanks (____) in the letter:",
       afterSeal: "The verify link and sealed time are added after you seal your evidence pack.",
       sealed: "The verify link and sealed time come from your sealed pack.",

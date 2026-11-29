@@ -55,7 +55,7 @@ export function fillSeal(text: string, pack: PackRecord | undefined, tz: string)
 function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: CaseData }) {
   const router = useRouter();
   const fields = data.fields!;
-  const meta = useMemo(() => caseMetaOf(c, data.extraction, data.map), [c, data.extraction, data.map]);
+  const meta = useMemo(() => caseMetaOf(c, data.extraction, data.map, data.chat), [c, data.extraction, data.map, data.chat]);
   const rendered = useMemo(() => renderPlaybook(c.country === "in" ? indiaPlaybook : indonesiaPlaybook, fields, meta), [c.country, fields, meta]);
   const pack = currentPack(data);
   const sealedCurrent = c.status === "sealed" && !!pack;
@@ -89,7 +89,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           title={l.title}
           text={fillSeal(l.text, pack, c.tz)}
           note={(pack ? p.letter.sealed : p.letter.afterSeal) + (amountNote ? ` ${amountNote}` : "")}
-          needs={l.needs}
+          needs={pack ? l.needs : [...l.needs, p.letter.needsSeal]}
           lang={l.lang}
           file={l.id}
         />

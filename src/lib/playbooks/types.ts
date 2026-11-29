@@ -63,6 +63,7 @@ export type CaseMeta = {
   openedAt: string; // ISO
   scamAt?: string; // ISO
   calledAt?: string; // ISO: set when the user taps "I've called 1930"
+  chatStart?: string; // ISO: the first message of the WhatsApp export (a fact from the chat, not AI wording)
   timeline?: TimelineEvent[]; // from the extraction
 };
 

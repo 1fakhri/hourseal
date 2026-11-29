@@ -105,7 +105,7 @@ function CallPanel({ c, update }: { c: LocalCase; update: CaseUpdate }) {
         <CheckCircle size={24} aria-hidden="true" className="mt-0.5 shrink-0 text-ok" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <p className="font-medium text-ink">{fmt(h.call1930.called, { time: formatCaseTime(c.calledAt, c.tz) })}</p>
-          <p className="text-small text-ink-secondary">{h.call1930.calledNext}</p>
+          <p className="text-small text-ink-secondary">{h.call1930.calledNext[c.status]}</p>
           {saveError && (
             <p role="alert" className="text-small font-medium text-mismatch">
               {h.saveError}

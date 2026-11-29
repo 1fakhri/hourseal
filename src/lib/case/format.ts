@@ -125,6 +125,21 @@ function idParts(ms: number, tz: string) {
   return { date: `${Number(p.day)} ${ID_MONTHS[Number(p.month) - 1]} ${p.year}`, clock: `${p.hour}.${p.minute}` };
 }
 
+const ID_MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+
+/** "30 Nov 2026, 04.51 WIB" in the case's zone: the short Indonesian form for IASC's fields. */
+export function formatWhenIdShort(value: string, tz: string): string {
+  const ms = msOf(value, tz);
+  if (ms === null) return value;
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(new Date(ms))
+      .map((x) => [x.type, x.value]),
+  ) as Record<string, string>;
+  const zone = ID_ZONE[tz];
+  return `${Number(p.day)} ${ID_MONTHS_SHORT[Number(p.month) - 1]} ${p.year}, ${p.hour}.${p.minute}${zone ? ` ${zone}` : ""}`;
+}
+
 /** "20 November 2026" in the case's zone (Indonesian). */
 export function formatDateId(value: string, tz: string): string {
   const ms = msOf(value, tz);

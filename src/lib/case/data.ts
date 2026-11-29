@@ -115,7 +115,8 @@ export function currentPack(d: Pick<CaseData, "files" | "packs">): PackRecord | 
   return [...last.fileIds].sort().join(",") === now ? last : undefined;
 }
 
-export function caseMetaOf(c: LocalCase, extraction: ExtractionSlot | undefined, map: TokenMap): CaseMeta {
+export function caseMetaOf(c: LocalCase, extraction: ExtractionSlot | undefined, map: TokenMap, chat?: ChatSlot): CaseMeta {
+  const first = chat?.messages.find((m) => !m.system)?.at;
   return {
     country: c.country,
     role: c.role,
@@ -123,6 +124,7 @@ export function caseMetaOf(c: LocalCase, extraction: ExtractionSlot | undefined,
     openedAt: c.openedAt,
     ...(c.scamAt ? { scamAt: c.scamAt } : {}),
     ...(c.calledAt ? { calledAt: c.calledAt } : {}),
+    ...(first ? { chatStart: first } : {}),
     ...(extraction
       ? { timeline: displayTimeline(extraction.result, map).events.map((e) => ({ at: e.at, actor: e.actor, summary: e.summary })) }
       : {}),

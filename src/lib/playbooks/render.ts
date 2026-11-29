@@ -3,7 +3,7 @@
 // marked `missing` (the screen says what to do), and a document gets a blank line (BLANK) and lists what it
 // needs in `needs`, shown above it.
 import { formatMoney, parseTime } from "@/lib/checks/crossChecks";
-import { formatClock, formatDateId, formatWhen, formatWhenId } from "@/lib/case/format";
+import { formatClock, formatDateId, formatWhen, formatWhenId, formatWhenIdShort } from "@/lib/case/format";
 import type { FieldKey, ReviewField } from "@/lib/review/buildFields";
 import { deadline } from "./deadlines";
 import type {
@@ -172,7 +172,8 @@ function pickG(ctx: Ctx, key: string): { list: ReviewField[]; guess: boolean; am
 const money = (v: string, ctx: Ctx) => formatMoney(v, ctx.meta.country);
 const show = (f: ReviewField, ctx: Ctx, fmt?: string): string => {
   if (f.key === "payment.amount") return money(f.value, ctx);
-  if (f.key === "payment.time") return fmtTime(f.value, ctx.meta, fmt === "clock" ? "clock" : "full");
+  if (f.key === "payment.time")
+    return ctx.meta.country === "id" && fmt !== "clock" ? formatWhenIdShort(f.value, ctx.meta.tz) : fmtTime(f.value, ctx.meta, fmt === "clock" ? "clock" : "full");
   return f.value;
 };
 const unresolved = (f?: ReviewField) => !!f && f.status === "mismatch" && !f.confirmed;
@@ -258,10 +259,9 @@ function token(name: string, star: boolean, fmt: string | undefined, ctx: Ctx, a
     return ctx.by.get("scam.timeline")?.[0]?.value.trim() || null;
   }
   if (name === "meta.firstContact") {
-    // when the chat with the scammer began: the earliest event time (a fact from the chat, not AI wording)
-    const ms = (ctx.meta.timeline ?? []).map((e) => parseTime(e.at, ctx.meta.tz)).filter((x): x is number => x !== null);
-    if (!ms.length) return null;
-    return `Percakapan dengan pelaku melalui WhatsApp dimulai pada ${formatWhenId(new Date(Math.min(...ms)).toISOString(), ctx.meta.tz)}.`;
+    // when the chat with the scammer began: the WhatsApp export's first message (a fact, not AI wording)
+    if (!ctx.meta.chatStart) return null;
+    return `Percakapan dengan pelaku melalui WhatsApp dimulai pada ${formatWhenId(ctx.meta.chatStart, ctx.meta.tz)}.`;
   }
   if (name === "scam.type" && fmt === "id") {
     const code = ctx.by.get("scam.type")?.[0]?.code;
@@ -465,14 +465,17 @@ export function renderPlaybook(pb: Playbook, all: ReviewField[], meta: CaseMeta)
 /** A sealed pack's details for a document's {{verifyUrl}} / {{sealedAt}} / {{sealedAtId}}. */
 export type SealFill = { verifyUrl: string; tsaTime: string; tsa: string };
 
+const SEAL_LINE = /\{\{(?:verifyUrl|sealedAt|sealedAtId)\}\}/;
+
 /**
- * Fills a document's seal placeholders: from the sealed pack, or before sealing with a plain note in the document's
- * language. Local time first; the UTC time and the authority follow in brackets.
+ * Fills a document's seal placeholders from the sealed pack: local time first, then the UTC time and the authority.
+ * Before sealing, the lines that carry them are left out (no placeholder text to copy or print); the screen lists the
+ * verify link under "Needs you" instead.
  */
 export function fillSeal(text: string, seal: SealFill | undefined, tz: string): string {
+  if (!seal) return text.split("\n").filter((l) => !SEAL_LINE.test(l)).join("\n");
   const utc = (iso: string) => `${new Date(iso).toISOString().slice(11, 16)} UTC`;
-  const en = seal ? `${formatWhen(seal.tsaTime, tz)} (${utc(seal.tsaTime)}, ${seal.tsa})` : "[added when you seal]";
-  const id = seal ? `${formatWhenId(seal.tsaTime, tz)} (${utc(seal.tsaTime)}, ${seal.tsa})` : "[diisi saat bukti disegel]";
-  const url = seal ? seal.verifyUrl : text.includes("{{sealedAtId}}") ? "[tautan diisi saat bukti disegel]" : "[verify link: added when you seal]";
-  return text.replaceAll("{{verifyUrl}}", url).replaceAll("{{sealedAtId}}", id).replaceAll("{{sealedAt}}", en);
+  const en = `${formatWhen(seal.tsaTime, tz)} (${utc(seal.tsaTime)}, ${seal.tsa})`;
+  const id = `${formatWhenId(seal.tsaTime, tz)} (${utc(seal.tsaTime)}, ${seal.tsa})`;
+  return text.replaceAll("{{verifyUrl}}", seal.verifyUrl).replaceAll("{{sealedAtId}}", id).replaceAll("{{sealedAt}}", en);
 }
