@@ -250,8 +250,16 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
         <h2>What this proves, and what it doesn&apos;t</h2>
         <div className="grid gap-5 md:grid-cols-2">
           <div className="flex flex-col gap-2">
-            <p className="flex items-center gap-2 font-medium text-ok">
-              <CheckCircle size={20} aria-hidden="true" /> It proves
+            <p
+              data-testid="proves-heading"
+              className={cn("flex items-center gap-2 font-medium", stamp.state === "ok" ? "text-ok" : "text-ink-muted")}
+            >
+              {stamp.state === "ok" ? (
+                <CheckCircle size={20} aria-hidden="true" />
+              ) : (
+                <WarningOctagon size={20} aria-hidden="true" />
+              )}{" "}
+              It proves
             </p>
             {stamp.state === "ok" ? (
               <p className="text-small">
@@ -333,8 +341,12 @@ function TimestampPanel({ pack, stamp }: { pack: PublicPack; stamp: Stamp }) {
       )}
 
       <p className="text-small text-ink-secondary">
-        A timestamp authority is an independent service that signs the exact time it received a fingerprint. The signature
-        was checked in your browser.
+        A timestamp authority is an independent service that signs the exact time it received a fingerprint.{" "}
+        {stamp.state === "ok"
+          ? "The signature was checked in your browser."
+          : stamp.state === "failed"
+            ? "We checked the signature in your browser and it did not verify."
+            : "Checking the signature in your browser…"}
       </p>
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-ink-muted">
         <span>Version {pack.version}</span>

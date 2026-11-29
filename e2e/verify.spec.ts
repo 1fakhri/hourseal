@@ -68,6 +68,8 @@ test('shows the TSA time and name and the "What this proves / what it doesn\'t" 
   await page.goto(`/verify/${v1.slug}`);
   await expect(page.getByRole("heading", { name: "Check sealed evidence" })).toBeVisible();
   await expect(page.getByText("Timestamp confirmed")).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("proves-heading")).toHaveClass(/text-ok/);
+  await expect(page.getByText("The signature was checked in your browser")).toBeVisible();
   await expect(page.getByTestId("tsa-time")).toHaveText(utcText(v1.tsaTime));
   await expect(page.getByTestId("tsa-name")).toHaveText(/^(FreeTSA|DigiCert) — an independent timestamp authority$/);
   await expect(page.getByTestId("tsa-cn")).toHaveText(v1.tsa);
@@ -106,6 +108,10 @@ test("a record whose timestamp does not verify shows no green rows and no unveri
   await expect(page.getByText("Not confirmed — the timestamp could not be verified")).toBeVisible();
   await expect(page.getByText(utcText(v3.tsaTime))).toHaveCount(0);
   await expect(page.getByTestId("tsa-name")).toHaveCount(0);
+  await expect(page.getByTestId("proves-heading")).not.toHaveClass(/text-ok/);
+  await expect(page.getByTestId("proves-heading").locator("svg")).toHaveCount(1);
+  await expect(page.getByText("it did not verify")).toBeVisible();
+  await expect(page.getByText("The signature was checked in your browser")).toHaveCount(0);
 });
 
 test("a file that cannot be hashed is not reported as different", async ({ page }) => {
