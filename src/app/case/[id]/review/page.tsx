@@ -2,22 +2,22 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { t } from "@/i18n";
 import { CaseLayout, CaseSkeleton, ClockSkeleton } from "@/components/case/CaseChrome";
-import { ComingNext } from "@/components/case/ComingNext";
+import { ReviewScreen } from "./ReviewScreen";
 
-// Placeholder until Task 10b builds this step; keeps the progress-rail links from 404ing.
-export const metadata: Metadata = { title: t.caseHome.comingNext.titles.review, robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: t.review.title, robots: { index: false, follow: false } };
 
+// The case and its files live on this device (IndexedDB): the server renders the shell; the client does the rest.
 export default function Page({ params }: PageProps<"/case/[id]/review">) {
   return (
     <Suspense
       fallback={
-        <CaseLayout clock={<ClockSkeleton />}>
+        <CaseLayout clock={<ClockSkeleton />} wide>
           <CaseSkeleton />
         </CaseLayout>
       }
     >
       {params.then(({ id }) => (
-        <ComingNext id={id} step="review" />
+        <ReviewScreen id={id} />
       ))}
     </Suspense>
   );

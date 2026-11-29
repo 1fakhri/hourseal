@@ -12,19 +12,27 @@ export type CaseUpdate = (next: LocalCase) => Promise<void>;
  * Loads the case from this device and renders the case layout around it: the golden-hour clock in the sticky
  * header, the demo ribbon for demo cases, and every state (loading, not on this device, storage error).
  */
-export function CaseFrame({ id, children }: { id: string; children: (c: LocalCase, update: CaseUpdate) => ReactNode }) {
+export function CaseFrame({
+  id,
+  wide = false,
+  children,
+}: {
+  id: string;
+  wide?: boolean;
+  children: (c: LocalCase, update: CaseUpdate) => ReactNode;
+}) {
   const lc = useLocalCase(id);
 
   if (lc.state === "ready") {
     const c = lc.c;
     return (
-      <CaseLayout clock={<GoldenClock since={c.scamAt ?? c.openedAt} paid={Boolean(c.scamAt)} />} ribbon={c.isDemo ? <DemoRibbon /> : null}>
+      <CaseLayout wide={wide} clock={<GoldenClock since={c.scamAt ?? c.openedAt} paid={Boolean(c.scamAt)} />} ribbon={c.isDemo ? <DemoRibbon /> : null}>
         {children(c, lc.update)}
       </CaseLayout>
     );
   }
   return (
-    <CaseLayout clock={lc.state === "loading" ? <ClockSkeleton /> : null}>
+    <CaseLayout wide={wide} clock={lc.state === "loading" ? <ClockSkeleton /> : null}>
       {lc.state === "loading" ? <CaseSkeleton /> : lc.state === "missing" ? <MissingCase /> : <CaseLoadError onRetry={lc.retry} />}
     </CaseLayout>
   );

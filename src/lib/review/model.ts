@@ -262,7 +262,10 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
       if (r && f) r.fields[o.key] = { value: o.value, ...(f.bbox ? { bbox: f.bbox } : {}), conf: 100 };
     }
   }
-  x.suspects = x.suspects.filter((s) => !state.removed.includes(s.token));
+  // a token that is a payment's reference (a long receipt reference number is tokenized as ACC) is not a
+  // suspect account, whatever the model listed
+  const refs = new Set(x.payments.map((p) => p.refToken).filter((t): t is string => !!t));
+  x.suspects = x.suspects.filter((s) => !state.removed.includes(s.token) && !(refs.has(s.token) && s.kind === "ACC" && !x.payments.some((p) => p.toToken === s.token)));
 
   const built = buildFieldsForReceipts(x, receipts, map, inputs.opts);
 

@@ -1,0 +1,766 @@
+"use client";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import {
+  ArrowRight,
+  CaretDown,
+  ChatsCircle,
+  FileArrowUp,
+  Flask,
+  Lock,
+  Receipt,
+  SealCheck,
+  ShieldCheck,
+  Trash,
+  X,
+} from "@phosphor-icons/react/dist/ssr";
+import { fmt, t } from "@/i18n";
+import { buildAiRequest } from "@/lib/ai/request";
+import { ExtractionResult } from "@/lib/ai/schema";
+import { sha256Hex } from "@/lib/evidence/hash";
+import {
+  extractionCurrent,
+  orderedReceipts,
+  type CaseData,
+  type ChatSlot,
+  type ExtractionSlot,
+  type ReceiptSlot,
+} from "@/lib/case/data";
+import { asFile, checkImage, classify, foundKeys, mimeOf, readChat, readReceipt } from "@/lib/case/evidence";
+import { applyReview, emptyReviewState } from "@/lib/review/model";
+import { saveFields } from "@/lib/review/store";
+import { addFile, deleteFile, saveJson, type LocalCase, type LocalFile } from "@/lib/store/db";
+import { OfflineError, postApi } from "@/lib/supabase/api";
+import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
+import { AiSeesPanel } from "@/components/case/AiSeesPanel";
+import { useHydrated } from "@/components/case/hooks";
+import { DataError, Notice, Skeleton, StepHeader, StepList, useCaseData } from "@/components/case/step";
+import { Button } from "@/ui/Button";
+import { ButtonLink } from "@/ui/ButtonLink";
+import { Panel } from "@/ui/Panel";
+import { cn } from "@/ui/cn";
+
+const e = t.evidence;
+
+export function EvidenceScreen({ id }: { id: string }) {
+  return <CaseFrame id={id}>{(c, update) => <Evidence c={c} update={update} />}</CaseFrame>;
+}
+
+function Evidence({ c, update }: { c: LocalCase; update: CaseUpdate }) {
+  const d = useCaseData(c.id);
+  return (
+    <>
+      <StepHeader c={c} title={e.title} lead={e.lead} />
+      {d.state === "loading" && <Skeleton label={t.step.loading} blocks={["h-36", "h-48", "h-24"]} />}
+      {d.state === "error" && <DataError onRetry={d.retry} />}
+      {d.state === "ready" && <Loaded key={d.version} c={c} update={update} initial={d.data} />}
+    </>
+  );
+}
+
+type Err = { id: number; text: string };
+type Progress = { step: number; failed?: boolean };
+
+const human = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+const why = (x: unknown) => (x instanceof Error && x.message ? x.message : "unknown error");
+
+function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; initial: CaseData }) {
+  const router = useRouter();
+  const [data, setData] = useState(initial);
+  const ref = useRef(initial);
+  const [reading, setReading] = useState<Set<string>>(new Set());
+  const [errors, setErrors] = useState<Err[]>([]);
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const [apiError, setApiError] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  const errId = useRef(1);
+  const caseRef = useRef(c);
+  useEffect(() => {
+    caseRef.current = c;
+  }, [c]);
+
+  const mutate = (f: (d: CaseData) => CaseData) => {
+    ref.current = f(ref.current);
+    setData(ref.current);
+    return ref.current;
+  };
+  const fail = (text: string) => setErrors((xs) => [...xs, { id: errId.current++, text }]);
+  const markReading = (fid: string, on: boolean) =>
+    setReading((s) => {
+      const n = new Set(s);
+      if (on) n.add(fid);
+      else n.delete(fid);
+      return n;
+    });
+  /** Any change to the files sends the case back to this step (the extraction no longer matches them). */
+  const backToEvidence = async () => {
+    if (caseRef.current.status !== "evidence") await update({ ...caseRef.current, status: "evidence" }).catch(() => {});
+  };
+
+  async function add(file: File) {
+    const kind = classify(file);
+    if (!kind) return fail(fmt(e.errors.notSupported, { name: file.name }));
+    if (kind === "receipt") {
+      try {
+        checkImage(file);
+      } catch (x) {
+        return fail(fmt(e.errors.read, { name: file.name, why: why(x) }));
+      }
+    }
+    let sha256: string;
+    try {
+      sha256 = await sha256Hex(file);
+    } catch (x) {
+      return fail(fmt(e.errors.read, { name: file.name, why: why(x) }));
+    }
+    if (ref.current.files.some((f) => f.sha256 === sha256)) return fail(fmt(e.errors.duplicate, { name: file.name }));
+    const lf: LocalFile = {
+      id: crypto.randomUUID(),
+      caseId: c.id,
+      kind,
+      name: file.name,
+      mime: mimeOf(file, kind),
+      size: file.size,
+      sha256,
+      blob: file,
+      addedAt: new Date().toISOString(),
+    };
+    try {
+      await addFile(lf);
+    } catch {
+      return fail(fmt(e.errors.storage, { name: file.name }));
+    }
+    mutate((d) => ({ ...d, files: [...d.files, lf] }));
+    await backToEvidence();
+    markReading(lf.id, true);
+    try {
+      if (kind === "chat_export") {
+        let slot: ChatSlot;
+        try {
+          slot = await readChat(file, lf.id, c.tz);
+        } catch (x) {
+          await deleteFile(lf.id).catch(() => {});
+          mutate((d) => ({ ...d, files: d.files.filter((f) => f.id !== lf.id) }));
+          return fail(fmt(e.errors.read, { name: file.name, why: why(x) }));
+        }
+        if (!slot.messages.some((m) => !m.system)) {
+          await deleteFile(lf.id).catch(() => {});
+          mutate((d) => ({ ...d, files: d.files.filter((f) => f.id !== lf.id) }));
+          return fail(fmt(e.errors.noMessages, { name: file.name }));
+        }
+        const prev = ref.current.chat?.victim;
+        if (prev !== undefined && (prev === "" || slot.senders.includes(prev))) slot.victim = prev;
+        const next = mutate((d) => ({ ...d, chat: slot }));
+        await saveJson(c.id, "chat", next.chat);
+      } else {
+        let slot: ReceiptSlot;
+        try {
+          slot = await readReceipt(file, lf.id, c.country);
+        } catch {
+          slot = {
+            fileId: lf.id,
+            fields: { amount: null, currency: null, time: null, ref: null, payee: null, payer: null, bank: null, account: null, payeeName: null },
+            width: 1,
+            height: 1,
+            failed: true,
+          };
+        }
+        const next = mutate((d) => ({ ...d, receipts: [...d.receipts.filter((r) => r.fileId !== lf.id), slot] }));
+        await saveJson(c.id, "receipts", next.receipts);
+      }
+    } catch {
+      fail(fmt(e.errors.storage, { name: file.name }));
+    } finally {
+      markReading(lf.id, false);
+    }
+  }
+
+  async function addAll(list: FileList | File[]) {
+    setApiError(null);
+    setNotice("");
+    // chats first, so receipts are read with the chat already known
+    const files = Array.from(list).sort((a, b) => Number(classify(b) === "chat_export") - Number(classify(a) === "chat_export"));
+    await Promise.all(files.map((f) => add(f)));
+  }
+
+  async function remove(f: LocalFile) {
+    try {
+      await deleteFile(f.id);
+    } catch {
+      return fail(fmt(e.errors.storage, { name: f.name }));
+    }
+    const next = mutate((d) => ({
+      ...d,
+      files: d.files.filter((x) => x.id !== f.id),
+      receipts: d.receipts.filter((r) => r.fileId !== f.id),
+      chat: d.chat?.fileId === f.id ? undefined : d.chat,
+    }));
+    await Promise.all([saveJson(c.id, "receipts", next.receipts), saveJson(c.id, "chat", next.chat ?? null)]).catch(() => {});
+    await backToEvidence();
+    setNotice(fmt(e.files.removed, { name: f.name }));
+  }
+
+  async function chooseOrder(order: "dmy" | "mdy") {
+    const chat = ref.current.chat;
+    const file = ref.current.files.find((f) => f.id === chat?.fileId);
+    if (!chat || !file) return;
+    try {
+      const slot = await readChat(asFile(file), file.id, c.tz, order);
+      slot.victim = chat.victim;
+      const next = mutate((d) => ({ ...d, chat: slot }));
+      await saveJson(c.id, "chat", next.chat);
+    } catch (x) {
+      fail(fmt(e.errors.read, { name: file.name, why: why(x) }));
+    }
+  }
+
+  async function chooseVictim(name: string) {
+    const next = mutate((d) => (d.chat ? { ...d, chat: { ...d.chat, victim: name } } : d));
+    await saveJson(c.id, "chat", next.chat).catch(() => fail(t.step.saveError));
+  }
+
+  // exactly what will be sent: built from a copy of the case's token map
+  const receipts = useMemo(() => orderedReceipts(data).filter((r) => !r.failed), [data]);
+  const preview = useMemo(() => {
+    const chat = data.chat;
+    if (!chat && !receipts.length) return null;
+    const map = new Map(data.map);
+    const req = buildAiRequest({
+      caseId: c.id,
+      country: c.country,
+      messages: chat?.messages ?? [],
+      senders: chat?.senders ?? [],
+      receipts: receipts.map((r) => r.fields),
+      victim: chat?.victim || undefined,
+      map,
+    });
+    return { ...req, map };
+  }, [data.chat, data.map, receipts, c.id, c.country]);
+
+  const busy = reading.size > 0;
+  const needsOrder = !!data.chat?.ambiguous && !data.chat.orderChosen;
+  const hasInput = !!data.chat || receipts.length > 0 || data.receipts.length > 0;
+  const blocked = !hasInput ? e.extract.needs : busy ? e.extract.waitOcr : needsOrder ? e.extract.chooseOrder : null;
+  const current = extractionCurrent(data);
+  const stale = !!data.extraction && !current;
+
+  async function extract() {
+    if (blocked || progress) return;
+    setApiError(null);
+    const t0 = clock();
+    try {
+      setProgress({ step: 0 }); // receipts are read as they are added; nothing left to wait for here
+      setProgress({ step: 1 });
+      const map = new Map(ref.current.map);
+      const chat = ref.current.chat;
+      const rs = orderedReceipts(ref.current).filter((r) => !r.failed);
+      const req = buildAiRequest({
+        caseId: c.id,
+        country: c.country,
+        messages: chat?.messages ?? [],
+        senders: chat?.senders ?? [],
+        receipts: rs.map((r) => r.fields),
+        victim: chat?.victim || undefined,
+        map,
+      });
+      await saveJson(c.id, "tokenMap", map);
+      setProgress({ step: 2 });
+      let res: Response;
+      try {
+        res = await postApi("/api/extract", req.body);
+      } catch (x) {
+        throw new ApiFail(x instanceof OfflineError ? e.api.offline : e.api.busy);
+      }
+      if (!res.ok) {
+        const msg = { 401: e.api.session, 403: e.api.forbidden, 413: e.api.tooLarge, 429: e.api.slow, 400: e.api.bad }[res.status] ?? e.api.busy;
+        throw new ApiFail(msg);
+      }
+      const parsed = ExtractionResult.safeParse(await res.json().catch(() => null));
+      if (!parsed.success) throw new ApiFail(e.api.busy);
+      setProgress({ step: 3 });
+      const slot: ExtractionSlot = {
+        result: parsed.data,
+        at: new Date().toISOString(),
+        ms: Math.round(clock() - t0),
+        windowed: req.chat.windowed,
+        kept: req.chat.kept,
+        total: req.chat.total,
+        fileIds: ref.current.files.map((f) => f.id),
+      };
+      const review = emptyReviewState();
+      const view = applyReview(
+        { x: slot.result, receipts: rs.map((r) => ({ fileId: r.fileId, fields: r.fields })), map, opts: { tz: c.tz, country: c.country, messages: chat?.messages ?? [] } },
+        review,
+      );
+      await saveJson(c.id, "extraction", slot);
+      await saveJson(c.id, "review", review);
+      await saveFields(c.id, view.fields);
+      mutate((d) => ({ ...d, extraction: slot, map, review, fields: view.fields }));
+      await update({ ...caseRef.current, status: "review" });
+      router.push(`/case/${c.id}/review`);
+      setProgress(null); // the router may keep this screen for Back: it then shows "Check what we found"
+    } catch (x) {
+      setProgress((p) => (p ? { ...p, failed: true } : p));
+      setApiError(x instanceof ApiFail ? x.message : t.step.saveError);
+    }
+  }
+
+  const chatFile = data.chat?.fileId;
+  const sealedIn = (fid: string) => data.packs.find((p) => p.fileIds.includes(fid))?.version;
+
+  return (
+    <>
+      <Consent />
+
+      {errors.length > 0 && (
+        <ul className="flex flex-col gap-2" aria-label="Problems with your files">
+          {errors.map((x) => (
+            <li key={x.id}>
+              <Notice
+                tone="mismatch"
+                alert
+                action={
+                  <Button variant="ghost" className="shrink-0 self-end px-3 sm:self-start" onClick={() => setErrors((xs) => xs.filter((y) => y.id !== x.id))}>
+                    <X size={20} aria-hidden="true" />
+                    {e.errors.dismiss}
+                  </Button>
+                }
+              >
+                {x.text}
+              </Notice>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <DropZone onFiles={addAll} compact={data.files.length > 0} demo={c.isDemo ? c.country : null} />
+
+      <p role="status" className="sr-only">
+        {notice}
+      </p>
+
+      {data.files.length > 0 && (
+        <section aria-labelledby="files-title" className="flex flex-col gap-3">
+          <h2 id="files-title">{e.files.title}</h2>
+          <ul aria-label={e.files.title} className="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
+            {data.files.map((f) => (
+              <FileRow
+                key={f.id}
+                f={f}
+                reading={reading.has(f.id)}
+                chat={f.id === chatFile ? data.chat : undefined}
+                receipt={data.receipts.find((r) => r.fileId === f.id)}
+                unused={f.kind === "chat_export" && f.id !== chatFile}
+                sealed={sealedIn(f.id)}
+                onRemove={() => remove(f)}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {data.chat && needsOrder && <DateOrder chat={data.chat} onChoose={chooseOrder} />}
+      {data.chat && <VictimPicker chat={data.chat} role={c.role} onChoose={chooseVictim} />}
+
+      {preview && (
+        <AiSeesPanel
+          chat={preview.body.chat}
+          receipt={preview.body.receipt as Record<string, string>}
+          map={preview.map}
+          windowed={preview.chat.windowed ? { kept: preview.chat.kept, total: preview.chat.total } : undefined}
+          receiptCount={receipts.length}
+        />
+      )}
+
+      <section aria-labelledby="extract-title" className="flex flex-col gap-4">
+        <h2 id="extract-title" className="sr-only">
+          {e.extract.cta}
+        </h2>
+        {progress && (
+          <Panel>
+            <StepList
+              label={e.extract.progressLabel}
+              steps={e.extract.steps}
+              current={progress.step}
+              failed={progress.failed}
+              states={{ done: e.extract.done, current: e.extract.current, upcoming: e.extract.upcoming }}
+            />
+          </Panel>
+        )}
+        {apiError && (
+          <Notice tone="mismatch" alert>
+            {apiError}
+          </Notice>
+        )}
+        {current && !progress ? (
+          <>
+            <Notice tone="info">{e.extract.ready}</Notice>
+            <ButtonLink href={`/case/${c.id}/review`} size="lg" className="w-full sm:w-auto sm:self-start">
+              {e.extract.readyCta}
+              <ArrowRight size={20} aria-hidden="true" />
+            </ButtonLink>
+          </>
+        ) : (
+          <>
+            {stale && !progress && <Notice tone="check">{e.extract.stale}</Notice>}
+            <Button
+              size="lg"
+              className="w-full sm:w-auto sm:self-start"
+              disabled={!!blocked || (!!progress && !progress.failed)}
+              loading={!!progress && !progress.failed}
+              aria-describedby={blocked ? "extract-why" : undefined}
+              onClick={() => {
+                setProgress(null);
+                void extract();
+              }}
+            >
+              {e.extract.cta}
+              <ArrowRight size={20} aria-hidden="true" />
+            </Button>
+            {blocked && (
+              <p id="extract-why" className="text-small text-ink-secondary">
+                {blocked}
+              </p>
+            )}
+          </>
+        )}
+      </section>
+    </>
+  );
+}
+
+class ApiFail extends Error {}
+const clock = () => performance.now();
+
+function Consent() {
+  const c = e.consent;
+  return (
+    <section aria-labelledby="consent-title" className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-5 md:p-6">
+      <h2 id="consent-title" className="flex items-center gap-2 text-[17px] leading-[26px]">
+        <ShieldCheck size={24} aria-hidden="true" className="shrink-0 text-accent-ink" />
+        {c.title}
+      </h2>
+      <ul className="flex flex-col gap-2 text-small text-ink">
+        {c.lines.map((l) => (
+          <li key={l} className="flex items-start gap-2.5">
+            <span aria-hidden="true" className="mt-[9px] size-1.5 shrink-0 rounded-full bg-accent-ink" />
+            <span>{l}</span>
+          </li>
+        ))}
+      </ul>
+      <details className="group">
+        <summary className="-ml-2 inline-flex min-h-12 cursor-pointer list-none items-center gap-1.5 rounded-control px-2 text-small font-medium text-accent-ink hover:bg-accent-wash [&::-webkit-details-marker]:hidden">
+          <CaretDown size={20} aria-hidden="true" className="transition-transform duration-150 group-open:rotate-180" />
+          {c.more}
+        </summary>
+        <div className="mt-2 flex flex-col gap-2 border-l-2 border-line pl-4 text-small text-ink-secondary">
+          {c.note.map((p) => (
+            <p key={p}>{p}</p>
+          ))}
+        </div>
+      </details>
+    </section>
+  );
+}
+
+const DEMO_FILES = {
+  in: ["in-chat.zip", "in-receipt.png"],
+  id: ["id-chat.zip", "id-receipt-1.png", "id-receipt-2.png"],
+} as const;
+
+function DropZone({ onFiles, compact, demo }: { onFiles: (f: FileList | File[]) => Promise<void>; compact: boolean; demo: "in" | "id" | null }) {
+  const [over, setOver] = useState(false);
+  const [loadingDemo, setLoadingDemo] = useState(false);
+  const hydrated = useHydrated();
+  const input = useRef<HTMLInputElement>(null);
+
+  // a file dropped outside the zone must never make the browser open it and leave the case
+  useEffect(() => {
+    const stop = (ev: Event) => ev.preventDefault();
+    window.addEventListener("dragover", stop);
+    window.addEventListener("drop", stop);
+    return () => {
+      window.removeEventListener("dragover", stop);
+      window.removeEventListener("drop", stop);
+    };
+  }, []);
+
+  async function loadDemo() {
+    if (!demo) return;
+    setLoadingDemo(true);
+    try {
+      const files = await Promise.all(
+        DEMO_FILES[demo].map(async (n) => {
+          const b = await (await fetch(`/demo/${n}`)).blob();
+          return new File([b], n, { type: n.endsWith(".zip") ? "application/zip" : "image/png" });
+        }),
+      );
+      await onFiles(files);
+    } finally {
+      setLoadingDemo(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby="drop-title" className="flex flex-col gap-3">
+      <div
+        onDragOver={(ev) => {
+          ev.preventDefault();
+          if (hydrated) setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(ev) => {
+          ev.preventDefault();
+          setOver(false);
+          if (hydrated) void onFiles(ev.dataTransfer.files);
+        }}
+        className={cn(
+          "flex flex-col items-center gap-4 rounded-panel border-2 border-dashed px-5 text-center transition-colors duration-150",
+          compact ? "py-6" : "py-10",
+          over ? "border-accent-ink bg-accent-wash" : "border-line-strong/60 bg-subtle",
+        )}
+      >
+        {!compact && (
+          <span className="relative grid size-14 place-items-center rounded-full bg-surface text-accent-ink">
+            <FileArrowUp size={28} aria-hidden="true" />
+            <span aria-hidden="true" className="absolute -right-1 -top-1 grid size-6 place-items-center rounded-full border border-line bg-surface text-ink-secondary">
+              <ChatsCircle size={14} />
+            </span>
+            <span aria-hidden="true" className="absolute -bottom-1 -left-1 grid size-6 place-items-center rounded-full border border-line bg-surface text-ink-secondary">
+              <Receipt size={14} />
+            </span>
+          </span>
+        )}
+        <div className="flex flex-col gap-1">
+          <h2 id="drop-title" className={cn(compact && "text-[17px] leading-[26px]")}>
+            {over ? e.drop.over : e.drop.title}
+          </h2>
+          <p className="mx-auto text-small text-ink-secondary">{e.drop.body}</p>
+        </div>
+        <input
+          ref={input}
+          type="file"
+          multiple
+          accept=".zip,.txt,text/plain,application/zip,image/png,image/jpeg,image/webp"
+          aria-label={e.drop.chooseLabel}
+          className="sr-only"
+          tabIndex={-1}
+          disabled={!hydrated}
+          onChange={(ev) => {
+            if (ev.target.files) void onFiles(ev.target.files);
+            ev.target.value = "";
+          }}
+        />
+        <div className="flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row">
+          <Button variant={compact ? "secondary" : "primary"} disabled={!hydrated} onClick={() => input.current?.click()} className="w-full sm:w-auto">
+            {hydrated ? e.drop.choose : e.drop.loading}
+          </Button>
+          {demo && (
+            <Button variant="ghost" disabled={!hydrated} loading={loadingDemo} onClick={loadDemo} className="w-full sm:w-auto">
+              <Flask size={20} aria-hidden="true" />
+              {e.drop.demo}
+            </Button>
+          )}
+        </div>
+        <p className="flex items-center gap-2 text-small text-ink-secondary">
+          <Lock size={20} aria-hidden="true" className="shrink-0" />
+          <span>{e.drop.privacy}</span>
+        </p>
+      </div>
+      <HowTo />
+    </section>
+  );
+}
+
+function HowTo() {
+  const h = e.howto;
+  return (
+    <details className="group rounded-panel border border-line bg-surface">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-panel px-4 py-3 font-medium text-ink hover:bg-subtle/60 md:px-5 [&::-webkit-details-marker]:hidden">
+        <span className="flex items-center gap-2">
+          <ChatsCircle size={20} aria-hidden="true" className="text-accent-ink" />
+          {h.title}
+        </span>
+        <CaretDown size={20} aria-hidden="true" className="shrink-0 text-ink-secondary transition-transform duration-150 group-open:rotate-180" />
+      </summary>
+      <div className="grid gap-5 border-t border-line px-4 py-4 md:grid-cols-2 md:px-5">
+        {(
+          [
+            [h.android, h.androidSteps],
+            [h.ios, h.iosSteps],
+          ] as const
+        ).map(([name, steps]) => (
+          <div key={name} className="flex flex-col gap-2">
+            <h3 className="text-small font-semibold text-ink">{name}</h3>
+            <ol className="flex flex-col gap-2 text-small text-ink">
+              {steps.map((s, i) => (
+                <li key={s} className="flex items-start gap-2.5">
+                  <span aria-hidden="true" className="mono grid size-6 shrink-0 place-items-center rounded-full bg-subtle text-caption font-semibold text-ink-secondary">
+                    {i + 1}
+                  </span>
+                  <span>{s}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function FileRow({
+  f,
+  reading,
+  chat,
+  receipt,
+  unused,
+  sealed,
+  onRemove,
+}: {
+  f: LocalFile;
+  reading: boolean;
+  chat?: ChatSlot;
+  receipt?: ReceiptSlot;
+  unused: boolean;
+  sealed?: number;
+  onRemove: () => void;
+}) {
+  const Icon = f.kind === "chat_export" ? ChatsCircle : Receipt;
+  let status: ReactNode = null;
+  if (reading) {
+    status = (
+      <span className="flex items-center gap-2 text-ink-secondary">
+        <span aria-hidden="true" className="gh-progress relative h-[3px] w-16 overflow-hidden rounded-full text-accent-ink/70" />
+        {f.kind === "chat_export" ? e.files.reading : e.files.readingReceipt}
+      </span>
+    );
+  } else if (unused) {
+    status = <span className="text-ink-secondary">{e.files.notUsed}</span>;
+  } else if (chat) {
+    const people = chat.senders.slice(0, 3).join(", ") + (chat.senders.length > 3 ? "…" : "");
+    status = (
+      <span className="flex flex-col gap-0.5">
+        <span className="text-ink">{fmt(e.files.chatRead, { n: chat.messages.filter((m) => !m.system).length, senders: people })}</span>
+        {chat.mediaCount > 0 && <span className="text-ink-secondary">{fmt(e.files.chatMedia, { n: chat.mediaCount })}</span>}
+      </span>
+    );
+  } else if (receipt) {
+    const keys = foundKeys(receipt);
+    status = keys.length ? (
+      <span className="text-ink">{fmt(e.files.receiptRead, { found: keys.map((k) => e.files.receiptFound[k]).join(", ") })}</span>
+    ) : (
+      <span className="font-medium text-check">{e.files.receiptNothing}</span>
+    );
+  }
+  return (
+    <li className="flex items-start gap-3 px-4 py-3.5 md:px-5">
+      <span className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-full bg-subtle text-accent-ink">
+        <Icon size={20} aria-hidden="true" />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="break-all font-medium text-ink">{f.name}</span>
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-caption text-ink-secondary">
+          <span>{e.files.kind[f.kind]}</span>
+          <span aria-hidden="true">·</span>
+          <span>{human(f.size)}</span>
+          <span aria-hidden="true">·</span>
+          <span>
+            {e.files.fingerprint} <span className="mono">{f.sha256.slice(0, 8)}…{f.sha256.slice(-6)}</span>
+          </span>
+        </span>
+        {status && <span className="text-small">{status}</span>}
+      </div>
+      {sealed ? (
+        <span className="mt-1 inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ok-wash px-2.5 py-1 text-caption font-medium text-ok">
+          <SealCheck size={16} aria-hidden="true" />
+          {fmt(e.files.sealed, { v: sealed })}
+        </span>
+      ) : (
+        <Button variant="ghost" className="-mr-2 shrink-0 px-3" disabled={reading} aria-label={fmt(e.files.removeLabel, { name: f.name })} onClick={onRemove}>
+          <Trash size={20} aria-hidden="true" />
+          <span className="max-sm:sr-only">{e.files.remove}</span>
+        </Button>
+      )}
+    </li>
+  );
+}
+
+function DateOrder({ chat, onChoose }: { chat: ChatSlot; onChoose: (o: "dmy" | "mdy") => void }) {
+  const d = e.dateOrder;
+  const first = chat.messages[0];
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(first?.at ?? "");
+  // parsed day-first by default: the export printed day/month
+  const [a, b, y] = m ? [m[3], m[2], m[1]] : ["01", "02", "2026"];
+  const name = (day: string, mon: string) =>
+    new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(Number(y), Number(mon) - 1, Number(day))));
+  const uid = useId();
+  return (
+    <section aria-labelledby={`${uid}-t`} className="flex flex-col gap-4 rounded-panel border border-check/30 bg-check-wash p-5">
+      <div className="flex flex-col gap-1">
+        <h2 id={`${uid}-t`} className="text-[17px] leading-[26px]">
+          {d.title}
+        </h2>
+        <p className="text-small text-ink">{fmt(d.body, { example: `${a}/${b}/${y}` })}</p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {(
+          [
+            ["dmy", d.dmy, name(a, b)],
+            ["mdy", d.mdy, name(b, a)],
+          ] as const
+        ).map(([order, label, example]) => (
+          <button
+            key={order}
+            type="button"
+            onClick={() => onChoose(order)}
+            className="flex min-h-14 flex-col items-start gap-0.5 rounded-control border border-line-strong bg-surface px-4 py-3 text-left transition-colors duration-150 hover:bg-accent-wash active:scale-[0.98]"
+          >
+            <span className="font-medium text-ink">{label}</span>
+            <span className="text-small text-ink-secondary">
+              <span className="mono">
+                {a}/{b}
+              </span>{" "}
+              = {example}
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function VictimPicker({ chat, role, onChoose }: { chat: ChatSlot; role: LocalCase["role"]; onChoose: (n: string) => void }) {
+  const v = e.victim;
+  const uid = useId();
+  const options = [...chat.senders.map((s) => ({ value: s, label: s })), { value: "", label: v.skip }];
+  return (
+    <fieldset aria-describedby={`${uid}-help`} className="rounded-panel border border-line bg-surface p-5 md:p-6">
+      <legend className="float-left w-full text-[17px] font-semibold leading-[26px] text-ink">{role === "victim" ? v.victim : v.family}</legend>
+      <p id={`${uid}-help`} className="clear-both pb-3 pt-1 text-small text-ink-secondary">
+        {v.help}
+      </p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {options.map((o) => {
+          const checked = chat.victim === o.value;
+          return (
+            <label
+              key={o.value || "skip"}
+              data-control-border
+              className={cn(
+                "flex min-h-12 cursor-pointer items-center gap-3 rounded-control border px-4 py-2.5 transition-colors duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent-ink",
+                checked ? "border-accent-ink bg-accent-wash" : "border-line-strong bg-surface hover:bg-subtle",
+              )}
+            >
+              <input type="radio" name={`${uid}-victim`} value={o.value} checked={checked} onChange={() => onChoose(o.value)} className="size-5 shrink-0 accent-[var(--accent-ink)]" />
+              <span className={cn("min-w-0 flex-1 break-words", o.value ? "font-medium text-ink" : "text-ink-secondary")}>{o.label}</span>
+              {checked && o.value && (
+                <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-caption font-medium text-accent-ink">{role === "victim" ? v.me : v.them}</span>
+              )}
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}

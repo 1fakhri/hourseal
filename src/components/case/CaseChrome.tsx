@@ -8,15 +8,28 @@ import { Button } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
 import { Panel } from "@/ui/Panel";
 
-/** The layout of every case screen: sticky header (with the clock), optional ribbon, the 640 px task column. */
-export function CaseLayout({ clock, ribbon, children }: { clock?: ReactNode; ribbon?: ReactNode; children: ReactNode }) {
+/**
+ * The layout of every case screen: sticky header (with the clock), optional ribbon, the 640 px task column
+ * (`wide`: the 1120 px content width, for the review screen's source | fields split on desktop).
+ */
+export function CaseLayout({
+  clock,
+  ribbon,
+  wide = false,
+  children,
+}: {
+  clock?: ReactNode;
+  ribbon?: ReactNode;
+  wide?: boolean;
+  children: ReactNode;
+}) {
   return (
     <>
       <SiteHeader sticky compact below={ribbon}>
         {clock}
       </SiteHeader>
       <main id="main" tabIndex={-1} className="flex-1 outline-none">
-        <Container width="task" className="flex flex-col gap-6 pb-16 pt-6 md:gap-8 md:pt-10">
+        <Container width={wide ? "content" : "task"} className="flex flex-col gap-6 pb-16 pt-6 md:gap-8 md:pt-10">
           {children}
         </Container>
       </main>

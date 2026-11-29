@@ -249,7 +249,31 @@
     gh-shake 300ms var(--ease-out) 200ms 1;
 }
 
+/* "What the AI sees": a raw identifier morphs into its token chip (opacity + 4 px, 180 ms; staggered in JS). */
+@keyframes gh-chip-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.gh-chip-in {
+  display: inline-block;
+  animation: gh-chip-in 180ms var(--ease-out) both;
+}
+/* Review: the extracted fields fill in group by group (fade-up 200 ms; the delay is set per group). */
+.gh-fill {
+  animation: gh-fade 200ms var(--ease-out) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .gh-chip-in,
+  .gh-fill {
+    animation: none;
+  }
   .gh-fade,
   .gh-fade.gh-shake {
     animation: none;

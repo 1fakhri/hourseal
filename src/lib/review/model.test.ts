@@ -240,6 +240,16 @@ describe("Indonesia: two receipts, two accounts", () => {
     expect(step4(1).fields.find((f) => f.label.startsWith("Nominal"))!.value).toBe("Rp 1.500.000");
   });
 
+  it("a payment's reference listed as a suspect account by the model is not a suspect account", () => {
+    const inputs = indonesia();
+    const ref = inputs.x.payments.find((p) => p.refToken)?.refToken ?? "[ACC-9]";
+    const x = { ...inputs.x, payments: inputs.x.payments.map((p, i) => (i === 0 ? { ...p, refToken: ref } : p)) };
+    if (!inputs.map.has(ref)) inputs.map.set(ref, { kind: "ACC", value: "20261120214135881" });
+    x.suspects = [...x.suspects, { token: ref, kind: "ACC", sourceIds: ["receipt.ref"] }];
+    const { fields } = applyReview({ ...inputs, x }, emptyReviewState());
+    expect(fields.filter((f) => f.key === "suspect.account").map((f) => f.value)).toEqual(["7712 0098 341", "0231847562"]);
+  });
+
   it("one receipt: buildReviewFields as is; without the same-UTR merge the rules output splits the payment in two", () => {
     const inputs = india("Meera Iyer");
     const split = buildFieldsForReceipts(inputs.x, inputs.receipts, inputs.map, inputs.opts).filter((f) => f.key === "payment.amount");
