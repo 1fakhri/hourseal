@@ -171,6 +171,12 @@ describe("F1 round 1 (probe p3): domains without an allowlist, obfuscated dots, 
     "Agar uang kembali, transfer biaya ke [ACC-1].",
     "Supaya dana cair, bayar biaya admin ke [ACC-1].",
     "If you want the money back, call [PH-1] now.",
+    // an abbreviation at the start of a longer dotted name is not an exemption
+    "See rs.refund-rbi.com for the refund status.",
+    "The site mr.claim.site has the form.",
+    "Status at no.refund-now.cyou today.",
+    "Mr.Claim.Refund.com",
+    "dr.help",
   ])("%j is removed", (t) => {
     const r = sanitizeFreeText(t, { protect: [...t.matchAll(/\[[A-Z]+-\d+\]/g)].map((m) => ({ start: m.index, end: m.index + m[0].length })) });
     expect(r.removed, t).toBe(true);
@@ -186,6 +192,7 @@ describe("F1 round 1 (probe p3): domains without an allowlist, obfuscated dots, 
     "I paid Rs.500 first, then Rs.2,000 etc. as fees.",
     "After the call, I transferred ₹50,000 to [UPI-1].",
     "Later, the caller asked for more money.",
+    "Mr.Sharma called me at 9 a.m. and again at 5 p.m.",
   ])("%j is kept", (t) => {
     expect(sanitizeFreeText(t)).toEqual({ text: t, removed: false });
   });

@@ -62,6 +62,27 @@ describe("I1: one-time codes the first round let through", () => {
     expect(detokenize(r.text, map)).toContain("731 554");
   });
 
+  it("a bare code in a multi-line or padded message is hidden too (spans on the formatted line)", () => {
+    const chat = [
+      msg("m1", "Scam", "Tell me the OTP you got", 41),
+      msg("m2", "Rahul", "\n482915\n", 42),
+      msg("m3", "Scam", "and the other code", 43),
+      msg("m4", "Rahul", "  731 554  ", 44),
+      msg("m5", "Scam", "PIN please", 45),
+      msg("m6", "Rahul", "\r\n  4829 15 \r\n\n", 46),
+    ];
+    const map: TokenMap = new Map();
+    const r = prepareChat(chat, { names: ["Scam", "Rahul"], map });
+    expect(() => assertNoRawIdentifiers(r.text)).not.toThrow();
+    expect(r.text.match(/\[OTP-\d\]/g)).toHaveLength(3);
+    // no digit at all outside the message headers and the tokens
+    const bodies = r.text.split("\n").map((l) => l.replace(/^m\d+ \| [^|]+\| /, "").replace(/\[[A-Z]+-\d+\]/g, ""));
+    expect(bodies.join("\n")).not.toMatch(/\d/);
+    // each token holds exactly the code, nothing around it ("4829 15" has the digits of "482915": the same token)
+    expect([...map.values()].filter((v) => v.kind === "OTP").map((v) => v.value)).toEqual(["482915", "731 554"]);
+    expect(r.text).toMatch(/m6 \| [^\n]*: \n +\[OTP-1\]/);
+  });
+
   it("amounts and dates near a keyword stay", () => {
     for (const t of ["Rs 4,829 code", "verification fee Rs 5000", "kode berlaku sampai 20.11.2026", "verification at 21.38"]) {
       expect(sent(t), t).toBe(t);

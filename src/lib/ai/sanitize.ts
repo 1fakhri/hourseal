@@ -37,7 +37,19 @@ const SPOKEN_TLD = "com|net|org|in|co|id|info|xyz|online|site|app|io|me|biz|top|
 // obfuscated dots, each read as "." (one character of the view stands for the whole match)
 const DOT_RE = new RegExp(String.raw`\[\s*\.\s*\]|\(\s*(?:\.|dot)\s*\)|\[\s*dot\s*\]|\s+dot\s+(?=(?:${SPOKEN_TLD})\b)|[\u3002\uff0e\uff61]`, "gi");
 // a.m., p.m., e.g., i.e., a.n. (Indonesian "atas nama"), Ph.D. and titles glued to a name ("Mr.Sharma")
-const EXEMPT_DOTTED = /^(?:a\.m|p\.m|e\.g|i\.e|a\.n|u\.s|u\.k|ph\.d)$|^(?:rs|mr|mrs|ms|dr|smt|shri|no|vs|st|etc)\./i;
+const EXEMPT_ABBR = /^(?:a\.m|p\.m|e\.g|i\.e|a\.n|u\.s|u\.k|ph\.d)$/i;
+const TITLE_HEAD = /^(?:rs|mr|mrs|ms|dr|smt|shri|no|vs|st|etc)$/i;
+// after a glued title only an amount or one capitalized name ("Rs.500", "Mr.Sharma"), checked case-sensitively
+const TITLE_TAIL = /^(?:\d[\d,.]*|\p{Lu}\p{Ll}*)$/u;
+/**
+ * The whole dotted name is an abbreviation, or a title glued to a name with exactly one dot. Never a prefix test:
+ * "rs.refund-rbi.com", "mr.claim.site" and "no.refund-now.cyou" are links.
+ */
+function exemptDotted(name: string): boolean {
+  if (EXEMPT_ABBR.test(name)) return true;
+  const parts = name.split(".");
+  return parts.length === 2 && TITLE_HEAD.test(parts[0]) && TITLE_TAIL.test(parts[1]);
+}
 const URL_RE = /\b(?:https?|hxxps?|ftp):\/\/\S*|\bwww\.\S*/gi;
 // one character class: a single pass, no backtracking (the dotted names inside a run are found in code)
 const NAME_RUN_RE = /[a-z0-9.\-]+/gi;
@@ -110,7 +122,7 @@ function hardRanges(text: string): Range[] {
   const v = dotView(normalizeForMatch(text));
   for (const run of v.s.matchAll(NAME_RUN_RE)) for (const d of dottedIn(run[0])) {
     const m = { index: run.index + d.index, 0: d.text };
-    if (!LETTERS_END.test(m[0]) || EXEMPT_DOTTED.test(m[0])) continue;
+    if (!LETTERS_END.test(m[0]) || exemptDotted(m[0])) continue;
     // with any path after it ("bit.ly/abc")
     let end = m.index + m[0].length;
     if (/[/?#]/.test(v.s[end] ?? "")) while (end < v.s.length && !/\s/.test(v.s[end])) end++;

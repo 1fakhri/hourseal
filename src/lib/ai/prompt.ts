@@ -16,12 +16,17 @@ function displayTime(iso: string): string {
   return `${m[1]} ${m[2]} ${m[3] === "Z" ? "+00:00" : m[3]}`;
 }
 
+/** A message body as it appears in the AI chat format: continuation lines indented two spaces. Ends its line. */
+export function formatBody(text: string): string {
+  return text.split(/\r\n|\n|\r/).join("\n  ");
+}
+
 /** Formats parsed messages for the AI. Tokenize the result (names = chat senders) before sending. */
 export function formatChatForAi(messages: ChatMessage[]): string {
   return messages
     .map((m) => {
       const sender = m.system || !m.sender ? SYSTEM_SENDER : m.sender.replace(/[\r\n]+/g, " ");
-      const body = m.text.split(/\r\n|\n|\r/).join("\n  ");
+      const body = formatBody(m.text);
       return `${m.id} | ${displayTime(m.at)} | ${sender}: ${body}`;
     })
     .join("\n");

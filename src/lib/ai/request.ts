@@ -7,7 +7,7 @@ import { parseAmounts, type ReceiptFields } from "@/lib/ocr/receipt";
 import { assertNoRawIdentifiers, tokenize, type Kind, type TokenMap } from "@/lib/privacy/tokenize";
 import { normalizeForMatch, OTP_KEYWORD_RE } from "@/lib/privacy/detect";
 import { TOKEN_SRC } from "@/lib/privacy/tokens";
-import { formatChatForAi } from "./prompt";
+import { formatBody, formatChatForAi } from "./prompt";
 import { MAX_CHAT_CHARS, RECEIPT_KEYS, type ExtractionRequest, type ReceiptKey } from "./schema";
 
 const TOKEN_G = new RegExp(TOKEN_SRC, "g");
@@ -43,17 +43,26 @@ export function bareCodeReplies(messages: ChatMessage[]): Set<string> {
   return out;
 }
 
-/** formatChatForAi, plus the spans of the bare codes (each is the whole body, at the end of its line). */
+// the code itself inside a bare-code body (the body is only white space around it)
+const CODE_IN_BODY = /\d(?:[ .,]?\d){3,7}/;
+
+/**
+ * formatChatForAi, plus the span of each bare code. Located in the body exactly as formatted (continuation lines
+ * indented), which ends the line: offsets taken on the raw text would miss the digits of a multi-line message.
+ */
 function formatWithCodes(ms: ChatMessage[], codes: Set<string>): { text: string; extra: Array<{ start: number; end: number; kind: "OTP" }> } {
   const extra: Array<{ start: number; end: number; kind: "OTP" }> = [];
   let off = 0;
   const lines = ms.map((m) => {
     const line = formatChatForAi([m]);
     if (codes.has(m.id)) {
-      const lead = m.text.length - m.text.trimStart().length;
-      const trail = m.text.length - m.text.trimEnd().length;
-      const body = off + line.length - m.text.length;
-      extra.push({ start: body + lead, end: off + line.length - trail, kind: "OTP" });
+      const body = formatBody(m.text);
+      // position-preserving, so Unicode digits are found at the same offsets
+      const hit = CODE_IN_BODY.exec(normalizeForMatch(body));
+      if (hit && line.endsWith(body)) {
+        const start = off + line.length - body.length + hit.index;
+        extra.push({ start, end: start + hit[0].length, kind: "OTP" });
+      }
     }
     off += line.length + 1;
     return line;

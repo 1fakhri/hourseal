@@ -7,6 +7,8 @@ import { admin, awaitOpenedCase, cleanupCases, shareSession, trackCase, UUID_RE 
 import { utcText } from "./seal";
 
 export const demo = (n: string) => resolve(__dirname, "../../public/demo", n);
+// on-device OCR first downloads its engine and language data (about 6 MB); on a slow link, raise E2E_OCR_WAIT_MS
+const OCR_WAIT_MS = Number(process.env.E2E_OCR_WAIT_MS) || 90_000;
 const opened: string[] = [];
 
 /** Removes the packs and cases this worker opened (packs first: they reference the case). */
@@ -43,7 +45,7 @@ export async function addEvidence(page: Page, id: string, files: string[], me: s
   const list = page.getByRole("list", { name: "Your files" });
   await expect(list.getByRole("listitem")).toHaveCount(files.length);
   // OCR runs on the device: wait until every receipt says what it read
-  await expect(list.getByText(/Reading/)).toHaveCount(0, { timeout: 90_000 });
+  await expect(list.getByText(/Reading/)).toHaveCount(0, { timeout: OCR_WAIT_MS });
   await page.getByRole("radio", { name: me }).check();
 }
 
@@ -132,5 +134,5 @@ export async function startDemo(page: Page, tile: "India" | "Indonesia", { fresh
 export async function demoFilesReady(page: Page, count: number) {
   const list = page.getByRole("list", { name: "Your files" });
   await expect(list.getByRole("listitem")).toHaveCount(count, { timeout: 30_000 });
-  await expect(list.getByText(/Reading/)).toHaveCount(0, { timeout: 90_000 });
+  await expect(list.getByText(/Reading/)).toHaveCount(0, { timeout: OCR_WAIT_MS });
 }
