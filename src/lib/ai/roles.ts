@@ -6,7 +6,8 @@
 // an extra entry but cannot recover a missing one):
 // - exclude (entry dropped): tokens in the receipt's `payer`; the confirmed `victimSender`; and,
 //   only when the victim IS that confirmed victimSender, a token their own message introduces with
-//   "my account / my UPI / rekening saya / nomor saya / hubungi saya" just before it.
+//   "my account / my UPI / rekening saya / nomor saya / hubungi saya" immediately before it ("my
+//   account is [ACC-1]", never "from my account to [ACC-1]").
 // - review (kept, `needsReview: true`): any other token first introduced by the victim's messages
 //   (e.g. "I paid [UPI-1] ₹50,000" when the UPI came by phone), and "my account [ACC-1]" tokens when
 //   the victim is only guessed: a guess can be the scammer ("I sent you my account…", "Sudah saya
@@ -36,8 +37,16 @@ export const PAID_RE = new RegExp(
 
 // "this is mine" phrases, only in the victim's own messages: they exclude a token when the victim
 // is the confirmed victimSender, and only flag it (needsReview) when the victim is guessed.
-const MINE_RE =
-  /\b(?:my|mine)\s+(?:own\s+)?(?:bank\s+)?(?:account|a\/c|acct|upi(?:\s*id)?|number|phone(?:\s+number)?|mobile|no\.?)\b|\brekening\s+saya\b|\bnomor\s+(?:hp\s+|wa\s+|rekening\s+)?saya\b|\bno\.?\s*(?:hp|rek|wa)\s+saya\b|\bhubungi\s+saya\b/i;
+// The phrase must END the text before the token, followed only by a connector ("is", ":", "no.",
+// "di" …): "my account is [ACC-3]" and "rekening saya: [ACC-3]" claim the token, while "from my
+// account to [ACC-1]" or "dari rekening saya ke [ACC-1]" name a destination and claim nothing.
+const MINE_PHRASE =
+  String.raw`(?:\b(?:my|mine)\s+(?:own\s+)?(?:bank\s+)?(?:account|a\/c|acct|upi(?:\s*id)?|number|phone(?:\s+number)?|mobile(?:\s+number)?|no\.?)` +
+  String.raw`|\brekening\s+saya|\bnomor\s+(?:hp\s+|wa\s+|rekening\s+)?saya|\bno\.?\s*(?:hp|rek(?:ening)?|wa)\s+saya|\bhubungi\s+saya)`;
+const MINE_CONNECTOR = String.raw`(?:is|no\.?|number|id|di|adalah|yaitu|ini)`;
+const MINE_TAIL_RE = new RegExp(String.raw`${MINE_PHRASE}(?<gap>(?:\s+${MINE_CONNECTOR}){0,2}\s*[:=\-]?\s*)$`, "i");
+// Defensive: a direction word between the phrase and the token always means "paid to", never "mine".
+const DIRECTION_RE = /\b(?:to|into|ke|ka|kepada|untuk)\b/i;
 
 /** The victim's sender token: the confirmed `victimSender` if it sends in this chat; else whoever
  * first says they paid; else the first sender who never shares a UPI/ACC token. */
@@ -50,15 +59,17 @@ export function identifyVictim(lines: ChatLine[], victimSender?: string): string
   return people.find((m) => !people.some((n) => n.sender === m.sender && sharesDest(n)))?.sender;
 }
 
-/** Tokens a "my account / nomor saya …" phrase claims, in one message: the phrase must sit in the
- * 30 characters before the token on the same line, with no other token in between. */
+/** Tokens a "my account / nomor saya …" phrase claims, in one message: the phrase must immediately
+ * precede the token (only a connector such as "is" or ":" between), on the same line, within 40
+ * characters, with no other token in between. */
 function claimedAsMine(text: string): string[] {
   const out: string[] = [];
   let prevEnd = 0;
   for (const m of text.matchAll(TOKEN_G)) {
     const lineStart = text.lastIndexOf("\n", m.index) + 1;
-    const from = Math.max(prevEnd, lineStart, m.index - 30);
-    if (MINE_RE.test(text.slice(from, m.index))) out.push(m[0]);
+    const from = Math.max(prevEnd, lineStart, m.index - 40);
+    const hit = MINE_TAIL_RE.exec(text.slice(from, m.index));
+    if (hit && !DIRECTION_RE.test(hit.groups?.gap ?? "")) out.push(m[0]);
     prevEnd = m.index + m[0].length;
   }
   return out;

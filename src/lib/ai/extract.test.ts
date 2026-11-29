@@ -355,4 +355,44 @@ describe("victim-owned details", () => {
     expect(tokensOf(rules)).toContain("[ACC-4]");
     expect(tokensOf(rules)).not.toContain("[ACC-3]");
   });
+
+  // the "mine" phrase must immediately introduce the token; "from my account to [ACC-1]" names the
+  // destination, so even a confirmed victim's line never excludes it (a scammer can script that line)
+  it.each([
+    ["I sent Rs 5,000 from my account to [ACC-1]", "in" as const, "+05:30"],
+    ["I transferred Rs 5,000 from my UPI into account [ACC-1]", "in" as const, "+05:30"],
+    ["transfer dari rekening saya ke [ACC-1]", "id" as const, "+07:00"],
+    ["Saya kirim Rp 1.500.000 dari nomor rekening saya kepada [ACC-1]", "id" as const, "+07:00"],
+  ])("confirmed victim '%s' (%s): [ACC-1] stays a suspect, model and rules", async (line, country, tz) => {
+    const c = `m1 | 2026-11-20 21:05 ${tz} | [NAME-1]: ${line}`;
+    const i = { country, chat: c, receipt: {}, victimSender: "[NAME-1]" };
+    const a = provider("gemini", "a", async () =>
+      out([{ token: "[ACC-1]", sourceIds: ["m1"] }], [{ amount: "5000", currency: country === "in" ? "INR" : "IDR", toToken: "[ACC-1]", sourceIds: ["m1"] }]),
+    );
+    const { result } = await runExtraction(i, [a], quiet);
+    expect(tokensOf(result)).toEqual(["[ACC-1]"]);
+    expect(result.payments[0]?.toToken).toBe("[ACC-1]");
+    const rules = (await runExtraction(i, [], quiet)).result;
+    expect(tokensOf(rules)).toContain("[ACC-1]");
+  });
+
+  it.each([
+    ["my account is [ACC-3]", "in" as const, "+05:30"],
+    ["My account number: [ACC-3]", "in" as const, "+05:30"],
+    ["rekening saya: [ACC-3]", "id" as const, "+07:00"],
+    ["ini no rek saya [ACC-3]", "id" as const, "+07:00"],
+  ])("confirmed victim '%s' (%s): [ACC-3] is excluded, model and rules", async (line, country, tz) => {
+    const c = [
+      `m1 | 2026-11-20 21:00 ${tz} | [NAME-1]: ${line}`,
+      `m2 | 2026-11-20 21:01 ${tz} | [NAME-2]: transfer to account [ACC-4] now`,
+    ].join("\n");
+    const i = { country, chat: c, receipt: {}, victimSender: "[NAME-1]" };
+    const a = provider("gemini", "a", async () =>
+      out([{ token: "[ACC-3]", sourceIds: ["m1"] }, { token: "[ACC-4]", sourceIds: ["m2"] }]),
+    );
+    expect(tokensOf((await runExtraction(i, [a], quiet)).result)).toEqual(["[ACC-4]"]);
+    const rules = tokensOf((await runExtraction(i, [], quiet)).result);
+    expect(rules).toContain("[ACC-4]");
+    expect(rules).not.toContain("[ACC-3]");
+  });
 });
