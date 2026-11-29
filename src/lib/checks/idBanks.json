@@ -1,0 +1,17 @@
+{
+  "_comment": "Indonesian banks and e-wallets. Codes are BI/bank codes. Every accountLength range is 'source: common knowledge, unverified'. Unknown bank or a length outside the range is needs-check, never mismatch.",
+  "_source": "source: common knowledge, unverified",
+  "banks": [
+    { "code": "014", "name": "BCA", "aliases": ["BCA", "Bank Central Asia"], "accountLength": [10, 10], "type": "bank" },
+    { "code": "002", "name": "BRI", "aliases": ["BRI", "Bank Rakyat Indonesia"], "accountLength": [15, 15], "type": "bank" },
+    { "code": "008", "name": "Mandiri", "aliases": ["Mandiri", "Bank Mandiri"], "accountLength": [13, 13], "type": "bank" },
+    { "code": "009", "name": "BNI", "aliases": ["BNI", "Bank Negara Indonesia"], "accountLength": [10, 10], "type": "bank" },
+    { "code": "451", "name": "BSI", "aliases": ["BSI", "Bank Syariah Indonesia"], "accountLength": [10, 10], "type": "bank" },
+    { "code": "022", "name": "CIMB Niaga", "aliases": ["CIMB Niaga", "CIMB", "Bank CIMB Niaga"], "accountLength": [13, 14], "type": "bank" },
+    { "code": "013", "name": "Permata", "aliases": ["Permata", "Bank Permata", "PermataBank"], "accountLength": [10, 10], "type": "bank" },
+    { "code": "011", "name": "Danamon", "aliases": ["Danamon", "Bank Danamon"], "accountLength": [10, 10], "type": "bank" },
+    { "code": "DANA", "name": "DANA", "aliases": ["DANA"], "type": "ewallet" },
+    { "code": "OVO", "name": "OVO", "aliases": ["OVO"], "type": "ewallet" },
+    { "code": "GOPAY", "name": "GoPay", "aliases": ["GoPay", "Go-Pay", "Gojek"], "type": "ewallet" }
+  ]
+}
