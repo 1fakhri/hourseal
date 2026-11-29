@@ -74,7 +74,7 @@ describe("buildReviewFields", () => {
     expect(get(fs, "payment.amount").source).toEqual({ kind: "chat", messageId: "m12" });
   });
   it("lookalike receipt amount is needs-check", () => {
-    const fs = buildReviewFields(base(), receipt({ amount: f("49999.00", { lookalike: true }) }), map, opts);
+    const fs = buildReviewFields(base(), receipt({ amount: f("50000.00", { lookalike: true }) }), map, opts);
     expect(get(fs, "payment.amount").status).toBe("needs-check");
   });
   it("low OCR confidence is needs-check", () => {
@@ -124,5 +124,81 @@ describe("buildReviewFields", () => {
       opts,
     );
     expect(get(fs, "suspect.upi").status).toBe("needs-check");
+  });
+
+  it("lookalike + 49,999 vs 50,000 stays a mismatch with the exact reason and carries the OCR note", () => {
+    const fs = buildReviewFields(base(), receipt({ amount: f("49999.00", { lookalike: true }) }), map, opts);
+    const a = get(fs, "payment.amount");
+    expect(a.status).toBe("mismatch");
+    expect(a.reason).toBe("The receipt says ₹49,999; the chat says ₹50,000");
+    expect(a.notes?.join(" ")).toMatch(/₹ sign/);
+  });
+  it("every field has a unique id; repeats are numbered, singletons are the key", () => {
+    const x = base();
+    const fs = buildReviewFields(
+      { ...x, suspects: [...x.suspects, { token: "[UPI-2]", kind: "UPI", sourceIds: ["m11"] }] },
+      receipt(),
+      new Map(map).set("[UPI-2]", { kind: "UPI" as const, value: "other@ybl" }),
+      opts,
+    );
+    expect(fs.filter((q) => q.key === "suspect.upi").map((q) => q.id)).toEqual(["suspect.upi:1", "suspect.upi:2"]);
+    expect(get(fs, "scam.type").id).toBe("scam.type");
+    expect(new Set(fs.map((q) => q.id)).size).toBe(fs.length);
+  });
+  it("reviews every payment and matches the receipt to the one it belongs to", () => {
+    const x = base({
+      payments: [
+        { amount: "50000", currency: "INR", refToken: "[UTR-1]", sourceIds: ["m12"], at: "2026-11-20T21:40:00+05:30" },
+        { amount: "20000", currency: "INR", sourceIds: ["m20"], at: "2026-11-21T10:00:00+05:30" },
+      ],
+    });
+    const fs = buildReviewFields(
+      x,
+      receipt({ amount: f("20000.00"), time: f("2026-11-21T10:02:00+05:30"), ref: null }),
+      map,
+      opts,
+    );
+    const amounts = fs.filter((q) => q.key === "payment.amount");
+    expect(amounts.map((q) => q.id)).toEqual(["payment.amount:1", "payment.amount:2"]);
+    expect(amounts[0].source).toEqual({ kind: "chat", messageId: "m12" });
+    expect(amounts[0].status).toBe("needs-check");
+    expect(amounts[1].source.kind).toBe("receipt");
+    expect(amounts[1].status).toBe("ok");
+    expect(fs.filter((q) => q.key === "payment.time")).toHaveLength(2);
+  });
+  it("a receipt that matches no payment is needs-check with a note", () => {
+    const x = base({
+      payments: [
+        { amount: "50000", currency: "INR", sourceIds: ["m12"], at: "2026-11-20T21:40:00+05:30" },
+        { amount: "20000", currency: "INR", sourceIds: ["m20"], at: "2026-11-25T10:00:00+05:30" },
+      ],
+    });
+    const fs = buildReviewFields(x, receipt({ amount: f("777.00"), time: f("2026-11-23T10:00:00+05:30"), ref: null }), map, opts);
+    const rec = fs.filter((q) => q.key === "payment.amount" && q.source.kind === "receipt");
+    expect(rec).toHaveLength(1);
+    expect(rec[0].status).toBe("needs-check");
+    expect(rec[0].notes?.join(" ")).toMatch(/does not match/);
+  });
+  it("reference mismatch only when no chat reference matches the receipt's", () => {
+    const x = base({
+      payments: [
+        { amount: "50000", currency: "INR", refToken: "[UTR-1]", sourceIds: ["m12"], at: "2026-11-20T21:40:00+05:30" },
+        { amount: "50000", currency: "INR", refToken: "[UTR-2]", sourceIds: ["m13"], at: "2026-11-20T21:41:00+05:30" },
+      ],
+    });
+    const m2 = new Map(map).set("[UTR-2]", { kind: "UTR" as const, value: "999988887777" });
+    const ok = buildReviewFields(x, receipt({ ref: f("999988887777") }), m2, opts);
+    expect(ok.filter((q) => q.key === "payment.ref").some((q) => q.status === "mismatch")).toBe(false);
+    const bad = buildReviewFields(x, receipt({ ref: f("111122223333") }), m2, opts);
+    expect(bad.filter((q) => q.key === "payment.ref").some((q) => q.status === "mismatch")).toBe(true);
+  });
+  it("shows plain-English values for dropped fields and scam type", () => {
+    const fs = buildReviewFields(base({ droppedFields: ["ref", "account"] }), receipt(), map, opts);
+    const d = get(fs, "receipt.dropped");
+    expect(d.value).toBe("Reference number, Account number");
+    expect(d.reason).toBe("Reference number, Account number — not sent to AI");
+    const t = get(fs, "scam.type");
+    expect(t.value).toBe("Digital arrest");
+    expect(t.code).toBe("digital_arrest");
   });
 });

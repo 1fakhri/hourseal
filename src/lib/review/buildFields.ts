@@ -2,12 +2,13 @@
 // Values are detokenized and live on the device only. Only a cross-check between two sources
 // (receipt vs chat) can produce "mismatch"; anything unverifiable is "needs-check".
 import { checkIfsc } from "@/lib/checks/ifsc";
-import { checkIdAccount, checkIdBank, findIdBank } from "@/lib/checks/idBank";
+import { checkIdAccount, checkIdBank } from "@/lib/checks/idBank";
 import { crossCheckAmount, crossCheckTime, type CountryCode } from "@/lib/checks/crossChecks";
 import type { CheckResult, Status } from "@/lib/checks/types";
+import { checkPhone } from "@/lib/checks/phone";
 import { checkUpi } from "@/lib/checks/upi";
 import { checkUtr } from "@/lib/checks/utr";
-import type { ExtractionResult } from "@/lib/ai/schema";
+import { TOKEN_SRC, type ExtractionResult, type ReceiptKey, type ScamType } from "@/lib/ai/schema";
 import type { ChatMessage } from "@/lib/chat/parse";
 import type { Bbox, ReceiptFields } from "@/lib/ocr/receipt";
 import { detect, digitsOf } from "@/lib/privacy/detect";
@@ -34,12 +35,15 @@ export type ReviewSource =
   | { kind: "user" };
 
 export type ReviewField = {
-  key: FieldKey;
+  id: string; // unique per field: the key for singletons, "<key>:<n>" for repeats. Use for edits, confirm, persistence.
+  key: FieldKey; // for playbook mapping
   label: string;
-  value: string; // detokenized, device only
+  value: string; // detokenized, plain English where it is a label, device only
+  code?: string; // machine value behind a plain-English value (scam type)
   source: ReviewSource;
   status: Status;
   reason?: string;
+  notes?: string[]; // extra cautions that do not change the status (e.g. OCR doubts next to a mismatch)
   confirmed: boolean;
 };
 
@@ -78,8 +82,45 @@ const NUMBER_LIKE = new Set<FieldKey>([
 
 const msgId = (ids: string[]) => ids.find((i) => /^m\d+$/.test(i));
 const RANK = { ok: 0, "needs-check": 1, mismatch: 2 } as const;
-const worse = (a: CheckResult, b: CheckResult): CheckResult => (RANK[b.status] > RANK[a.status] ? b : a);
-const unresolved = (v: string) => /\[[A-Z]+-\d+\]/.test(v);
+const uniq = (xs: string[]) => [...new Set(xs)];
+
+/** Higher severity wins (mismatch > needs-check > ok); the loser's reason becomes a note, notes from both sides are kept. */
+const worse = (a: CheckResult, b: CheckResult): CheckResult => {
+  const [win, lose] = RANK[b.status] > RANK[a.status] ? [b, a] : [a, b];
+  const notes = uniq([
+    ...(a.notes ?? []),
+    ...(b.notes ?? []),
+    ...(lose.status !== "ok" && lose.reason && lose.reason !== win.reason ? [lose.reason] : []),
+  ]);
+  return { status: win.status, ...(win.reason ? { reason: win.reason } : {}), ...(notes.length ? { notes } : {}) };
+};
+
+const SCAM_LABELS: Record<ScamType, string> = {
+  digital_arrest: "Digital arrest",
+  fake_bank_cs: "Fake bank customer service",
+  fake_courier: "Fake courier",
+  investment: "Investment scam",
+  job_task: "Job/task scam",
+  loan_app: "Loan app",
+  family_impersonation: "Family member impersonation",
+  marketplace: "Marketplace scam",
+  other: "Other",
+};
+const RECEIPT_LABELS: Record<ReceiptKey, string> = {
+  amount: "Amount",
+  currency: "Currency",
+  time: "Time",
+  ref: "Reference number",
+  payee: "Payee",
+  payer: "Payer",
+  bank: "Bank",
+  account: "Account number",
+  payeeName: "Payee name",
+};
+const TOKEN_ANY = new RegExp(TOKEN_SRC);
+const unresolved = (v: string) => TOKEN_ANY.test(v);
+const cents = (s: string) => Math.round(Number(s) * 100);
+type Pay = ExtractionResult["payments"][number];
 
 export function buildReviewFields(
   x: ExtractionResult,
@@ -93,85 +134,127 @@ export function buildReviewFields(
   const byId = new Map((opts.messages ?? []).map((m) => [m.id, m]));
   const resolve = (v: string) => detokenize(v, map);
 
-  const add = (key: FieldKey, value: string, source: ReviewSource, check: CheckResult = { status: "ok" }) => {
+  const add = (
+    key: FieldKey,
+    value: string,
+    source: ReviewSource,
+    check: CheckResult = { status: "ok" },
+    extra: { code?: string } = {},
+  ) => {
     if (unresolved(value) && key !== "scam.narrative") {
-      check = { status: "needs-check", reason: "This value could not be restored on your device. Enter it yourself." };
+      check = worse(check, {
+        status: "needs-check",
+        reason: "This value could not be restored on your device. Enter it yourself.",
+      });
     }
     out.push({
+      id: key,
       key,
       label: LABELS[key],
       value,
+      ...extra,
       source,
       status: check.status,
       ...(check.reason ? { reason: check.reason } : {}),
+      ...(check.notes?.length ? { notes: check.notes } : {}),
       confirmed: !NUMBER_LIKE.has(key),
     });
   };
   const recSrc = (f: RF): ReviewSource => ({ kind: "receipt", fileId, ...(f.bbox ? { bbox: f.bbox } : {}) });
   const lowOcr = (f: RF): CheckResult | null =>
-    f.lookalike || (f.conf !== undefined && f.conf <= LOW_CONF)
-      ? {
-          status: "needs-check",
-          reason: f.lookalike
-            ? "The currency sign on the receipt may be misread. Check it against the original."
-            : "The receipt text was hard to read. Check it against the original.",
-        }
-      : null;
-
-  // Chat-side payments for the same transaction: those sharing the receipt's reference if any,
-  // else all in the receipt's currency.
-  const rRef = r?.ref ? digitsOf(r.ref.value) : "";
-  const cur = r?.currency?.value;
-  let pays = x.payments.filter((p) => !cur || !/^(INR|IDR)$/.test(cur) || p.currency === cur);
-  const sameRef = pays.filter((p) => p.refToken && rRef && digitsOf(resolve(p.refToken)) === rRef);
-  if (sameRef.length) pays = sameRef;
-  const pay = pays[0];
-  const chatSrc = (): ReviewSource => {
-    const id = pay && msgId(pay.sourceIds);
-    return id ? { kind: "chat", messageId: id } : { kind: "user" };
+    f.lookalike
+      ? { status: "needs-check", reason: "We weren't sure we read the ₹ sign correctly — check the screenshot." }
+      : f.conf !== undefined && f.conf <= LOW_CONF
+        ? { status: "needs-check", reason: "The receipt text was hard to read — check the screenshot." }
+        : null;
+  const withOcr = (check: CheckResult, f: RF) => {
+    const o = lowOcr(f);
+    return o ? worse(check, o) : check;
   };
 
-  // amount
-  if (r?.amount || pay) {
-    const rec = r?.amount ?? null;
-    const check: CheckResult = rec
-      ? (lowOcr(rec) ?? crossCheckAmount(rec.value, pays.map((p) => p.amount), opts.country))
-      : { status: "needs-check", reason: "Only the chat states this amount; no receipt backs it." };
-    add("payment.amount", rec?.value ?? pay!.amount, rec ? recSrc(rec) : chatSrc(), check);
-  }
+  // ---- payments: one set of fields per chat payment; the receipt is matched to the one it belongs to ----
+  const chatTimesOf = (p: Pay) =>
+    p.at ? [p.at] : p.sourceIds.map((i) => byId.get(i)?.at).filter((t): t is string => !!t);
+  const refOf = (p: Pay) => (p.refToken ? resolve(p.refToken) : null);
+  const chatSrc = (p: Pay): ReviewSource => {
+    const id = msgId(p.sourceIds);
+    return id ? { kind: "chat", messageId: id } : { kind: "user" };
+  };
+  const cur = r?.currency?.value;
+  const sameCur = (p: Pay) => !cur || !/^(INR|IDR)$/.test(cur) || p.currency === cur;
+  const hasReceiptPay = !!(r?.amount || r?.time || r?.ref);
 
-  // time
-  const recTime = r?.time ?? null;
-  const chatTimes = pays.flatMap((p) =>
-    p.at ? [p.at] : p.sourceIds.map((i) => byId.get(i)?.at).filter((t): t is string => !!t),
-  );
-  if (recTime || chatTimes.length) {
-    const check: CheckResult = recTime
-      ? worse(crossCheckTime(recTime.value, chatTimes, 10, opts.tz), lowOcr(recTime) ?? { status: "ok" })
-      : { status: "needs-check", reason: "Only the chat gives the time; no receipt backs it." };
-    add("payment.time", recTime?.value ?? chatTimes[0], recTime ? recSrc(recTime) : chatSrc(), check);
-  }
-
-  // reference
-  const chatRefTok = pays.find((p) => p.refToken)?.refToken;
-  const chatRef = chatRefTok ? resolve(chatRefTok) : null;
-  if (r?.ref || chatRef) {
-    const val = r?.ref?.value ?? chatRef!;
-    let check: CheckResult = opts.country === "in" ? checkUtr(val) : { status: "ok" };
-    if (r?.ref) {
-      const ocr = lowOcr(r.ref);
-      if (ocr) check = worse(check, ocr);
-      if (chatRef && !unresolved(chatRef) && digitsOf(chatRef) !== digitsOf(r.ref.value)) {
-        check = { status: "mismatch", reason: "The reference on the receipt is different from the one in the chat." };
+  let matched = -1;
+  if (hasReceiptPay) {
+    const rRef = r?.ref ? digitsOf(r.ref.value) : "";
+    let best = 0;
+    x.payments.forEach((p, i) => {
+      if (!sameCur(p)) return;
+      let score = 0;
+      const pr = refOf(p);
+      if (rRef && pr && !unresolved(pr) && digitsOf(pr) === rRef) score += 4;
+      if (r?.amount && cents(r.amount.value) === cents(p.amount)) score += 2;
+      if (r?.time && crossCheckTime(r.time.value, chatTimesOf(p), 10, opts.tz).status === "ok") score += 1;
+      if (score > best) {
+        best = score;
+        matched = i;
       }
-    } else if (check.status === "ok") {
-      check = { status: "needs-check", reason: "Only the chat gives this reference; no receipt backs it." };
+    });
+    const cands = x.payments.map((p, i) => (sameCur(p) ? i : -1)).filter((i) => i >= 0);
+    if (matched < 0 && cands.length === 1) matched = cands[0];
+  }
+  const allChatRefs = x.payments
+    .map(refOf)
+    .filter((v): v is string => !!v && !unresolved(v))
+    .map(digitsOf);
+
+  const payFields = (p: Pay | null, rec: boolean, unmatchedNote?: string) => {
+    const src: ReviewSource = p ? chatSrc(p) : { kind: "user" };
+    const times = p ? chatTimesOf(p) : [];
+    const note = (c: CheckResult): CheckResult =>
+      unmatchedNote ? worse(c, { status: "needs-check", reason: unmatchedNote, notes: [unmatchedNote] }) : c;
+    // amount
+    const ra = rec ? r!.amount : null;
+    if (ra || p) {
+      const check: CheckResult = ra
+        ? note(withOcr(p ? crossCheckAmount(ra.value, [p.amount], opts.country) : { status: "ok" }, ra))
+        : { status: "needs-check", reason: "Only the chat states this amount; no receipt backs it." };
+      add("payment.amount", ra?.value ?? p!.amount, ra ? recSrc(ra) : src, check);
     }
-    add("payment.ref", val, r?.ref ? recSrc(r.ref) : chatSrc(), check);
+    // time
+    const rt = rec ? r!.time : null;
+    if (rt || times.length) {
+      const check: CheckResult = rt
+        ? note(withOcr(p ? crossCheckTime(rt.value, times, 10, opts.tz) : { status: "ok" }, rt))
+        : { status: "needs-check", reason: "Only the chat gives the time; no receipt backs it." };
+      add("payment.time", rt?.value ?? times[0], rt ? recSrc(rt) : src, check);
+    }
+    // reference
+    const chatRef = p ? refOf(p) : null;
+    const rr = rec ? r!.ref : null;
+    if (rr || chatRef) {
+      const val = rr?.value ?? chatRef!;
+      let check: CheckResult = opts.country === "in" ? checkUtr(val) : { status: "ok" };
+      if (rr) {
+        check = withOcr(note(check), rr);
+        // mismatch only when no chat-side reference matches the receipt's
+        if (chatRef && !unresolved(chatRef) && !allChatRefs.includes(digitsOf(rr.value))) {
+          check = worse(check, { status: "mismatch", reason: "The reference on the receipt is different from the one in the chat." });
+        }
+      } else if (check.status === "ok") {
+        check = { status: "needs-check", reason: "Only the chat gives this reference; no receipt backs it." };
+      }
+      add("payment.ref", val, rr ? recSrc(rr) : src, check);
+    }
+  };
+
+  x.payments.forEach((p, i) => payFields(p, i === matched));
+  if (hasReceiptPay && matched < 0) {
+    payFields(null, true, "This receipt does not match any payment in the chat. Check that it is the right one.");
   }
 
-  // suspects; the one the chat says was paid is cross-checked against what the receipt names
-  const toTok = pays.find((p) => p.toToken)?.toToken;
+  // ---- suspects; the one the chat says was paid is cross-checked against what the receipt names ----
+  const toTok = x.payments[matched >= 0 ? matched : 0]?.toToken;
   const recvOnReceipt = [r?.payee, r?.account].filter((f): f is RF => !!f);
   const sameIdent = (a: string, b: string): boolean | null => {
     const da = detect(a)[0];
@@ -202,18 +285,14 @@ export function buildReviewFields(
           : n >= 9 && n <= 18
             ? { status: "ok" }
             : { status: "needs-check", reason: `A bank account usually has 9 to 18 digits; this has ${n}.` };
-    } else if (s.kind === "PH") {
-      const d = digitsOf(value);
-      const okLen =
-        opts.country === "in" ? /^(?:91|0)?[6-9]\d{9}$/.test(d) : /^(?:62|0)8\d{7,11}$/.test(d);
-      check = okLen
-        ? { status: "ok" }
-        : { status: "needs-check", reason: "This phone number does not have the usual length or prefix." };
-    }
+    } else if (s.kind === "PH") check = checkPhone(value);
     if (toTok && s.token === toTok) {
       for (const f of recvOnReceipt) {
         if (sameIdent(f.value, value) === false) {
-          check = { status: "mismatch", reason: `The receipt shows the money went to ${f.value}; the chat names ${value}.` };
+          check = worse(check, {
+            status: "mismatch",
+            reason: `The receipt shows the money went to ${f.value}; the chat names ${value}.`,
+          });
           break;
         }
       }
@@ -226,22 +305,21 @@ export function buildReviewFields(
 
   // bank
   if (r?.bank) {
-    let check: CheckResult;
-    if (opts.country === "id") check = checkIdBank(r.bank.value);
-    else check = detect(r.bank.value).some((d) => d.kind === "IFSC") ? checkIfsc(r.bank.value) : { status: "ok" };
-    if (opts.country === "id" && findIdBank(r.bank.value)) check = { status: "ok" };
-    const ocr = lowOcr(r.bank);
-    add("suspect.bank", r.bank.value, recSrc(r.bank), ocr ? worse(check, ocr) : check);
+    const check: CheckResult =
+      opts.country === "id"
+        ? checkIdBank(r.bank.value)
+        : detect(r.bank.value).some((d) => d.kind === "IFSC")
+          ? checkIfsc(r.bank.value)
+          : { status: "ok" };
+    add("suspect.bank", r.bank.value, recSrc(r.bank), withOcr(check, r.bank));
   }
 
   // the victim's own account (receipt payer)
   if (r?.payer) {
-    const looksAcc = /\d{4}/.test(r.payer.value);
-    const ocr = lowOcr(r.payer);
-    const check: CheckResult = looksAcc
+    const check: CheckResult = /\d{4}/.test(r.payer.value)
       ? { status: "ok" }
       : { status: "needs-check", reason: "This does not look like an account number." };
-    add("victim.account", r.payer.value, recSrc(r.payer), ocr ? worse(check, ocr) : check);
+    add("victim.account", r.payer.value, recSrc(r.payer), withOcr(check, r.payer));
   }
 
   // scam type and narrative
@@ -249,20 +327,31 @@ export function buildReviewFields(
   const textSrc: ReviewSource = firstId ? { kind: "chat", messageId: firstId } : { kind: "user" };
   add(
     "scam.type",
-    x.scamType,
+    SCAM_LABELS[x.scamType],
     textSrc,
     x.scamType === "other"
       ? { status: "needs-check", reason: "The AI could not pick a specific scam type. Choose the closest one." }
       : { status: "ok" },
+    { code: x.scamType },
   );
   add("scam.narrative", resolve(x.narrative), textSrc);
 
   if (x.droppedFields?.length) {
-    const names = x.droppedFields.join(", ");
+    const names = x.droppedFields.map((k) => RECEIPT_LABELS[k]).join(", ");
     add("receipt.dropped", names, { kind: "receipt", fileId }, {
       status: "needs-check",
-      reason: `These receipt details were not sent to AI (${names}). Check them yourself.`,
+      reason: `${names} — not sent to AI`,
     });
+  }
+
+  // unique ids: the key for singletons, "<key>:<n>" for repeats
+  const total = new Map<string, number>();
+  for (const f of out) total.set(f.key, (total.get(f.key) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  for (const f of out) {
+    const n = (seen.get(f.key) ?? 0) + 1;
+    seen.set(f.key, n);
+    f.id = total.get(f.key)! > 1 ? `${f.key}:${n}` : f.key;
   }
   return out;
 }

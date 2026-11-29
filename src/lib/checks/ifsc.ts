@@ -1,10 +1,11 @@
-// IFSC: 4 letters, a zero, then 6 letters or digits (e.g. SBIN0001234). Format only; no bank lookup.
+// IFSC check. The pattern lives in the shared detector (security-recipes §7); this only asks it
+// whether the whole value is one IFSC. Format only; no bank lookup.
+import { detect } from "@/lib/privacy/detect";
 import type { CheckResult } from "./types";
-
-export const IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 
 export function checkIfsc(value: string): CheckResult {
   const v = value.trim().toUpperCase();
-  if (IFSC_RE.test(v)) return { status: "ok" };
+  const d = detect(v);
+  if (d.length === 1 && d[0].kind === "IFSC" && d[0].start === 0 && d[0].end === v.length) return { status: "ok" };
   return { status: "needs-check", reason: "An IFSC has 4 letters, a zero, then 6 letters or digits." };
 }

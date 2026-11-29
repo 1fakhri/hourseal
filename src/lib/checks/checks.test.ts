@@ -82,3 +82,17 @@ describe("time cross-check", () => {
     expect(parseTime("garbage", "Asia/Kolkata")).toBeNull();
   });
 });
+
+import * as ifscMod from "./ifsc";
+import { checkPhone } from "./phone";
+describe("shared detector reuse", () => {
+  it("ifsc.ts keeps no private IFSC regex", () => {
+    expect("IFSC_RE" in ifscMod).toBe(false);
+  });
+  it("phone check uses the detector's PH classification", () => {
+    expect(checkPhone("9876543210").status).toBe("ok");
+    expect(checkPhone("+6281234567890").status).toBe("ok");
+    expect(checkPhone("6281234567890").status).toBe("ok");
+    expect(checkPhone("12345").status).toBe("needs-check");
+  });
+});
