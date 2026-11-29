@@ -99,4 +99,12 @@ describe("parseWhatsAppExport", () => {
     expect(parseWhatsAppExport(t, { tz: "America/New_York" }).messages[0].at).toBe("2026-11-20T21:41:00-05:00");
     expect(parseWhatsAppExport("20/07/2026, 21:41 - A: x", { tz: "America/New_York" }).messages[0].at).toBe("2026-07-20T21:41:00-04:00");
   });
+
+  it("does not backtrack catastrophically on long whitespace headers", () => {
+    const t0 = performance.now();
+    parseWhatsAppExport("1/1/26, 1:11" + " ".repeat(200_000), IN);
+    parseWhatsAppExport("[1/1/26, 1:11" + " ".repeat(200_000), IN);
+    parseWhatsAppExport("1/1/26, 1:11" + " ".repeat(9_000) + "x", IN);
+    expect(performance.now() - t0).toBeLessThan(200);
+  });
 });

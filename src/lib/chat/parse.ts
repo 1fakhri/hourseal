@@ -18,7 +18,7 @@ export type ParseResult = {
 };
 
 const DATE = String.raw`(\d{1,4})[\/.\-](\d{1,2})[\/.\-](\d{1,4})`;
-const TIME = String.raw`(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?[\s\u202f\u00a0]*([ap]\.?m\.?)?`;
+const TIME = String.raw`(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?(?:[\s\u202f\u00a0]*([ap]\.?m\.?))?`;
 const ANDROID = new RegExp(String.raw`^${DATE},?\s+${TIME}\s*-\s(.*)$`, "i");
 const IOS = new RegExp(String.raw`^\[${DATE},?\s+${TIME}\]\s(.*)$`, "i");
 
@@ -27,6 +27,8 @@ const ATTACH = [
   /(\S.*?)\s\(file attached\)/gi,
   /<(Media (?:omitted|tidak disertakan))>/gi,
 ];
+
+const MAX_HEADER_LINE = 10_000; // longer lines are never message headers (ReDoS guard)
 
 type Raw = {
   line: number;
@@ -75,6 +77,10 @@ export function parseWhatsAppExport(text: string, opts: ParseOptions): ParseResu
 
   lines.forEach((ln, i) => {
     let m: RegExpExecArray | null = null;
+    if (ln.length > MAX_HEADER_LINE) {
+      if (raws.length) raws[raws.length - 1].text += "\n" + ln;
+      return;
+    }
     if (format !== "android") {
       m = IOS.exec(ln);
       if (m && !format) format = "ios";
