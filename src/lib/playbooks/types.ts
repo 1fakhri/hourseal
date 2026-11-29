@@ -11,8 +11,14 @@ import type { CountryCode } from "@/lib/checks/crossChecks";
  */
 export type Template = string;
 
-export type FormField = { label: string; from: FieldKey | Template; help?: string; optional?: boolean };
-export type FormStep = { title: string; fields: FormField[] };
+export type FormField = {
+  label: string;
+  from: FieldKey | Template;
+  help?: string;
+  optional?: boolean;
+  expand?: boolean; // `from` is a FieldKey: render one field per value (each gets its own copy button)
+};
+export type FormStep = { title: string; perPayment?: boolean; fields: FormField[] }; // perPayment: repeated once per payment in scope
 export type FormDef = {
   id: string;
   title: string;
@@ -28,7 +34,13 @@ export type Playbook = {
   callCard?: { number: "1930"; lines: Template[] };
   forms: FormDef[];
   letters: Array<{ id: string; title: string; body: Template }>;
-  deadlines: Array<{ id: string; label: string; rule: DeadlineRule; from?: "openedAt" | "scamAt" }>;
+  deadlines: Array<{
+    id: string;
+    label: string;
+    labelFallback?: string; // used when the start time is the stand-in (calledAt missing)
+    rule: DeadlineRule;
+    from?: "openedAt" | "scamAt" | "calledAt";
+  }>;
   uploadLimitBytes: number;
   verifyNote: string;
 };
@@ -40,6 +52,7 @@ export type CaseMeta = {
   tz: string;
   openedAt: string; // ISO
   scamAt?: string; // ISO
+  calledAt?: string; // ISO: set when the user taps "I've called 1930"
   timeline?: TimelineEvent[]; // from the extraction
 };
 
@@ -57,7 +70,7 @@ export type RenderedPlaybook = {
   callCard?: { number: "1930"; lines: RenderedLine[] };
   forms: RenderedForm[];
   letters: Array<{ id: string; title: string; text: string; missing: boolean }>;
-  deadlines: Array<{ id: string; label: string; due: string }>; // due is an ISO instant
+  deadlines: Array<{ id: string; label: string; due: string; approx?: boolean }>; // due is an ISO instant
   uploadLimitBytes: number;
   verifyNote: string;
 };

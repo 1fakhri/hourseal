@@ -3,8 +3,7 @@ import { useState } from "react";
 import { compressImage } from "@/lib/images/compress";
 
 // Builds a noisy (incompressible) PNG over 4 MB in the browser, compresses it to 1 MB, reports sizes.
-async function noisyPng(): Promise<Blob> {
-  const w = 1400, h = 1000;
+async function noisyPng(w = 1400, h = 1000): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
@@ -27,10 +26,19 @@ export default function CompressDemo() {
       setR((s) => ({ ...s, err: String(e), outSize: "error" }));
     }
   };
+  const runTiny = async () => {
+    try {
+      await compressImage(await noisyPng(3000, 3000), 50 * 1024); // cannot fit while staying legible
+      setR((x) => ({ ...x, err: "no error" }));
+    } catch (e) {
+      setR((x) => ({ ...x, err: String(e) }));
+    }
+  };
   return (
     <main className="p-6">
       <h1>Compress check</h1>
       <button data-testid="run" onClick={run}>Run</button>
+      <button data-testid="run-tiny" onClick={runTiny}>Run tiny limit</button>
       {r.err && <p data-testid="err">{r.err}</p>}
       <p>in: <span data-testid="in-size">{r.inSize}</span></p>
       <p>out: <span data-testid="out-size">{r.outSize}</span></p>

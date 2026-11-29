@@ -46,6 +46,7 @@ export const indonesiaPlaybook: Playbook = {
         },
         {
           title: "Step 4: Data Transaksi (Transaction)",
+          perPayment: true,
           fields: [
             { label: "Waktu Transfer (Exact transfer time)", from: "payment.time" },
             { label: "Nominal (Amount)", from: "payment.amount" },
@@ -75,8 +76,9 @@ export const indonesiaPlaybook: Playbook = {
         "Rekening tujuan (pelaku): {suspect.account*}",
         "Bank tujuan: {suspect.bank}",
         "Nama pemilik rekening tujuan: {suspect.name*}",
-        "Nominal: {payment.amount*}",
-        "Waktu transfer: {payment.time*}",
+        "",
+        "Transfer:",
+        "{payments.list|id}",
         "",
         "Uraian kejadian:",
         "{scam.narrative}",

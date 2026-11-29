@@ -150,7 +150,7 @@ const PAYER_RE = /^(?:from|dari|pengirim|debited from)\b[\s:]*(.+)$/i;
 const BANK_LABEL_RE = /^(?:bank(?: tujuan| penerima)?|banking)\b[\s:]*(.+)$/i;
 const REF_LABEL = /ref|utr|rrn|transaction|trx|transaksi/i;
 const ACC_LABEL = /rek|a\/c|acc|no\./i;
-const KNOWN_BANKS =
+export const KNOWN_BANKS =
   /\b(BCA|BRI|BNI|Mandiri|CIMB Niaga|Permata|HDFC|ICICI|SBI|State Bank of India|Axis|Kotak|Yes Bank|Punjab National Bank|Bank Nusantara)\b/i;
 
 export function parseReceipt(ocr: OcrResult, country: Country): ReceiptFields {

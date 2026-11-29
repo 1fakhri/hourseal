@@ -32,6 +32,7 @@ const inFields = (): ReviewField[] => [
   fld("suspect.bank", "HDFC Bank"),
   fld("suspect.phone", "+919876543210"),
   fld("victim.account", "XXXX1234"),
+  fld("victim.bank", "HDFC Bank"),
   fld("scam.type", "Digital arrest", { code: "digital_arrest" }),
   fld("scam.narrative", "A caller said I was under digital arrest and told me to pay."),
 ];
@@ -49,7 +50,15 @@ describe("India playbook", () => {
     expect(text).toContain("rbi.safecustody@oksbi");
     expect(text).toContain("50100123456789");
     expect(text).toContain("XXXX1234");
+    expect(text).toContain("My bank is HDFC Bank.");
     expect(text).not.toContain(NOT_FOUND);
+  });
+
+  it("call card shows a fill-in My bank is ___ line, marked missing, when the bank is unknown", () => {
+    const fs = inFields().map((f) => (f.key === "victim.bank" ? { ...f, value: "", confirmed: false } : f));
+    const line = renderPlaybook(indiaPlaybook, fs, inMeta).callCard!.lines.find((l) => l.text.startsWith("My bank is"))!;
+    expect(line.text).toBe("My bank is ___.");
+    expect(line.missing).toBe(true);
   });
 
   it("has portal fields, a bank letter with placeholders, and deadlines", () => {
@@ -100,6 +109,102 @@ describe("India playbook", () => {
     const payee = r.callCard!.lines.find((l) => l.text.startsWith("I paid to"))!.text;
     expect(payee).toContain("rbi.safecustody@oksbi");
     expect(payee).toContain("second@ybl");
+  });
+});
+
+describe("India playbook: several payments, deadlines, notes", () => {
+  const twoPay = (): ReviewField[] => [
+    fld("payment.amount", "50000", { payIdx: 0 }),
+    fld("payment.time", "2026-11-20T21:41:00+05:30", { payIdx: 0 }),
+    fld("payment.ref", "418297365012", { payIdx: 0 }),
+    fld("payment.amount", "30000", { payIdx: 1 }),
+    fld("payment.time", "2026-11-20T21:55:00+05:30", { payIdx: 1 }),
+    fld("payment.ref", "418297365099", { payIdx: 1 }),
+    fld("suspect.upi", "first@oksbi", { payIdxs: [0] }),
+    fld("suspect.upi", "second@ybl", { payIdxs: [1] }),
+    fld("victim.account", "XXXX1234"),
+    fld("victim.bank", "HDFC Bank"),
+    fld("suspect.bank", "SBI"),
+    fld("scam.narrative", "They told me to pay twice."),
+  ];
+
+  it("call card says N payments totalling the sum and keeps each UTR next to its own payee", () => {
+    const lines = renderPlaybook(indiaPlaybook, twoPay(), inMeta).callCard!.lines;
+    const text = lines.map((l) => l.text).join("\n");
+    expect(text).toContain("2 payments totalling ₹80,000");
+    expect(text).toContain("The first was ₹50,000 at 9:41 PM today");
+    const p1 = lines.find((l) => l.text.startsWith("Payment 1. I paid to"))!.text;
+    const p2 = lines.find((l) => l.text.startsWith("Payment 2. I paid to"))!.text;
+    expect(p1).toContain("first@oksbi");
+    expect(p1).not.toContain("second@ybl");
+    expect(p2).toContain("second@ybl");
+    expect(text.indexOf("418297365012")).toBeLessThan(text.indexOf("first@oksbi"));
+    expect(text.indexOf("first@oksbi")).toBeLessThan(text.indexOf("418297365099"));
+    expect(text.indexOf("418297365099")).toBeLessThan(text.indexOf("second@ybl"));
+    expect(text).not.toContain("written complaint");
+  });
+
+  it("portal repeats the transaction rows and the bank letter lists every payment", () => {
+    const r = renderPlaybook(indiaPlaybook, twoPay(), inMeta);
+    const steps = r.forms[0].steps;
+    const tx = steps.filter((s) => s.title.includes("Transaction details"));
+    expect(tx).toHaveLength(2);
+    expect(tx[0].title).toContain("1 of 2");
+    const v = (st: (typeof steps)[number]) => st.fields.map((f) => f.value).join("\n");
+    expect(v(tx[0])).toContain("418297365012");
+    expect(v(tx[0])).toContain("₹50,000");
+    expect(v(tx[0])).toContain("first@oksbi");
+    expect(v(tx[1])).toContain("418297365099");
+    expect(v(tx[1])).toContain("₹30,000");
+    const letter = r.letters[0].text;
+    expect(letter).toContain("418297365012");
+    expect(letter).toContain("418297365099");
+    expect(letter).toContain("₹30,000");
+    expect(letter).toContain("₹80,000");
+  });
+
+  it("portal suspect fields are raw values, one per field, no prefix", () => {
+    const r = renderPlaybook(indiaPlaybook, [...inFields(), fld("suspect.upi", "second@ybl")], inMeta);
+    const sus = r.forms[0].steps.find((s) => s.title === "Suspect details")!.fields;
+    const vals = sus.map((f) => f.value);
+    expect(vals).toContain("rbi.safecustody@oksbi");
+    expect(vals).toContain("second@ybl");
+    expect(vals).toContain("50100123456789");
+    expect(vals.some((x) => x.startsWith("UPI ID") || x.startsWith("account"))).toBe(false);
+  });
+
+  it("24 h counts from calledAt when set, else from opening with the fallback label", () => {
+    const withCall = renderPlaybook(indiaPlaybook, inFields(), { ...inMeta, calledAt: "2026-11-20T23:00:00+05:30" });
+    expect(withCall.deadlines[0].due).toBe(new Date("2026-11-21T23:00:00+05:30").toISOString());
+    expect(withCall.deadlines[0].label).toContain("1930 call");
+    const without = renderPlaybook(indiaPlaybook, inFields(), inMeta);
+    expect(without.deadlines[0].label).toContain("call 1930 first");
+  });
+
+  it("bank-3wd: scamAt first, else the earliest payment time, else approximate from opening", () => {
+    const bank = (fs: ReviewField[], meta: typeof inMeta & { scamAt?: string }) =>
+      renderPlaybook(indiaPlaybook, fs, meta).deadlines.find((d) => d.id === "bank-3wd")!;
+    // earliest payment time (Fri 21:41 IST) + 3 working days = Wed 21:41, not derived from openedAt (22:30)
+    const fromPay = bank(inFields(), inMeta);
+    expect(fromPay.due).toBe(new Date("2026-11-25T21:41:00+05:30").toISOString());
+    expect(fromPay.approx).toBeFalsy();
+    expect(bank(inFields(), { ...inMeta, scamAt: "2026-11-19T10:00:00+05:30" }).due).toBe(
+      new Date("2026-11-24T10:00:00+05:30").toISOString(),
+    );
+    const none = bank(inFields().filter((f) => f.key !== "payment.time"), inMeta);
+    expect(none.approx).toBe(true);
+    expect(none.label.toLowerCase()).toContain("about");
+  });
+
+  it("an unresolved mismatch carries its note into the bank letter", () => {
+    const fs = inFields().map((f) =>
+      f.key === "payment.amount"
+        ? { ...f, value: "49999.00", status: "mismatch" as const, confirmed: false, reason: "The receipt says ₹49,999; the chat says ₹50,000" }
+        : f,
+    );
+    const letter = renderPlaybook(indiaPlaybook, fs, inMeta).letters[0].text;
+    expect(letter).toContain("The receipt says ₹49,999; the chat says ₹50,000");
+    expect(letter).toContain("please check");
   });
 });
 
@@ -157,5 +262,83 @@ describe("Indonesia playbook", () => {
     const iasc = r.forms.filter((f) => f.id.startsWith("iasc"));
     expect(iasc).toHaveLength(1);
     expect(iasc[0].steps.flatMap((s) => s.fields).some((f) => f.missing)).toBe(true);
+  });
+
+  describe("pairs, holder names and repeated transfers", () => {
+    const one = (): ReviewField[] => [
+      fld("payment.amount", "1000000", { payIdx: 0 }),
+      fld("payment.time", "2026-11-20T20:00:00+07:00", { payIdx: 0 }),
+      fld("payment.amount", "500000", { payIdx: 1 }),
+      fld("payment.time", "2026-11-20T20:10:00+07:00", { payIdx: 1 }),
+      fld("payment.amount", "250000", { payIdx: 2 }),
+      fld("payment.time", "2026-11-20T20:20:00+07:00", { payIdx: 2 }),
+      fld("suspect.account", "1234567890", { payIdxs: [0, 1, 2] }),
+      fld("suspect.name", "BUDI SANTOSO"),
+      fld("victim.account", "0011223344"),
+    ];
+    const vals = (f: { steps: { fields: { value: string }[] }[] }) =>
+      f.steps.flatMap((s) => s.fields.map((x) => x.value)).join("\n");
+    const holder = (f: { steps: { fields: { label: string; value: string; missing: boolean; note?: string }[] }[] }) =>
+      f.steps.flatMap((s) => s.fields).find((x) => x.label.startsWith("Nama Pemilik Rekening"))!;
+
+    it("one account with three transfers lists every transfer and warns", () => {
+      const r = renderPlaybook(indonesiaPlaybook, one(), idMeta);
+      const iasc = r.forms.filter((f) => f.id.startsWith("iasc"));
+      expect(iasc).toHaveLength(1);
+      const tx = iasc[0].steps.filter((s) => s.title.includes("Data Transaksi"));
+      expect(tx).toHaveLength(3);
+      const all = vals(iasc[0]);
+      expect(all).toContain("Rp 1.000.000");
+      expect(all).toContain("Rp 500.000");
+      expect(all).toContain("Rp 250.000");
+      expect(iasc[0].notes?.join(" ")).toMatch(/3 payments/);
+    });
+
+    it("never gives account 2 the holder name of account 1", () => {
+      const fs = [
+        fld("suspect.account", "1111111111", { source: { kind: "chat", messageId: "m1" } }),
+        fld("suspect.account", "2222222222", { source: { kind: "chat", messageId: "m2" } }),
+        fld("suspect.name", "BUDI SANTOSO", { source: { kind: "chat", messageId: "m1" } }),
+        fld("payment.amount", "100"),
+      ];
+      const r = renderPlaybook(indonesiaPlaybook, fs, idMeta).forms.filter((f) => f.id.startsWith("iasc"));
+      expect(holder(r[0]).value).toBe("BUDI SANTOSO");
+      expect(holder(r[1]).value).toBe(NOT_FOUND);
+      expect(holder(r[1]).missing).toBe(true);
+    });
+
+    it("blank names do not shift later names onto the wrong account", () => {
+      const fs = [
+        fld("suspect.account", "1111111111", { source: { kind: "chat", messageId: "m1" } }),
+        fld("suspect.account", "2222222222", { source: { kind: "chat", messageId: "m2" } }),
+        fld("suspect.name", "", { source: { kind: "chat", messageId: "m1" } }),
+        fld("suspect.name", "SITI AMINAH", { source: { kind: "chat", messageId: "m2" } }),
+      ];
+      const r = renderPlaybook(indonesiaPlaybook, fs, idMeta).forms.filter((f) => f.id.startsWith("iasc"));
+      expect(holder(r[0]).missing).toBe(true);
+      expect(holder(r[1]).value).toBe("SITI AMINAH");
+    });
+
+    it("index-pairs names only when counts match and tells the user to check", () => {
+      const fs = [
+        fld("suspect.account", "1111111111"),
+        fld("suspect.account", "2222222222"),
+        fld("suspect.name", "BUDI SANTOSO"),
+        fld("suspect.name", "SITI AMINAH"),
+      ];
+      const r = renderPlaybook(indonesiaPlaybook, fs, idMeta).forms.filter((f) => f.id.startsWith("iasc"));
+      expect(holder(r[1]).value).toBe("SITI AMINAH");
+      expect(holder(r[1]).note).toContain("Check the name matches this account");
+    });
+
+    it("the police chronology carries an unresolved mismatch note", () => {
+      const fs = one().map((f) =>
+        f.key === "payment.amount" && f.payIdx === 0
+          ? { ...f, status: "mismatch" as const, confirmed: false, reason: "The receipt says Rp 1.000.000; the chat says Rp 900.000" }
+          : f,
+      );
+      const l = renderPlaybook(indonesiaPlaybook, fs, idMeta).letters[0].text;
+      expect(l).toContain("The receipt says Rp 1.000.000; the chat says Rp 900.000");
+    });
   });
 });

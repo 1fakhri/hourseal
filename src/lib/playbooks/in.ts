@@ -16,9 +16,10 @@ export const indiaPlaybook: Playbook = {
     number: "1930",
     // Each line short, plain and speakable.
     lines: [
-      "I was cheated of {payment.amount} at {payment.time|clock}.",
+      "{payments.cheated}",
       "The transaction ID / UTR is {payment.ref}.",
       "I paid to {suspect.payee}.",
+      "My bank is {victim.bank|blank}.",
       "My bank account is {victim.account}.",
       "Please give me the acknowledgement number.",
     ],
@@ -34,18 +35,21 @@ export const indiaPlaybook: Playbook = {
       steps: [
         {
           title: "Transaction details",
+          perPayment: true,
           fields: [
             { label: "Bank or wallet used for the payment", from: "Type the name of your bank or payment app", help: "Copy it from your payment app or receipt." },
             { label: "Debited account number or UPI ID", from: "victim.account" },
             { label: "Transaction ID / UTR", from: "payment.ref" },
             { label: "Amount lost", from: "payment.amount" },
             { label: "Date and time of transaction", from: "payment.time" },
+            { label: "Paid to (account number / UPI ID)", from: "{suspect.payee|raw}" },
           ],
         },
         {
           title: "Suspect details",
           fields: [
-            { label: "Suspect account number / UPI ID", from: "{suspect.payee}" },
+            { label: "Suspect UPI ID", from: "suspect.upi", expand: true, optional: true },
+            { label: "Suspect account number", from: "suspect.account", expand: true, optional: true },
             { label: "Suspect bank", from: "suspect.bank", optional: true },
             { label: "Suspect phone number", from: "suspect.phone", optional: true },
             { label: "Name the suspect used", from: "suspect.name", optional: true },
@@ -71,14 +75,15 @@ export const indiaPlaybook: Playbook = {
         "To,",
         "The Branch Manager",
         "",
-        "Subject: Complaint about an unauthorised transaction of {payment.amount}. Request to block the beneficiary and hold the funds",
+        "Subject: Complaint about unauthorised transactions totalling {payments.total}. Request to block the beneficiary and hold the funds",
         "",
         "Sir / Madam,",
         "",
         "I am writing to report a cyber fraud on my account {victim.account}.",
         "",
-        "On {payment.time} I was cheated of {payment.amount}. Transaction ID / UTR: {payment.ref}.",
-        "The money went to: {suspect.payee}. Beneficiary bank: {suspect.bank}.",
+        "I was cheated of {payments.total} in total. The payments were:",
+        "{payments.list}",
+        "Beneficiary bank: {suspect.bank*}.",
         "",
         "What happened:",
         "{scam.narrative}",
@@ -99,7 +104,13 @@ export const indiaPlaybook: Playbook = {
     },
   ],
   deadlines: [
-    { id: "portal-24h", label: "Register on cybercrime.gov.in with the acknowledgement number (24 hours after your 1930 call)", rule: { hours: 24 }, from: "openedAt" },
+    {
+      id: "portal-24h",
+      label: "Register on cybercrime.gov.in with the acknowledgement number (within 24 hours of your 1930 call)",
+      labelFallback: "Register on cybercrime.gov.in within 24 hours (call 1930 first)",
+      rule: { hours: 24 },
+      from: "calledAt",
+    },
     // Working days skip Saturday and Sunday only; public holidays are not modelled.
     { id: "bank-3wd", label: "Written complaint to your bank (3 working days, weekends skipped, holidays not counted)", rule: { workingDays: 3 }, from: "scamAt" },
   ],

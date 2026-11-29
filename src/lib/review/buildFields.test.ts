@@ -201,4 +201,25 @@ describe("buildReviewFields", () => {
     expect(t.value).toBe("Digital arrest");
     expect(t.code).toBe("digital_arrest");
   });
+
+  describe("victim bank and payment links", () => {
+    it("victim.bank comes from a known bank on the payer line", () => {
+      const fs = buildReviewFields(base(), receipt({ payer: f("HDFC Bank XXXX1234") }), map, opts);
+      const b = get(fs, "victim.bank");
+      expect(b.value).toBe("HDFC");
+      expect(b.status).toBe("ok");
+    });
+    it("victim.bank is an empty needs-check field when the receipt does not name the bank", () => {
+      const fs = buildReviewFields(base(), receipt({ payer: f("XXXX1234") }), map, opts);
+      const b = get(fs, "victim.bank");
+      expect(b.value).toBe("");
+      expect(b.status).toBe("needs-check");
+      expect(b.confirmed).toBe(false);
+    });
+    it("payment fields carry payIdx and suspects carry the payments they were paid in", () => {
+      const fs = buildReviewFields(base(), receipt(), map, opts);
+      expect(get(fs, "payment.amount").payIdx).toBe(0);
+      expect(get(fs, "suspect.upi").payIdxs).toEqual([0]);
+    });
+  });
 });

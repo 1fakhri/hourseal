@@ -10,7 +10,7 @@ import { checkUpi } from "@/lib/checks/upi";
 import { checkUtr } from "@/lib/checks/utr";
 import { TOKEN_SRC, type ExtractionResult, type ReceiptKey, type ScamType } from "@/lib/ai/schema";
 import type { ChatMessage } from "@/lib/chat/parse";
-import type { Bbox, ReceiptFields } from "@/lib/ocr/receipt";
+import { KNOWN_BANKS, type Bbox, type ReceiptFields } from "@/lib/ocr/receipt";
 import { detect, digitsOf } from "@/lib/privacy/detect";
 import { detokenize, type TokenMap } from "@/lib/privacy/tokenize";
 
@@ -25,6 +25,7 @@ export type FieldKey =
   | "suspect.phone"
   | "suspect.name"
   | "victim.account"
+  | "victim.bank"
   | "scam.type"
   | "scam.narrative"
   | "receipt.dropped";
@@ -40,6 +41,8 @@ export type ReviewField = {
   label: string;
   value: string; // detokenized, plain English where it is a label, device only
   code?: string; // machine value behind a plain-English value (scam type)
+  payIdx?: number; // payment.* fields: index of the chat payment they belong to
+  payIdxs?: number[]; // suspect fields: indexes of the chat payments whose recipient token is this suspect
   source: ReviewSource;
   status: Status;
   reason?: string;
@@ -67,6 +70,7 @@ const LABELS: Record<FieldKey, string> = {
   "suspect.phone": "Scammer's phone number",
   "suspect.name": "Name the scammer used",
   "victim.account": "Your bank account",
+  "victim.bank": "Your bank",
   "scam.type": "Type of scam",
   "scam.narrative": "What happened",
   "receipt.dropped": "Receipt details not read by AI",
@@ -139,7 +143,7 @@ export function buildReviewFields(
     value: string,
     source: ReviewSource,
     check: CheckResult = { status: "ok" },
-    extra: { code?: string } = {},
+    extra: { code?: string; payIdx?: number; payIdxs?: number[] } = {},
   ) => {
     if (unresolved(value) && key !== "scam.narrative") {
       check = worse(check, {
@@ -208,7 +212,7 @@ export function buildReviewFields(
     .filter((v): v is string => !!v && !unresolved(v))
     .map(digitsOf);
 
-  const payFields = (p: Pay | null, rec: boolean, unmatchedNote?: string) => {
+  const payFields = (p: Pay | null, rec: boolean, idx: number, unmatchedNote?: string) => {
     const src: ReviewSource = p ? chatSrc(p) : { kind: "user" };
     const times = p ? chatTimesOf(p) : [];
     const note = (c: CheckResult): CheckResult =>
@@ -219,7 +223,7 @@ export function buildReviewFields(
       const check: CheckResult = ra
         ? note(withOcr(p ? crossCheckAmount(ra.value, [p.amount], opts.country) : { status: "ok" }, ra))
         : { status: "needs-check", reason: "Only the chat states this amount; no receipt backs it." };
-      add("payment.amount", ra?.value ?? p!.amount, ra ? recSrc(ra) : src, check);
+      add("payment.amount", ra?.value ?? p!.amount, ra ? recSrc(ra) : src, check, { payIdx: idx });
     }
     // time
     const rt = rec ? r!.time : null;
@@ -227,7 +231,7 @@ export function buildReviewFields(
       const check: CheckResult = rt
         ? note(withOcr(p ? crossCheckTime(rt.value, times, 10, opts.tz) : { status: "ok" }, rt))
         : { status: "needs-check", reason: "Only the chat gives the time; no receipt backs it." };
-      add("payment.time", rt?.value ?? times[0], rt ? recSrc(rt) : src, check);
+      add("payment.time", rt?.value ?? times[0], rt ? recSrc(rt) : src, check, { payIdx: idx });
     }
     // reference
     const chatRef = p ? refOf(p) : null;
@@ -244,13 +248,13 @@ export function buildReviewFields(
       } else if (check.status === "ok") {
         check = { status: "needs-check", reason: "Only the chat gives this reference; no receipt backs it." };
       }
-      add("payment.ref", val, rr ? recSrc(rr) : src, check);
+      add("payment.ref", val, rr ? recSrc(rr) : src, check, { payIdx: idx });
     }
   };
 
-  x.payments.forEach((p, i) => payFields(p, i === matched));
+  x.payments.forEach((p, i) => payFields(p, i === matched, i));
   if (hasReceiptPay && matched < 0) {
-    payFields(null, true, "This receipt does not match any payment in the chat. Check that it is the right one.");
+    payFields(null, true, x.payments.length, "This receipt does not match any payment in the chat. Check that it is the right one.");
   }
 
   // ---- suspects; the one the chat says was paid is cross-checked against what the receipt names ----
@@ -300,7 +304,8 @@ export function buildReviewFields(
     if (s.needsReview) {
       check = worse(check, { status: "needs-check", reason: "The AI was not sure about this one. Check it against the chat." });
     }
-    add(key, value, source, check);
+    const payIdxs = x.payments.flatMap((p, i) => (p.toToken === s.token ? [i] : []));
+    add(key, value, source, check, payIdxs.length ? { payIdxs } : {});
   }
 
   // bank
@@ -320,6 +325,14 @@ export function buildReviewFields(
       ? { status: "ok" }
       : { status: "needs-check", reason: "This does not look like an account number." };
     add("victim.account", r.payer.value, recSrc(r.payer), withOcr(check, r.payer));
+  }
+
+  // the victim's bank name, when the receipt's payer line names a known bank; otherwise an empty needs-check field
+  const bankName = r?.payer ? KNOWN_BANKS.exec(r.payer.value)?.[0] : undefined;
+  if (bankName) add("victim.bank", bankName, recSrc(r!.payer!));
+  else {
+    add("victim.bank", "", { kind: "user" }, { status: "needs-check", reason: "We could not read your bank's name from the receipt. Enter it yourself." });
+    out[out.length - 1].confirmed = false;
   }
 
   // scam type and narrative
