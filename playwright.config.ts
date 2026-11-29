@@ -6,6 +6,9 @@ import { defineConfig, devices } from "@playwright/test";
 const reuse = !process.env.CI;
 export default defineConfig({
   testDir: "./e2e",
+  // one shared anonymous Supabase session per run (sign-ups are rate limited per IP)
+  globalSetup: "./e2e/global-setup.ts",
+  globalTeardown: "./e2e/global-teardown.ts",
   fullyParallel: true,
   retries: process.env.CI ? 1 : 0,
   reporter: "list",

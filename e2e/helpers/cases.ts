@@ -1,9 +1,10 @@
 // Test-only: opens real cases through the /start UI (real anonymous Supabase session + cases row) and removes
 // the rows and the anonymous users afterwards with the service role. Never imported by app code.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { expect, type Page } from "@playwright/test";
+import { SESSION_FILE, type SharedSession } from "../global-setup";
 
 const envFile = resolve(__dirname, "../../.env.local");
 if (existsSync(envFile)) process.loadEnvFile(envFile);
@@ -21,12 +22,44 @@ const opened = new Set<string>();
 
 export const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
 
+/**
+ * Supabase allows 30 anonymous sign-ups per hour per IP. All tests share the one anonymous session made in
+ * e2e/global-setup.ts: its auth cookies are added before /start, so the app finds a session and skips
+ * signInAnonymously. Local cases stay per test (IndexedDB is per browser context).
+ */
+const shared: SharedSession | null = existsSync(SESSION_FILE)
+  ? (JSON.parse(readFileSync(SESSION_FILE, "utf8")) as SharedSession)
+  : null;
+
+/** Call before the first /start visit in a test. `fresh` keeps the real "no session yet" sign-in path. */
+export async function shareSession(page: Page, fresh = false) {
+  if (!shared || fresh) return;
+  // cookies are per host, not per port: this covers both local servers (:3000 and :3001)
+  await page.context().addCookies(shared.cookies.map((c) => ({ ...c, domain: "localhost", path: "/" })));
+}
+
+/** Waits for /case/[id] after "Open my case" (fails fast with the page's own error), tracks it for cleanup. */
+export async function awaitOpenedCase(page: Page): Promise<string> {
+  const failure = page.getByRole("alert").filter({ hasText: /couldn't|offline|browser/ });
+  await Promise.race([
+    page.waitForURL(/\/case\/[0-9a-f-]{36}$/, { timeout: 30_000 }),
+    failure.waitFor({ timeout: 30_000 }).then(async () => {
+      throw new Error(`opening the case failed: ${await failure.textContent()}`);
+    }),
+  ]);
+  const id = page.url().match(UUID_RE)![0];
+  opened.add(id);
+  return id;
+}
+
 /** Fills /start and opens a case. Returns the case id from the URL. */
 export async function openCase(
   page: Page,
   country: "India" | "Indonesia" = "India",
   role: "I'm the victim" | "I'm helping someone" = "I'm the victim",
+  { fresh = false }: { fresh?: boolean } = {},
 ): Promise<string> {
+  await shareSession(page, fresh);
   await page.goto("/start");
   const submit = page.getByRole("button", { name: "Open my case" });
   await expect(submit).toBeEnabled({ timeout: 20_000 });
@@ -36,10 +69,7 @@ export async function openCase(
   await page.locator("label").filter({ has: page.getByText(role, { exact: true }) }).click();
   await expect(page.getByRole("radio", { name: role, exact: true })).toBeChecked();
   await submit.click();
-  await page.waitForURL(/\/case\/[0-9a-f-]{36}$/, { timeout: 30_000 });
-  const id = page.url().match(UUID_RE)![0];
-  opened.add(id);
-  return id;
+  return awaitOpenedCase(page);
 }
 
 /** The LocalCase as stored in IndexedDB on this page's origin. */
@@ -66,9 +96,9 @@ export async function cleanupCases() {
   if (!opened.size) return;
   const a = admin();
   const { data } = await a.from("cases").select("id, owner").in("id", [...opened]);
-  for (const row of data ?? []) {
-    await a.from("cases").delete().eq("id", row.id);
-    await a.auth.admin.deleteUser(row.owner as string);
-  }
+  for (const row of data ?? []) await a.from("cases").delete().eq("id", row.id);
+  // the shared session's user is removed once, in the global teardown
+  for (const owner of new Set((data ?? []).map((r) => r.owner as string)))
+    if (owner !== shared?.userId) await a.auth.admin.deleteUser(owner);
   opened.clear();
 }
