@@ -96,7 +96,7 @@ export function DemoChooser() {
         </div>
       )}
 
-      <p className="flex items-start gap-2 border-t border-line pt-6 text-small text-ink-secondary">
+      <p className="flex max-w-none items-start gap-2 border-t border-line pt-6 text-small text-ink-secondary">
         <Flask size={20} aria-hidden="true" className="shrink-0 text-accent-ink" />
         {d.note}
       </p>
