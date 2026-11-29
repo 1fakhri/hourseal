@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { rulesExtract } from "./rules";
+import { ExtractionResult } from "./schema";
+import { checkReferences, referenceContext } from "./validate";
+import { tokenizedFixture, tokenFor } from "./__fixtures__/fixtureChat";
+
+describe("rules extraction", () => {
+  it("rules extraction finds amounts and the UPI token on fixtures", () => {
+    const { chat, map } = tokenizedFixture("android-in.txt");
+    const upi = tokenFor(map, "rbi.safecustody@oksbi");
+    const utr = tokenFor(map, "418297365012");
+    const out = rulesExtract({ country: "in", chat, receipt: {} });
+
+    expect(out.provider).toBe("rules");
+    expect(out.scamType).toBe("digital_arrest");
+    expect(out.payments).toContainEqual(
+      expect.objectContaining({ amount: "50000", currency: "INR", refToken: utr, sourceIds: expect.arrayContaining(["m13"]) }),
+    );
+    // the 2,40,000 was only requested, never paid
+    expect(out.payments.some((p) => p.amount === "240000")).toBe(false);
+    expect(out.suspects).toContainEqual(expect.objectContaining({ token: upi, kind: "UPI" }));
+    // the victim's own UTR is not a suspect, and an FIR number tokenized as ACC is not a suspect account
+    expect(out.suspects.some((s) => s.token === utr)).toBe(false);
+    expect(out.suspects.some((s) => s.token === tokenFor(map, "2026/11842"))).toBe(false);
+    expect(out.suspects).toContainEqual(expect.objectContaining({ token: tokenFor(map, "50100482916375"), kind: "ACC" }));
+    expect(out.timeline[0]).toMatchObject({ at: "2026-11-20T21:41+05:30", actor: "scammer", sourceIds: ["m3"] });
+
+    expect(ExtractionResult.safeParse(out).success).toBe(true);
+    expect(checkReferences(out, referenceContext({ country: "in", chat, receipt: {} }))).toBeNull();
+  });
+
+  it("finds the Indonesian amount and account from the request message", () => {
+    const { chat, map } = tokenizedFixture("android-id.txt");
+    const acc = tokenFor(map, "0231847562");
+    const out = rulesExtract({ country: "id", chat, receipt: {} });
+    expect(out.scamType).toBe("fake_bank_cs");
+    expect(out.payments).toContainEqual(
+      expect.objectContaining({ amount: "2500000", currency: "IDR", toToken: acc, sourceIds: expect.arrayContaining(["m7", "m9"]) }),
+    );
+    expect(out.suspects).toContainEqual(expect.objectContaining({ token: acc, kind: "ACC" }));
+    // the victim's own phone (sent by the victim) is not a suspect
+    expect(out.suspects.some((s) => s.token === tokenFor(map, "0812-3456-7890"))).toBe(false);
+    expect(ExtractionResult.safeParse(out).success).toBe(true);
+  });
+
+  it("adds a receipt payment with receipt sources and keeps a differing chat amount separate", () => {
+    const { chat, map } = tokenizedFixture("android-in.txt");
+    const upi = tokenFor(map, "rbi.safecustody@oksbi");
+    const utr = tokenFor(map, "418297365012");
+    const receipt = { amount: "49999.00", currency: "INR", ref: utr, payee: upi, time: "2026-11-20T22:04:00+05:30" };
+    const out = rulesExtract({ country: "in", chat, receipt });
+    const fromReceipt = out.payments.find((p) => p.amount === "49999.00");
+    expect(fromReceipt).toMatchObject({ currency: "INR", toToken: upi, refToken: utr });
+    expect(fromReceipt!.sourceIds).toContain("receipt.amount");
+    expect(out.payments.some((p) => p.amount === "50000")).toBe(true);
+    expect(checkReferences(out, referenceContext({ country: "in", chat, receipt }))).toBeNull();
+  });
+
+  it("works on a receipt alone", () => {
+    const out = rulesExtract({ country: "id", chat: "", receipt: { amount: "2500000.00", payee: "[ACC-1]" } });
+    expect(out.payments).toEqual([
+      expect.objectContaining({ amount: "2500000.00", currency: "IDR", toToken: "[ACC-1]" }),
+    ]);
+    expect(ExtractionResult.safeParse(out).success).toBe(true);
+  });
+});

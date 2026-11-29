@@ -33,7 +33,7 @@ async function run(connectionString) {
       console.log(`applied ${f}`);
     }
     const { rows } = await client.query(
-      "select table_name from information_schema.tables where table_schema = 'public' and table_name in ('cases','packs') order by 1",
+      "select table_name from information_schema.tables where (table_schema, table_name) in (('public','cases'),('public','packs'),('private','rate_limits')) order by 1",
     );
     console.log("tables:", rows.map((r) => r.table_name).join(", "));
     const v = await client.query("select to_regclass('public.public_packs') as v, to_regproc('public.get_public_pack') as f");

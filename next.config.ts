@@ -4,7 +4,10 @@ import type { NextConfig } from "next";
 // builds, so their code is never compiled into or served by a production build.
 const nextConfig: NextConfig = {
   pageExtensions: ["tsx", "ts", "jsx", "js", ...(process.env.NODE_ENV === "production" ? [] : ["dev.tsx"])],
-  /* config options here */
+  // pgSsl() reads the pinned Supabase CA from disk at runtime: trace it into the API functions.
+  outputFileTracingIncludes: {
+    "/api/*": ["./supabase/prod-ca-2021.crt"],
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

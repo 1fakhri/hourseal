@@ -53,6 +53,16 @@ export function parseAmount(text: string, country?: Country): ParsedAmount | nul
   return matchAmount(text, country)?.parsed ?? null;
 }
 
+/** Every currency-tagged amount in `text`, in order (same rules as parseAmount). */
+export function parseAmounts(text: string, country?: Country): Array<ParsedAmount & { index: number }> {
+  const out: Array<ParsedAmount & { index: number }> = [];
+  for (const m of text.matchAll(new RegExp(CUR_RE.source, "gi"))) {
+    const r = matchAmount(m[0], country);
+    if (r) out.push({ ...r.parsed, index: m.index });
+  }
+  return out;
+}
+
 // ---- lines ----
 type Line = { text: string; words: { w: OcrWord; start: number; end: number }[] };
 

@@ -1,0 +1,139 @@
+// Attempt limiters for the costly endpoints (security-recipes §1). One module, used by /api/extract
+// and /api/seal:
+// - reserve first: points are taken before the body is read or anything costly runs;
+// - narrow before wide: the per-session limit is charged before the per-IP one, so an exhausted
+//   session cannot burn its IP's shared budget;
+// - refund only what the handler marks as refused before the costly step (validation, ownership),
+//   only the point this request took, in the same window; never after the model / TSA call ran;
+// - one generic refusal.
+// The per-session limit is a hard limit (not the recipe's per-account growing delay): a session is
+// an anonymous Supabase session only its holder can use, so nobody can lock someone else out.
+import { createHmac } from "node:crypto";
+import { Pool } from "pg";
+import {
+  RateLimiterMemory,
+  RateLimiterPostgres,
+  RateLimiterRes,
+  type RateLimiterAbstract,
+} from "rate-limiter-flexible";
+import { env } from "./env";
+import { pgSsl } from "./pgSsl";
+
+export const LIMITS = {
+  extract: { session: 20, ip: 60, duration: 3600 },
+  seal: { session: 10, ip: 30, duration: 3600 },
+} as const;
+export type LimitKind = keyof typeof LIMITS;
+
+export const SLOW_DOWN_MESSAGE = "Too many tries, wait a moment";
+
+export type LimiterFactory = (o: { keyPrefix: string; points: number; duration: number }) => RateLimiterAbstract;
+export type RunContext = { refund(): Promise<void> };
+export type Guarded = <T>(
+  sessionId: string,
+  ip: string,
+  kind: LimitKind,
+  run: (ctx: RunContext) => Promise<T>,
+) => Promise<{ error: "SLOW_DOWN" } | { result: T }>;
+
+// Refund only the point this request took, in the same window, never below zero.
+async function refundOne(l: RateLimiterAbstract, key: string, took: RateLimiterRes) {
+  const now = await l.get(key);
+  if (now && now.consumedPoints > 0 && now.msBeforeNext <= took.msBeforeNext) await l.reward(key, 1);
+}
+
+export function createGuard(factory: LimiterFactory, opts: { hashKey?: (k: string) => string } = {}): Guarded {
+  const hash = opts.hashKey ?? ((k: string) => k);
+  const made = new Map<string, RateLimiterAbstract>();
+  const limiter = (kind: LimitKind, scope: "session" | "ip") => {
+    const keyPrefix = `${kind}_${scope}`;
+    let l = made.get(keyPrefix);
+    if (!l) {
+      l = factory({ keyPrefix, points: LIMITS[kind][scope], duration: LIMITS[kind].duration });
+      made.set(keyPrefix, l);
+    }
+    return l;
+  };
+
+  return async function guarded(sessionId, ip, kind, run) {
+    const sessionL = limiter(kind, "session");
+    const ipL = limiter(kind, "ip");
+    const sKey = hash(`s:${sessionId}`);
+    const iKey = hash(`ip:${ip}`);
+
+    let rs: RateLimiterRes | undefined;
+    let ri: RateLimiterRes | undefined;
+    try {
+      rs = await sessionL.consume(sKey);
+      ri = await ipL.consume(iKey);
+    } catch (e) {
+      if (rs) await refundOne(sessionL, sKey, rs);
+      if (e instanceof RateLimiterRes) return { error: "SLOW_DOWN" as const };
+      throw e; // store failure without insurance: the caller answers with a generic error
+    }
+
+    let refunded = false;
+    const ctx: RunContext = {
+      async refund() {
+        if (refunded) return;
+        refunded = true;
+        await refundOne(sessionL, sKey, rs!);
+        await refundOne(ipL, iKey, ri!);
+      },
+    };
+    return { result: await run(ctx) };
+  };
+}
+
+// ---- production: Postgres store (Supabase) ----
+
+let pool: Pool | undefined;
+let cleanupOwner: string | undefined;
+
+function getPool(): Pool {
+  if (!pool) {
+    pool = new Pool({
+      connectionString: env.SUPABASE_DB_URL,
+      ssl: pgSsl(), // pinned Supabase CA, rejectUnauthorized: true
+      max: 2,
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 5_000,
+    });
+    pool.on("error", () => {}); // idle-client errors must not crash the function; queries still reject
+  }
+  return pool;
+}
+
+const postgresFactory: LimiterFactory = (o) => {
+  const p = getPool();
+  // The transaction pooler (:6543) cannot hold named prepared statements across transactions, so
+  // the library's statement names are dropped: every query runs as an unnamed parameterized query.
+  const storeClient = {
+    query: (q: { text: string; values?: unknown[] }) => p.query({ text: q.text, values: q.values }),
+  };
+  cleanupOwner ??= o.keyPrefix;
+  return new RateLimiterPostgres({
+    ...o,
+    storeClient,
+    storeType: "pool",
+    schemaName: "private",
+    tableName: "rate_limits", // created by supabase/migrations/0003_rate_limits.sql
+    tableCreated: true,
+    clearExpiredByTimeout: cleanupOwner === o.keyPrefix, // one cleanup timer is enough (same table)
+    // If Postgres is unreachable, keep limiting per instance instead of failing open or closed.
+    insuranceLimiter: new RateLimiterMemory(o),
+  });
+};
+
+// Session ids and IPs are stored only as keyed hashes (an IP is personal data; a plain hash of an
+// IPv4 address is trivially reversible).
+const hmacKey = (k: string) =>
+  createHmac("sha256", `rate-limit:${env.SUPABASE_SERVICE_ROLE_KEY}`).update(k).digest("hex");
+
+let prod: Guarded | undefined;
+
+/** The production guard (Postgres-backed). */
+export const guarded: Guarded = (sessionId, ip, kind, run) => {
+  prod ??= createGuard(postgresFactory, { hashKey: hmacKey });
+  return prod(sessionId, ip, kind, run);
+};

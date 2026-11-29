@@ -1,0 +1,180 @@
+// Shapes for /api/extract: the tokenized request, the model output and the result returned to the
+// device. The zod schemas are the source of truth; GEMINI_RESPONSE_SCHEMA mirrors their structure
+// with the JSON Schema keywords Gemini's structured output supports. Array bounds are left out of
+// it on purpose: nested minItems/maxItems make Gemini refuse the schema ("too many states"); the
+// zod parse afterwards enforces them, plus lengths, patterns and token shapes.
+import { z } from "zod";
+import type { ReceiptFields } from "@/lib/ocr/receipt";
+
+/** Scam types shared by both playbooks (India and Indonesia). */
+export const SCAM_TYPES = [
+  "digital_arrest",
+  "fake_bank_cs",
+  "fake_courier",
+  "investment",
+  "job_task",
+  "loan_app",
+  "family_impersonation",
+  "marketplace",
+  "other",
+] as const;
+export type ScamType = (typeof SCAM_TYPES)[number];
+
+export const RECEIPT_KEYS = [
+  "amount",
+  "currency",
+  "time",
+  "ref",
+  "payee",
+  "payer",
+  "bank",
+  "account",
+  "payeeName",
+] as const satisfies readonly (keyof ReceiptFields)[];
+export type ReceiptKey = (typeof RECEIPT_KEYS)[number];
+
+export const ACTORS = ["victim", "scammer", "bank", "other"] as const;
+export const SUSPECT_KINDS = ["UPI", "ACC", "PH", "NAME"] as const;
+export const CURRENCIES = ["INR", "IDR"] as const;
+
+/** Every token kind tokenize() emits. A token is `[KIND-n]`. */
+export const TOKEN_KINDS = ["UPI", "IFSC", "ACC", "UTR", "PH", "NIK", "EMAIL", "NAME"] as const;
+const KINDS = TOKEN_KINDS.join("|");
+export const TOKEN_SRC = String.raw`\[(?:${KINDS})-\d{1,6}\]`;
+const TOKEN_RE = new RegExp(`^${TOKEN_SRC}$`);
+
+export const MAX_CHAT_CHARS = 12_000;
+const MAX_RECEIPT_CHARS = 200;
+
+// ---- request ----
+
+const receiptShape = Object.fromEntries(
+  RECEIPT_KEYS.map((k) => [k, z.string().max(MAX_RECEIPT_CHARS).optional()]),
+) as Record<ReceiptKey, z.ZodOptional<z.ZodString>>;
+
+export const ExtractionRequest = z
+  .object({
+    caseId: z.uuid(),
+    country: z.enum(["in", "id"]),
+    chat: z.string().max(MAX_CHAT_CHARS),
+    receipt: z.object(receiptShape).strict(),
+  })
+  .strict()
+  .refine((r) => r.chat.trim() !== "" || Object.values(r.receipt).some((v) => v && v.trim() !== ""), {
+    message: "empty",
+  });
+export type ExtractionRequest = z.infer<typeof ExtractionRequest>;
+export type ExtractionInput = Pick<ExtractionRequest, "country" | "chat"> & {
+  receipt: Partial<Record<ReceiptKey, string>>;
+};
+
+// ---- output ----
+
+const Token = z.string().regex(TOKEN_RE);
+const tokenOf = (...kinds: string[]) =>
+  Token.refine((t) => kinds.some((k) => t.startsWith(`[${k}-`)), { message: "token kind" });
+const SourceIds = z.array(z.string().max(40)).min(1).max(20);
+const At = z.string().min(1).max(40);
+
+export const ModelOutput = z.object({
+  scamType: z.enum(SCAM_TYPES),
+  tactic: z.string().min(1).max(400),
+  timeline: z
+    .array(
+      z.object({
+        at: At,
+        actor: z.enum(ACTORS),
+        summary: z.string().min(1).max(400),
+        sourceIds: SourceIds,
+      }),
+    )
+    .max(80),
+  payments: z
+    .array(
+      z.object({
+        amount: z.string().regex(/^\d{1,13}(?:\.\d{1,2})?$/),
+        currency: z.enum(CURRENCIES),
+        at: At.optional(),
+        toToken: tokenOf("UPI", "ACC", "PH").optional(),
+        refToken: tokenOf("UTR", "ACC").optional(),
+        sourceIds: SourceIds,
+      }),
+    )
+    .max(20),
+  suspects: z
+    .array(
+      z
+        .object({ token: Token, kind: z.enum(SUSPECT_KINDS), sourceIds: SourceIds })
+        .refine((s) => s.token.startsWith(`[${s.kind}-`), { message: "token kind" }),
+    )
+    .max(30),
+  narrative: z.string().min(1).max(3000),
+});
+export type ModelOutput = z.infer<typeof ModelOutput>;
+
+export const PROVIDERS = ["gemini", "groq", "rules"] as const;
+export const ExtractionResult = ModelOutput.extend({ provider: z.enum(PROVIDERS) });
+export type ExtractionResult = z.infer<typeof ExtractionResult>;
+
+// ---- Gemini structured output (subset of JSON Schema) ----
+
+const str = (description?: string) => ({ type: "string", ...(description ? { description } : {}) });
+const sourceIdsJson = {
+  type: "array",
+  description: 'Ids of the supporting chat messages ("m12") or receipt fields ("receipt.amount").',
+  items: { type: "string" },
+};
+
+export const GEMINI_RESPONSE_SCHEMA = {
+  type: "object",
+  properties: {
+    scamType: { type: "string", enum: [...SCAM_TYPES] },
+    tactic: str("One sentence: how the scammer pressured the victim."),
+    timeline: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          at: str("ISO 8601 time of the source message, with offset."),
+          actor: { type: "string", enum: [...ACTORS] },
+          summary: str("One factual sentence."),
+          sourceIds: sourceIdsJson,
+        },
+        required: ["at", "actor", "summary", "sourceIds"],
+        propertyOrdering: ["at", "actor", "summary", "sourceIds"],
+      },
+    },
+    payments: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          amount: str('Digits with an optional 2-digit decimal part, no separators ("50000").'),
+          currency: { type: "string", enum: [...CURRENCIES] },
+          at: str("ISO 8601 time of the payment, if known."),
+          toToken: str("Token of the receiving UPI ID, account or phone, if known."),
+          refToken: str("Token of the UTR / reference number, if known."),
+          sourceIds: sourceIdsJson,
+        },
+        required: ["amount", "currency", "sourceIds"],
+        propertyOrdering: ["amount", "currency", "at", "toToken", "refToken", "sourceIds"],
+      },
+    },
+    suspects: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          token: str("A token from the data, e.g. [UPI-1]."),
+          kind: { type: "string", enum: [...SUSPECT_KINDS] },
+          sourceIds: sourceIdsJson,
+        },
+        required: ["token", "kind", "sourceIds"],
+        propertyOrdering: ["token", "kind", "sourceIds"],
+      },
+    },
+    narrative: str("3-6 factual sentences in the victim's first person, using tokens for identifiers."),
+  },
+  required: ["scamType", "tactic", "timeline", "payments", "suspects", "narrative"],
+  propertyOrdering: ["scamType", "tactic", "timeline", "payments", "suspects", "narrative"],
+} as const;

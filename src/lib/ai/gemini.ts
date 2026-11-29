@@ -1,0 +1,38 @@
+// Gemini providers (one per model in GEMINI_MODELS, tried in order) with structured JSON output.
+// The SDK's own retries are off: a 429 or 503 should move on to the next model, not wait.
+import { GoogleGenAI } from "@google/genai";
+import type { Provider } from "./extract";
+import { GEMINI_RESPONSE_SCHEMA } from "./schema";
+
+export const PROVIDER_TIMEOUT_MS = 10_000;
+
+export function parseModelList(list: string): string[] {
+  return [...new Set(list.split(",").map((s) => s.trim()).filter(Boolean))];
+}
+
+export function geminiProviders(apiKey: string, models: string[], client?: Pick<GoogleGenAI, "models">): Provider[] {
+  const httpOptions = { timeout: PROVIDER_TIMEOUT_MS, retryOptions: { attempts: 1 } };
+  const ai = client ?? new GoogleGenAI({ apiKey, httpOptions });
+  return models.map((model) => ({
+    name: "gemini" as const,
+    model,
+    async generate(prompt, signal) {
+      const res = await ai.models.generateContent({
+        model,
+        contents: [{ role: "user", parts: [{ text: prompt.user }] }],
+        config: {
+          systemInstruction: prompt.system,
+          responseMimeType: "application/json",
+          responseJsonSchema: GEMINI_RESPONSE_SCHEMA,
+          temperature: 0.1,
+          maxOutputTokens: 8192,
+          abortSignal: signal,
+          httpOptions,
+        },
+      });
+      const text = res.text;
+      if (!text) throw new Error("empty response");
+      return text;
+    },
+  }));
+}

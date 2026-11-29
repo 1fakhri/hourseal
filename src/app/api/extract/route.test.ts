@@ -1,0 +1,190 @@
+import { describe, expect, it, vi } from "vitest";
+import { RateLimiterMemory } from "rate-limiter-flexible";
+import { createExtractHandler, type ExtractDeps } from "@/server/extractHandler";
+import { readBodyCapped, BodyTooLargeError, MAX_BODY_BYTES } from "@/server/readBody";
+import { createGuard } from "@/server/limits";
+import type { Provider } from "@/lib/ai/extract";
+import { ExtractionResult } from "@/lib/ai/schema";
+import { tokenizedFixture, tokenFor } from "@/lib/ai/__fixtures__/fixtureChat";
+
+const CASE = "6f1c1d2e-8b0a-4c39-9a51-0d7c3b9e2a11";
+const OTHER = "0b9e6a3c-1d2f-4e5a-8b7c-9d0e1f2a3b4c";
+const { chat, map } = tokenizedFixture("android-in.txt");
+const UPI = tokenFor(map, "rbi.safecustody@oksbi");
+
+const good = JSON.stringify({
+  scamType: "digital_arrest",
+  tactic: "Posed as police.",
+  timeline: [{ at: "2026-11-20T21:41+05:30", actor: "scammer", summary: "Claimed a parcel was seized.", sourceIds: ["m3"] }],
+  payments: [{ amount: "50000", currency: "INR", toToken: UPI, sourceIds: ["m13"] }],
+  suspects: [{ token: UPI, kind: "UPI", sourceIds: ["m9"] }],
+  narrative: `I paid ${UPI}.`,
+});
+
+function setup(over: Partial<ExtractDeps> = {}, reply: () => Promise<string> = async () => good) {
+  const generate = vi.fn(async (p: { system: string; user: string }) => (void p, reply()));
+  const providers: Provider[] = [{ name: "gemini", model: "m-a", generate }];
+  const guarded = createGuard((o) => new RateLimiterMemory(o));
+  const deps: ExtractDeps = {
+    getCaseOwnerForSession: async () => ({
+      userId: "user-1",
+      ownedCase: async (id: string) => (id === CASE ? { country: "in" as const } : null),
+    }),
+    guarded,
+    providers: () => providers,
+    log: () => {},
+    ...over,
+  };
+  return { POST: createExtractHandler(deps), generate, guarded };
+}
+
+const post = (body: unknown, headers: Record<string, string> = {}) =>
+  new Request("http://localhost/api/extract", {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+
+const valid = { caseId: CASE, country: "in", chat, receipt: { amount: "49999.00", payee: UPI } };
+
+function streamOf(totalBytes: number, chunk = 16 * 1024) {
+  let sent = 0;
+  let pulls = 0;
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(c) {
+      pulls++;
+      if (sent >= totalBytes) return c.close();
+      const n = Math.min(chunk, totalBytes - sent);
+      sent += n;
+      c.enqueue(new Uint8Array(n).fill(0x61));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  }, { highWaterMark: 0 }); // pull only when read
+  return { stream, stats: () => ({ sent, pulls, cancelled }) };
+}
+
+describe("readBodyCapped", () => {
+  it("rejects a body over 200 KB while reading", async () => {
+    expect(MAX_BODY_BYTES).toBe(200 * 1024);
+    const { stream, stats } = streamOf(5 * 1024 * 1024);
+    const req = new Request("http://localhost/x", { method: "POST", body: stream, duplex: "half" } as RequestInit);
+    await expect(readBodyCapped(req, MAX_BODY_BYTES)).rejects.toBeInstanceOf(BodyTooLargeError);
+    // stopped near the cap, long before the 5 MB were produced
+    expect(stats().sent).toBeLessThan(MAX_BODY_BYTES + 64 * 1024);
+    expect(stats().cancelled).toBe(true);
+  });
+
+  it("rejects on Content-Length before reading anything", async () => {
+    const { stream, stats } = streamOf(1024);
+    const req = new Request("http://localhost/x", {
+      method: "POST",
+      body: stream,
+      duplex: "half",
+      headers: { "content-length": String(MAX_BODY_BYTES + 1) },
+    } as RequestInit);
+    await expect(readBodyCapped(req, MAX_BODY_BYTES)).rejects.toBeInstanceOf(BodyTooLargeError);
+    expect(stats().sent).toBe(0);
+  });
+
+  it("reads a body under the cap", async () => {
+    const req = new Request("http://localhost/x", { method: "POST", body: "{\"a\":1}" });
+    expect(await readBodyCapped(req, MAX_BODY_BYTES)).toBe("{\"a\":1}");
+  });
+});
+
+describe("POST /api/extract", () => {
+  it("returns the extraction for the case owner", async () => {
+    const { POST } = setup();
+    const res = await POST(post(valid));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(ExtractionResult.safeParse(body).success).toBe(true);
+    expect(body.provider).toBe("gemini");
+    expect(res.headers.get("cache-control")).toContain("no-store");
+  });
+
+  it("401 without a session", async () => {
+    const { POST, generate } = setup({ getCaseOwnerForSession: async () => null });
+    expect((await POST(post(valid))).status).toBe(401);
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it("refuses a caseId the caller doesn't own", async () => {
+    const { POST, generate } = setup();
+    const res = await POST(post({ ...valid, caseId: OTHER }));
+    expect(res.status).toBe(403);
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it("refuses a country that differs from the case", async () => {
+    const { POST, generate } = setup();
+    expect((await POST(post({ ...valid, country: "id" }))).status).toBe(400);
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it("rejects text with a raw account number", async () => {
+    const { POST, generate } = setup();
+    const raw = `${chat}\nm40 | 2026-11-21 09:20 +05:30 | [NAME-2]: send to 5010 0482 9163 75`;
+    const res = await POST(post({ ...valid, chat: raw }));
+    expect(res.status).toBe(400);
+    expect(await res.text()).not.toContain("5010");
+    // and in a receipt field
+    expect((await POST(post({ ...valid, receipt: { payee: "rbi.safecustody@oksbi" } }))).status).toBe(400);
+    expect((await POST(post({ ...valid, receipt: { ref: "418297365012" } }))).status).toBe(400);
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it("strips lone surrogates before the provider call", async () => {
+    const { POST, generate } = setup();
+    const res = await POST(post({ ...valid, chat: `${chat}\nm40 | 2026-11-21 09:20 +05:30 | [NAME-2]: bad \uD800 tail` }));
+    expect(res.status).toBe(200);
+    const sent = generate.mock.calls[0][0];
+    expect(sent.user.isWellFormed()).toBe(true);
+    expect(sent.system.isWellFormed()).toBe(true);
+    expect(JSON.parse(sent.user.slice(sent.user.indexOf("{"))).chat).toContain("bad � tail");
+  });
+
+  it("413 for a body over the cap and 400 for invalid input, never echoing it", async () => {
+    const { POST, generate } = setup();
+    const big = await POST(post({ ...valid, chat: "x".repeat(MAX_BODY_BYTES) }));
+    expect(big.status).toBe(413);
+    const long = await POST(post({ ...valid, chat: "a".repeat(12_001) }));
+    expect(long.status).toBe(400);
+    for (const bad of ["not json", JSON.stringify({ ...valid, extra: 1 }), JSON.stringify({ ...valid, caseId: "nope" }),
+      JSON.stringify({ ...valid, receipt: { unknown: "x" } })]) {
+      const res = await POST(post(bad));
+      expect(res.status).toBe(400);
+      const text = await res.text();
+      expect(text).not.toContain("nope");
+      expect(text).not.toContain("unknown");
+    }
+    const wrongType = await POST(post(valid, { "content-type": "text/plain" }));
+    expect(wrongType.status).toBe(400);
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it("429 with the generic message once the session limit is used up", async () => {
+    const { POST } = setup();
+    for (let i = 0; i < 20; i++) expect((await POST(post(valid))).status).toBe(200);
+    const res = await POST(post(valid));
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: "Too many tries, wait a moment" });
+  });
+
+  it("refunds refusals before the model call but never after it ran", async () => {
+    const { POST } = setup({}, async () => "prose"); // model runs and fails: rules answer, the point counts
+    for (let i = 0; i < 30; i++) expect((await POST(post({ ...valid, caseId: OTHER }))).status).toBe(403);
+    for (let i = 0; i < 20; i++) expect((await POST(post(valid))).status).toBe(200);
+    expect((await POST(post(valid))).status).toBe(429);
+  });
+
+  it("answers with rules, labelled, when every provider fails", async () => {
+    const { POST } = setup({}, async () => Promise.reject(Object.assign(new Error("x"), { status: 503 })));
+    const res = await POST(post(valid));
+    expect(res.status).toBe(200);
+    expect((await res.json()).provider).toBe("rules");
+  });
+});
