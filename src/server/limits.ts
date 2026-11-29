@@ -151,6 +151,14 @@ const postgresFactory: LimiterFactory = (o) => {
 const hmacKey = (k: string) =>
   createHmac("sha256", `rate-limit:${env.SUPABASE_SERVICE_ROLE_KEY}`).update(k).digest("hex");
 
+// The global FreeTSA pace (1 request per 1 s window), shared by every instance through the same
+// Postgres table; the memory insurance limiter keeps pacing per instance if Postgres is down.
+let tsaPaceLimiter: RateLimiterAbstract | undefined;
+export function freeTsaPaceLimiter(): RateLimiterAbstract {
+  tsaPaceLimiter ??= postgresFactory({ keyPrefix: "tsa_pace", points: 1, duration: 1 });
+  return tsaPaceLimiter;
+}
+
 let prod: Guarded | undefined;
 
 /** The production guard (Postgres-backed). */

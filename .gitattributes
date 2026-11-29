@@ -1,0 +1,2 @@
+src/lib/tsa/certs/*.crt text eol=lf
+src/lib/tsa/__fixtures__/* binary
