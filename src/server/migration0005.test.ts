@@ -25,3 +25,13 @@ describe("migration 0005 (M1 + L10)", () => {
     expect(sql).toMatch(/alter default privileges/);
   });
 });
+
+describe("migration 0006", () => {
+  const sql6 = readFileSync(new URL("../../supabase/migrations/0006_function_privileges_cases_index.sql", import.meta.url), "utf8")
+    .replace(/--.*$/gm, "")
+    .toLowerCase();
+  it("revokes default function EXECUTE from public and indexes cases.owner", () => {
+    expect(sql6).toMatch(/alter default privileges for role postgres in schema public revoke execute on functions from public/);
+    expect(sql6).toMatch(/create index if not exists cases_owner_idx on public\.cases \(owner\)/);
+  });
+});

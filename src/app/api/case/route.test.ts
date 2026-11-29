@@ -150,4 +150,12 @@ describe("POST /api/case", () => {
     expect(res.status).toBe(429);
     expect(lookup).not.toHaveBeenCalled();
   });
+
+  it("503 (generic) when the limiter store fails", async () => {
+    const broken = Object.assign((async () => { throw new Error("db down"); }) as unknown as Guarded, {
+      pre: async () => ({ ok: true as const }),
+    });
+    const { POST } = make({ guarded: broken });
+    expect((await POST(post({ country: "in" }))).status).toBe(503);
+  });
 });

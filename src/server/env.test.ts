@@ -61,8 +61,20 @@ describe("placeholder detection (L5)", () => {
     expect(() => loadEnv({ ...valid, SUPABASE_DB_URL: url })).toThrow(/SUPABASE_DB_URL/);
   });
 
-  it("rejects common defaults anywhere in a value", () => {
-    for (const bad of ["changeme", "ChangeMe123", "your-key-here", "xxxxxxxx", "my-example-key", "placeholder-value", "test-key-1"]) {
+  it("accepts a real DB password or key that merely contains test or xxx", () => {
+    const url = "postgresql://postgres.abcd1234:pwtestxxx9Z@aws-0-eu.pooler.supabase.com:6543/postgres";
+    expect(() => loadEnv({ ...valid, SUPABASE_DB_URL: url, GEMINI_API_KEY: "AIzaTestxxxQ9-real" })).not.toThrow();
+  });
+
+  it("returns cleaned values (unquoted, trimmed)", () => {
+    const e = loadEnv({ ...valid, GEMINI_API_KEY: ' "real-gemini-value" ', GROQ_API_KEY: "'groq-real-1' " });
+    expect(e.GEMINI_API_KEY).toBe("real-gemini-value");
+    expect(e.GROQ_API_KEY).toBe("groq-real-1");
+    expect(e.NEXT_PUBLIC_SUPABASE_URL).toBe(valid.NEXT_PUBLIC_SUPABASE_URL);
+  });
+
+  it("rejects whole-value defaults and your-/changeme prefixes", () => {
+    for (const bad of ["changeme", "ChangeMe123", "your-key-here", "xxxxxxxx", "example", "placeholder", "test", "TEST"]) {
       expect(() => loadEnv({ ...valid, GEMINI_API_KEY: bad }), bad).toThrow(/GEMINI_API_KEY/);
     }
   });

@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createClient } from "@supabase/supabase-js";
+import { createHmac } from "node:crypto";
 import pg from "pg";
 
 export const SESSION_FILE = resolve(__dirname, "../test-results/.shared-anon-session.json");
@@ -15,22 +16,27 @@ if (existsSync(envFile)) process.loadEnvFile(envFile);
 export type SharedSession = { userId: string; cookies: Array<{ name: string; value: string }> };
 
 /**
- * Test-only: the shared session opens more cases per run than /api/case allows an hour (10 per session, 30 per
- * IP), and local runs share the Postgres limiter store. Clears only the case-route limiter rows (and the
- * pre-auth IP bucket) so a run starts with a fresh budget. Never touches the other limiters.
+ * Test-only: local runs open more cases per hour than /api/case allows from one IP (30), and the local server
+ * shares the PRODUCTION Postgres limiter store. Deletes exactly two rows: the case-route and pre-auth buckets of
+ * the local IP (127.0.0.1, what clientIp returns off Vercel), keyed the same way the limiter keys them (HMAC of
+ * the service role key). No other row, so no real user's budget is touched. (The shared session is brand new
+ * each run, so its per-session bucket is empty.)
  */
 async function resetCaseLimiter() {
   const url = process.env.SUPABASE_DB_URL;
-  if (!url) return;
+  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !secret) return;
+  const h = (k: string) => createHmac("sha256", `rate-limit:${secret}`).update(k).digest("hex");
+  const keys = [`case_ip:${h("ip:127.0.0.1")}`, `pre_ip:${h("pre:127.0.0.1")}`];
   const client = new pg.Client({
     connectionString: url,
     ssl: { ca: readFileSync(resolve(__dirname, "../supabase/prod-ca-2021.crt"), "utf8"), rejectUnauthorized: true },
   });
   try {
     await client.connect();
-    await client.query("delete from private.rate_limits where key like 'case\_%' or key like 'pre\_ip%'");
+    await client.query("delete from private.rate_limits where key = any($1::text[])", [keys]);
   } catch {
-    console.warn("case limiter not reset (database not reachable); a run may hit 429 on opening cases");
+    console.warn("local limiter buckets not reset (database not reachable); a run may hit 429 on opening cases");
   } finally {
     await client.end().catch(() => {});
   }

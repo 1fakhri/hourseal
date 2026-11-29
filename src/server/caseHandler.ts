@@ -92,7 +92,7 @@ export function createCaseHandler(deps: CaseDeps) {
       if ("error" in out) return done(tooMany(out.retryAfter));
       return done(out.result);
     } catch {
-      return done(fail(500));
+      return done(fail(503)); // limiter store failure, like extract/seal
     }
   };
 }
