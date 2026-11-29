@@ -340,9 +340,11 @@ export function buildReviewFields(
         }
       }
     }
-    if (s.caseLike || s.kind === "CASE") {
-      check = { status: "needs-check", reason: CASE_LIKE_REASON };
-    } else if (s.needsReview) {
+    // a case-like number is asked about plainly, unless the money went to it (then it is an account)
+    const paidTo = x.payments.some((p) => p.toToken === s.token);
+    if ((s.caseLike || s.kind === "CASE") && !paidTo) {
+      check = worse(check, { status: "needs-check", reason: CASE_LIKE_REASON });
+    } else if (s.needsReview && !s.caseLike) {
       check = worse(check, { status: "needs-check", reason: "The AI was not sure about this one. Check it against the chat." });
     }
     const payIdxs = x.payments.flatMap((p, i) => (p.toToken === s.token ? [i] : []));

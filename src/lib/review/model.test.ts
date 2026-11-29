@@ -172,6 +172,10 @@ describe("India review (rules provider)", () => {
     expect(gate.left).toBeGreaterThan(0);
     for (const f of r.fields.filter((x) => r.needsConfirm.has(x.id))) state = { ...state, confirmed: [...state.confirmed, stableKey(f, r)] };
     r = applyReview(inputs, state);
+    // the FIR number the scammer wrote is listed for the user to decide (F3 round 1): they say it is not an account
+    expect(reportGate(r)).toMatchObject({ ready: false, undecided: 1 });
+    state = { ...state, removed: [...state.removed, ...[...r.needsReview].map((id) => r.tokens.get(id)!)] };
+    r = applyReview(inputs, state);
     expect(reportGate(r)).toEqual({ ready: true, left: 0, unconfirmed: 0, undecided: 0, toRead: 0 });
     expect(r.fields.filter((f) => r.needsConfirm.has(f.id)).every((f) => f.confirmed)).toBe(true);
     // a confirmed mismatch is resolved for the playbook: the call card has the UTR and no "please check" note

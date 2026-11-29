@@ -96,7 +96,8 @@ describe("suspects: the user decides on a case number", () => {
   it("an FIR number the model lists stays listed for review, marked as a case number", () => {
     const { chat } = tokenizedFixture("android-in.txt");
     const input = { country: "in" as const, chat, receipt: {} };
-    expect(rulesExtract(input).suspects.map((s) => s.token)).not.toContain("[CASE-1]");
+    // the rules list it too, for the user to decide (round 1: nothing the scammer calls a case number drops out)
+    expect(rulesExtract(input).suspects).toContainEqual(expect.objectContaining({ token: "[CASE-1]", needsReview: true, caseLike: true }));
     const r = parseModelOutput(modelOut([{ token: "[CASE-1]", sourceIds: ["m5"] }]), referenceContext(input));
     expect(r.ok && r.value.suspects).toEqual([{ token: "[CASE-1]", kind: "CASE", sourceIds: ["m5"], needsReview: true, caseLike: true }]);
     const id = chatOf(["20/11/2026, 21:40 - Polisi: Nomor laporan 2026 1120 8841 sudah dibuat", "20/11/2026, 21:42 - Dewi: Baik"], "Asia/Jakarta");
@@ -130,7 +131,10 @@ describe("suspects: the user decides on a case number", () => {
       const input = { country: "in" as const, chat: t.text, receipt: {} };
       expect(rulesExtract(input).suspects.map((s) => s.token)).toContain("[ACC-1]");
       const r = parseModelOutput(modelOut([{ token: "[ACC-1]", sourceIds: ["m2"] }]), referenceContext(input));
-      expect(r.ok && r.value.suspects).toEqual([{ token: "[ACC-1]", kind: "ACC", sourceIds: ["m2"] }]);
+      // an account (never "looks like a case number"); asked about, because the chat also called it a case number
+      const acc = r.ok ? r.value.suspects.find((x) => x.token === "[ACC-1]") : undefined;
+      expect(acc).toMatchObject({ token: "[ACC-1]", kind: "ACC" });
+      expect(acc?.caseLike).toBeUndefined();
     }
   });
 });

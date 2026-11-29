@@ -77,7 +77,7 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
   const paidMsgs = people.filter((m) => PAID_RE.test(m.text));
   // Same policy as the model output check: excluded tokens are never a destination or a suspect;
   // tokens the victim introduced are kept and marked needsReview.
-  const { victim, exclude: own, review } = suspectPolicy(msgs, input);
+  const { victim, exclude: own, review, forced } = suspectPolicy(msgs, input);
   const actorOf = (m: ChatLine): "victim" | "scammer" | "other" =>
     m.system || victim === undefined ? "other" : m.sender === victim ? "victim" : "scammer";
 
@@ -150,6 +150,9 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
 
   // ---- suspects ----
   const suspects = new Map<string, Suspect>();
+  // case-like numbers on the scammer's side come first, for the user to decide (roles.ts)
+  for (const f of forced)
+    suspects.set(f.token, { token: f.token, kind: f.kind, sourceIds: f.sourceIds, needsReview: true, ...(f.caseLike ? { caseLike: true as const } : {}) });
   const addSuspect = (token: string, id: string) => {
     const kind = kindOf(token) as Suspect["kind"];
     if (!["UPI", "ACC", "PH", "NAME"].includes(kind) || own.has(token)) return;

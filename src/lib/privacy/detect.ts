@@ -402,17 +402,26 @@ function detectHandles(norm: string, text: string, out: Detection[]): void {
 // and a prefix group that is a payment or account word never qualifies.
 const CASE_PREFIX_RE =
   /(?:^|[^\p{L}\p{N}])(?:fir|case|complaint|acknowledge?ment|ack|laporan|lp)(?:\s*(?:no\.?|number|nomor|num|id|#)|\s*[:#])?\s*[:#]?\s*(?:\/?([A-Za-z]{1,6})\/)*\/?$/iu;
+const CASE_PAYMENT_AFTER =
+  /\b(?:transfer\w*|pay\w*|paid|send\w*|sent|fees?|refund\w*|deposit\w*|account|a\/c|acct|upi|ifsc|kirim\w*|bayar\w*|biaya\w*|rekening|rek|tf|pengembalian)\b/i;
 const CASE_PREFIX_GROUPS = /([A-Za-z]{1,6})\//g;
 const NOT_CASE_WORD =
   /^(?:pay|fee|send|transfer|deposit|refund|bayar|kirim|biaya|rekening|rek|account|acct|acc|ac|upi|ifsc|utr|ref|ke|to|tf)$/i;
 
 /** The number (or token) starting at `start` directly follows a case-number keyword and connector (see above). */
-export function isCaseNumberAt(text: string, start: number): boolean {
+export function isCaseNumberAt(text: string, start: number, end?: number): boolean {
   const lineStart = text.lastIndexOf("\n", start - 1) + 1;
   const pre = text.slice(Math.max(lineStart, start - 40), start);
   const m = CASE_PREFIX_RE.exec(pre);
   if (!m) return false;
   for (const g of m[0].matchAll(CASE_PREFIX_GROUPS)) if (NOT_CASE_WORD.test(g[1])) return false;
+  // a payment or account word after the number, on the same line ("Case number X. Transfer the fee here.", "case #X
+  // is your refund account"): the scammer is naming an account, whatever they call it
+  if (end !== undefined) {
+    const lineEnd = text.indexOf("\n", end);
+    const post = text.slice(end, Math.min(lineEnd < 0 ? text.length : lineEnd, end + 80));
+    if (CASE_PAYMENT_AFTER.test(post)) return false;
+  }
   return true;
 }
 
@@ -427,7 +436,7 @@ function classifyNumber(norm: string, start: number, end: number, digits: string
   if (n === 10 && /[6-9]/.test(digits[0]) && !ACC_KEYWORD.test(around)) return "PH";
   if (n === 12 && /^91[6-9]/.test(digits)) return "PH";
   // after the length-based kinds: a case keyword never turns a phone number or an NIK into a case number
-  if (isCaseNumberAt(norm, start)) return "CASE";
+  if (isCaseNumberAt(norm, start, end)) return "CASE";
   return "ACC";
 }
 

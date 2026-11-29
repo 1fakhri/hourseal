@@ -14,7 +14,7 @@ import { z } from "zod";
 import { assertNoRawIdentifiers } from "@/lib/privacy/tokenize";
 import { TOKENISH_SRC } from "@/lib/privacy/tokens";
 import { parseChatLines } from "./prompt";
-import { kindOf, suspectPolicy } from "./roles";
+import { kindOf, suspectPolicy, type ForcedSuspect } from "./roles";
 import {
   ACTORS,
   CURRENCIES,
@@ -27,7 +27,14 @@ import {
   type ExtractionInput,
 } from "./schema";
 
-export type RefContext = { tokens: Set<string>; sourceIds: Set<string>; exclude: Set<string>; review: Set<string>; caseLike?: Set<string> };
+export type RefContext = {
+  tokens: Set<string>;
+  sourceIds: Set<string>;
+  exclude: Set<string>;
+  review: Set<string>;
+  caseLike?: Set<string>;
+  forced?: ForcedSuspect[];
+};
 
 const TOKEN_G = new RegExp(TOKEN_SRC, "g");
 const TOKEN_RE = new RegExp(`^${TOKEN_SRC}$`);
@@ -49,8 +56,8 @@ export function referenceContext(input: ExtractionInput): RefContext {
       sourceIds.add(`receipt.${k}`);
     }
   }
-  const { exclude, review, caseLike } = suspectPolicy(lines, input);
-  return { tokens, sourceIds, exclude, review, caseLike };
+  const { exclude, review, caseLike, forced } = suspectPolicy(lines, input);
+  return { tokens, sourceIds, exclude, review, caseLike, forced };
 }
 
 function strings(v: unknown, out: string[] = []): string[] {
@@ -171,7 +178,12 @@ function salvageSuspects(raw: unknown[], ctx: RefContext): Suspect[] {
       });
     if (byToken.size >= 30) break;
   }
-  return [...byToken.values()];
+  // case-like numbers on the scammer's side that the model left out (it is told they are never suspects): listed for
+  // the user to decide, first, so a model talked into 30 decoys cannot push them out
+  const forced: Suspect[] = (ctx.forced ?? [])
+    .filter((f) => !byToken.has(f.token))
+    .map((f) => ({ token: f.token, kind: f.kind, sourceIds: f.sourceIds, needsReview: true as const, ...(f.caseLike ? { caseLike: true as const } : {}) }));
+  return [...forced, ...byToken.values()].slice(0, 30);
 }
 
 /** The amount as a currency string ("Rp 2.500.000,00"), so the guard's currency exemption applies. */

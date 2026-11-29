@@ -42,7 +42,7 @@ export function mergeRuleSuspects(model: ModelOutput, rules: Pick<ModelOutput, "
   const have = new Set(model.suspects.map((s) => s.token));
   const extra = rules.suspects
     .filter((s) => !have.has(s.token))
-    .map((s) => ({ token: s.token, kind: s.kind, sourceIds: s.sourceIds, needsReview: true as const }));
+    .map((s) => ({ token: s.token, kind: s.kind, sourceIds: s.sourceIds, needsReview: true as const, ...(s.caseLike ? { caseLike: true as const } : {}) }));
   return { ...model, suspects: [...extra, ...model.suspects].slice(0, MAX_SUSPECTS) };
 }
 

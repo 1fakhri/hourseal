@@ -21,7 +21,8 @@ describe("rules extraction", () => {
     expect(out.suspects).toContainEqual(expect.objectContaining({ token: upi, kind: "UPI" }));
     // the victim's own UTR is not a suspect, and an FIR number tokenized as ACC is not a suspect account
     expect(out.suspects.some((s) => s.token === utr)).toBe(false);
-    expect(out.suspects.some((s) => s.token === tokenFor(map, "2026/11842"))).toBe(false);
+    // the FIR number is listed only for the user to decide, as a case number (F3 round 1)
+    expect(out.suspects).toContainEqual(expect.objectContaining({ token: tokenFor(map, "2026/11842"), kind: "CASE", needsReview: true, caseLike: true }));
     expect(out.suspects).toContainEqual(expect.objectContaining({ token: tokenFor(map, "50100482916375"), kind: "ACC" }));
     expect(out.timeline[0]).toMatchObject({ at: "2026-11-20T21:41+05:30", actor: "scammer", sourceIds: ["m3"] });
 

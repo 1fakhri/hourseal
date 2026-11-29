@@ -285,3 +285,23 @@ describe("case numbers the model listed (F3)", () => {
     expect(acc.reason).toBe("This looks like a case number, not a bank account. Remove it?");
   });
 });
+
+describe("case-like suspects (F3 round 1)", () => {
+  const m: TokenMap = new Map([...map, ["[ACC-2]", { kind: "ACC", value: "50100482916375" }]]);
+  it("a payment to it means it is an account: never 'Remove it?'", () => {
+    const x = base({
+      payments: [{ amount: "50000", currency: "INR", toToken: "[ACC-2]", sourceIds: ["m12"] }],
+      suspects: [{ token: "[ACC-2]", kind: "ACC", sourceIds: ["m5"], needsReview: true, caseLike: true }],
+    });
+    const acc = get(buildReviewFields(x, receipt(), m, opts), "suspect.account");
+    expect(acc.reason ?? "").not.toContain("case number");
+  });
+  it("a receipt mismatch on a case-like suspect is kept, not replaced by the case note", () => {
+    const x = base({
+      payments: [{ amount: "49999", currency: "INR", toToken: "[ACC-2]", sourceIds: ["m12"] }],
+      suspects: [{ token: "[ACC-2]", kind: "ACC", sourceIds: ["m5"], needsReview: true, caseLike: true }],
+    });
+    const acc = get(buildReviewFields(x, receipt({ account: f("1111222233334") }), m, opts), "suspect.account");
+    expect(acc.status).toBe("mismatch");
+  });
+});

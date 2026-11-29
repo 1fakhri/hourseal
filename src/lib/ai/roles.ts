@@ -91,14 +91,23 @@ export function caseNumberTokens(lines: ChatLine[]): Set<string> {
     for (const hit of m.text.matchAll(TOKEN_G)) {
       const t = hit[0];
       if (kindOf(t) !== "ACC") continue;
-      const asCase = isCaseNumberAt(m.text, hit.index);
+      const asCase = isCaseNumberAt(m.text, hit.index, hit.index + t.length);
       seen.set(t, (seen.get(t) ?? true) && asCase);
     }
   }
   return new Set([...seen].filter(([, c]) => c).map(([t]) => t));
 }
 
-export type SuspectPolicy = { victim: string | undefined; exclude: Set<string>; review: Set<string>; caseLike: Set<string> };
+/** A suspect the policy lists whatever the model says: a case-like number on the scammer's side, for the user to decide. */
+export type ForcedSuspect = { token: string; kind: "ACC" | "CASE"; sourceIds: string[]; caseLike: boolean };
+export type SuspectPolicy = {
+  victim: string | undefined;
+  exclude: Set<string>;
+  review: Set<string>;
+  caseLike: Set<string>;
+  /** every case-keyword number the other side writes (a CASE token, or an account named after a case keyword) */
+  forced: ForcedSuspect[];
+};
 
 export function suspectPolicy(lines: ChatLine[], input: Pick<ExtractionInput, "receipt" | "victimSender">): SuspectPolicy {
   const victim = identifyVictim(lines, input.victimSender);
@@ -128,5 +137,22 @@ export function suspectPolicy(lines: ChatLine[], input: Pick<ExtractionInput, "r
   const caseLike = caseNumberTokens(lines);
   for (const m of lines) for (const t of tokensIn(m.text)) if (kindOf(t) === "CASE") caseLike.add(t);
   for (const t of caseLike) if (!exclude.has(t)) review.add(t);
-  return { victim, exclude, review, caseLike };
+  // the scammer writes the chat: nothing they call a case number may drop out of the suspects. Every CASE token, and
+  // every account written right after a case keyword ("Case number [ACC-1]. Transfer the fee here."), on a line the
+  // victim did not write, is listed for the user to decide.
+  const forced = new Map<string, ForcedSuspect>();
+  for (const m of lines) {
+    if (m.system || (victim !== undefined && m.sender === victim)) continue;
+    for (const hit of m.text.matchAll(TOKEN_G)) {
+      const t = hit[0];
+      const k = kindOf(t);
+      if (exclude.has(t) || (k !== "CASE" && !(k === "ACC" && isCaseNumberAt(m.text, hit.index)))) continue;
+      const prev = forced.get(t);
+      if (prev) {
+        if (!prev.sourceIds.includes(m.id) && prev.sourceIds.length < 20) prev.sourceIds.push(m.id);
+      } else forced.set(t, { token: t, kind: k as "ACC" | "CASE", sourceIds: [m.id], caseLike: caseLike.has(t) });
+      review.add(t);
+    }
+  }
+  return { victim, exclude, review, caseLike, forced: [...forced.values()] };
 }
