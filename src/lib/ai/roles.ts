@@ -13,6 +13,7 @@
 //   the victim is only guessed: a guess can be the scammer ("I sent you my account…", "Sudah saya
 //   transfer, kembalikan ke rekening saya…" in refund and fake-buyer scams).
 import type { ChatLine } from "./prompt";
+import { isCaseNumberAt } from "@/lib/privacy/detect";
 import type { Kind } from "@/lib/privacy/tokens";
 import { TOKEN_SRC, type ExtractionInput } from "./schema";
 
@@ -79,6 +80,24 @@ function claimedAsMine(text: string): string[] {
   return out;
 }
 
+/**
+ * ACC tokens the chat only ever introduces as a case, FIR, complaint or acknowledgement number ("FIR No. MCC/[ACC-7]"):
+ * the detector names these CASE, but a token from an older tokenization (or a missed keyword form) may still be ACC.
+ * Never a suspect account, whatever the model says.
+ */
+export function caseNumberTokens(lines: ChatLine[]): Set<string> {
+  const seen = new Map<string, boolean>();
+  for (const m of lines) {
+    for (const hit of m.text.matchAll(TOKEN_G)) {
+      const t = hit[0];
+      if (kindOf(t) !== "ACC") continue;
+      const asCase = isCaseNumberAt(m.text, hit.index);
+      seen.set(t, (seen.get(t) ?? true) && asCase);
+    }
+  }
+  return new Set([...seen].filter(([, c]) => c).map(([t]) => t));
+}
+
 export type SuspectPolicy = { victim: string | undefined; exclude: Set<string>; review: Set<string> };
 
 export function suspectPolicy(lines: ChatLine[], input: Pick<ExtractionInput, "receipt" | "victimSender">): SuspectPolicy {
@@ -87,6 +106,7 @@ export function suspectPolicy(lines: ChatLine[], input: Pick<ExtractionInput, "r
   // the payer side of the receipt is the victim's own: never a suspect
   const exclude = new Set<string>([input.receipt.payer, input.receipt.payerName, input.receipt.payerAccount].flatMap((v) => tokensIn(v ?? "")));
   if (input.victimSender) exclude.add(input.victimSender);
+  for (const t of caseNumberTokens(lines)) exclude.add(t);
 
   const review = new Set<string>();
   const seen = new Set<string>();

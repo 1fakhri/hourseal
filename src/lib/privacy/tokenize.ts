@@ -7,7 +7,7 @@ export type { Kind };
 export type TokenMap = Map<string, { kind: Kind; value: string }>;
 export type Span = { kind: Kind; token: string; start: number; end: number; raw: string };
 
-const DIGIT_KINDS = new Set<Kind>(["ACC", "UTR", "PH", "NIK", "OTP"]);
+const DIGIT_KINDS = new Set<Kind>(["ACC", "UTR", "PH", "NIK", "OTP", "CASE"]);
 const ESC = "\u200B";
 // Group 1 is set for a literal token-shaped string that tokenize() escaped (zero-width space before "]"). Any
 // counter length, so an escaped literal with a long counter is restored too; only map entries are replaced.

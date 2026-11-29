@@ -43,7 +43,7 @@ const TACTIC: Record<ScamType, string> = {
   loan_app: "Offered or chased a loan and demanded fees or repayments.",
   family_impersonation: "Pretended to be a family member on a new number and asked for money.",
   marketplace: "Posed as a buyer or seller and moved the payment outside the marketplace.",
-  other: "Persuaded the victim to transfer money.",
+  other: "Persuaded me to transfer money.",
 };
 
 function scamTypeOf(text: string): ScamType {

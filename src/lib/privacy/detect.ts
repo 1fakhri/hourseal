@@ -395,11 +395,30 @@ function detectHandles(norm: string, text: string, out: Detection[]): void {
   }
 }
 
+// A police case, FIR, complaint or acknowledgement number ("FIR No. MCC/2026/11842", "nomor laporan 2026 1120 8841",
+// "LP/B/2026/1120/88"): the keyword comes shortly BEFORE the number, on the same line, with only connectors and
+// letters between ("No.", "number", "ID:", "MCC/"), never an account, reference or contact word.
+const CASE_KEYWORD_G = /\b(?:fir|case|complaint|acknowledge?ment|ack|laporan|lp)\b/gi;
+const CASE_GAP_MAX = 16;
+const NOT_CASE_GAP = /\b(?:upi|ifsc|phone|mobile|hp|wa)\b/i;
+
+/** The number (or token) starting at `start` follows a case-number keyword: a case, FIR, complaint or ack number. */
+export function isCaseNumberAt(text: string, start: number): boolean {
+  const lineStart = text.lastIndexOf("\n", start - 1) + 1;
+  const pre = text.slice(Math.max(lineStart, start - 40), start);
+  let last: RegExpMatchArray | undefined;
+  for (const m of pre.matchAll(CASE_KEYWORD_G)) last = m;
+  if (!last) return false;
+  const gap = pre.slice(last.index! + last[0].length);
+  return gap.length <= CASE_GAP_MAX && !/\d/.test(gap) && !ACC_KEYWORD.test(gap) && !UTR_KEYWORD.test(gap) && !NOT_CASE_GAP.test(gap);
+}
+
 function classifyNumber(norm: string, start: number, end: number, digits: string, plus: boolean): Kind {
   const n = digits.length;
   if (plus) return "PH";
   const around = norm.slice(Math.max(0, start - WINDOW), start) + " " + norm.slice(end, end + WINDOW);
   if (n === 12 && AADHAAR_KEYWORD.test(around)) return "AADHAAR";
+  if (isCaseNumberAt(norm, start)) return "CASE";
   if (n === 12 && UTR_KEYWORD.test(around)) return "UTR";
   if (n === 16) return "NIK";
   if (n >= 10 && n <= 13 && digits.startsWith("08")) return "PH";
