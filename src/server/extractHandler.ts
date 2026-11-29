@@ -1,13 +1,14 @@
 // POST /api/extract: tokenized chat + receipt fields in, structured extraction out.
 // Order: session (401) -> reserve limiter points (429) -> capped body read (413) -> parse and
-// validate (400) -> raw-identifier guard on every string (400) -> senders and receipt identifier
-// fields must be tokens (400) -> ownership (403) -> providers.
+// validate (400) -> raw-identifier guard on every string (400) -> chat senders must be tokens (400)
+// -> receipt identifier fields that are not tokens are dropped (listed in droppedFields) ->
+// ownership (403) -> providers.
 // Refusals before the provider call are refunded; once a provider ran, the attempt counts.
 // Responses never echo the input; logs carry only status, provider, model and latency.
 import { assertNoRawIdentifiers } from "@/lib/privacy/tokenize";
 import { runExtraction, type AttemptLog, type Provider } from "@/lib/ai/extract";
 import { parseChatLines } from "@/lib/ai/prompt";
-import { ExtractionRequest, RECEIPT_KEYS, TOKEN_SRC, type ExtractionInput } from "@/lib/ai/schema";
+import { ExtractionRequest, RECEIPT_KEYS, TOKEN_SRC, type ExtractionInput, type ReceiptKey } from "@/lib/ai/schema";
 import { clientIp } from "./clientIp";
 import { SLOW_DOWN_MESSAGE, type Guarded } from "./limits";
 import { BodyTooLargeError, MAX_BODY_BYTES, readBodyCapped } from "./readBody";
@@ -50,20 +51,34 @@ const IDENTIFIER_FIELDS = ["payee", "payer", "account", "ref", "payeeName"] as c
 const HEADER_START = /^m\d{1,6} \| /;
 
 /**
- * Structured fields must hold tokens, not free text the tokenizer may have missed: every chat
- * sender is a token, the chat starts with a message header (no text outside a message id), and
- * the receipt's identifier fields are a token or empty.
+ * The chat must be tokenized: it starts with a message header (leading blank space aside; no text
+ * outside a message id), every non-system sender is a token, and a victimSender is a token.
  */
-function structuredFieldsAreTokens(input: ExtractionInput): boolean {
-  if (input.chat.trim() !== "") {
-    if (!HEADER_START.test(input.chat)) return false;
-    for (const l of parseChatLines(input.chat)) if (!l.system && !TOKEN_RE.test(l.sender)) return false;
-  }
-  return IDENTIFIER_FIELDS.every((k) => {
-    const v = input.receipt[k]?.trim();
-    return !v || TOKEN_RE.test(v);
-  });
+function chatIsTokenized(chat: string, victimSender: string | undefined): boolean {
+  if (victimSender !== undefined && !TOKEN_RE.test(victimSender)) return false;
+  if (chat.trim() === "") return true;
+  if (!HEADER_START.test(chat.trimStart())) return false;
+  return parseChatLines(chat).every((l) => l.system || TOKEN_RE.test(l.sender));
 }
+
+/**
+ * Receipt identifier fields that are not a token (a short alphanumeric ref like "TXN8F3K2", a
+ * plain name) are not sent to the AI; their keys are returned so the UI can say so.
+ */
+function dropNonTokenFields(receipt: ExtractionInput["receipt"]): ReceiptKey[] {
+  const dropped: ReceiptKey[] = [];
+  for (const k of IDENTIFIER_FIELDS) {
+    const v = receipt[k]?.trim();
+    if (v && !TOKEN_RE.test(v)) {
+      delete receipt[k];
+      dropped.push(k);
+    } else if (v !== undefined) {
+      receipt[k] = v;
+    }
+  }
+  return dropped;
+}
+
 export function createExtractHandler(deps: ExtractDeps) {
   const log = deps.log ?? defaultLog;
 
@@ -116,11 +131,17 @@ export function createExtractHandler(deps: ExtractDeps) {
             const v = body.receipt[k];
             if (v !== undefined) receipt[k] = guardText(v);
           }
-          input = { country: body.country, chat: guardText(body.chat), receipt };
+          input = {
+            country: body.country,
+            chat: guardText(body.chat),
+            receipt,
+            ...(body.victimSender !== undefined ? { victimSender: guardText(body.victimSender) } : {}),
+          };
         } catch {
           return refuse(400);
         }
-        if (!structuredFieldsAreTokens(input)) return refuse(400);
+        if (!chatIsTokenized(input.chat, input.victimSender)) return refuse(400);
+        const droppedFields = dropNonTokenFields(input.receipt);
 
         let owned: { country: "in" | "id" | null } | null;
         try {
@@ -138,7 +159,7 @@ export function createExtractHandler(deps: ExtractDeps) {
           });
           provider = r.result.provider;
           model = r.model;
-          return reply(200, r.result);
+          return reply(200, { ...r.result, droppedFields });
         } catch {
           return fail(500);
         }

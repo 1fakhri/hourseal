@@ -137,23 +137,33 @@ describe("POST /api/extract", () => {
     expect(generate).not.toHaveBeenCalled();
   });
 
-  it("rejects chat senders and receipt identifier fields that are not tokens", async () => {
+  it("rejects chat senders that are not tokens, and text outside a message", async () => {
     const { POST, generate } = setup();
-    const rawSender = `${chat}
-m40 | 2026-11-21 09:20 +05:30 | Mumbai Cyber Cell: hello`;
+    const rawSender = `${chat}\nm40 | 2026-11-21 09:20 +05:30 | Mumbai Cyber Cell: hello`;
     expect((await POST(post({ ...valid, chat: rawSender }))).status).toBe(400);
-    for (const k of ["payee", "payer", "account", "ref", "payeeName"]) {
-      const res = await POST(post({ ...valid, receipt: { ...valid.receipt, [k]: "PT Verifikasi Aman" } }));
-      expect(res.status).toBe(400);
-      expect(await res.text()).not.toContain("Verifikasi");
-    }
     // text before the first message header is not attributable to any message id
-    expect((await POST(post({ ...valid, chat: `preamble
-${chat}` }))).status).toBe(400);
+    expect((await POST(post({ ...valid, chat: `preamble\n${chat}` }))).status).toBe(400);
+    // a victimSender must be a token too
+    expect((await POST(post({ ...valid, victimSender: "Meera Iyer" }))).status).toBe(400);
     expect(generate).not.toHaveBeenCalled();
-    // tokens, empty values and free-text fields (bank, time) are fine
-    const ok = await POST(post({ ...valid, receipt: { payee: UPI, payer: "", payeeName: "[NAME-9]", bank: "HDFC Bank", time: "2026-11-20T22:04:00+05:30" } }));
-    expect(ok.status).toBe(200);
+    // leading blank lines before the first header are fine
+    expect((await POST(post({ ...valid, chat: `\n\n  ${chat}` }))).status).toBe(200);
+  });
+
+  it("drops receipt identifier fields that are not tokens, never sending them, and lists them", async () => {
+    const { POST, generate } = setup();
+    const receipt = { ...valid.receipt, ref: "TXN8F3K2", payeeName: "PT Verifikasi Aman", payer: "", bank: "HDFC Bank" };
+    const res = await POST(post({ ...valid, receipt }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.droppedFields).toEqual(["ref", "payeeName"]);
+    expect(ExtractionResult.safeParse(body).success).toBe(true);
+    const sent = generate.mock.calls[0][0].user;
+    expect(sent).not.toContain("TXN8F3K2");
+    expect(sent).not.toContain("Verifikasi");
+    expect(sent).toContain("HDFC Bank"); // free-text fields are kept
+    // nothing dropped -> an empty list
+    expect((await (await POST(post(valid))).json()).droppedFields).toEqual([]);
   });
 
   it("strips lone surrogates before the provider call", async () => {

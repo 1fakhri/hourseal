@@ -30,10 +30,17 @@ describe("chat format", () => {
 });
 
 describe("prompt", () => {
+  it("passes a confirmed victimSender in the data", () => {
+    const p = buildPrompt({ country: "in", chat: "", receipt: {}, victimSender: "[NAME-1]" });
+    expect(JSON.parse(p.user.slice(p.user.indexOf("{"))).victimSender).toBe("[NAME-1]");
+  });
+
   it("keeps the case data out of the system instruction and lists the scam types", () => {
     const p = buildPrompt({ country: "in", chat: "m1 | 2026-11-20 21:41 +05:30 | [NAME-1]: hi", receipt: { amount: "500" } });
     expect(p.system).not.toContain("[NAME-1]: hi");
     for (const t of SCAM_TYPES) expect(p.system).toContain(t);
+    // amounts in prose in currency form, so bare long digit runs never appear in the output
+    expect(p.system).toContain("Rp 150.000.000");
     expect(JSON.parse(p.user.slice(p.user.indexOf("{")))).toEqual({
       country: "in",
       receipt: { amount: "500" },

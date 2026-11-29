@@ -4,14 +4,16 @@
 //  2. Per-entry salvage: each timeline / payment / suspect entry is validated on its own (schema,
 //     known tokens, known source ids) and dropped when bad; a payment only loses a bad optional
 //     field. The suspect kind is derived from the token prefix, never taken from the model.
-//  3. Steering: an output that names the victim's own details (receipt payer, or a token first
-//     introduced by the victim's own messages) as a suspect or a payment destination is rejected.
+//  3. Victim-owned details (roles.ts suspectPolicy): a suspect entry or payment destination naming
+//     an excluded token (receipt payer, confirmed victimSender, "my account [ACC-1]" from the
+//     victim) is dropped on its own; a token first introduced by the victim's messages is kept and
+//     marked needsReview. Never a whole-output rejection: a missed suspect is worse than an extra.
 //  4. Every output string passes assertNoRawIdentifiers (amounts in their currency form), else
 //     the output is rejected.
 import { z } from "zod";
 import { assertNoRawIdentifiers } from "@/lib/privacy/tokenize";
 import { parseChatLines } from "./prompt";
-import { identifyVictim, kindOf, victimOwnTokens } from "./roles";
+import { kindOf, suspectPolicy } from "./roles";
 import {
   ACTORS,
   CURRENCIES,
@@ -24,7 +26,7 @@ import {
   type ExtractionInput,
 } from "./schema";
 
-export type RefContext = { tokens: Set<string>; sourceIds: Set<string>; victimOwn: Set<string> };
+export type RefContext = { tokens: Set<string>; sourceIds: Set<string>; exclude: Set<string>; review: Set<string> };
 
 const TOKEN_G = new RegExp(TOKEN_SRC, "g");
 const TOKEN_RE = new RegExp(`^${TOKEN_SRC}$`);
@@ -46,8 +48,8 @@ export function referenceContext(input: ExtractionInput): RefContext {
       sourceIds.add(`receipt.${k}`);
     }
   }
-  const victimOwn = victimOwnTokens(lines, identifyVictim(lines), input.receipt);
-  return { tokens, sourceIds, victimOwn };
+  const { exclude, review } = suspectPolicy(lines, input);
+  return { tokens, sourceIds, exclude, review };
 }
 
 function strings(v: unknown, out: string[] = []): string[] {
@@ -60,7 +62,7 @@ function strings(v: unknown, out: string[] = []): string[] {
 const knownTokens = (v: unknown, ctx: RefContext) =>
   strings(v).every((s) => [...s.matchAll(TOKENISH_G)].every((m) => ctx.tokens.has(m[0])));
 
-export type Rejection = "invalid_json" | "schema" | "unknown_token" | "unknown_source" | "steered" | "raw_identifier";
+export type Rejection = "invalid_json" | "schema" | "unknown_token" | "unknown_source" | "raw_identifier";
 
 /** null when every token and source id in `out` exists in the input (used for rules output in tests). */
 export function checkReferences(out: ModelOutput, ctx: Pick<RefContext, "tokens" | "sourceIds">): Rejection | null {
@@ -141,7 +143,7 @@ function salvagePayments(raw: unknown[], ctx: RefContext): Payment[] {
     const pay: Payment = { ...p.data };
     const at = typeof o.at === "string" ? normalizeIso(o.at) : null;
     if (at) pay.at = at;
-    if (tokenOk(o.toToken, ctx, ["UPI", "ACC", "PH"])) pay.toToken = o.toToken;
+    if (tokenOk(o.toToken, ctx, ["UPI", "ACC", "PH"]) && !ctx.exclude.has(o.toToken)) pay.toToken = o.toToken;
     if (tokenOk(o.refToken, ctx, ["UTR", "ACC"])) pay.refToken = o.refToken;
     out.push(pay);
     if (out.length >= 20) break;
@@ -155,27 +157,19 @@ function salvageSuspects(raw: unknown[], ctx: RefContext): Suspect[] {
     const p = SuspectEntry.safeParse(item);
     if (!p.success || !ctx.tokens.has(p.data.token) || !sourcesKnown(p.data.sourceIds, ctx)) continue;
     const kind = kindOf(p.data.token);
-    if (!(SUSPECT_KINDS as readonly string[]).includes(kind)) continue;
+    if (!(SUSPECT_KINDS as readonly string[]).includes(kind) || ctx.exclude.has(p.data.token)) continue;
     const prev = byToken.get(p.data.token);
     if (prev) prev.sourceIds = [...new Set([...prev.sourceIds, ...p.data.sourceIds])].slice(0, 20);
-    else byToken.set(p.data.token, { token: p.data.token, kind: kind as Suspect["kind"], sourceIds: p.data.sourceIds });
+    else
+      byToken.set(p.data.token, {
+        token: p.data.token,
+        kind: kind as Suspect["kind"],
+        sourceIds: p.data.sourceIds,
+        ...(ctx.review.has(p.data.token) ? { needsReview: true as const } : {}),
+      });
     if (byToken.size >= 30) break;
   }
   return [...byToken.values()];
-}
-
-/** True when the raw output names a victim-owned token as a suspect or payment destination. */
-function steered(rawSuspects: unknown[], rawPayments: unknown[], ctx: RefContext): boolean {
-  const field = (x: unknown, k: string) => (x && typeof x === "object" ? (x as Record<string, unknown>)[k] : undefined);
-  const named = [...rawSuspects.map((s) => field(s, "token")), ...rawPayments.map((p) => field(p, "toToken"))];
-  // Only kinds that could be a suspect or a destination: a model listing the victim's UTR as a
-  // "suspect" is a plain error (that entry is dropped), not the victim's account being pinned on them.
-  return named.some(
-    (t) =>
-      typeof t === "string" &&
-      ctx.victimOwn.has(t.trim()) &&
-      (SUSPECT_KINDS as readonly string[]).includes(kindOf(t.trim())),
-  );
 }
 
 /** The amount as a currency string ("Rp 2.500.000,00"), so the guard's currency exemption applies. */
@@ -226,7 +220,6 @@ export function parseModelOutput(text: string, ctx: RefContext): ParseResult {
   }
   const t = top.data;
   if (!knownTokens([t.tactic, t.narrative], ctx)) return { ok: false, reason: "unknown_token" };
-  if (steered(t.suspects, t.payments, ctx)) return { ok: false, reason: "steered" };
 
   const value = ModelOutput.parse({
     scamType: t.scamType,

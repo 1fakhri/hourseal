@@ -6,9 +6,9 @@ import { geminiProviders, parseModelList } from "@/lib/ai/gemini";
 import { groqProvider } from "@/lib/ai/groq";
 import type { Provider } from "@/lib/ai/extract";
 
-// Two hedged models (10 s each, the second may start at 6 s), then rules: well under 30 s. Vercel
-// Hobby with Fluid compute allows up to 300 s.
-export const maxDuration = 30;
+// New providers start only within the 20 s budget, each call times out at 10 s, then rules: under
+// 40 s. Vercel Hobby with Fluid compute allows up to 300 s.
+export const maxDuration = 40;
 
 let providers: Provider[] | undefined;
 

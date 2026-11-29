@@ -1,5 +1,14 @@
-// Who is the victim in a tokenized chat, and which tokens are the victim's own. Shared by the
-// deterministic rules and by the output check for every AI provider (one definition, recipes §7).
+// Who is the victim in a tokenized chat, and how suspect entries that may be the victim's own
+// details are treated. Shared by the deterministic rules and the output check for every AI
+// provider (one definition, recipes §7).
+//
+// Policy (missing the real suspect is worse than listing an extra one: the review screen can remove
+// an extra entry but cannot recover a missing one):
+// - exclude (entry dropped): tokens in the receipt's `payer`; the confirmed `victimSender`; and a
+//   token the identified victim's own message introduces with "my account / my UPI / rekening saya
+//   / nomor saya / hubungi saya" just before it.
+// - review (kept, `needsReview: true`): any other token first introduced by the victim's messages
+//   (e.g. "I paid [UPI-1] ₹50,000" when the UPI came by phone).
 import type { ChatLine } from "./prompt";
 import { TOKEN_SRC, type ExtractionInput } from "./schema";
 
@@ -7,42 +16,68 @@ const TOKEN_G = new RegExp(TOKEN_SRC, "g");
 export const tokensIn = (text: string): string[] => [...text.matchAll(TOKEN_G)].map((m) => m[0]);
 export const kindOf = (t: string) => t.slice(1, t.lastIndexOf("-"));
 
-// Money the sender says they already sent (English / Indonesian), not a request to send.
-export const PAID_RE =
-  /\b(?:transferred|paid|i (?:have )?sent|have sent|sudah\s+(?:saya\s+)?(?:transfer|tf|kirim|bayar)|telah\s+(?:saya\s+)?(?:transfer|kirim|bayar))\b/i;
+// First person + past tense. English also needs an amount or a destination token right after it
+// ("I have transferred ₹50,000", "I paid [UPI-1]"), so openers such as "your duty is not paid" or
+// "I sent you the KYC form" never match. Indonesian perfective forms with an explicit "saya/aku"
+// ("Sudah saya transfer.") are first-person past on their own and are accepted as they are.
+export const PAID_RE = new RegExp(
+  String.raw`\bI(?:'ve| have| had)?(?:\s+(?:just|already|now))?\s+(?:paid|transferred|sent)\b[^\n]{0,30}?` +
+    String.raw`(?:₹|\bRs\b|\bRp\b|\bINR\b|\bIDR\b|\[(?:UPI|ACC|PH)-\d)` +
+    String.raw`|\b(?:sudah|telah|udah)\s+(?:saya|aku)\s+(?:transfer|tf|kirim|bayar)\b` +
+    String.raw`|\b(?:saya|aku)\s+(?:sudah|telah|udah)\s+(?:transfer|tf|kirim|bayar)\b`,
+  "i",
+);
 
-/**
- * The victim's sender token: whoever first says they paid; otherwise the first sender who never
- * shares a UPI/ACC token. Undefined when neither applies. A heuristic: the user confirms every
- * field on the review screen.
- */
-export function identifyVictim(lines: ChatLine[]): string | undefined {
+// "this is mine" phrases; only ever used to DROP an entry, and only in the victim's own messages.
+const MINE_RE =
+  /\b(?:my|mine)\s+(?:own\s+)?(?:bank\s+)?(?:account|a\/c|acct|upi(?:\s*id)?|number|phone(?:\s+number)?|mobile|no\.?)\b|\brekening\s+saya\b|\bnomor\s+(?:hp\s+|wa\s+|rekening\s+)?saya\b|\bno\.?\s*(?:hp|rek|wa)\s+saya\b|\bhubungi\s+saya\b/i;
+
+/** The victim's sender token: the confirmed `victimSender` if it sends in this chat; else whoever
+ * first says they paid; else the first sender who never shares a UPI/ACC token. */
+export function identifyVictim(lines: ChatLine[], victimSender?: string): string | undefined {
   const people = lines.filter((m) => !m.system);
+  if (victimSender && people.some((m) => m.sender === victimSender)) return victimSender;
   const paid = people.find((m) => PAID_RE.test(m.text));
   if (paid) return paid.sender;
   const sharesDest = (m: ChatLine) => tokensIn(m.text).some((t) => kindOf(t) === "UPI" || kindOf(t) === "ACC");
   return people.find((m) => !people.some((n) => n.sender === m.sender && sharesDest(n)))?.sender;
 }
 
-/**
- * Tokens that belong to the victim: the receipt's payer, plus every token the victim's own messages
- * introduced (first seen as or in a victim message; system lines don't count). A token on the
- * receipt's payee side is evidence of where the money went, so it never counts as the victim's.
- */
-export function victimOwnTokens(lines: ChatLine[], victim: string | undefined, receipt: ExtractionInput["receipt"]): Set<string> {
-  const own = new Set<string>();
+/** Tokens a "my account / nomor saya …" phrase claims, in one message: the phrase must sit in the
+ * 30 characters before the token on the same line, with no other token in between. */
+function claimedAsMine(text: string): string[] {
+  const out: string[] = [];
+  let prevEnd = 0;
+  for (const m of text.matchAll(TOKEN_G)) {
+    const lineStart = text.lastIndexOf("\n", m.index) + 1;
+    const from = Math.max(prevEnd, lineStart, m.index - 30);
+    if (MINE_RE.test(text.slice(from, m.index))) out.push(m[0]);
+    prevEnd = m.index + m[0].length;
+  }
+  return out;
+}
+
+export type SuspectPolicy = { victim: string | undefined; exclude: Set<string>; review: Set<string> };
+
+export function suspectPolicy(lines: ChatLine[], input: Pick<ExtractionInput, "receipt" | "victimSender">): SuspectPolicy {
+  const victim = identifyVictim(lines, input.victimSender);
+  const exclude = new Set<string>(tokensIn(input.receipt.payer ?? ""));
+  if (input.victimSender) exclude.add(input.victimSender);
+
+  const review = new Set<string>();
   const seen = new Set<string>();
   for (const m of lines) {
     if (m.system) continue;
+    const mine = victim !== undefined && m.sender === victim;
+    if (mine) for (const t of claimedAsMine(m.text)) exclude.add(t);
     for (const t of [m.sender, ...tokensIn(m.text)]) {
       if (!t || seen.has(t)) continue;
       seen.add(t);
-      if (victim !== undefined && m.sender === victim) own.add(t);
+      if (mine) review.add(t);
     }
   }
-  for (const k of ["payee", "account", "payeeName", "ref"] as const) {
-    for (const t of tokensIn(receipt[k] ?? "")) own.delete(t);
-  }
-  for (const t of tokensIn(receipt.payer ?? "")) own.add(t);
-  return own;
+  for (const t of exclude) review.delete(t);
+  // the receipt confirms where the money went: a payee-side token needs no extra review
+  for (const k of ["payee", "account", "payeeName"] as const) for (const t of tokensIn(input.receipt[k] ?? "")) review.delete(t);
+  return { victim, exclude, review };
 }

@@ -60,6 +60,8 @@ export const ExtractionRequest = z
     country: z.enum(["in", "id"]),
     chat: z.string().max(MAX_CHAT_CHARS),
     receipt: z.object(receiptShape).strict(),
+    // the sender token the user confirmed as "me" (optional; never treated as a suspect)
+    victimSender: z.string().max(40).optional(),
   })
   .strict()
   .refine((r) => r.chat.trim() !== "" || Object.values(r.receipt).some((v) => v && v.trim() !== ""), {
@@ -68,6 +70,7 @@ export const ExtractionRequest = z
 export type ExtractionRequest = z.infer<typeof ExtractionRequest>;
 export type ExtractionInput = Pick<ExtractionRequest, "country" | "chat"> & {
   receipt: Partial<Record<ReceiptKey, string>>;
+  victimSender?: string;
 };
 
 // ---- output ----
@@ -106,7 +109,13 @@ export const ModelOutput = z.object({
   suspects: z
     .array(
       z
-        .object({ token: Token, kind: z.enum(SUSPECT_KINDS), sourceIds: SourceIds })
+        .object({
+          token: Token,
+          kind: z.enum(SUSPECT_KINDS),
+          sourceIds: SourceIds,
+          // first introduced by the victim's own messages: shown for the user to confirm or remove
+          needsReview: z.literal(true).optional(),
+        })
         .refine((s) => s.token.startsWith(`[${s.kind}-`), { message: "token kind" }),
     )
     .max(30),
@@ -115,7 +124,11 @@ export const ModelOutput = z.object({
 export type ModelOutput = z.infer<typeof ModelOutput>;
 
 export const PROVIDERS = ["gemini", "groq", "rules"] as const;
-export const ExtractionResult = ModelOutput.extend({ provider: z.enum(PROVIDERS) });
+export const ExtractionResult = ModelOutput.extend({
+  provider: z.enum(PROVIDERS),
+  // receipt identifier fields that were not tokens and so were not sent to the AI (route sets it)
+  droppedFields: z.array(z.enum(RECEIPT_KEYS)).optional(),
+});
 export type ExtractionResult = z.infer<typeof ExtractionResult>;
 
 // ---- Gemini structured output (subset of JSON Schema) ----

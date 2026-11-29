@@ -2,7 +2,7 @@
 // Works only on the tokenized request, so it can only ever cite tokens and ids from the input.
 import { parseAmounts } from "@/lib/ocr/receipt";
 import { parseChatLines, type ChatLine } from "./prompt";
-import { identifyVictim, kindOf, PAID_RE, tokensIn, victimOwnTokens } from "./roles";
+import { kindOf, PAID_RE, suspectPolicy, tokensIn } from "./roles";
 import {
   ModelOutput,
   TOKEN_SRC,
@@ -75,9 +75,9 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
   const amountsOf = (m: ChatLine) => parseAmounts(m.text, input.country === "id" ? "ID" : "IN");
 
   const paidMsgs = people.filter((m) => PAID_RE.test(m.text));
-  const victim = identifyVictim(msgs);
-  // the victim's own details are never a payment destination or a suspect
-  const own = victimOwnTokens(msgs, victim, input.receipt);
+  // Same policy as the model output check: excluded tokens are never a destination or a suspect;
+  // tokens the victim introduced are kept and marked needsReview.
+  const { victim, exclude: own, review } = suspectPolicy(msgs, input);
   const actorOf = (m: ChatLine): "victim" | "scammer" | "other" =>
     m.system || victim === undefined ? "other" : m.sender === victim ? "victim" : "scammer";
 
@@ -154,12 +154,14 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
     const kind = kindOf(token) as Suspect["kind"];
     if (!["UPI", "ACC", "PH", "NAME"].includes(kind) || own.has(token)) return;
     const s = suspects.get(token);
-    if (!s) suspects.set(token, { token, kind, sourceIds: [id] });
+    if (!s) suspects.set(token, { token, kind, sourceIds: [id], ...(review.has(token) ? { needsReview: true as const } : {}) });
     else if (!s.sourceIds.includes(id) && s.sourceIds.length < 20) s.sourceIds.push(id);
   };
+  // Victim messages count too ("I paid [UPI-1]" may be the only mention of the scammer's UPI);
+  // only the victim's own sender name is skipped.
   for (const m of msgs) {
-    if (actorOf(m) === "victim") continue;
-    if (!m.system && isToken(m.sender) && victim !== undefined) addSuspect(m.sender, m.id);
+    const fromVictim = actorOf(m) === "victim";
+    if (!m.system && !fromVictim && isToken(m.sender) && victim !== undefined) addSuspect(m.sender, m.id);
     for (const t of tokensIn(m.text)) {
       const k = kindOf(t);
       if (k === "NAME") continue; // names in the text may be anyone, including the victim
