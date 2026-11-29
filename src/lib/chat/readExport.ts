@@ -14,13 +14,21 @@ const MIME: Record<string, string> = {
 const mimeOf = (name: string) => MIME[name.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream";
 
 type Budget = { used: number };
+type Stream = {
+  on(ev: "data", cb: (c: Uint8Array) => void): Stream;
+  on(ev: "error", cb: (e: unknown) => void): Stream;
+  on(ev: "end", cb: () => void): Stream;
+  pause(): Stream;
+  resume(): Stream;
+};
 
 // Inflate one entry, counting bytes as they stream; stop inflating as soon as a cap is exceeded.
 function readCapped(entry: JSZip.JSZipObject, budget: Budget, entryCap: number, entryMsg: string): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     const chunks: Uint8Array[] = [];
     let size = 0;
-    const stream = entry.internalStream("uint8array");
+    // internalStream exists at runtime but is missing from @types
+    const stream = (entry as unknown as { internalStream(t: "uint8array"): Stream }).internalStream("uint8array");
     stream
       .on("data", (chunk: Uint8Array) => {
         size += chunk.length;
