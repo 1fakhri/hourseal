@@ -22,6 +22,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // vendored OCR engine, copied from node_modules by scripts/copy-tessdata.mjs (gitignored)
+    "public/tesseract/**",
+    "public/tessdata/**",
   ]),
 ]);
 
