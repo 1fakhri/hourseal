@@ -28,7 +28,7 @@ export function Field({
   };
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-small font-medium text-ink">
+      <label htmlFor={id} className="text-[17px] font-semibold leading-[26px] text-ink">
         {label}
       </label>
       {help && (

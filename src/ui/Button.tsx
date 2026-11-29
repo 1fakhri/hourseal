@@ -1,9 +1,11 @@
 import type { ButtonHTMLAttributes } from "react";
 import { cn } from "./cn";
 
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+export type ButtonSize = "md" | "lg";
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary" | "ghost";
-  size?: "md" | "lg";
+  variant?: ButtonVariant;
+  size?: ButtonSize;
   loading?: boolean;
 };
 
@@ -11,12 +13,24 @@ const variants = {
   primary: "bg-accent text-accent-on border border-transparent hover:brightness-95",
   secondary: "bg-surface text-ink border border-line hover:bg-subtle",
   ghost: "bg-transparent text-accent-ink border border-transparent hover:bg-accent-wash",
+  // destructive confirm only (inside a dialog): white on red-700 is 6.5:1 in both themes
+  danger: "bg-[#b91c1c] text-white border border-transparent hover:brightness-110",
 } as const;
 
 const sizes = {
   md: "min-h-12 px-5 text-[17px]",
   lg: "min-h-14 px-6 text-[17px]",
 } as const;
+
+/** The button look, for links that act as buttons (see ButtonLink). */
+export function buttonClass({ variant = "primary", size = "md" }: { variant?: ButtonVariant; size?: ButtonSize } = {}) {
+  return cn(
+    "relative inline-flex items-center justify-center gap-2 rounded-control font-medium",
+    "transition-[transform,background-color,filter] duration-150 ease-out active:scale-[0.98]",
+    variants[variant],
+    sizes[size],
+  );
+}
 
 export function Button({
   variant = "primary",
@@ -34,11 +48,8 @@ export function Button({
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cn(
-        "relative inline-flex items-center justify-center gap-2 rounded-control font-medium",
-        "transition-[transform,background-color,filter] duration-150 ease-out active:scale-[0.98]",
+        buttonClass({ variant, size }),
         "disabled:cursor-not-allowed disabled:opacity-55 disabled:active:scale-100",
-        variants[variant],
-        sizes[size],
         className,
       )}
       {...rest}
