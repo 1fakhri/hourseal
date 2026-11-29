@@ -104,29 +104,33 @@ const sameSource = (a: ReviewField["source"], b: ReviewField["source"]) =>
   (a.kind === "receipt" && b.kind === "receipt" && a.fileId === b.fileId);
 
 /** Holder name / bank for the current account: same source first, then a lone value, then index-pair (flagged). Never another account's value. */
-function assoc(ctx: Ctx, key: string): { f?: ReviewField; guess: boolean } {
+function assoc(ctx: Ctx, key: string): { f?: ReviewField; guess: boolean; ambiguous?: boolean } {
   const list = ctx.by.get(key) ?? [];
   const a = ctx.acct!;
   const same = list.filter((f) => sameSource(f.source, a.f.source));
-  if (same.length === 1) return { f: same[0], guess: false };
+  // same-source match only when exactly one account has that source too
+  const accountsHere = ctx.accounts.filter((x) => sameSource(x.source, a.f.source)).length;
+  if (same.length === 1 && accountsHere === 1) return { f: same[0], guess: false };
   if (ctx.accounts.length === 1 && list.length === 1) return { f: list[0], guess: false };
   if (list.length > 1 && list.length === ctx.accounts.length) return { f: list[a.i], guess: true };
-  return { guess: false };
+  return { guess: false, ambiguous: list.length > 0 };
 }
 
-function pickG(ctx: Ctx, key: string): { list: ReviewField[]; guess: boolean } {
+function pickG(ctx: Ctx, key: string): { list: ReviewField[]; guess: boolean; ambiguous?: boolean } {
   let list: ReviewField[];
   let guess = false;
+  let ambiguous = false;
   if (ctx.acct && key === "suspect.account") list = [ctx.acct.f];
   else if (ctx.acct && (key === "suspect.name" || key === "suspect.bank")) {
     const r = assoc(ctx, key);
     list = r.f ? [r.f] : [];
     guess = r.guess;
+    ambiguous = !!r.ambiguous;
   } else if (ctx.pay && key.startsWith("payment.")) {
     const f = ctx.pay[key.slice(8) as "amount" | "time" | "ref"];
     list = f ? [f] : [];
   } else list = ctx.by.get(key) ?? [];
-  return { list: list.filter((f) => f.value.trim() !== ""), guess };
+  return { list: list.filter((f) => f.value.trim() !== ""), guess, ambiguous };
 }
 
 // ---- values ----
@@ -216,7 +220,8 @@ function token(name: string, star: boolean, fmt: string | undefined, ctx: Ctx, a
     return payeeText(py.list, fmt === "raw" ? "raw" : "prose");
   }
   if (!KEYS.has(name)) return null;
-  const { list, guess } = pickG(ctx, name);
+  const { list, guess, ambiguous } = pickG(ctx, name);
+  if (ambiguous) acc.notes.push(name === "suspect.bank" ? "Check the bank matches this account." : "Check the name matches this account.");
   if (!list.length) return null;
   if (guess) acc.notes.push(name === "suspect.bank" ? "Check the bank matches this account." : "Check the name matches this account.");
   const used = star ? list : [list[0]];

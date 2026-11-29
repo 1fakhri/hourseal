@@ -330,7 +330,8 @@ export function buildReviewFields(
   // the victim's bank name, when the receipt's payer line names a known bank; otherwise an empty needs-check field
   const bankName = r?.payer ? KNOWN_BANKS.exec(r.payer.value)?.[0] : undefined;
   if (bankName) add("victim.bank", bankName, recSrc(r!.payer!));
-  else {
+  else if (opts.country === "in") {
+    // the empty needs-check field exists for the India call card ("My bank is ...")
     add("victim.bank", "", { kind: "user" }, { status: "needs-check", reason: "We could not read your bank's name from the receipt. Enter it yourself." });
     out[out.length - 1].confirmed = false;
   }

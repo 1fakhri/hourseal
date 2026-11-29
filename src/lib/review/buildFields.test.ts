@@ -216,6 +216,10 @@ describe("buildReviewFields", () => {
       expect(b.status).toBe("needs-check");
       expect(b.confirmed).toBe(false);
     });
+    it("no victim.bank field for Indonesia", () => {
+      const fs = buildReviewFields(base(), receipt({ payer: f("XXXX1234") }), map, { tz: "Asia/Jakarta", country: "id" as const });
+      expect(fs.some((x) => x.key === "victim.bank")).toBe(false);
+    });
     it("payment fields carry payIdx and suspects carry the payments they were paid in", () => {
       const fs = buildReviewFields(base(), receipt(), map, opts);
       expect(get(fs, "payment.amount").payIdx).toBe(0);

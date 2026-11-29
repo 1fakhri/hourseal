@@ -307,6 +307,21 @@ describe("Indonesia playbook", () => {
       expect(holder(r[1]).missing).toBe(true);
     });
 
+    it("two accounts and one name from the same message: the name is assigned to neither, and flagged", () => {
+      const src = { kind: "chat" as const, messageId: "m5" };
+      const fs = [
+        fld("suspect.account", "1111111111", { source: src }),
+        fld("suspect.account", "2222222222", { source: src }),
+        fld("suspect.name", "BUDI SANTOSO", { source: src }),
+      ];
+      const r = renderPlaybook(indonesiaPlaybook, fs, idMeta).forms.filter((f) => f.id.startsWith("iasc"));
+      for (const f of r) {
+        expect(holder(f).missing).toBe(true);
+        expect(holder(f).value).toBe(NOT_FOUND);
+        expect(holder(f).note).toContain("Check the name matches this account");
+      }
+    });
+
     it("blank names do not shift later names onto the wrong account", () => {
       const fs = [
         fld("suspect.account", "1111111111", { source: { kind: "chat", messageId: "m1" } }),
