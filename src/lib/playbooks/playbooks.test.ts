@@ -357,3 +357,16 @@ describe("Indonesia playbook", () => {
     });
   });
 });
+
+describe("India portal: the bank used for the payment", () => {
+  it("is the victim's bank when known, and marked missing otherwise", async () => {
+    const { renderPlaybook } = await import("./render");
+    const { indiaPlaybook } = await import("./in");
+    const meta = { country: "in" as const, role: "victim" as const, tz: "Asia/Kolkata", openedAt: "2026-11-20T17:00:00.000Z" };
+    const row = (fs: Parameters<typeof renderPlaybook>[1]) =>
+      renderPlaybook(indiaPlaybook, fs, meta).forms[0].steps[0].fields.find((f) => f.label === "Bank or wallet used for the payment")!;
+    const bank = { id: "victim.bank", key: "victim.bank" as const, label: "Your bank", value: "Kotak Mahindra Bank", source: { kind: "user" as const }, status: "ok" as const, confirmed: true };
+    expect(row([bank])).toMatchObject({ value: "Kotak Mahindra Bank", missing: false });
+    expect(row([{ ...bank, value: "" }])).toMatchObject({ missing: true });
+  });
+});

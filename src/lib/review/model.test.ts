@@ -16,10 +16,10 @@ import {
   emptyReviewState,
   isoInZone,
   anchorReceipts,
-  groundPayments,
   mergeSameRefPayments,
   normalizeAmountInput,
   overrideFor,
+  removalKey,
   reportGate,
   stableKey,
   type ReviewInputs,
@@ -81,34 +81,55 @@ describe("mergeSameRefPayments", () => {
   });
 });
 
-describe("groundPayments", () => {
-  it("takes a chat payment's amount from its own source messages when the AI copied the receipt's", () => {
-    const parsed = parseWhatsAppExport(chatFx("android-in.txt"), { tz: "Asia/Kolkata" });
-    const m = parsed.messages.find((x) => x.text.startsWith("I have transferred"))!;
-    const x: ExtractionResult = {
-      provider: "gemini",
-      scamType: "digital_arrest",
-      tactic: "t",
-      timeline: [],
-      narrative: "n",
-      suspects: [],
-      payments: [
-        { amount: "49999", currency: "INR", refToken: "[UTR-1]", sourceIds: [m.id, "receipt.amount"] },
-        { amount: "100", currency: "INR", sourceIds: ["receipt.amount"] },
-      ],
-    };
-    const g = groundPayments(x, parsed.messages, "in");
-    expect(g.payments[0].amount).toBe("50000");
-    expect(g.payments[1].amount).toBe("100"); // no chat source: as the AI gave it
-    // a chat-only payment (no receipt cited) is left as the AI read it
-    const chatOnly = groundPayments({ ...x, payments: [{ ...x.payments[0], sourceIds: [m.id] }] }, parsed.messages, "in");
-    expect(chatOnly.payments[0].amount).toBe("49999");
-    // citing only the receipt: the UTR ties it to the chat message that states it
-    const map: TokenMap = new Map([["[UTR-1]", { kind: "UTR", value: "418297365012" }]]);
-    const onlyReceipt = groundPayments({ ...x, payments: [{ ...x.payments[0], sourceIds: ["receipt.amount", "receipt.ref"] }] }, parsed.messages, "in", map);
-    expect(onlyReceipt.payments[0]).toMatchObject({ amount: "50000", sourceIds: ["receipt.amount", "receipt.ref", m.id] });
-    const same = groundPayments({ ...x, payments: [{ ...x.payments[0], amount: "50000" }] }, parsed.messages, "in");
-    expect(same.payments[0].amount).toBe("50000");
+/** A Gemini-like extraction seen live: the receipt's amount, citing the chat message too, no destination. */
+function geminiLike(inputs: ReviewInputs): ReviewInputs {
+  const m13 = inputs.opts.messages!.find((x) => x.text.startsWith("I have transferred"))!;
+  const utr = inputs.x.payments.find((p) => p.refToken)!.refToken!;
+  return {
+    ...inputs,
+    x: { ...inputs.x, provider: "gemini", payments: [{ amount: "49999", currency: "INR", at: "2026-11-20T21:41:00+05:30", refToken: utr, sourceIds: ["receipt.amount", "receipt.ref", m13.id] }] },
+  };
+}
+
+describe("the chat's own figure and the receipt's payee", () => {
+  it("shows the mismatch when the AI copied the receipt amount while citing the chat (I4)", () => {
+    const { fields } = applyReview(geminiLike(india("Meera Iyer")), emptyReviewState());
+    expect(fields.find((f) => f.key === "payment.amount")).toMatchObject({ status: "mismatch", reason: "The receipt says ₹49,999; the chat says ₹50,000" });
+  });
+
+  it("a payment that carries the UTR but cites only the receipt is tied to the chat message stating that UTR", () => {
+    const g = geminiLike(india("Meera Iyer"));
+    g.x.payments[0].sourceIds = ["receipt.amount", "receipt.ref", "receipt.payee"];
+    const { fields } = applyReview(g, emptyReviewState());
+    expect(fields.find((f) => f.key === "payment.amount")).toMatchObject({ status: "mismatch", reason: "The receipt says ₹49,999; the chat says ₹50,000" });
+  });
+
+  it("a payment with no destination takes the matched receipt's payee, so the call card names one payee (I5)", () => {
+    const { fields } = applyReview(geminiLike(india("Meera Iyer")), emptyReviewState());
+    const pb = renderPlaybook(indiaPlaybook, fields, meta("in", "Asia/Kolkata"));
+    const lines = pb.callCard!.lines.map((l) => l.text);
+    expect(lines[2]).toBe("I paid to UPI ID secure.helpdesk.mh@okaxis.");
+  });
+
+  it("a destination the model gave but did not list as a suspect becomes one, so the call card still names one payee", () => {
+    const g = geminiLike(india("Meera Iyer"));
+    const upi = [...g.map].find(([, v]) => v.value === "secure.helpdesk.mh@okaxis")![0];
+    g.x.payments[0].toToken = upi;
+    g.x.suspects = g.x.suspects.filter((s) => s.token !== upi);
+    const { fields } = applyReview(g, emptyReviewState());
+    const lines = renderPlaybook(indiaPlaybook, fields, meta("in", "Asia/Kolkata")).callCard!.lines.map((l) => l.text);
+    expect(lines[2]).toBe("I paid to UPI ID secure.helpdesk.mh@okaxis.");
+  });
+
+  it("the call card uses the payer's account and bank, never the payer's name (C1)", () => {
+    const { fields } = applyReview(india("Meera Iyer"), emptyReviewState());
+    expect(fields.find((f) => f.key === "victim.account")?.value).toBe("XXXX4821");
+    expect(fields.find((f) => f.key === "victim.bank")?.value).toBe("Kotak Mahindra Bank");
+    expect(fields.some((f) => f.key === "suspect.bank" && /Kotak/.test(f.value))).toBe(false);
+    const text = renderPlaybook(indiaPlaybook, fields, meta("in", "Asia/Kolkata")).callCard!.lines.map((l) => l.text).join(" ");
+    expect(text).not.toMatch(/lyer|Iyer/);
+    expect(text).toContain("My bank is Kotak Mahindra Bank.");
+    expect(text).toContain("My bank account is XXXX4821.");
   });
 });
 
@@ -238,6 +259,63 @@ describe("Indonesia: two receipts, two accounts", () => {
     expect(step3(1).fields.find((f) => f.label.startsWith("Nama Bank"))!.value).toBe("BCA");
     const step4 = (i: number) => pb.forms[i].steps.find((s) => s.title.startsWith("Step 4"))!;
     expect(step4(1).fields.find((f) => f.label.startsWith("Nominal"))!.value).toBe("Rp 1.500.000");
+  });
+
+  it("each receipt's payee name is that account's holder: form 2 names PT Verifikasi Aman; the chronology lists both (C2)", () => {
+    const { fields } = applyReview(indonesia(), emptyReviewState());
+    const pb = renderPlaybook(indonesiaPlaybook, fields, meta("id", "Asia/Jakarta"));
+    const holder = (i: number) => pb.forms[i].steps.find((s) => s.title.startsWith("Step 3"))!.fields.find((f) => f.label.startsWith("Nama Pemilik"))!;
+    expect(holder(0)).toMatchObject({ value: "PT Layanan Nasabah", missing: false });
+    expect(holder(1)).toMatchObject({ value: "PT Verifikasi Aman", missing: false });
+    expect(holder(1).note).toBeUndefined();
+    const bank = (i: number) => pb.forms[i].steps.find((s) => s.title.startsWith("Step 3"))!.fields.find((f) => f.label.startsWith("Nama Bank"))!;
+    expect([bank(0).value, bank(1).value]).toEqual(["BRI", "BCA"]);
+    expect(bank(1).note).toBeUndefined();
+    const kronologi = pb.letters.find((l) => l.id === "kronologi")!.text;
+    expect(kronologi).toContain("PT Verifikasi Aman");
+    expect(kronologi).toContain("PT Layanan Nasabah");
+    expect(kronologi).toMatch(/Bank tujuan: BRI, BCA/);
+  });
+
+  it("a receipt no payment claims is backed by the chat message stating its amount and its account (model returned one payment)", () => {
+    const inputs = indonesia();
+    const acc2 = inputs.x.payments.find((p) => p.amount === "1500000")!;
+    const x = { ...inputs.x, payments: [acc2] };
+    const { fields } = applyReview({ ...inputs, x }, emptyReviewState());
+    const amounts = fields.filter((f) => f.key === "payment.amount");
+    expect(amounts.map((f) => [f.value, f.status, f.source.kind === "receipt" ? f.source.fileId : null])).toEqual([
+      ["1500000", "ok", "r2"],
+      ["2500000", "ok", "r1"],
+    ]);
+    const pb = renderPlaybook(indonesiaPlaybook, fields, meta("id", "Asia/Jakarta"));
+    expect(pb.forms).toHaveLength(2);
+    const holders = pb.forms.map((f) => f.steps.find((s) => s.title.startsWith("Step 3"))!.fields.find((y) => y.label.startsWith("Nama Pemilik"))!.value);
+    expect(holders.sort()).toEqual(["PT Layanan Nasabah", "PT Verifikasi Aman"]);
+    expect(pb.forms.every((f) => !(f.notes ?? []).some((n) => /by order/.test(n)))).toBe(true);
+  });
+
+  it("any suspect can be removed, a receipt name too, and comes back on undo (I3)", () => {
+    const inputs = indonesia();
+    let r = applyReview(inputs, emptyReviewState());
+    const acc = r.fields.find((f) => f.key === "suspect.account" && f.value === "0231847562")!;
+    const name = r.fields.find((f) => f.key === "suspect.name" && f.value === "PT Verifikasi Aman")!;
+    const keys = [removalKey(acc, r), removalKey(name, r)];
+    r = applyReview(inputs, { ...emptyReviewState(), removed: keys });
+    expect(r.fields.some((f) => f.value === "0231847562" && f.key === "suspect.account")).toBe(false);
+    expect(r.fields.some((f) => f.value === "PT Verifikasi Aman" && f.key === "suspect.name")).toBe(false);
+    r = applyReview(inputs, emptyReviewState());
+    expect(r.fields.some((f) => f.value === "PT Verifikasi Aman")).toBe(true);
+  });
+
+  it("an account number the chat calls an FIR / complaint number is flagged for the user to decide", () => {
+    const inputs = india("Meera Iyer");
+    const m5 = inputs.opts.messages!.find((m) => m.text.includes("FIR No."))!;
+    const fir = [...inputs.map].find(([, v]) => v.value.includes("11842"));
+    if (!fir) return; // the detector did not tokenize it: nothing to flag
+    const x = { ...inputs.x, suspects: [...inputs.x.suspects, { token: fir[0], kind: "ACC" as const, sourceIds: [m5.id] }] };
+    const r = applyReview({ ...inputs, x }, emptyReviewState());
+    const f = r.fields.find((y) => y.key === "suspect.account" && y.value.includes("11842"))!;
+    expect(r.needsReview.has(f.id)).toBe(true);
   });
 
   it("a payment's reference listed as a suspect account by the model is not a suspect account", () => {

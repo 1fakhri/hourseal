@@ -74,7 +74,7 @@ export const indonesiaPlaybook: Playbook = {
         "",
         "Rekening korban: {victim.account}",
         "Rekening tujuan (pelaku): {suspect.account*}",
-        "Bank tujuan: {suspect.bank}",
+        "Bank tujuan: {suspect.bank*}",
         "Nama pemilik rekening tujuan: {suspect.name*}",
         "",
         "Transfer:",

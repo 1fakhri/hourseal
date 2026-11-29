@@ -4,9 +4,9 @@
 //    mismatch on one payment instead of two unrelated payments.
 //  - buildFieldsForReceipts: buildReviewFields takes one receipt; with several (Indonesia: one per transfer)
 //    it runs once per receipt and keeps, for each payment and each suspect, the run whose receipt belongs to it.
-//  - groundPayments: a chat payment's amount is what its own source messages say. When the model blended
-//    sources (e.g. copied the receipt's ₹49,999 while citing the chat's "₹50,000" message), the chat's figure
-//    is used, so the receipt-vs-chat cross-check can flag the difference instead of hiding it.
+//    Each receipt's payee name becomes that account's holder name, and an account paid from a receipt points
+//    at that receipt, so the playbook pairs bank, account and holder by source (one IASC form per pair).
+//  - assignPayees: a payment with no destination takes its receipt's payee, so the report names one payee.
 //  - anchorReceipts: a receipt whose UTR the chat states next to an amount gets that chat message as its chat
 //    side even when the AI reported no payment for it, so the cross-check never depends on the model's output.
 //  - applyReview: the user's edits (as overrides of the inputs, so every deterministic check re-runs),
@@ -79,39 +79,6 @@ export function mergeSameRefPayments(x: ExtractionResult): ExtractionResult {
   return { ...x, payments: out };
 }
 
-const cents = (v: string) => Math.round(Number(v) * 100);
-
-/**
- * A payment that cites no chat message but carries a reference the chat states (the UTR the victim pasted) is
- * tied to that message too; then its amount is the figure its own chat messages state.
- */
-export function groundPayments(x: ExtractionResult, messages: ChatMessage[], country: CountryCode, map?: TokenMap): ExtractionResult {
-  if (!messages.length) return x;
-  const byId = new Map(messages.map((m) => [m.id, m]));
-  const c = country === "id" ? "ID" : "IN";
-  return {
-    ...x,
-    payments: x.payments.map((p0) => {
-      let p = p0;
-      const ref = p.refToken ? map?.get(p.refToken)?.value : undefined;
-      const refDigits = ref ? digitsOf(ref) : "";
-      if (!p.sourceIds.some(isMsg) && refDigits.length >= 6) {
-        const m = messages.find((y) => !y.system && digitsOf(y.text).includes(refDigits) && parseAmounts(y.text, c).length > 0);
-        if (m && p.sourceIds.length < 20) p = { ...p, sourceIds: [...p.sourceIds, m.id] };
-      }
-      // only a payment that blends the receipt with chat messages is re-grounded (a chat-only one is the AI's reading)
-      if (!p.sourceIds.some((i) => i.startsWith("receipt."))) return p;
-      const stated = p.sourceIds
-        .filter(isMsg)
-        .flatMap((id) => parseAmounts(byId.get(id)?.text ?? "", c))
-        .filter((a) => a.currency === p.currency);
-      if (!stated.length || stated.some((a) => cents(a.value) === cents(p.amount))) return p;
-      const target = cents(p.amount);
-      const best = stated.reduce((a, b) => (Math.abs(cents(b.value) - target) < Math.abs(cents(a.value) - target) ? b : a));
-      return { ...p, amount: best.value };
-    }),
-  };
-}
 
 /**
  * A receipt whose reference (UTR) the chat states next to an amount, but which no payment carries: the chat
@@ -134,9 +101,15 @@ export function anchorReceipts(
     const ref = r.fields.ref?.value ? digitsOf(r.fields.ref.value) : "";
     if (ref.length < 6) continue;
     const token = tokenOf(ref);
-    if (!token || payments.some((p) => p.refToken && digitsOf(map.get(p.refToken)?.value ?? "") === ref)) continue;
+    if (!token) continue;
     const m = messages.find((y) => !y.system && digitsOf(y.text).includes(ref) && parseAmounts(y.text, c).some((a) => a.currency === cur));
     if (!m) continue;
+    const carrying = payments.find((p) => p.refToken && digitsOf(map.get(p.refToken)?.value ?? "") === ref);
+    if (carrying) {
+      // it cites only the receipt: the chat message stating the same UTR is its chat side too
+      if (!carrying.sourceIds.some(isMsg) && carrying.sourceIds.length < 20) carrying.sourceIds.push(m.id);
+      continue;
+    }
     const citing = payments.find((p) => p.sourceIds.includes(m.id) && !p.refToken);
     if (citing) {
       citing.refToken = token;
@@ -145,7 +118,124 @@ export function anchorReceipts(
     const amount = parseAmounts(m.text, c).find((a) => a.currency === cur)!;
     payments.push({ amount: amount.value, currency: cur, at: m.at, refToken: token, sourceIds: [m.id] });
   }
+
+  // a receipt no payment claims (no shared reference, no payment of its amount to its account): the chat
+  // message that states both its amount and its account / UPI ID is that payment's chat side
+  const cents = (v: string) => Math.round(Number(v) * 100);
+  const destOf = (r: ReceiptInput) => [r.fields.account?.value, r.fields.payee?.value].filter((v): v is string => !!v && (digitsOf(v).length >= 6 || v.includes("@")));
+  const sameDest = (token: string | undefined, r: ReceiptInput) => {
+    const v = token ? map.get(token)?.value : undefined;
+    return !!v && destOf(r).some((d) => (digitsOf(d).length >= 6 ? digitsOf(d) === digitsOf(v) : d.toLowerCase() === v.toLowerCase()));
+  };
+  for (const r of receipts) {
+    const amt = r.fields.amount?.value;
+    if (!amt || r.fields.amount?.lookalike) continue;
+    const refD = r.fields.ref?.value ? digitsOf(r.fields.ref.value) : "";
+    const claimed = payments.some(
+      (p) =>
+        (refD.length >= 6 && p.refToken && digitsOf(map.get(p.refToken)?.value ?? "") === refD) ||
+        (cents(p.amount) === cents(amt) && (sameDest(p.toToken, r) || !p.toToken)),
+    );
+    if (claimed) continue;
+    const dests = destOf(r);
+    if (!dests.length) continue;
+    const m = messages.find(
+      (y) =>
+        !y.system &&
+        parseAmounts(y.text, c).some((a) => a.currency === cur && cents(a.value) === cents(amt)) &&
+        dests.some((d) => (digitsOf(d).length >= 6 ? digitsOf(y.text).includes(digitsOf(d)) : y.text.toLowerCase().includes(d.toLowerCase()))),
+    );
+    if (!m) continue;
+    const dest = dests
+      .map((d) => [...map].find(([, e]) => KINDS_TO.has(e.kind) && (digitsOf(d).length >= 6 ? digitsOf(e.value) === digitsOf(d) : e.value.toLowerCase() === d.toLowerCase()))?.[0])
+      .find((t): t is string => !!t);
+    payments.push({ amount: amt, currency: cur, at: r.fields.time?.value ?? m.at, ...(dest ? { toToken: dest } : {}), sourceIds: [m.id] });
+  }
   return { ...x, payments };
+}
+
+const KINDS_TO = new Set(["UPI", "ACC", "PH"]);
+/**
+ * A payment with no destination (toToken) that a receipt belongs to (same reference, or the only payment and the
+ * only receipt) takes the receipt's payee: its UPI ID, account or phone token. Added as a suspect when missing.
+ */
+export function assignPayees(x: ExtractionResult, receipts: ReceiptInput[], map: TokenMap): ExtractionResult {
+  if (!receipts.length) return x;
+  const payments = x.payments.map((p) => ({ ...p }));
+  const suspects = [...x.suspects];
+  const tokenFor = (value: string) => {
+    const v = value.trim().toLowerCase();
+    const d = digitsOf(value);
+    return [...map].find(([, e]) => KINDS_TO.has(e.kind) && (e.value.trim().toLowerCase() === v || (d.length >= 6 && digitsOf(e.value) === d)))?.[0];
+  };
+  const ensureSuspect = (token: string, sourceIds: string[]) => {
+    const kind = map.get(token)?.kind;
+    if (kind && KINDS_TO.has(kind) && !suspects.some((s) => s.token === token)) suspects.push({ token, kind: kind as "UPI" | "ACC" | "PH", sourceIds });
+  };
+  payments.forEach((p, i) => {
+    // a destination the model gave but did not list as a suspect is one (the report pairs payee and payment by it)
+    if (p.toToken) return ensureSuspect(p.toToken, p.sourceIds.length ? p.sourceIds.slice(0, 20) : ["receipt.payee"]);
+    const refDigits = p.refToken ? digitsOf(map.get(p.refToken)?.value ?? "") : "";
+    const r =
+      receipts.find((y) => refDigits.length >= 6 && y.fields.ref && digitsOf(y.fields.ref.value) === refDigits) ??
+      (payments.length === 1 && receipts.length === 1 ? receipts[0] : undefined);
+    if (!r) return;
+    for (const k of ["payee", "account"] as const) {
+      const v = r.fields[k]?.value;
+      const token = v ? tokenFor(v) : undefined;
+      if (!token) continue;
+      payments[i] = { ...p, toToken: token };
+      ensureSuspect(token, [`receipt.${k}`]);
+      return;
+    }
+  });
+  return { ...x, payments, suspects };
+}
+
+const normName = (v: string) => v.trim().replace(/\s+/g, " ").toLowerCase();
+/**
+ * Ties suspects to their receipts: an account the payment from a receipt went to points at that receipt's account
+ * box, and each receipt's payee name is a holder name with that receipt as its source (re-using a suspect name with
+ * the same value). Extra names go after the AI's suspects, so suspect positions still match the extraction.
+ */
+function attachReceipts(fields: ReviewField[], x: ExtractionResult, receipts: ReceiptInput[]): ReviewField[] {
+  if (!receipts.length) return fields;
+  const out = fields.map((f) => ({ ...f }));
+  const payFile = new Map<number, string>();
+  for (const f of out) if (f.key.startsWith("payment.") && f.source.kind === "receipt" && f.payIdx !== undefined && !payFile.has(f.payIdx)) payFile.set(f.payIdx, f.source.fileId);
+  const toReceipt = (f: ReviewField, r: ReceiptInput, key: keyof ReceiptFields) => {
+    const bbox = r.fields[key]?.bbox;
+    f.source = { kind: "receipt", fileId: r.fileId, ...(bbox ? { bbox } : {}) };
+  };
+  const loop = out.filter((f) => SUSPECT_LOOP.has(f.key));
+  x.suspects.forEach((s, j) => {
+    const f = loop[j];
+    if (!f || s.kind !== "ACC") return;
+    let fid: string | undefined;
+    for (const [p, id] of payFile) if (x.payments[p]?.toToken === s.token) fid = id;
+    const r = receipts.find((y) => y.fileId === fid);
+    if (r?.fields.account && digitsOf(r.fields.account.value) === digitsOf(f.value)) toReceipt(f, r, "account");
+  });
+  const extras: ReviewField[] = [];
+  for (const r of receipts) {
+    const v = r.fields.payeeName?.value?.trim();
+    if (!v || /\d|@/.test(v)) continue;
+    const same = [...out, ...extras].find((f) => f.key === "suspect.name" && normName(f.value) === normName(v));
+    if (same) {
+      toReceipt(same, r, "payeeName");
+      continue;
+    }
+    const bbox = r.fields.payeeName?.bbox;
+    extras.push({ id: "suspect.name", key: "suspect.name", label: "Name the scammer used", value: v, source: { kind: "receipt", fileId: r.fileId, ...(bbox ? { bbox } : {}) }, status: "ok", confirmed: true });
+  }
+  let at = -1;
+  out.forEach((f, i) => {
+    if (SUSPECT_LOOP.has(f.key)) at = i;
+  });
+  if (at < 0) at = out.findIndex((f) => !f.key.startsWith("payment.")) - 1;
+  if (at < -1) at = out.length - 1;
+  out.splice(at + 1, 0, ...extras);
+  return reId(out);
 }
 
 const reId = (fields: ReviewField[]): ReviewField[] => {
@@ -168,7 +258,7 @@ export function buildFieldsForReceipts(
   opts: ReviewInputs["opts"],
 ): ReviewField[] {
   if (receipts.length <= 1) {
-    return buildReviewFields(x, receipts[0]?.fields ?? null, map, { ...opts, ...(receipts[0] ? { receiptFileId: receipts[0].fileId } : {}) });
+    return attachReceipts(buildReviewFields(x, receipts[0]?.fields ?? null, map, { ...opts, ...(receipts[0] ? { receiptFileId: receipts[0].fileId } : {}) }), x, receipts);
   }
   const runs = receipts.map((r) => buildReviewFields(x, r.fields, map, { ...opts, receiptFileId: r.fileId }));
   const n = x.payments.length;
@@ -230,7 +320,7 @@ export function buildFieldsForReceipts(
   victimBanks = uniqueBy(victimBanks, (f) => f.value.trim().toLowerCase());
 
   const rest = runs[0].filter((f) => ["scam.type", "scam.narrative", "receipt.dropped"].includes(f.key));
-  return reId([...payments, ...suspects, ...banks, ...victimAccounts, ...victimBanks, ...rest]);
+  return attachReceipts(reId([...payments, ...suspects, ...banks, ...victimAccounts, ...victimBanks, ...rest]), x, receipts);
 }
 
 const RECEIPT_KEY: Partial<Record<FieldKey, ReceiptKey>> = {
@@ -238,7 +328,7 @@ const RECEIPT_KEY: Partial<Record<FieldKey, ReceiptKey>> = {
   "payment.time": "time",
   "payment.ref": "ref",
   "suspect.bank": "bank",
-  "victim.account": "payer",
+  "victim.account": "payerAccount",
 };
 
 function clone<T>(v: T): T {
@@ -247,8 +337,8 @@ function clone<T>(v: T): T {
 
 export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewView {
   const messages = inputs.opts.messages ?? [];
-  const anchored = anchorReceipts(inputs.x, inputs.receipts, messages, inputs.map, inputs.opts.country);
-  const x = clone(groundPayments(mergeSameRefPayments(anchored), messages, inputs.opts.country, inputs.map));
+  const anchored = anchorReceipts(mergeSameRefPayments(inputs.x), inputs.receipts, messages, inputs.map, inputs.opts.country);
+  const x = clone(assignPayees(anchored, inputs.receipts, inputs.map));
   const map: TokenMap = new Map([...inputs.map].map(([k, v]) => [k, { ...v }]));
   const receipts = clone(inputs.receipts);
 
@@ -258,8 +348,10 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
     else if (o.t === "token" && map.has(o.token)) map.set(o.token, { ...map.get(o.token)!, value: o.value });
     else if (o.t === "receipt") {
       const r = receipts.find((y) => y.fileId === o.fileId);
-      const f = r?.fields[o.key];
-      if (r && f) r.fields[o.key] = { value: o.value, ...(f.bbox ? { bbox: f.bbox } : {}), conf: 100 };
+      // an account typed over a "From" value that held digits (no separate payer account on that receipt)
+      const key = o.key === "payerAccount" && r && !r.fields.payerAccount && r.fields.payer ? "payer" : o.key;
+      const f = r?.fields[key];
+      if (r && f) r.fields[key] = { value: o.value, ...(f.bbox ? { bbox: f.bbox } : {}), conf: 100 };
     }
   }
   // a token that is a payment's reference (a long receipt reference number is tokenized as ACC) is not a
@@ -284,17 +376,19 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
           f.source = { kind: "receipt", fileId: r0.fileId, ...(bbox ? { bbox } : {}) };
         }
         tokens.set(f.id, s.token);
-        if (s.needsReview && !state.kept.includes(s.token)) needsReview.add(f.id);
+        if ((s.needsReview || labelledNotAccount(s, map, messages)) && !state.kept.includes(s.token)) needsReview.add(f.id);
       }
     } else if (f.key === "payment.ref" && f.source.kind !== "receipt" && f.payIdx !== undefined) {
       const t = x.payments[f.payIdx]?.refToken;
       if (t) tokens.set(f.id, t);
     }
   }
-  const needsConfirm = new Set(built.filter((f) => !f.confirmed && f.key !== "victim.bank").map((f) => f.id));
-  const view: ReviewView = { fields: built, tokens, needsConfirm, needsReview, edited: new Set() };
+  // suspects with no token (a receipt's holder name) are removed by their stable key
+  const kept = built.filter((f) => !(f.key.startsWith("suspect.") && !tokens.has(f.id) && state.removed.includes(stableKey(f, { tokens }))));
+  const needsConfirm = new Set(kept.filter((f) => !f.confirmed && f.key !== "victim.bank").map((f) => f.id));
+  const view: ReviewView = { fields: kept, tokens, needsConfirm, needsReview, edited: new Set() };
 
-  const fields = built.map((f) => {
+  const fields = kept.map((f) => {
     const o = state.overrides.find((y) => y.t === "field" && y.id === f.id) as Extract<Override, { t: "field" }> | undefined;
     const target = overrideFor(f, "", view);
     const edited = !!o || (!!target && state.overrides.some((y) => sameTarget(y, target)));
@@ -308,6 +402,24 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
     return { ...rest, ...(reason ? { reason } : {}), ...(notes?.length ? { notes } : {}) };
   });
   return view;
+}
+
+/** What "Not the scammer's — remove" stores: the suspect's token, or its stable key when it has none. */
+export function removalKey(f: ReviewField, view: Pick<ReviewView, "tokens">): string {
+  return view.tokens.get(f.id) ?? stableKey(f, view);
+}
+
+const NOT_ACCOUNT = /\b(?:FIR|complaint|acknowledg(?:e)?ment|ack\.?)\b[^\n]{0,24}$/i;
+/** An account token the chat itself calls an FIR / complaint / acknowledgement number: the user decides. */
+function labelledNotAccount(s: ExtractionResult["suspects"][number], map: TokenMap, messages: ChatMessage[]): boolean {
+  if (s.kind !== "ACC") return false;
+  const raw = map.get(s.token)?.value;
+  if (!raw) return false;
+  return s.sourceIds.some((id) => {
+    const text = messages.find((m) => m.id === id)?.text ?? "";
+    const at = text.indexOf(raw);
+    return at >= 0 && NOT_ACCOUNT.test(text.slice(Math.max(0, at - 40), at));
+  });
 }
 
 /** A key for a field that survives rebuilds (ids shift when a suspect is removed). */

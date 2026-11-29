@@ -214,7 +214,9 @@ function token(name: string, star: boolean, fmt: string | undefined, ctx: Ctx, a
     return ctx.pays.map((p, i) => rowText(ctx, p, i + 1, fmt, acc)).join("\n");
   }
   if (name === "suspect.payee") {
-    const py = ctx.pay ? payeesOf(ctx, ctx.pay) : { list: ctx.suspects, guess: false };
+    // one payment: its own payee (as for a payment-scoped line), not every suspect
+    const one = ctx.pay ?? (ctx.pays.length === 1 ? ctx.pays[0] : undefined);
+    const py = one ? payeesOf(ctx, one) : { list: ctx.suspects, guess: false };
     if (!py.list.length) return null;
     if (py.guess && ctx.suspects.length > 1) acc.notes.push("Check which payee this payment went to.");
     return payeeText(py.list, fmt === "raw" ? "raw" : "prose");

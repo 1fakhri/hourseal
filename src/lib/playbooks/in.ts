@@ -37,7 +37,7 @@ export const indiaPlaybook: Playbook = {
           title: "Transaction details",
           perPayment: true,
           fields: [
-            { label: "Bank or wallet used for the payment", from: "Type the name of your bank or payment app", help: "Copy it from your payment app or receipt." },
+            { label: "Bank or wallet used for the payment", from: "victim.bank", help: "Copy it from your payment app or receipt." },
             { label: "Debited account number or UPI ID", from: "victim.account" },
             { label: "Transaction ID / UTR", from: "payment.ref" },
             { label: "Amount lost", from: "payment.amount" },
