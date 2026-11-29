@@ -80,34 +80,14 @@ function claimedAsMine(text: string): string[] {
   return out;
 }
 
-/**
- * ACC tokens the chat only ever introduces as a case, FIR, complaint or acknowledgement number ("FIR No. MCC/[ACC-7]"):
- * the detector names these CASE, but a token from an older tokenization (or a missed keyword form) may still be ACC.
- * Kept for the user to decide (review, with a "looks like a case number" note), never dropped and never a plain suspect.
- */
-export function caseNumberTokens(lines: ChatLine[]): Set<string> {
-  const seen = new Map<string, boolean>();
-  for (const m of lines) {
-    for (const hit of m.text.matchAll(TOKEN_G)) {
-      const t = hit[0];
-      if (kindOf(t) !== "ACC") continue;
-      const asCase = isCaseNumberAt(m.text, hit.index, hit.index + t.length);
-      seen.set(t, (seen.get(t) ?? true) && asCase);
-    }
-  }
-  return new Set([...seen].filter(([, c]) => c).map(([t]) => t));
+/** Tokens written right after a case keyword somewhere in the chat: a ranking hint only (rank.ts), never a kind. */
+export function caseLikeTokens(lines: ChatLine[]): Set<string> {
+  const out = new Set<string>();
+  for (const m of lines) for (const hit of m.text.matchAll(TOKEN_G)) if (isCaseNumberAt(m.text, hit.index)) out.add(hit[0]);
+  return out;
 }
 
-/** A suspect the policy lists whatever the model says: a case-like number on the scammer's side, for the user to decide. */
-export type ForcedSuspect = { token: string; kind: "ACC" | "CASE"; sourceIds: string[]; caseLike: boolean };
-export type SuspectPolicy = {
-  victim: string | undefined;
-  exclude: Set<string>;
-  review: Set<string>;
-  caseLike: Set<string>;
-  /** every case-keyword number the other side writes (a CASE token, or an account named after a case keyword) */
-  forced: ForcedSuspect[];
-};
+export type SuspectPolicy = { victim: string | undefined; exclude: Set<string>; review: Set<string> };
 
 export function suspectPolicy(lines: ChatLine[], input: Pick<ExtractionInput, "receipt" | "victimSender">): SuspectPolicy {
   const victim = identifyVictim(lines, input.victimSender);
@@ -132,27 +112,5 @@ export function suspectPolicy(lines: ChatLine[], input: Pick<ExtractionInput, "r
   for (const t of exclude) review.delete(t);
   // the receipt confirms where the money went: a payee-side token needs no extra review
   for (const k of ["payee", "account", "payeeName"] as const) for (const t of tokensIn(input.receipt[k] ?? "")) review.delete(t);
-  // a case or FIR number (a CASE token, or an ACC token only ever introduced as one) is never dropped: the scammer
-  // writes the chat, so the user decides, with a plain note
-  const caseLike = caseNumberTokens(lines);
-  for (const m of lines) for (const t of tokensIn(m.text)) if (kindOf(t) === "CASE") caseLike.add(t);
-  for (const t of caseLike) if (!exclude.has(t)) review.add(t);
-  // the scammer writes the chat: nothing they call a case number may drop out of the suspects. Every CASE token, and
-  // every account written right after a case keyword ("Case number [ACC-1]. Transfer the fee here."), on a line the
-  // victim did not write, is listed for the user to decide.
-  const forced = new Map<string, ForcedSuspect>();
-  for (const m of lines) {
-    if (m.system || (victim !== undefined && m.sender === victim)) continue;
-    for (const hit of m.text.matchAll(TOKEN_G)) {
-      const t = hit[0];
-      const k = kindOf(t);
-      if (exclude.has(t) || (k !== "CASE" && !(k === "ACC" && isCaseNumberAt(m.text, hit.index)))) continue;
-      const prev = forced.get(t);
-      if (prev) {
-        if (!prev.sourceIds.includes(m.id) && prev.sourceIds.length < 20) prev.sourceIds.push(m.id);
-      } else forced.set(t, { token: t, kind: k as "ACC" | "CASE", sourceIds: [m.id], caseLike: caseLike.has(t) });
-      review.add(t);
-    }
-  }
-  return { victim, exclude, review, caseLike, forced: [...forced.values()] };
+  return { victim, exclude, review };
 }

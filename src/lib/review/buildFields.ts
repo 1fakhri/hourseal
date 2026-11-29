@@ -84,7 +84,7 @@ const LABELS: Record<FieldKey, string> = {
 /** AI-written text that goes into the letters: read (confirmed) or edited by the user first. */
 export const AI_TEXT = new Set<FieldKey>(["scam.narrative", "scam.timeline"]);
 /** A suspect that looks like a police case or FIR number: listed, but the user decides. */
-export const CASE_LIKE_REASON = "This looks like a case number, not a bank account. Remove it?";
+export const CASE_LIKE_REASON = "This may be a case number, not a bank account. Is it the scammer's?";
 export const READ_REASON = "Read this before it goes in your report. Change anything that isn't right.";
 
 /**
@@ -313,7 +313,7 @@ export function buildReviewFields(
     const key: FieldKey =
       s.kind === "UPI"
         ? "suspect.upi"
-        : s.kind === "ACC" || s.kind === "CASE"
+        : s.kind === "ACC"
           ? "suspect.account"
           : s.kind === "PH"
             ? "suspect.phone"
@@ -340,11 +340,13 @@ export function buildReviewFields(
         }
       }
     }
-    // a case-like number is asked about plainly, unless the money went to it (then it is an account)
+    // a number written after a case keyword (a device-side hint in the token map) is asked about plainly, unless the
+    // money went to it: then it is the account that was paid
     const paidTo = x.payments.some((p) => p.toToken === s.token);
-    if ((s.caseLike || s.kind === "CASE") && !paidTo) {
+    const caseLike = !!map.get(s.token)?.caseLike;
+    if (caseLike && !paidTo) {
       check = worse(check, { status: "needs-check", reason: CASE_LIKE_REASON });
-    } else if (s.needsReview && !s.caseLike) {
+    } else if (s.needsReview && !caseLike) {
       check = worse(check, { status: "needs-check", reason: "The AI was not sure about this one. Check it against the chat." });
     }
     const payIdxs = x.payments.flatMap((p, i) => (p.toToken === s.token ? [i] : []));

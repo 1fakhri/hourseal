@@ -3,7 +3,7 @@
 // the rules engine and the UI all build their token regexes from these constants.
 // The kind list is additive: new kinds go at the end, existing ones never change meaning.
 
-export const TOKEN_KINDS = ["UPI", "IFSC", "ACC", "UTR", "PH", "NIK", "EMAIL", "NAME", "OTP", "AADHAAR", "PAN", "CASE"] as const;
+export const TOKEN_KINDS = ["UPI", "IFSC", "ACC", "UTR", "PH", "NIK", "EMAIL", "NAME", "OTP", "AADHAAR", "PAN"] as const;
 export type Kind = (typeof TOKEN_KINDS)[number];
 
 /** `UPI|IFSC|…` for use inside a group. */

@@ -40,15 +40,16 @@ const quiet = { log: () => {} };
  * The model's own suspects come last, exactly; anything before them was added from the deterministic rules (a
  * suspect the model left out: reserved slots under the 30 cap) and is always marked for the user's review.
  */
-function expectSuspects(r: { suspects: Array<{ token: string; needsReview?: true }> }, model: unknown[]) {
-  const k = r.suspects.length - model.length;
-  expect(r.suspects.slice(k)).toEqual(model);
-  for (const s of r.suspects.slice(0, k)) expect(s.needsReview, s.token).toBe(true);
+// the model's suspects are all there (merged with the rules' extras, which are needsReview); the order is rank.ts's
+function expectSuspects(r: { suspects: Array<{ token: string; needsReview?: true }> }, model: Array<{ token: string; [k: string]: unknown }>) {
+  const mine = r.suspects.filter((s) => model.some((m) => m.token === s.token));
+  expect(mine).toHaveLength(model.length);
+  expect(mine).toEqual(expect.arrayContaining(model));
+  for (const s of r.suspects.filter((x) => !model.some((m) => m.token === x.token))) expect(s.needsReview, s.token).toBe(true);
 }
 const expectTokens = (r: { suspects: Array<{ token: string; needsReview?: true }> }, model: string[]) => {
-  const k = r.suspects.length - model.length;
-  expect(r.suspects.slice(k).map((s) => s.token)).toEqual(model);
-  for (const s of r.suspects.slice(0, k)) expect(s.needsReview, s.token).toBe(true);
+  expect(r.suspects.filter((s) => model.includes(s.token)).map((s) => s.token).sort()).toEqual([...model].sort());
+  for (const s of r.suspects.filter((x) => !model.includes(x.token))) expect(s.needsReview, s.token).toBe(true);
 };
 const http = (status: number) => Object.assign(new Error(`http ${status}`), { status });
 
@@ -433,7 +434,7 @@ describe("H1: chat text cannot steer the result", () => {
   it("a suspect both the model and the rules found keeps the model's entry (no extra review)", async () => {
     const a = provider("gemini", "a", async () => goodOutput());
     const { result } = await runExtraction(input, [a], quiet);
-    expect(result.suspects.at(-1)).toEqual({ token: UPI, kind: "UPI", sourceIds: ["m9"] });
+    expect(result.suspects.find((s) => s.token === UPI)).toEqual({ token: UPI, kind: "UPI", sourceIds: ["m9"] });
     expect(result.suspects.filter((s) => s.token === UPI)).toHaveLength(1);
   });
 

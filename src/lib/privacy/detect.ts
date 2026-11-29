@@ -20,6 +20,8 @@ export type Detection = {
   end: number;
   raw: string;
   normalized: string;
+  /** a hint only (never a kind): the number follows a case, FIR, complaint or acknowledgement keyword */
+  caseLike?: true;
 };
 
 export type DetectOptions = {
@@ -395,36 +397,6 @@ function detectHandles(norm: string, text: string, out: Detection[]): void {
   }
 }
 
-// A police case, FIR, complaint or acknowledgement number ("FIR No. MCC/2026/11842", "nomor laporan 2026 1120 8841",
-// "LP/B/2026/1120/88"). The scammer writes half the chat, so this is strict: the keyword, then at most one connector
-// ("no", "no.", "number", "nomor", "id", "#", ":"), then either the number or a slash-style id prefix of short letter
-// groups ("MCC/", "B/"), then the number. Nothing else may sit between ("case fee, transfer to …" is an account),
-// and a prefix group that is a payment or account word never qualifies.
-const CASE_PREFIX_RE =
-  /(?:^|[^\p{L}\p{N}])(?:fir|case|complaint|acknowledge?ment|ack|laporan|lp)(?:\s*(?:no\.?|number|nomor|num|id|#)|\s*[:#])?\s*[:#]?\s*(?:\/?([A-Za-z]{1,6})\/)*\/?$/iu;
-const CASE_PAYMENT_AFTER =
-  /\b(?:transfer\w*|pay\w*|paid|send\w*|sent|fees?|refund\w*|deposit\w*|account|a\/c|acct|upi|ifsc|kirim\w*|bayar\w*|biaya\w*|rekening|rek|tf|pengembalian)\b/i;
-const CASE_PREFIX_GROUPS = /([A-Za-z]{1,6})\//g;
-const NOT_CASE_WORD =
-  /^(?:pay|fee|send|transfer|deposit|refund|bayar|kirim|biaya|rekening|rek|account|acct|acc|ac|upi|ifsc|utr|ref|ke|to|tf)$/i;
-
-/** The number (or token) starting at `start` directly follows a case-number keyword and connector (see above). */
-export function isCaseNumberAt(text: string, start: number, end?: number): boolean {
-  const lineStart = text.lastIndexOf("\n", start - 1) + 1;
-  const pre = text.slice(Math.max(lineStart, start - 40), start);
-  const m = CASE_PREFIX_RE.exec(pre);
-  if (!m) return false;
-  for (const g of m[0].matchAll(CASE_PREFIX_GROUPS)) if (NOT_CASE_WORD.test(g[1])) return false;
-  // a payment or account word after the number, on the same line ("Case number X. Transfer the fee here.", "case #X
-  // is your refund account"): the scammer is naming an account, whatever they call it
-  if (end !== undefined) {
-    const lineEnd = text.indexOf("\n", end);
-    const post = text.slice(end, Math.min(lineEnd < 0 ? text.length : lineEnd, end + 80));
-    if (CASE_PAYMENT_AFTER.test(post)) return false;
-  }
-  return true;
-}
-
 function classifyNumber(norm: string, start: number, end: number, digits: string, plus: boolean): Kind {
   const n = digits.length;
   if (plus) return "PH";
@@ -435,25 +407,7 @@ function classifyNumber(norm: string, start: number, end: number, digits: string
   if (n >= 10 && n <= 13 && digits.startsWith("08")) return "PH";
   if (n === 10 && /[6-9]/.test(digits[0]) && !ACC_KEYWORD.test(around)) return "PH";
   if (n === 12 && /^91[6-9]/.test(digits)) return "PH";
-  // after the length-based kinds: a case keyword never turns a phone number or an NIK into a case number
-  if (isCaseNumberAt(norm, start, end)) return "CASE";
   return "ACC";
-}
-
-/**
- * A number counts as CASE only if EVERY occurrence of its digits is in a case-number context: "case no 1234567890" and,
- * later, "send to account 1234567890" are the same account, so both become the other kind (ACC before UTR before PH).
- */
-function demoteCaseNumbers(nums: Detection[]): void {
-  const rank: Partial<Record<Kind, number>> = { ACC: 3, UTR: 2, PH: 1 };
-  const best = new Map<string, Kind>();
-  for (const d of nums) {
-    if (d.kind === "CASE") continue;
-    const key = d.normalized.replace(/^\+/, "");
-    const prev = best.get(key);
-    if (!prev || (rank[d.kind] ?? 0) > (rank[prev] ?? 0)) best.set(key, d.kind);
-  }
-  for (const d of nums) if (d.kind === "CASE" && best.has(d.normalized)) d.kind = best.get(d.normalized)!;
 }
 
 function detectNumbers(norm: string, base: string, text: string, out: Detection[]): void {
@@ -472,8 +426,22 @@ function detectNumbers(norm: string, base: string, text: string, out: Detection[
       end,
       raw: text.slice(start, end),
       normalized: plus ? "+" + digits : digits,
+      ...(isCaseNumberAt(norm, start) ? { caseLike: true as const } : {}),
     });
   }
+}
+
+// A police case, FIR, complaint or acknowledgement number ("FIR No. MCC/2026/11842", "nomor laporan 2026 1120 8841",
+// "LP/B/2026/1120/88"): the keyword, at most one connector ("no", "no.", "number", "nomor", "id", "#", ":"), maybe a
+// slash-style id prefix ("MCC/", "B/"), then the number. A HINT for the review screen only: it never changes a token's
+// kind, whether it is a suspect, or what the AI is sent (the scammer writes the chat, so it decides nothing).
+const CASE_PREFIX_RE =
+  /(?:^|[^\p{L}\p{N}])(?:fir|case|complaint|acknowledge?ment|ack|laporan|lp)(?:\s*(?:no\.?|number|nomor|num|id|#)|\s*[:#])?\s*[:#]?\s*(?:\/?[A-Za-z]{1,6}\/)*\/?$/iu;
+
+/** The number (or token) starting at `start` directly follows a case-number keyword (see above). */
+export function isCaseNumberAt(text: string, start: number): boolean {
+  const lineStart = text.lastIndexOf("\n", start - 1) + 1;
+  return CASE_PREFIX_RE.test(text.slice(Math.max(lineStart, start - 40), start));
 }
 
 function escapeRe(s: string): string {
@@ -552,7 +520,6 @@ export function detect(text: string, opts: DetectOptions = {}): Detection[] {
 
   const nums: Detection[] = [];
   detectNumbers(norm, maskSpans(base, safeSpans(base)), text, nums);
-  demoteCaseNumbers(nums);
   out.push(...nums);
   base = maskSpans(base, nums);
 

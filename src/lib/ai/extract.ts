@@ -13,6 +13,7 @@ import { rulesExtract } from "./rules";
 import { sanitizeModelOutput } from "./sanitize";
 import type { ExtractionInput, ExtractionResult, ModelOutput } from "./schema";
 import { parseModelOutput, referenceContext } from "./validate";
+import { MAX_SUSPECTS, rankSuspects } from "./rank";
 
 export type Provider = {
   name: "gemini" | "groq";
@@ -30,7 +31,6 @@ export type RunOptions = {
 };
 
 export const DEFAULTS = { timeoutMs: 10_000, hedgeMs: 6_000, budgetMs: 20_000 } as const;
-const MAX_SUSPECTS = 30;
 
 /**
  * Every suspect the deterministic rules found that the model did not list (union by token), each marked
@@ -38,12 +38,13 @@ const MAX_SUSPECTS = 30;
  * 30-suspect cap: a model talked into listing 30 decoys cannot push the real UPI out. The rules apply the same
  * victim policy (roles.ts), so excluded tokens stay out.
  */
-export function mergeRuleSuspects(model: ModelOutput, rules: Pick<ModelOutput, "suspects">): ModelOutput {
+export function mergeRuleSuspects(model: ModelOutput, rules: Pick<ModelOutput, "suspects">, caseLike?: Set<string>): ModelOutput {
   const have = new Set(model.suspects.map((s) => s.token));
   const extra = rules.suspects
     .filter((s) => !have.has(s.token))
-    .map((s) => ({ token: s.token, kind: s.kind, sourceIds: s.sourceIds, needsReview: true as const, ...(s.caseLike ? { caseLike: true as const } : {}) }));
-  return { ...model, suspects: [...extra, ...model.suspects].slice(0, MAX_SUSPECTS) };
+    .map((s) => ({ token: s.token, kind: s.kind, sourceIds: s.sourceIds, needsReview: true as const }));
+  // ranked before the cap (rank.ts): what the money went to and what the receipt names always survive
+  return { ...model, suspects: rankSuspects([...extra, ...model.suspects], { payTo: model.payments.map((p) => p.toToken), caseLike }).slice(0, MAX_SUSPECTS) };
 }
 
 const defaultLog = (line: AttemptLog) => console.info(JSON.stringify({ route: "extract", ...line }));
@@ -160,7 +161,7 @@ export async function runExtraction(
 
   const rules = rulesExtract(input);
   if (winner) {
-    const value = mergeRuleSuspects(sanitizeModelOutput(winner.value), rules);
+    const value = mergeRuleSuspects(sanitizeModelOutput(winner.value), rules, ctx.caseLike);
     return { result: { provider: winner.p.name, ...value }, model: winner.p.model };
   }
 

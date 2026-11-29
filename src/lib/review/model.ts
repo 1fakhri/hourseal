@@ -383,7 +383,8 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
         tokens.set(f.id, s.token);
         // a case-like number the money was sent to is an account: not asked about as a case number
         const paidTo = x.payments.some((p) => p.toToken === s.token);
-        const ask = s.caseLike ? !paidTo : s.needsReview || labelledNotAccount(s, map, messages);
+        const caseLike = !!map.get(s.token)?.caseLike || labelledNotAccount(s, map, messages);
+        const ask = caseLike ? !paidTo : !!s.needsReview;
         if (ask && !state.kept.includes(s.token)) needsReview.add(f.id);
       }
     } else if (f.key === "payment.ref" && f.source.kind !== "receipt" && f.payIdx !== undefined) {

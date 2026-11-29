@@ -38,8 +38,7 @@ export const RECEIPT_KEYS = [
 export type ReceiptKey = (typeof RECEIPT_KEYS)[number];
 
 export const ACTORS = ["victim", "scammer", "bank", "other"] as const;
-// CASE: a case or FIR number the model listed anyway; it is only ever kept for the user to decide (needsReview, caseLike).
-export const SUSPECT_KINDS = ["UPI", "ACC", "PH", "NAME", "CASE"] as const;
+export const SUSPECT_KINDS = ["UPI", "ACC", "PH", "NAME"] as const;
 export const CURRENCIES = ["INR", "IDR"] as const;
 
 /** Every token kind tokenize() emits, and the one token pattern `[KIND-n]` (defined in src/lib/privacy/tokens). */
@@ -118,8 +117,6 @@ export const ModelOutput = z.object({
           sourceIds: SourceIds,
           // first introduced by the victim's own messages: shown for the user to confirm or remove
           needsReview: z.literal(true).optional(),
-          // looks like a case, FIR or complaint number, not a bank account: the review screen says so
-          caseLike: z.literal(true).optional(),
         })
         .refine((s) => s.token.startsWith(`[${s.kind}-`), { message: "token kind" }),
     )

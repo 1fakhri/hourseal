@@ -375,7 +375,7 @@ export const en = {
       windowed: "Your chat is long, so we send the part around the payment: the last {kept} of {total} messages.",
       empty: "Add your chat or a receipt to see exactly what the AI would get.",
       srDone: "Every identifier is now a label. {hidden}.",
-      kinds: { UPI: "UPI ID", IFSC: "IFSC code", ACC: "account or card number", UTR: "reference", PH: "phone number", NIK: "ID or card number", EMAIL: "email address", NAME: "name", OTP: "one-time code", AADHAAR: "Aadhaar number", PAN: "PAN number", CASE: "case or FIR number" } as Record<string, string>,
+      kinds: { UPI: "UPI ID", IFSC: "IFSC code", ACC: "account or card number", UTR: "reference", PH: "phone number", NIK: "ID or card number", EMAIL: "email address", NAME: "name", OTP: "one-time code", AADHAAR: "Aadhaar number", PAN: "PAN number" } as Record<string, string>,
       receiptKeys: { amount: "Amount", currency: "Currency", time: "Time", ref: "Reference", payee: "Paid to", payer: "Paid from", bank: "Bank", account: "Account", payeeName: "Payee name", payerName: "Your name", payerBank: "Your bank", payerAccount: "Your account" } as Record<string, string>,
     },
     extract: {

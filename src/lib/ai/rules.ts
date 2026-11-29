@@ -2,7 +2,8 @@
 // Works only on the tokenized request, so it can only ever cite tokens and ids from the input.
 import { parseAmounts } from "@/lib/ocr/receipt";
 import { parseChatLines, type ChatLine } from "./prompt";
-import { kindOf, PAID_RE, suspectPolicy, tokensIn } from "./roles";
+import { caseLikeTokens, kindOf, PAID_RE, suspectPolicy, tokensIn } from "./roles";
+import { MAX_SUSPECTS, rankSuspects } from "./rank";
 import {
   ModelOutput,
   TOKEN_SRC,
@@ -77,7 +78,7 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
   const paidMsgs = people.filter((m) => PAID_RE.test(m.text));
   // Same policy as the model output check: excluded tokens are never a destination or a suspect;
   // tokens the victim introduced are kept and marked needsReview.
-  const { victim, exclude: own, review, forced } = suspectPolicy(msgs, input);
+  const { victim, exclude: own, review } = suspectPolicy(msgs, input);
   const actorOf = (m: ChatLine): "victim" | "scammer" | "other" =>
     m.system || victim === undefined ? "other" : m.sender === victim ? "victim" : "scammer";
 
@@ -102,7 +103,7 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
       [paid, ...(source ? [source] : []), ...before.filter((m) => actorOf(m) === "scammer")]
         .flatMap((m) =>
           tokensIn(m.text).filter(
-            (t) => !own.has(t) && (kindOf(t) === "UPI" || (kindOf(t) === "ACC" && isSuspectAcc(m.text, t))),
+            (t) => !own.has(t) && (kindOf(t) === "UPI" || (kindOf(t) === "ACC" && (m === paid || isSuspectAcc(m.text, t)))),
           ),
         )
         .at(0);
@@ -150,14 +151,16 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
 
   // ---- suspects ----
   const suspects = new Map<string, Suspect>();
-  // case-like numbers on the scammer's side come first, for the user to decide (roles.ts)
-  for (const f of forced)
-    suspects.set(f.token, { token: f.token, kind: f.kind, sourceIds: f.sourceIds, needsReview: true, ...(f.caseLike ? { caseLike: true as const } : {}) });
-  const addSuspect = (token: string, id: string) => {
+  // unsure: an account with no account or bank word before it (it may be a case or FIR number, or the scammer may
+  // have called their account one): listed for the user to check, never dropped
+  const unsureAcc = new Set<string>();
+  const addSuspect = (token: string, id: string, unsure = false) => {
     const kind = kindOf(token) as Suspect["kind"];
     if (!["UPI", "ACC", "PH", "NAME"].includes(kind) || own.has(token)) return;
     const s = suspects.get(token);
-    if (!s) suspects.set(token, { token, kind, sourceIds: [id], ...(review.has(token) ? { needsReview: true as const } : {}) });
+    if (unsure && !s) unsureAcc.add(token);
+    if (!unsure) unsureAcc.delete(token);
+    if (!s) suspects.set(token, { token, kind, sourceIds: [id] });
     else if (!s.sourceIds.includes(id) && s.sourceIds.length < 20) s.sourceIds.push(id);
   };
   // Victim messages count too ("I paid [UPI-1]" may be the only mention of the scammer's UPI);
@@ -168,8 +171,7 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
     for (const t of tokensIn(m.text)) {
       const k = kindOf(t);
       if (k === "NAME") continue; // names in the text may be anyone, including the victim
-      if (k === "ACC" && !isSuspectAcc(m.text, t)) continue;
-      addSuspect(t, m.id);
+      addSuspect(t, m.id, k === "ACC" && !isSuspectAcc(m.text, t));
     }
   }
   for (const key of ["payee", "account", "payeeName"] as const) {
@@ -204,7 +206,10 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
     tactic: TACTIC[scamType],
     timeline,
     payments: payments.slice(0, 20),
-    suspects: [...suspects.values()].slice(0, 30),
+    suspects: rankSuspects(
+      [...suspects.values()].map((s) => (review.has(s.token) || unsureAcc.has(s.token) ? { ...s, needsReview: true as const } : s)),
+      { payTo: payments.map((p) => p.toToken), caseLike: caseLikeTokens(msgs) },
+    ).slice(0, MAX_SUSPECTS),
     narrative: narrative.slice(0, 3000),
   });
   return { provider: "rules", ...out };

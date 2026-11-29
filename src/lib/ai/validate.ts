@@ -14,7 +14,8 @@ import { z } from "zod";
 import { assertNoRawIdentifiers } from "@/lib/privacy/tokenize";
 import { TOKENISH_SRC } from "@/lib/privacy/tokens";
 import { parseChatLines } from "./prompt";
-import { kindOf, suspectPolicy, type ForcedSuspect } from "./roles";
+import { caseLikeTokens, kindOf, suspectPolicy } from "./roles";
+import { MAX_SUSPECTS, rankSuspects } from "./rank";
 import {
   ACTORS,
   CURRENCIES,
@@ -27,14 +28,7 @@ import {
   type ExtractionInput,
 } from "./schema";
 
-export type RefContext = {
-  tokens: Set<string>;
-  sourceIds: Set<string>;
-  exclude: Set<string>;
-  review: Set<string>;
-  caseLike?: Set<string>;
-  forced?: ForcedSuspect[];
-};
+export type RefContext = { tokens: Set<string>; sourceIds: Set<string>; exclude: Set<string>; review: Set<string>; caseLike?: Set<string> };
 
 const TOKEN_G = new RegExp(TOKEN_SRC, "g");
 const TOKEN_RE = new RegExp(`^${TOKEN_SRC}$`);
@@ -56,8 +50,8 @@ export function referenceContext(input: ExtractionInput): RefContext {
       sourceIds.add(`receipt.${k}`);
     }
   }
-  const { exclude, review, caseLike, forced } = suspectPolicy(lines, input);
-  return { tokens, sourceIds, exclude, review, caseLike, forced };
+  const { exclude, review } = suspectPolicy(lines, input);
+  return { tokens, sourceIds, exclude, review, caseLike: caseLikeTokens(lines) };
 }
 
 function strings(v: unknown, out: string[] = []): string[] {
@@ -173,17 +167,11 @@ function salvageSuspects(raw: unknown[], ctx: RefContext): Suspect[] {
         token: p.data.token,
         kind: kind as Suspect["kind"],
         sourceIds: p.data.sourceIds,
-        ...(ctx.review.has(p.data.token) || kind === "CASE" ? { needsReview: true as const } : {}),
-        ...(kind === "CASE" || ctx.caseLike?.has(p.data.token) ? { caseLike: true as const } : {}),
+        ...(ctx.review.has(p.data.token) ? { needsReview: true as const } : {}),
       });
-    if (byToken.size >= 30) break;
+    if (byToken.size >= 200) break;
   }
-  // case-like numbers on the scammer's side that the model left out (it is told they are never suspects): listed for
-  // the user to decide, first, so a model talked into 30 decoys cannot push them out
-  const forced: Suspect[] = (ctx.forced ?? [])
-    .filter((f) => !byToken.has(f.token))
-    .map((f) => ({ token: f.token, kind: f.kind, sourceIds: f.sourceIds, needsReview: true as const, ...(f.caseLike ? { caseLike: true as const } : {}) }));
-  return [...forced, ...byToken.values()].slice(0, 30);
+  return [...byToken.values()];
 }
 
 /** The amount as a currency string ("Rp 2.500.000,00"), so the guard's currency exemption applies. */
@@ -235,13 +223,15 @@ export function parseModelOutput(text: string, ctx: RefContext): ParseResult {
   const t = top.data;
   if (!knownTokens([t.tactic, t.narrative], ctx)) return { ok: false, reason: "unknown_token" };
 
+  const payments = salvagePayments(t.payments, ctx);
+  const suspects = rankSuspects(salvageSuspects(t.suspects, ctx), { payTo: payments.map((p) => p.toToken), caseLike: ctx.caseLike }).slice(0, MAX_SUSPECTS);
   const value = ModelOutput.parse({
     scamType: t.scamType,
     tactic: t.tactic,
     narrative: t.narrative,
     timeline: salvageTimeline(t.timeline, ctx),
-    payments: salvagePayments(t.payments, ctx),
-    suspects: salvageSuspects(t.suspects, ctx),
+    payments,
+    suspects,
   });
   if (hasRawIdentifier(value)) return { ok: false, reason: "raw_identifier" };
 
