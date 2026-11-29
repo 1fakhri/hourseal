@@ -61,6 +61,24 @@ export function scamAtFromWallTime(hhmm: string, tz: string, now: Date = new Dat
   return resolveScamTime(hhmm, tz, now)?.iso ?? null;
 }
 
+export const COUNTRY_ZONES: Record<"in" | "id", string[]> = {
+  in: ["Asia/Kolkata", "Asia/Calcutta"],
+  id: ["Asia/Jakarta", "Asia/Pontianak", "Asia/Makassar", "Asia/Ujung_Pandang", "Asia/Jayapura"],
+};
+const COUNTRY_DEFAULT_ZONE = { in: "Asia/Kolkata", id: "Asia/Jakarta" } as const;
+
+/**
+ * The case's default zone: the phone's when it is one of the country's zones, otherwise the country's main zone
+ * (a phone on another zone would make every chat time disagree with the receipt). Demo cases always use the
+ * country's zone (`force`).
+ */
+export function zoneForCountry(country: "in" | "id" | null, device: string, force = false): { tz: string; switched: boolean } {
+  if (!country) return { tz: device, switched: false };
+  if (!force && COUNTRY_ZONES[country].includes(device)) return { tz: device, switched: false };
+  const tz = COUNTRY_DEFAULT_ZONE[country];
+  return { tz, switched: tz !== device };
+}
+
 /** A time zone name the browser understands. */
 export function isValidTimeZone(tz: string): boolean {
   if (!tz.trim()) return false;

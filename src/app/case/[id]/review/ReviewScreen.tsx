@@ -8,7 +8,7 @@ import { extractionCurrent, orderedReceipts, type CaseData } from "@/lib/case/da
 import { formatWhen } from "@/lib/case/format";
 import { detokenize } from "@/lib/privacy/tokenize";
 import type { ReviewField } from "@/lib/review/buildFields";
-import { applyReview, overrideFor, reportGate, sameTarget, stableKey, type ReviewInputs, type ReviewState } from "@/lib/review/model";
+import { applyReview, overrideFor, removalKey, reportGate, sameTarget, stableKey, type ReviewInputs, type ReviewState } from "@/lib/review/model";
 import { saveFields } from "@/lib/review/store";
 import { saveJson, type LocalCase } from "@/lib/store/db";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
@@ -74,7 +74,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   const [state, setState] = useState<ReviewState>(data.review);
   const [selected, setSelected] = useState<string | null>(null);
   const [saveError, setSaveError] = useState(false);
-  const [removedNote, setRemovedNote] = useState<{ token: string; value: string } | null>(null);
+  const [removedNote, setRemovedNote] = useState<{ key: string; value: string } | null>(null);
   const [going, setGoing] = useState(false);
 
   const receipts = useMemo(() => orderedReceipts(data).filter((s) => !s.failed && x.fileIds.includes(s.fileId)), [data, x]);
@@ -123,10 +123,9 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
       void commit({ ...state, kept: [...new Set([...state.kept, token])], confirmed: [...new Set([...state.confirmed, stableKey(f, view)])] });
     },
     onRemove: (f) => {
-      const token = view.tokens.get(f.id);
-      if (!token) return;
-      setRemovedNote({ token, value: displayValue(f, c.country, c.tz) });
-      void commit({ ...state, removed: [...new Set([...state.removed, token])] });
+      const key = removalKey(f, view);
+      setRemovedNote({ key, value: displayValue(f, c.country, c.tz) });
+      void commit({ ...state, removed: [...new Set([...state.removed, key])] });
     },
     onSelect: (f) => setSelected(f.id),
   };
@@ -161,6 +160,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
       actions={actions}
       source={<SourceView r={refOf(f)} {...sourceProps} />}
       pinned={isPinned}
+      removable={f.key.startsWith("suspect.")}
     />
   );
 
@@ -196,6 +196,10 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
     },
     { id: "story", count: rest(STORY).length, body: rest(STORY).map((f) => row(f)) },
   ];
+
+  // while the receipt and the chat disagree on an amount, the chat-based story and timeline say so
+  const unresolvedAmount = view.fields.find((f) => f.key === "payment.amount" && f.status === "mismatch" && !f.confirmed && f.source.kind === "receipt");
+  const amountNote = unresolvedAmount ? fmt(r.amountNote, { amount: displayValue(unresolvedAmount, c.country, c.tz) }) : null;
 
   async function next() {
     setGoing(true);
@@ -286,6 +290,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
                 <h2 id={`group-${g.id}`}>{r.groups[g.id]}</h2>
                 <p className="text-small text-ink-secondary">{r.groupLead[g.id]}</p>
               </div>
+              {(g.id === "timeline" || g.id === "story") && amountNote && <Notice tone="check">{amountNote}</Notice>}
               {g.body}
               {g.id === "scammer" && removedNote && (
                 <p role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-ink-secondary">
@@ -294,9 +299,9 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
                     variant="ghost"
                     className="px-3"
                     onClick={() => {
-                      const token = removedNote.token;
+                      const key = removedNote.key;
                       setRemovedNote(null);
-                      void commit({ ...state, removed: state.removed.filter((k) => k !== token) });
+                      void commit({ ...state, removed: state.removed.filter((k) => k !== key) });
                     }}
                   >
                     {r.needsReview.undo}

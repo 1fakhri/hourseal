@@ -72,6 +72,9 @@ test("India: evidence, review, report, pack", async ({ page }) => {
   await page.getByRole("region", { name: "Needs your attention" }).screenshot({ path: `${OUT}/10b-review-source-mobile.png` });
   await page.setViewportSize({ width: 1440, height: 900 });
 
+  // an FIR number the AI listed as an account is flagged for the user: say it is not the scammer's
+  const fir = page.locator("article").filter({ hasText: "11842" }).getByRole("button", { name: "No, remove it" });
+  if (await fir.count()) await fir.first().click();
   await confirmAll(page, id);
   await shot(page, "report-in");
   await page.goBack();

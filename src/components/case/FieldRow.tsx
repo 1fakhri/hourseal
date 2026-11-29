@@ -67,6 +67,7 @@ export function FieldRow({
   actions,
   source,
   pinned = false,
+  removable = false,
 }: {
   f: ReviewField;
   country: CountryCode;
@@ -79,6 +80,8 @@ export function FieldRow({
   actions: FieldActions;
   source: ReactNode;
   pinned?: boolean;
+  /** a suspect: "Not the scammer's — remove" (with Undo) */
+  removable?: boolean;
 }) {
   const uid = useId();
   const [editing, setEditing] = useState(false);
@@ -229,6 +232,11 @@ export function FieldRow({
                 {r.confirm}
               </Button>
             ))}
+          {removable && !needsReview && (
+            <Button variant="ghost" className="px-3" aria-label={fmt(r.removeLabel, { value: shown || f.label })} onClick={() => actions.onRemove(f)}>
+              {r.remove}
+            </Button>
+          )}
           {editable && (
             <Button ref={editBtn} variant="ghost" className="px-3" aria-label={fmt(r.editLabel, { label: f.label })} onClick={start}>
               <PencilSimple size={20} aria-hidden="true" />

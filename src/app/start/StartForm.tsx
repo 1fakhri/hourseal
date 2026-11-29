@@ -3,7 +3,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowClockwise, ArrowRight, CaretDown, Lock, WarningOctagon, WifiSlash } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
-import { isValidTimeZone, resolveScamTime, scamAtFromWallTime, wallTimeNow } from "@/lib/case/clock";
+import { isValidTimeZone, resolveScamTime, scamAtFromWallTime, wallTimeNow, zoneForCountry } from "@/lib/case/clock";
 import { saveCase, type LocalCase } from "@/lib/store/db";
 import { OpenCaseError, openServerCase } from "@/lib/supabase/openCase";
 import { useHydrated, useNow } from "@/components/case/hooks";
@@ -57,7 +57,10 @@ export function StartForm() {
 
   // a phone set to an Indian or Indonesian zone suggests the country (the user can still change it)
   const country = countryChoice ?? (detected ? countryFromZone(detected) : null);
-  const selectValue = tzSelect ?? detected;
+  // a phone on another zone than the chosen country's: default to the country's zone, and say so
+  const auto = detected ? zoneForCountry(country, detected) : { tz: detected, switched: false };
+  const selectValue = tzSelect ?? auto.tz;
+  const zoneSwitched = tzSelect === null && auto.switched && country !== null;
   const tz = selectValue === OTHER ? tzOther.trim() : selectValue;
   const tzOk = isValidTimeZone(tz);
   // the default is "now", kept current by a minute ticker; what is shown is exactly what is stored
@@ -197,7 +200,7 @@ export function StartForm() {
       </Field>
 
       <div className="flex flex-col gap-4">
-        <Field label={s.tz.label} help={s.tz.help}>
+        <Field label={s.tz.label} help={zoneSwitched && country ? s.tz.countryZone[country] : s.tz.help}>
           {(p) => (
             <div className="relative">
               <select

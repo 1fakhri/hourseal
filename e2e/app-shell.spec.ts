@@ -41,6 +41,7 @@ test.describe("landing still", () => {
 });
 
 test.describe("with Supabase", () => {
+  test.use({ timezoneId: "Asia/Kolkata" }); // India cases in India time (a phone elsewhere switches the zone)
   test.skip(!hasSupabaseEnv, "needs the dev Supabase env (.env.local)");
 
   test("start → open my case creates an anonymous session, a cases row and a local case, and lands on /case/[id]", async ({ page }) => {
@@ -149,6 +150,20 @@ test.describe("with Supabase", () => {
     await expect(item).toHaveCount(0);
     await expect(page.getByText("No cases yet.")).toBeVisible();
     expect(await localCase(page, id)).toBeNull();
+  });
+});
+
+test.describe("phone in another zone", () => {
+  test.use({ timezoneId: "Asia/Jakarta" });
+  test("choosing India on a phone set to Jakarta time uses India time and says so", async ({ page }) => {
+    await page.goto("/start");
+    await expect(page.getByRole("button", { name: "Open my case" })).toBeEnabled({ timeout: 20_000 });
+    await page.locator("label").filter({ has: page.getByText("India", { exact: true }) }).click();
+    await expect(page.getByText("Using India time (IST). Change it if you paid from elsewhere.")).toBeVisible();
+    await expect(page.getByLabel("Your time zone")).toHaveValue("Asia/Kolkata");
+    await page.locator("label").filter({ has: page.getByText("Indonesia", { exact: true }) }).click();
+    await expect(page.getByLabel("Your time zone")).toHaveValue("Asia/Jakarta");
+    await expect(page.getByText("Using India time (IST)")).toHaveCount(0);
   });
 });
 

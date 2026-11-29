@@ -94,6 +94,10 @@ export const en = {
     tz: {
       label: "Your time zone",
       help: "We found this from your phone. Change it if it's wrong.",
+      countryZone: {
+        in: "Using India time (IST). Change it if you paid from elsewhere.",
+        id: "Using Indonesia western time (WIB). Change it if you paid from elsewhere.",
+      },
       detected: "{zone}", // the help text already says it came from the phone (a suffix clips at 390 px)
       other: "Other…",
       otherLabel: "Time zone name",
@@ -318,7 +322,7 @@ export const en = {
       empty: "Add your chat or a receipt to see exactly what the AI would get.",
       srDone: "Every identifier is now a label. {hidden}.",
       kinds: { UPI: "UPI ID", IFSC: "IFSC code", ACC: "account number", UTR: "reference", PH: "phone number", NIK: "ID number", EMAIL: "email", NAME: "name" } as Record<string, string>,
-      receiptKeys: { amount: "Amount", currency: "Currency", time: "Time", ref: "Reference", payee: "Paid to", payer: "Paid from", bank: "Bank", account: "Account", payeeName: "Payee name" } as Record<string, string>,
+      receiptKeys: { amount: "Amount", currency: "Currency", time: "Time", ref: "Reference", payee: "Paid to", payer: "Paid from", bank: "Bank", account: "Account", payeeName: "Payee name", payerName: "Your name", payerBank: "Your bank", payerAccount: "Your account" } as Record<string, string>,
     },
     extract: {
       cta: "Extract the details",
@@ -375,6 +379,10 @@ export const en = {
     cancel: "Cancel",
     showSource: "Show source",
     hideSource: "Hide source",
+    remove: "Not the scammer's — remove",
+    removeLabel: "Not the scammer's — remove {value}",
+    amountNote: "Amounts here come from the chat — your receipt says {amount}.",
+    amountNoteReport: "The story's amounts come from the chat — your receipt says {amount}. Change the story on the check step if you need to.",
     viewSource: "See source",
     viewSourceLabel: "See source for {label}",
     help: { amount: "As on your receipt, for example 49,999", time: "For example 20 Nov 2026, 9:41 PM", text: "As on your screenshot" },

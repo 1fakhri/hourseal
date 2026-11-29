@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { formatElapsed, resolveScamTime, scamAtFromWallTime, wallTimeNow } from "./clock";
+import { formatElapsed, resolveScamTime, scamAtFromWallTime, wallTimeNow, zoneForCountry } from "./clock";
+
+describe("zoneForCountry", () => {
+  it("keeps the phone's zone when it is the country's; otherwise uses the country's zone", () => {
+    expect(zoneForCountry("in", "Asia/Kolkata")).toEqual({ tz: "Asia/Kolkata", switched: false });
+    expect(zoneForCountry("in", "Asia/Jakarta")).toEqual({ tz: "Asia/Kolkata", switched: true });
+    expect(zoneForCountry("id", "Asia/Makassar")).toEqual({ tz: "Asia/Makassar", switched: false });
+    expect(zoneForCountry("id", "Europe/London")).toEqual({ tz: "Asia/Jakarta", switched: true });
+    expect(zoneForCountry(null, "Europe/London")).toEqual({ tz: "Europe/London", switched: false });
+    expect(zoneForCountry("id", "Asia/Makassar", true)).toEqual({ tz: "Asia/Jakarta", switched: true });
+  });
+});
 
 describe("formatElapsed", () => {
   it("mm:ss under an hour", () => {

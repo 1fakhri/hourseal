@@ -97,7 +97,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
     if (caseRef.current.status !== "evidence") await update({ ...caseRef.current, status: "evidence" }).catch(() => {});
   };
 
-  async function add(file: File) {
+  async function add(file: File, addedAt: string) {
     const kind = classify(file);
     if (!kind) return fail(fmt(e.errors.notSupported, { name: file.name }));
     if (kind === "receipt") {
@@ -123,7 +123,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
       size: file.size,
       sha256,
       blob: file,
-      addedAt: new Date().toISOString(),
+      addedAt,
     };
     try {
       await addFile(lf);
@@ -159,7 +159,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
         } catch {
           slot = {
             fileId: lf.id,
-            fields: { amount: null, currency: null, time: null, ref: null, payee: null, payer: null, bank: null, account: null, payeeName: null },
+            fields: { amount: null, currency: null, time: null, ref: null, payee: null, payer: null, bank: null, account: null, payeeName: null, payerName: null, payerBank: null, payerAccount: null },
             width: 1,
             height: 1,
             failed: true,
@@ -179,8 +179,13 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
     setApiError(null);
     setNotice("");
     // chats first, so receipts are read with the chat already known
-    const files = Array.from(list).sort((a, b) => Number(classify(b) === "chat_export") - Number(classify(a) === "chat_export"));
-    await Promise.all(files.map((f) => add(f)));
+    // the order the files were chosen (chats first, then by name) is their order on the case: the first
+    // receipt is the one sent with the AI request, whatever finishes reading first
+    const files = Array.from(list).sort(
+      (a, b) => Number(classify(b) === "chat_export") - Number(classify(a) === "chat_export") || a.name.localeCompare(b.name),
+    );
+    const base = clock.wall();
+    await Promise.all(files.map((f, i) => add(f, new Date(base + i).toISOString())));
   }
 
   async function remove(f: LocalFile) {
@@ -430,7 +435,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
 }
 
 class ApiFail extends Error {}
-const clock = () => performance.now();
+const clock = Object.assign(() => performance.now(), { wall: () => Date.now() });
 
 function Consent() {
   const c = e.consent;

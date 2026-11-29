@@ -5,7 +5,7 @@ import * as Tabs from "@radix-ui/react-tabs";
 import { ArrowRight, ArrowSquareOut, Clock, DownloadSimple, Image as ImageIcon, ListChecks, SealCheck, WarningOctagon } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { caseMetaOf, currentPack, orderedReceipts, verifyUrlOf, type CaseData, type PackRecord } from "@/lib/case/data";
-import { formatWhen, humanSize } from "@/lib/case/format";
+import { formatAmount, formatWhen, humanSize } from "@/lib/case/format";
 import { timeLeft } from "@/lib/case/due";
 import { compressImage, TOO_LARGE_MESSAGE } from "@/lib/images/compress";
 import { indiaPlaybook } from "@/lib/playbooks/in";
@@ -19,7 +19,7 @@ import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { CallCard } from "@/components/case/CallCard";
 import { FormSteps, Letter } from "@/components/case/FormSteps";
 import { useNow } from "@/components/case/hooks";
-import { DataError, Skeleton, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
+import { DataError, Notice, Skeleton, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
 import { Button } from "@/ui/Button";
 import { ButtonAnchor, ButtonLink } from "@/ui/ButtonLink";
 import { cn } from "@/ui/cn";
@@ -63,15 +63,18 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   const pack = currentPack(data);
   const sealedCurrent = c.status === "sealed" && !!pack;
   const callPending = c.country === "in" && !c.calledAt;
+  // the story and the timeline come from the chat: when the receipt's amount differs, say so next to them
+  const differing = fields.find((f) => f.key === "payment.amount" && f.status === "mismatch" && f.source.kind === "receipt");
+  const amountNote = differing ? fmt(t.review.amountNoteReport, { amount: formatAmount(differing.value, c.country) }) : null;
 
   return (
     <>
       {rendered.callCard && <CallCard card={rendered.callCard} c={c} update={update} />}
 
       {c.country === "in" ? (
-        <IndiaForms rendered={rendered} />
+        <IndiaForms rendered={rendered} amountNote={amountNote} />
       ) : (
-        <IascForms rendered={rendered} fields={fields} data={data} />
+        <IascForms rendered={rendered} fields={fields} data={data} amountNote={amountNote} />
       )}
 
       {rendered.deadlines.length > 0 && <Deadlines rendered={rendered} tz={c.tz} />}
@@ -82,7 +85,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           id={l.id}
           title={l.title}
           text={fillSeal(l.text, pack, c.tz)}
-          note={pack ? p.letter.sealed : p.letter.afterSeal}
+          note={(pack ? p.letter.sealed : p.letter.afterSeal) + (amountNote ? ` ${amountNote}` : "")}
           file={`${l.id}.txt`}
         />
       ))}
@@ -119,7 +122,7 @@ function External({ href, children }: { href: string; children: string }) {
   );
 }
 
-function IndiaForms({ rendered }: { rendered: RenderedPlaybook }) {
+function IndiaForms({ rendered, amountNote }: { rendered: RenderedPlaybook; amountNote: string | null }) {
   return (
     <>
       {rendered.forms.map((form) => (
@@ -128,7 +131,7 @@ function IndiaForms({ rendered }: { rendered: RenderedPlaybook }) {
             <h2 id={`${form.id}-title`}>{form.title}</h2>
             <External href="https://cybercrime.gov.in">{p.portalOpen}</External>
           </div>
-          <FormSteps form={form} />
+          <FormSteps form={form} extra={(title) => (title === "What happened" && amountNote ? <Notice tone="check">{amountNote}</Notice> : null)} />
         </section>
       ))}
     </>
@@ -146,7 +149,7 @@ function proofsFor(i: number, fields: ReviewField[], files: LocalFile[], order: 
   return chosen.map((id) => files.find((f) => f.id === id)).filter((f): f is LocalFile => !!f);
 }
 
-function IascForms({ rendered, fields, data }: { rendered: RenderedPlaybook; fields: ReviewField[]; data: CaseData }) {
+function IascForms({ rendered, fields, data, amountNote }: { rendered: RenderedPlaybook; fields: ReviewField[]; data: CaseData; amountNote: string | null }) {
   const accounts = fields.filter((f) => f.key === "suspect.account");
   const banks = fields.filter((f) => f.key === "suspect.bank");
   const order = orderedReceipts(data).map((r) => r.fileId);
@@ -156,7 +159,11 @@ function IascForms({ rendered, fields, data }: { rendered: RenderedPlaybook; fie
     <FormSteps
       form={rendered.forms[i]}
       extra={(title) =>
-        title.startsWith("Step 4") ? <Proofs files={proofsFor(i, fields, data.files, order)} limit={rendered.uploadLimitBytes} limitText={limit} /> : null
+        title.startsWith("Step 4") ? (
+          <Proofs files={proofsFor(i, fields, data.files, order)} limit={rendered.uploadLimitBytes} limitText={limit} />
+        ) : title.startsWith("Step 5") && amountNote ? (
+          <Notice tone="check">{amountNote}</Notice>
+        ) : null
       }
     />
   );

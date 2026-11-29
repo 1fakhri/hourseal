@@ -12,6 +12,8 @@ import { addEvidence, checkAiSees, cleanupCoreCases, confirmAll, demo, extract, 
 test.skip(!hasSupabaseEnv, "needs the dev Supabase env (.env.local)");
 test.describe.configure({ mode: "serial" });
 test.afterAll(cleanupCoreCases);
+// each case in its own country's zone (pinned, so a test machine's zone never shifts the chat times)
+test.use({ timezoneId: "Asia/Kolkata" });
 
 test("core loop India", async ({ page }) => {
   test.setTimeout(300_000);
@@ -43,25 +45,28 @@ test("core loop India", async ({ page }) => {
   await expect(page.getByText("Unchanged since sealing")).toBeVisible({ timeout: 20_000 });
 });
 
-test("core loop Indonesia", async ({ page }) => {
-  test.setTimeout(300_000);
-  const id = await startFromLanding(page, "Indonesia");
-  await addEvidence(page, id, ["id-chat.zip", "id-receipt-1.png", "id-receipt-2.png"], "Dewi Lestari");
-  await checkAiSees(page, ["0231847562", "7712 0098 341", "0812-3456-7890", "PT Verifikasi Aman"], "[ACC-1]");
-  await extract(page, id);
-  await confirmAll(page, id);
+test.describe("Indonesia", () => {
+  test.use({ timezoneId: "Asia/Jakarta" });
+  test("core loop Indonesia", async ({ page }) => {
+    test.setTimeout(300_000);
+    const id = await startFromLanding(page, "Indonesia");
+    await addEvidence(page, id, ["id-chat.zip", "id-receipt-1.png", "id-receipt-2.png"], "Dewi Lestari");
+    await checkAiSees(page, ["0231847562", "7712 0098 341", "0812-3456-7890", "PT Verifikasi Aman"], "[ACC-1]");
+    await extract(page, id);
+    await confirmAll(page, id);
 
-  // one IASC form per victim -> suspect account pair
-  const tabs = page.getByRole("tablist", { name: /IASC forms/ });
-  await expect(tabs.getByRole("tab")).toHaveCount(2);
-  await tabs.getByRole("tab").nth(1).click();
-  const second = page.getByRole("tabpanel");
-  await expect(second.getByText("0231847562").first()).toBeVisible();
-  await expect(second.getByText(/Compressed to|Already under/).first()).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("link", { name: /Open IASC/ }).first()).toHaveAttribute("target", "_blank");
+    // one IASC form per victim -> suspect account pair
+    const tabs = page.getByRole("tablist", { name: /IASC forms/ });
+    await expect(tabs.getByRole("tab")).toHaveCount(2);
+    await tabs.getByRole("tab").nth(1).click();
+    const second = page.getByRole("tabpanel");
+    await expect(second.getByText("0231847562").first()).toBeVisible();
+    await expect(second.getByText(/Compressed to|Already under/).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("link", { name: /Open IASC/ }).first()).toHaveAttribute("target", "_blank");
 
-  await seal(page, id);
-  await expect(page.getByText("Files sealed (3)")).toBeVisible();
+    await seal(page, id);
+    await expect(page.getByText("Files sealed (3)")).toBeVisible();
+  });
 });
 
 test("privacy: no request to any host but our origin + Supabase carries a raw identifier", async ({ page, baseURL }) => {
