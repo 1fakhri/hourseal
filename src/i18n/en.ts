@@ -456,6 +456,7 @@ export const en = {
     stepN: "Step {n}",
     optional: "Optional",
     missingValue: "Not found — check your receipt",
+    optionalMissing: "Not on your receipt or chat — leave it empty",
     copy: "Copy",
     copied: "Copied",
     copyLabel: "Copy {label}",

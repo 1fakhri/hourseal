@@ -74,13 +74,19 @@ function FieldLine({ f }: { f: RenderedField }) {
   const long = f.value.length > 80 || f.value.includes("\n");
   const mono = !long && /^[\w.+-]+@[\w-]+$|\d{5,}|^(?:₹|Rp )\d/.test(f.value);
   return (
-    <li className={cn("flex flex-col gap-2 px-4 py-3.5 md:px-5", f.missing && "bg-check-wash")}>
+    // an optional answer that is not there (a UPI-only case has no suspect bank) is not something to fix
+    <li
+      data-missing={f.missing ? (f.optional ? "optional" : "required") : undefined}
+      className={cn("flex flex-col gap-2 px-4 py-3.5 md:px-5", f.missing && !f.optional && "bg-check-wash")}
+    >
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span className="text-small font-medium text-ink-secondary">{f.label}</span>
         {f.optional && <span className="rounded-full bg-subtle px-2 text-caption text-ink-secondary">{p.optional}</span>}
       </div>
       <div className={cn("flex gap-3", long ? "flex-col" : "flex-wrap items-center justify-between")}>
-        {f.missing ? (
+        {f.missing && f.optional ? (
+          <span className="text-small text-ink-secondary">{t.report.optionalMissing}</span>
+        ) : f.missing ? (
           <span className="flex items-center gap-2 font-medium text-check">
             <Question size={20} aria-hidden="true" className="shrink-0" />
             {f.value === NOT_FOUND ? t.report.missingValue : f.value}

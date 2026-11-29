@@ -294,6 +294,21 @@ describe("Indonesia: two receipts, two accounts", () => {
     expect(pb.forms.every((f) => !(f.notes ?? []).some((n) => /by order/.test(n)))).toBe(true);
   });
 
+  it("removing an AI-listed name that equals a receipt's payee name sticks; undo brings it back", () => {
+    const inputs = indonesia();
+    const nameTok = [...inputs.map].find(([, v]) => v.kind === "NAME" && v.value === "PT Layanan Nasabah")![0];
+    const x = { ...inputs.x, suspects: [...inputs.x.suspects.filter((s) => s.token !== nameTok), { token: nameTok, kind: "NAME" as const, sourceIds: ["m7"] }] };
+    const withName = { ...inputs, x };
+    let r = applyReview(withName, emptyReviewState());
+    const f = r.fields.find((y) => y.key === "suspect.name" && y.value === "PT Layanan Nasabah")!;
+    expect(r.tokens.get(f.id)).toBe(nameTok);
+    const removed = [removalKey(f, r)];
+    r = applyReview(withName, { ...emptyReviewState(), removed });
+    expect(r.fields.some((y) => y.key === "suspect.name" && y.value === "PT Layanan Nasabah")).toBe(false);
+    r = applyReview(withName, emptyReviewState()); // undo
+    expect(r.fields.filter((y) => y.key === "suspect.name" && y.value === "PT Layanan Nasabah")).toHaveLength(1);
+  });
+
   it("any suspect can be removed, a receipt name too, and comes back on undo (I3)", () => {
     const inputs = indonesia();
     let r = applyReview(inputs, emptyReviewState());
@@ -311,7 +326,8 @@ describe("Indonesia: two receipts, two accounts", () => {
     const inputs = india("Meera Iyer");
     const m5 = inputs.opts.messages!.find((m) => m.text.includes("FIR No."))!;
     const fir = [...inputs.map].find(([, v]) => v.value.includes("11842"));
-    if (!fir) return; // the detector did not tokenize it: nothing to flag
+    expect(fir, "the chat's FIR number is tokenized").toBeDefined();
+    if (!fir) return;
     const x = { ...inputs.x, suspects: [...inputs.x.suspects, { token: fir[0], kind: "ACC" as const, sourceIds: [m5.id] }] };
     const r = applyReview({ ...inputs, x }, emptyReviewState());
     const f = r.fields.find((y) => y.key === "suspect.account" && y.value.includes("11842"))!;

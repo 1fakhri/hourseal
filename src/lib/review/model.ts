@@ -198,7 +198,7 @@ const normName = (v: string) => v.trim().replace(/\s+/g, " ").toLowerCase();
  * box, and each receipt's payee name is a holder name with that receipt as its source (re-using a suspect name with
  * the same value). Extra names go after the AI's suspects, so suspect positions still match the extraction.
  */
-function attachReceipts(fields: ReviewField[], x: ExtractionResult, receipts: ReceiptInput[]): ReviewField[] {
+function attachReceipts(fields: ReviewField[], x: ExtractionResult, receipts: ReceiptInput[], removedNames: string[] = []): ReviewField[] {
   if (!receipts.length) return fields;
   const out = fields.map((f) => ({ ...f }));
   const payFile = new Map<number, string>();
@@ -220,6 +220,8 @@ function attachReceipts(fields: ReviewField[], x: ExtractionResult, receipts: Re
   for (const r of receipts) {
     const v = r.fields.payeeName?.value?.trim();
     if (!v || /\d|@/.test(v)) continue;
+    // the user removed this name (as the AI's suspect): the receipt does not bring it back
+    if (removedNames.some((n) => normName(n) === normName(v))) continue;
     const same = [...out, ...extras].find((f) => f.key === "suspect.name" && normName(f.value) === normName(v));
     if (same) {
       toReceipt(same, r, "payeeName");
@@ -256,9 +258,11 @@ export function buildFieldsForReceipts(
   receipts: ReceiptInput[],
   map: TokenMap,
   opts: ReviewInputs["opts"],
+  /** names the user removed as suspects: a receipt's payee name equal to one is not re-added */
+  removedNames: string[] = [],
 ): ReviewField[] {
   if (receipts.length <= 1) {
-    return attachReceipts(buildReviewFields(x, receipts[0]?.fields ?? null, map, { ...opts, ...(receipts[0] ? { receiptFileId: receipts[0].fileId } : {}) }), x, receipts);
+    return attachReceipts(buildReviewFields(x, receipts[0]?.fields ?? null, map, { ...opts, ...(receipts[0] ? { receiptFileId: receipts[0].fileId } : {}) }), x, receipts, removedNames);
   }
   const runs = receipts.map((r) => buildReviewFields(x, r.fields, map, { ...opts, receiptFileId: r.fileId }));
   const n = x.payments.length;
@@ -320,7 +324,7 @@ export function buildFieldsForReceipts(
   victimBanks = uniqueBy(victimBanks, (f) => f.value.trim().toLowerCase());
 
   const rest = runs[0].filter((f) => ["scam.type", "scam.narrative", "receipt.dropped"].includes(f.key));
-  return attachReceipts(reId([...payments, ...suspects, ...banks, ...victimAccounts, ...victimBanks, ...rest]), x, receipts);
+  return attachReceipts(reId([...payments, ...suspects, ...banks, ...victimAccounts, ...victimBanks, ...rest]), x, receipts, removedNames);
 }
 
 const RECEIPT_KEY: Partial<Record<FieldKey, ReceiptKey>> = {
@@ -359,7 +363,8 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
   const refs = new Set(x.payments.map((p) => p.refToken).filter((t): t is string => !!t));
   x.suspects = x.suspects.filter((s) => !state.removed.includes(s.token) && !(refs.has(s.token) && s.kind === "ACC" && !x.payments.some((p) => p.toToken === s.token)));
 
-  const built = buildFieldsForReceipts(x, receipts, map, inputs.opts);
+  const removedNames = state.removed.flatMap((k) => [inputs.map.get(k), map.get(k)]).filter((v) => v?.kind === "NAME").map((v) => v!.value);
+  const built = buildFieldsForReceipts(x, receipts, map, inputs.opts, removedNames);
 
   const tokens = new Map<string, string>();
   const needsReview = new Set<string>();
