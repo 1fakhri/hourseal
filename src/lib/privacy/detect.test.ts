@@ -7,8 +7,8 @@ const kinds = (t: string) => detect(t).map((d) => `${d.kind}:${d.normalized}`);
 describe("P1 normalization and separators", () => {
   const forms = [
     "1234  5678 9012",
-    "9876 543 210",
-    "9876 543 210",
+    "9876\u00A0543\u00A0210",
+    "9876\u202F543\u202F210",
     "(0812) 3456-7890",
     "1234/5678/9012",
     "1234_5678_9012",
@@ -17,7 +17,7 @@ describe("P1 normalization and separators", () => {
     "٩٨٧٦٥٤٣٢١٠", // Arabic-Indic
     "９８７６５４３２１０", // fullwidth
     "𝟗𝟖𝟕𝟔𝟓𝟒𝟑𝟐𝟏𝟎", // mathematical digits
-    "1234​5678​9012",
+    "1234\u200B5678\u200B9012",
   ];
   it.each(forms)("detects, tokenizes and guards %j", (f) => {
     const text = `send to ${f} today`;
@@ -69,8 +69,8 @@ describe("P4 token injection", () => {
   it("detokenize only touches tokens of this map and keeps unknown ones", () => {
     const r = tokenize("pay 1234567890", { names: [] });
     expect(detokenize("[ACC-1] [ACC-2] [NAME-1]", r.map)).toBe("1234567890 [ACC-2] [NAME-1]");
-    const lit = tokenize("[NAME-1] [ACC-7​]", { names: [] });
-    expect(detokenize(lit.text, lit.map)).toBe("[NAME-1] [ACC-7​]");
+    const lit = tokenize("[NAME-1] [ACC-7\u200B]", { names: [] });
+    expect(detokenize(lit.text, lit.map)).toBe("[NAME-1] [ACC-7\u200B]");
   });
   it("a digit string hidden inside token shape is still tokenized and guarded", () => {
     const r = tokenize("[ACC-123456789]", { names: [] });
@@ -176,7 +176,7 @@ describe("pathological separator inputs stay fast", () => {
   it.each([
     ["double separators", "1  ".repeat(70_000)],
     ["mixed separators", "1 - ".repeat(50_000)],
-    ["nbsp digits", "1 ".repeat(100_000)],
+    ["nbsp digits", "1\u00A0".repeat(100_000)],
     ["unicode digits", "९ ".repeat(100_000)],
     ["parens", "(1)".repeat(66_000)],
     ["date soup", "12.11.2026 ".repeat(18_000)],
@@ -191,5 +191,146 @@ describe("pathological separator inputs stay fast", () => {
       // only timing matters
     }
     expect(performance.now() - t0).toBeLessThan(200);
+  });
+});
+
+const roundTrip = (t: string, names: string[] = []) => {
+  const r = tokenize(t, { names });
+  expect(() => assertNoRawIdentifiers(r.text), `guard(tokenize(${JSON.stringify(t)}))`).not.toThrow();
+  expect(detokenize(r.text, r.map)).toBe(t);
+  return r.text;
+};
+
+describe("C1 WhatsApp timestamps and clock times", () => {
+  it.each([
+    "12/11/26, 9:38 pm - Meera: hi",
+    "[12/11/26, 9:38:05 PM] Meera: hi",
+    "12/11/2026, 9:38\u202Fpm - Meera: hi",
+    "free at 5:30, 6:45, 7:15",
+    "meet 21:30 or 9.05 am",
+  ])("%j is left alone and passes the guard raw", (t) => {
+    expect(() => assertNoRawIdentifiers(t)).not.toThrow();
+    const out = roundTrip(t, ["Meera"]);
+    expect(out).toBe(t.replace("Meera", "[NAME-1]"));
+  });
+  it("an invalid clock time is not exempt", () => {
+    expect(() => assertNoRawIdentifiers("code 99:99, 88:77, 66:55")).toThrow();
+  });
+});
+
+describe("C2 line breaks", () => {
+  it("a run or date lookaround never crosses a line break", () => {
+    expect(roundTrip("12.11.2026 09.30\n12.11.2026 09.31 - Meera", ["Meera"])).toBe(
+      "12.11.2026 09.30\n12.11.2026 09.31 - [NAME-1]",
+    );
+    expect(roundTrip("OTP 482915\n20/11/2026, 21:38")).toBe("OTP 482915\n20/11/2026, 21:38");
+    for (const br of ["\r\n", "\u2028", "\u2029", "\u0085"]) {
+      // each side is a short run on its own; only the fail-closed window rule joins them
+      expect(roundTrip("a/c 12345" + br + "67890")).toBe("a/c [ACC-1]");
+      expect(detect("12345" + br + "67890").every((d) => d.kind === "ACC")).toBe(true);
+    }
+  });
+  it("the guard still counts across line breaks (fail closed) and tokenize satisfies it", () => {
+    expect(() => assertNoRawIdentifiers("12345\n67890")).toThrow();
+    expect(roundTrip("x 12345\n67890 y")).toBe("x [ACC-1] y");
+  });
+});
+
+describe("I-a currency fails closed", () => {
+  it.each(["Rp 1.234.567.890.123", "₹12,34,56,78,90,12,345", "Rs 023.184.756.2"])("%s is tokenized", (c) => {
+    const out = roundTrip(`paid ${c} ok`);
+    expect(out).toMatch(/\[ACC-1\]/);
+    expect(() => assertNoRawIdentifiers(`paid ${c} ok`)).toThrow();
+  });
+  it("an amount cannot split an identifier", () => {
+    const out = roundTrip("98765 Rp 1.000 43210");
+    expect(out).not.toContain("98765");
+    expect(out).not.toContain("43210");
+    expect(() => assertNoRawIdentifiers("98765 Rp 1.000 43210")).toThrow();
+  });
+  it("decimals must be exactly two digits", () => {
+    expect(() => assertNoRawIdentifiers("Rp 1.000.000,5")).not.toThrow();
+    roundTrip("Rp 1.000.000,50 and Rs 1,50,000.75");
+  });
+});
+
+describe("security: reset characters and compatibility digits", () => {
+  it.each([
+    "98765\u0000\u115F43210",
+    "98765\u3164\u180E43210",
+    "98765\u200E43210",
+    "98765\u202A43210\u202C",
+    "98765\u2066\u206743210",
+    "98765\uFE0F43210",
+  ])("%j is one number", (t) => {
+    expect(() => assertNoRawIdentifiers(t)).toThrow();
+    const out = roundTrip(`a/c ${t} end`);
+    expect(out).toMatch(/^a\/c \[ACC-1\][^\w[\]]* end$/);
+  });
+  it("circled and superscript digits are counted", () => {
+    for (const t of ["⑩⑩⑩⑩⑩", "⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳", "¹²³⁴⁵⁶⁷⁸⁹⁰", "⒑⒒"]) {
+      expect(() => assertNoRawIdentifiers(`x ${t} y`), t).toThrow();
+      const out = roundTrip(`x ${t} y`);
+      expect(out).toMatch(/\[ACC-\d\]/);
+    }
+  });
+});
+
+describe("perf: astral digits", () => {
+  it("100k astral digits under 200 ms", () => {
+    const t0 = performance.now();
+    tokenize("\u{1D7FF} ".repeat(100_000), { names: [] });
+    expect(performance.now() - t0).toBeLessThan(200);
+  });
+});
+
+function mulberry(a: number) {
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+describe("property: guard(tokenize(x)) never throws for chat-like text", () => {
+  it("holds for 2000 random messages", () => {
+    const rnd = mulberry(7);
+    const int = (n: number) => Math.floor(rnd() * n);
+    const pick = <T,>(a: T[]) => a[int(a.length)];
+    const dg = (n: number) => Array.from({ length: n }, () => int(10)).join("");
+    const seps = ["", " ", "-", ".", "  ", "/", "(", ")", ", ", "\u00A0", "\u202F", "\u200E", "_", "\u3164", ": ", "\n", "\r\n"];
+    const num = (n: number) => {
+      let out = "";
+      for (let left = n; left > 0; ) {
+        const g = Math.min(left, 1 + int(5));
+        out += (out ? pick(seps) : "") + dg(g);
+        left -= g;
+      }
+      return out;
+    };
+    const uni = (s: string) =>
+      s.replace(/[0-9]/g, (d) => pick([d, String.fromCodePoint(0x966 + Number(d)), String.fromCodePoint(0xff10 + Number(d)), String.fromCodePoint(0x1d7ce + Number(d))]));
+    const pieces: Array<() => string> = [
+      () => `${1 + int(28)}/${1 + int(12)}/${pick(["26", "2026"])}, ${1 + int(12)}:${pick(["05", "38", "59"])}${pick(["", ":07"])} ${pick(["am", "pm", "PM", "\u202Fpm"])}`,
+      () => `[${1 + int(28)}.${1 + int(12)}.2026 ${int(24)}.${pick(["01", "30", "59"])}]`,
+      () => `${int(24)}:${pick(["10", "45"])}, ${int(24)}:${pick(["00", "15"])}`,
+      () => pick(["Rp ", "Rs. ", "₹", "INR ", "IDR "]) + pick(["150.000", "2.500.000", "1,49,999", "12,500,000.50", "1.234.567.890.123", "99,999", "1,2"]),
+      () => pick(["+91 ", "+62 ", "0812-", "", "(0812) "]) + num(8 + int(5)),
+      () => pick(["a/c ", "Rek. ", "UPI Ref No: ", "NIK ", "UTR ", ""]) + uni(num(9 + int(10))),
+      () => pick(["x@ybl", "user@123", "a.b@okaxis", "m@my-bank.com", "HDFC0001234", "sbin0abc123"]),
+      () => pick(["Meera", "Meera Iyer", "Rathore", "hello", "OTP", "ok thanks", "pay now", "-", "...", "1", "12", "482915", "see you"]),
+      () => pick(["\n", " ", ", ", " - ", "\r\n", "\u2028", ": "]),
+      () => pick(["\u200B", "\u0000", "\u115F", "\u180E", "\uFE0F", "⑩", "¹²"]),
+      () => pick(["[ACC-1]", "[NAME-12]", "[PH-3\u200B]", "[UPI-123456789]"]),
+    ];
+    for (let i = 0; i < 2000; i++) {
+      const parts = Array.from({ length: 1 + int(8) }, () => pick(pieces)());
+      const text = parts.join(pick([" ", "", "\n", " | "]));
+      const r = tokenize(text, { names: ["Meera Iyer", "Rathore Singh"] });
+      expect(() => assertNoRawIdentifiers(r.text), `case ${i}: ${JSON.stringify(text)}`).not.toThrow();
+      expect(detokenize(r.text, r.map), `round trip ${i}`).toBe(text);
+    }
   });
 });

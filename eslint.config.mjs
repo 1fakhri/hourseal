@@ -5,6 +5,16 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    rules: {
+      // Invisible characters must be written as \u escapes so reviewers can see them.
+      "no-irregular-whitespace": [
+        "error",
+        { skipStrings: false, skipRegExps: false, skipTemplates: false, skipComments: false, skipJSXText: false },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

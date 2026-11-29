@@ -1,4 +1,4 @@
-import { detect, normalizeName, normalizeForMatch, assertNoRawIdentifiers, type Kind } from "./detect";
+import { detect, normalizeName, normalizeForMatch, digitsOf, assertNoRawIdentifiers, type Kind } from "./detect";
 
 export { assertNoRawIdentifiers };
 export type { Kind };
@@ -18,7 +18,7 @@ const escapeLiteral = (s: string) => s.replace(LITERAL_RE, (m) => m.replace(/\]$
 
 // Key by value, not kind: the same digits always share one token (first-seen kind wins).
 function keyOf(kind: Kind, value: string): string {
-  if (DIGIT_KINDS.has(kind)) return "D|" + normalizeForMatch(value).replace(/\D/g, "");
+  if (DIGIT_KINDS.has(kind)) return "D|" + digitsOf(value);
   if (kind === "NAME") return "NAME|" + normalizeName(value);
   const v = normalizeForMatch(value);
   return kind + "|" + (kind === "IFSC" ? v.toUpperCase() : v.toLowerCase());

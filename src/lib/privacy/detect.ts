@@ -5,6 +5,10 @@
 //
 // Matching runs on a position-preserving normalized copy of the text (same UTF-16 length), so all
 // spans index into the ORIGINAL text and raw values are sliced from it.
+//
+// Contract: tokenize() output passes assertNoRawIdentifiers() by construction. detect() ends with
+// the guard's own window scan and emits an ACC span for every window the guard would refuse that
+// no other span covers, and every exemption (dates, times, currency) fails closed.
 
 export type Kind = "UPI" | "IFSC" | "ACC" | "UTR" | "PH" | "NIK" | "EMAIL" | "NAME";
 
@@ -17,10 +21,14 @@ export type Detection = {
 };
 
 export type DetectOptions = { names?: string[] };
+type Span = { start: number; end: number };
 
-// Digits with at most 2 separator chars between them. Each repetition consumes one digit and the
-// separator class is disjoint from \d, so matching is linear.
-const NUMBER_RUN_SRC = String.raw`\+?\d(?:[ .\-/()_,]{0,2}\d)*`;
+// Zero-width padding emitted after a digit that needs more than one UTF-16 unit; it is neither a
+// digit nor a separator, so it never counts towards the 2-separator cap.
+const PAD = "\x01";
+// Digits with at most 2 separator chars between them. Line breaks are NOT separators, so a run never
+// crosses a line. Each repetition consumes one digit and the separator class is disjoint from \d.
+const NUMBER_RUN_SRC = String.raw`\+?\d\x01*(?:[ .\-/()_,]{0,2}\d\x01*)*`;
 const SEP = String.raw`[ .\-/()_,]`;
 
 const LOCAL = /[A-Za-z0-9._-]/;
@@ -29,85 +37,223 @@ const IFSC_SRC = String.raw`\b[A-Z]{4}0[A-Z0-9]{6}\b`;
 const UTR_KEYWORD = /utr|rrn|ref|transaction\s*id/i;
 const ACC_KEYWORD = /a\/c|acct|account|rek/i;
 const WINDOW = 20;
-const MASK = "\u0000";
+const MASK = "\x00";
 
-// Currency amounts (grouped thousands, incl. Indian 1,49,999) are not identifiers.
-const CURRENCY_SRC = String.raw`(?<![A-Za-z])(?:Rp|IDR|Rs\.?|₹|INR)\s?(?:\d{1,3}(?:[.,]\d{3})+|\d{1,3}(?:,\d{2})*,\d{3})(?:[.,]\d{1,2})?(?![.,]?\d)`;
-// Dates (dd.mm.yyyy, dd/mm/yyyy, dd-mm-yyyy, yyyy-mm-dd) with an optional time. Separators are required.
+// ---- exemptions (never identifiers). Every one is bounded in digit count and fails closed. ----
+
+const CURRENCY_SRC =
+  String.raw`(?<![A-Za-z])(Rp|IDR|Rs\.?|₹|INR)[ ]?` +
+  String.raw`((?:[1-9]\d{0,2}(?:[.,]\d{3})+|[1-9]\d?(?:,\d{2})*,\d{3}))(?:[.,]\d{2})?(?![.,]?\d)`;
+const DATE_PART =
+  String.raw`(?:(?:0?[1-9]|[12]\d|3[01])([./-])(?:0?[1-9]|1[0-2])\1(?:(?:19|20)\d\d|\d\d)` +
+  String.raw`|(?:19|20)\d\d-(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\d|3[01]))`;
+const CLOCK = String.raw`(?:[01]?\d|2[0-3])[.:][0-5]\d(?:[.:][0-5]\d)?`;
+const CLOCK12 = String.raw`(?:0?[1-9]|1[0-2])[.:][0-5]\d(?:[.:][0-5]\d)?[ ]?[ap]\.?m\.?`;
 const DATETIME_SRC =
-  String.raw`(?<!\d${SEP}{0,2})(?:(?:0?[1-9]|[12]\d|3[01])([./-])(?:0?[1-9]|1[0-2])\1(?:19|20)\d\d|(?:19|20)\d\d-(?:0?[1-9]|1[0-2])-(?:0?[1-9]|[12]\d|3[01]))` +
-  String.raw`(?:(?: |, )(?:[01]?\d|2[0-3])[.:][0-5]\d(?:[.:][0-5]\d)?)?(?!${SEP}{0,2}\d)`;
+  String.raw`(?<!\d${SEP}{0,2})${DATE_PART}(?:(?:[ ]|, )(?:${CLOCK12}|${CLOCK}))?(?!${SEP}{0,2}\d)`;
+const TIME_SRC = String.raw`(?<![\d:.])(?:${CLOCK12}|${CLOCK})(?![.:]?\d)`;
 
-const WS_LIKE = /[\s​-‍⁠﻿­]/;
-
-function digitValue(cp: number): number {
-  let z = cp;
-  let k = 0;
-  while (k < 60 && /\p{Nd}/u.test(String.fromCodePoint(z - 1))) {
-    z--;
-    k++;
+function digitCount(s: string): number {
+  let count = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c >= 48 && c <= 57) count++;
   }
-  return (cp - z) % 10;
+  return count;
+}
+
+function matchAll(re: RegExp, text: string, accept?: (m: RegExpExecArray) => boolean): Span[] {
+  const out: Span[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    if (m[0].length === 0) {
+      re.lastIndex++;
+      continue;
+    }
+    if (!accept || accept(m)) out.push({ start: m.index, end: m.index + m[0].length });
+  }
+  return out;
 }
 
 /**
- * Position-preserving normalization (output has the same length as the input): NFKC where it keeps
- * the length, Unicode digits -> ASCII digits, all whitespace and zero-width characters -> a space.
+ * Spans that are exempt from the digit rules: currency amounts, calendar dates with optional time,
+ * and valid clock times. Sorted and non-overlapping. Shared by detect and the guard.
+ */
+export function safeSpans(norm: string): Span[] {
+  const currency = matchAll(new RegExp(CURRENCY_SRC, "gi"), norm, (m) => {
+    const intDigits = digitCount(m[2]);
+    const cap = /^(?:rp|idr)$/i.test(m[1]) ? 12 : /,\d{2},/.test(m[2]) ? 11 : 12;
+    return intDigits <= cap;
+  });
+  const all = [
+    ...currency,
+    ...matchAll(new RegExp(DATETIME_SRC, "gi"), norm),
+    ...matchAll(new RegExp(TIME_SRC, "gi"), norm),
+  ].sort((a, b) => a.start - b.start || b.end - a.end);
+  const out: Span[] = [];
+  let end = -1;
+  for (const s of all) {
+    if (s.start >= end) {
+      out.push(s);
+      end = s.end;
+    }
+  }
+  return out;
+}
+
+function isLetterAt(s: string, i: number): boolean {
+  const c = s.charCodeAt(i);
+  if (c < 128) return (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+  return /\p{L}/u.test(s[i]);
+}
+
+/**
+ * The guard's window scan, shared with detect: digits are counted across anything that is not a
+ * letter (separators, punctuation, line breaks); only a real letter resets the count. Exempt spans
+ * are skipped without resetting, so they cannot be used to split an identifier.
+ */
+export function flaggedWindows(s: string, exempt: Span[]): Span[] {
+  const out: Span[] = [];
+  let count = 0;
+  let first = -1;
+  let last = -1;
+  let ei = 0;
+  const flush = () => {
+    if (count >= 9) out.push({ start: first, end: last + 1 });
+    count = 0;
+    first = -1;
+  };
+  for (let i = 0; i < s.length; i++) {
+    if (ei < exempt.length && i >= exempt[ei].start) {
+      i = Math.max(i, exempt[ei].end - 1);
+      ei++;
+      continue;
+    }
+    const c = s.charCodeAt(i);
+    if (c >= 48 && c <= 57) {
+      if (first < 0) first = i;
+      last = i;
+      count++;
+    } else if (isLetterAt(s, i)) {
+      flush();
+    }
+  }
+  flush();
+  return out;
+}
+
+// ---- normalization ----
+
+const dvCache = new Map<number, number>();
+const isNd = (cp: number) => cp >= 0 && /\p{Nd}/u.test(String.fromCodePoint(cp));
+
+function digitValue(cp: number): number {
+  const hit = dvCache.get(cp);
+  if (hit !== undefined) return hit;
+  let z = cp;
+  let k = 0;
+  while (k < 60 && isNd(z - 1)) {
+    z--;
+    k++;
+  }
+  const v = (cp - z) % 10;
+  dvCache.set(cp, v);
+  return v;
+}
+
+const INVISIBLE = /[\s\p{Cf}\p{Default_Ignorable_Code_Point}\p{Variation_Selector}]/u;
+const isBreak = (cp: number) => cp === 10 || cp === 13 || cp === 0x85 || cp === 0x2028 || cp === 0x2029;
+
+/** A non-ASCII char whose NFKC form is longer than itself and contains digits (circled 10, etc.). */
+function isCompatDigit(ch: string): boolean {
+  if (ch.charCodeAt(0) < 128 || /\p{Nd}/u.test(ch)) return false;
+  const n = ch.normalize("NFKC");
+  return n.length !== ch.length && /\d/.test(n);
+}
+
+/** ASCII digits of a raw value, with Unicode and compatibility digits mapped. */
+export function digitsOf(raw: string): string {
+  let out = "";
+  for (const ch of raw) {
+    const cp = ch.codePointAt(0)!;
+    if (cp >= 48 && cp <= 57) out += ch;
+    else if (cp > 127) out += /\p{Nd}/u.test(ch) ? String(digitValue(cp)) : ch.normalize("NFKC").replace(/\D/g, "");
+  }
+  return out;
+}
+
+/**
+ * Position-preserving normalization (output has the same length as the input): line breaks stay
+ * line breaks; other whitespace, control and invisible characters become a space; Unicode digits
+ * become ASCII digits (padded with a non-separator filler); NFKC is applied where it keeps the length.
  */
 export function normalizeForMatch(text: string): string {
-  if (/^[\x00-\x7f]*$/.test(text)) return text.replace(/[\t-\r]/g, " ");
+  if (/^[\x00-\x7f]*$/.test(text)) {
+    return text.replace(/[\x00-\x09\x0b\x0c\x0e-\x1f\x7f]/g, " ").replace(/\r/g, "\n");
+  }
   const out: string[] = [];
   for (const ch of text) {
     const cp = ch.codePointAt(0)!;
-    if (cp < 128) {
-      out.push(cp >= 9 && cp <= 13 ? " " : ch);
-    } else if (WS_LIKE.test(ch)) {
-      out.push(" ".repeat(ch.length));
-    } else if (/\p{Nd}/u.test(ch)) {
-      out.push(String(digitValue(cp)) + ".".repeat(ch.length - 1));
-    } else {
+    if (isBreak(cp)) out.push("\n");
+    else if (cp < 128) out.push(cp < 32 || cp === 127 ? " " : ch);
+    else if (/\p{Nd}/u.test(ch)) out.push(String(digitValue(cp)) + PAD.repeat(ch.length - 1));
+    else if (INVISIBLE.test(ch)) out.push(" ".repeat(ch.length));
+    else {
       const n = ch.normalize("NFKC");
-      out.push(n.length === ch.length ? (WS_LIKE.test(n) ? " ".repeat(n.length) : n) : ch);
+      if (n.length === ch.length) out.push(INVISIBLE.test(n) ? " ".repeat(n.length) : n);
+      else if (/\d/.test(n)) out.push(/\d/.exec(n)![0] + PAD.repeat(ch.length - 1));
+      else out.push(ch);
     }
   }
   return out.join("");
 }
 
-function maskSpans(text: string, spans: Array<{ start: number; end: number }>): string {
+/** True if the text contains a character whose compatibility form hides extra digits. */
+export function hasCompatDigit(text: string): boolean {
+  if (/^[\x00-\x7f]*$/.test(text)) return false;
+  for (const ch of text) if (isCompatDigit(ch)) return true;
+  return false;
+}
+
+function compatDigitSpans(text: string): Span[] {
+  if (/^[\x00-\x7f]*$/.test(text)) return [];
+  const out: Span[] = [];
+  let i = 0;
+  let open = -1;
+  for (const ch of text) {
+    if (isCompatDigit(ch)) {
+      if (open < 0) open = i;
+    } else if (open >= 0) {
+      out.push({ start: open, end: i });
+      open = -1;
+    }
+    i += ch.length;
+  }
+  if (open >= 0) out.push({ start: open, end: i });
+  return out;
+}
+
+function maskSpans(text: string, spans: Span[], fill: string = MASK): string {
   if (!spans.length) return text;
   const parts: string[] = [];
   let p = 0;
   for (const d of [...spans].sort((a, b) => a.start - b.start)) {
     if (d.start < p) continue;
-    parts.push(text.slice(p, d.start), MASK.repeat(d.end - d.start));
+    parts.push(text.slice(p, d.start), fill.repeat(d.end - d.start));
     p = d.end;
   }
   parts.push(text.slice(p));
   return parts.join("");
 }
 
-function matchSpans(re: RegExp, text: string): Array<{ start: number; end: number }> {
-  const out: Array<{ start: number; end: number }> = [];
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text)) !== null) {
-    out.push({ start: m.index, end: m.index + m[0].length });
-    if (m[0].length === 0) re.lastIndex++;
-  }
-  return out;
-}
-
-/** Shared by detect and the guard: blanks out currency amounts and dates/times (not identifiers). */
-export function maskSafeDateTime(norm: string): string {
-  const cur = matchSpans(new RegExp(CURRENCY_SRC, "gi"), norm);
-  const m1 = maskSpans(norm, cur);
-  return maskSpans(m1, matchSpans(new RegExp(DATETIME_SRC, "g"), m1));
-}
+// ---- detectors ----
 
 function detectHandles(norm: string, text: string, out: Detection[]): void {
+  let from = 0;
   let at = norm.indexOf("@");
   while (at !== -1) {
     let s = at;
-    while (s > 0 && at - s < 256 && LOCAL.test(norm[s - 1])) s--;
+    while (s > from && at - s < 256 && LOCAL.test(norm[s - 1])) s--;
     let e = at + 1;
     while (e < norm.length && e - at - 1 < 253 && DOMAIN_CH.test(norm[e])) e++;
     if (at - s >= 1 && e - at - 1 >= 1) {
@@ -118,8 +264,8 @@ function detectHandles(norm: string, text: string, out: Detection[]): void {
         e++;
         while (e < norm.length && e < at + 253 && DOMAIN_CH.test(norm[e])) e++;
       }
-      const raw = text.slice(s, e);
-      out.push({ kind, start: s, end: e, raw, normalized: norm.slice(s, e).toLowerCase() });
+      out.push({ kind, start: s, end: e, raw: text.slice(s, e), normalized: norm.slice(s, e).toLowerCase() });
+      from = e;
       at = norm.indexOf("@", e);
     } else {
       at = norm.indexOf("@", at + 1);
@@ -139,15 +285,6 @@ function classifyNumber(norm: string, start: number, end: number, digits: string
   return "ACC";
 }
 
-function digitCount(s: string): number {
-  let count = 0;
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    if (c >= 48 && c <= 57) count++;
-  }
-  return count;
-}
-
 function detectNumbers(norm: string, base: string, text: string, out: Detection[]): void {
   const re = new RegExp(NUMBER_RUN_SRC, "g");
   let m: RegExpExecArray | null;
@@ -155,10 +292,7 @@ function detectNumbers(norm: string, base: string, text: string, out: Detection[
     const raw = m[0];
     if (digitCount(raw) < 9) continue;
     const start = m.index;
-    let end = start + raw.length;
-    // never end between the two halves of a surrogate pair (astral digits)
-    const last = text.charCodeAt(end - 1);
-    if (last >= 0xd800 && last <= 0xdbff) end++;
+    const end = start + raw.length;
     const plus = raw.charCodeAt(0) === 43;
     const digits = raw.replace(/\D/g, "");
     out.push({
@@ -214,9 +348,10 @@ function detectNames(base: string, text: string, names: string[], out: Detection
 }
 
 /**
- * Finds identifiers. Handles (UPI/e-mail) first, then IFSC, then numbers (after currency and
- * date/time spans are set aside), then names, each on the text with earlier findings masked, so
- * spans never overlap and a higher-priority span always wins. Spans index the original text.
+ * Finds identifiers. Handles (UPI/e-mail) first, then compatibility-digit characters, IFSC, numbers
+ * (after exempt spans are set aside), names, and finally every window the guard would refuse that
+ * nothing else covers (as ACC). Each stage works on the text with earlier findings masked, so spans
+ * never overlap. Spans index the original text.
  */
 export function detect(text: string, opts: DetectOptions = {}): Detection[] {
   const norm = normalizeForMatch(text);
@@ -224,59 +359,83 @@ export function detect(text: string, opts: DetectOptions = {}): Detection[] {
   detectHandles(norm, text, out);
   let base = maskSpans(norm, out);
 
-  const ifsc: Detection[] = [];
-  for (const s of matchSpans(new RegExp(IFSC_SRC, "gi"), base)) {
-    ifsc.push({
-      kind: "IFSC",
-      start: s.start,
-      end: s.end,
-      raw: text.slice(s.start, s.end),
-      normalized: base.slice(s.start, s.end).toUpperCase(),
-    });
+  for (const s of compatDigitSpans(text)) {
+    if (base.slice(s.start, s.end).includes(MASK)) continue;
+    out.push({ kind: "ACC", ...s, raw: text.slice(s.start, s.end), normalized: digitsOf(text.slice(s.start, s.end)) });
   }
+  base = maskSpans(norm, out);
+
+  const ifsc: Detection[] = matchAll(new RegExp(IFSC_SRC, "gi"), base).map((s) => ({
+    kind: "IFSC" as const,
+    ...s,
+    raw: text.slice(s.start, s.end),
+    normalized: base.slice(s.start, s.end).toUpperCase(),
+  }));
   out.push(...ifsc);
   base = maskSpans(base, ifsc);
 
   const nums: Detection[] = [];
-  detectNumbers(norm, maskSafeDateTime(base), text, nums);
+  detectNumbers(norm, maskSpans(base, safeSpans(base)), text, nums);
   out.push(...nums);
   base = maskSpans(base, nums);
 
   if (opts.names?.length) detectNames(base, text, opts.names, out);
+
+  // Fixpoint with the guard: masking neighbours can create new word boundaries (the guard sees
+  // tokens as non-word separators) and new digit windows, so repeat until nothing is added.
+  for (let added = true; added; ) {
+    added = false;
+    const masked = maskSpans(norm, out);
+    for (const s of matchAll(new RegExp(IFSC_SRC, "gi"), masked)) {
+      out.push({
+        kind: "IFSC",
+        ...s,
+        raw: text.slice(s.start, s.end),
+        normalized: masked.slice(s.start, s.end).toUpperCase(),
+      });
+      added = true;
+    }
+    const probe = maskSpans(norm, out, "T");
+    for (const w of flaggedWindows(probe, safeSpans(probe))) {
+      out.push({
+        kind: "ACC",
+        start: w.start,
+        end: w.end,
+        raw: text.slice(w.start, w.end),
+        normalized: digitsOf(norm.slice(w.start, w.end)),
+      });
+      added = true;
+    }
+  }
   return out.sort((a, b) => a.start - b.start);
 }
 
 // Tokens produced by tokenize(): [KIND-n]; the counter is short, which keeps a long digit string
-// from hiding inside something that merely looks like a token.
+// from hiding inside something that merely looks like a token (tokenize escapes token-shaped input).
 const TOKEN_MASK_RE = /\[(?:UPI|IFSC|ACC|UTR|PH|NIK|EMAIL|NAME)-\d{1,6}\]/g;
 
 /**
- * Last-line guard. Throws without ever echoing the offending value. Stricter than the detector:
- * any stretch of text not interrupted by a letter that holds 9+ digits (separators and punctuation
- * allowed) is refused, as is any `x@y` handle or IFSC-shaped string.
+ * Last-line guard. Throws without ever echoing the offending value. Stricter than the detector's
+ * run rule: refuses 9+ digits in any stretch not interrupted by a letter, any `x@y` handle, any
+ * IFSC-shaped string and any compatibility digit character.
  */
 export function assertNoRawIdentifiers(text: string): void {
-  const norm = normalizeForMatch(text).replace(TOKEN_MASK_RE, "T");
-
-  let at = norm.indexOf("@");
+  if (hasCompatDigit(text)) throw new Error("Raw identifier check failed: compatibility digits present");
+  const plain = normalizeForMatch(text);
+  // For handle/IFSC checks a token is a non-word separator (as in detect, which masks with NUL);
+  // for the digit scan it is a letter, so it resets the count.
+  const hnorm = plain.replace(TOKEN_MASK_RE, MASK);
+  let at = hnorm.indexOf("@");
   while (at !== -1) {
-    if (at > 0 && LOCAL.test(norm[at - 1]) && at + 1 < norm.length && DOMAIN_CH.test(norm[at + 1])) {
+    if (at > 0 && LOCAL.test(hnorm[at - 1]) && at + 1 < hnorm.length && DOMAIN_CH.test(hnorm[at + 1])) {
       throw new Error("Raw identifier check failed: handle present");
     }
-    at = norm.indexOf("@", at + 1);
+    at = hnorm.indexOf("@", at + 1);
   }
-  if (new RegExp(IFSC_SRC, "i").test(norm)) {
-    throw new Error("Raw identifier check failed: bank code present");
-  }
+  if (new RegExp(IFSC_SRC, "i").test(hnorm)) throw new Error("Raw identifier check failed: bank code present");
 
-  const safe = maskSafeDateTime(norm);
-  let count = 0;
-  for (let i = 0; i < safe.length; i++) {
-    const c = safe.charCodeAt(i);
-    if (c >= 48 && c <= 57) {
-      if (++count >= 9) throw new Error("Raw identifier check failed: long digit sequence present");
-    } else if (c === 0 || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c > 127 && /\p{L}/u.test(safe[i]))) {
-      count = 0;
-    }
+  const norm = plain.replace(TOKEN_MASK_RE, "T");
+  if (flaggedWindows(norm, safeSpans(norm)).length) {
+    throw new Error("Raw identifier check failed: long digit sequence present");
   }
 }
