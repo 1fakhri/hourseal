@@ -29,15 +29,19 @@ describe("rules extraction", () => {
     expect(checkReferences(out, referenceContext({ country: "in", chat, receipt: {} }))).toBeNull();
   });
 
-  it("finds the Indonesian amount and account from the request message", () => {
+  it("finds the Indonesian amounts and accounts (one from the request message, one stated by the victim)", () => {
     const { chat, map } = tokenizedFixture("android-id.txt");
-    const acc = tokenFor(map, "0231847562");
+    const acc = tokenFor(map, "7712 0098 341");
+    const acc2 = tokenFor(map, "0231847562");
     const out = rulesExtract({ country: "id", chat, receipt: {} });
     expect(out.scamType).toBe("fake_bank_cs");
+    // "Sudah saya transfer." has no amount: it comes from the latest request before it
     expect(out.payments).toContainEqual(
       expect.objectContaining({ amount: "2500000", currency: "IDR", toToken: acc, sourceIds: expect.arrayContaining(["m7", "m9"]) }),
     );
+    expect(out.payments).toContainEqual(expect.objectContaining({ amount: "1500000", currency: "IDR", toToken: acc2 }));
     expect(out.suspects).toContainEqual(expect.objectContaining({ token: acc, kind: "ACC" }));
+    expect(out.suspects).toContainEqual(expect.objectContaining({ token: acc2, kind: "ACC" }));
     // the victim's own phone ("Hubungi saya di [PH-1]"): the victim is only guessed, so it is kept
     // but flagged for review; with a confirmed victimSender it is excluded
     const ph = tokenFor(map, "0812-3456-7890");

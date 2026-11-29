@@ -44,7 +44,7 @@ describe("parseWhatsAppExport", () => {
   it("parses dotted times", () => {
     const r = parseWhatsAppExport(fx("android-id.txt"), { tz: "Asia/Jakarta" });
     expect(r.messages[1].sender).toBe("Dewi Lestari");
-    expect(r.messages[1].at).toBe("2026-11-12T09:41:00+07:00");
+    expect(r.messages[1].at).toBe("2026-11-20T21:14:00+07:00");
     expect(r.messages[0].system).toBe(true);
     const ios = parseWhatsAppExport(fx("ios-in.txt"), IN);
     expect(ios.messages[5].at).toBe("2026-11-20T21:52:10+05:30");
