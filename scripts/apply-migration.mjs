@@ -25,7 +25,7 @@ const dir = resolve(root, "supabase/migrations");
 const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
 
 async function run(connectionString) {
-  const client = new pg.Client({ connectionString, ssl: { rejectUnauthorized: false } });
+  const client = new pg.Client({ connectionString, ssl: { ca: readFileSync(resolve(root, "supabase/prod-ca-2021.crt"), "utf8"), rejectUnauthorized: true } });
   await client.connect();
   try {
     for (const f of files) {

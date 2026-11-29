@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { loadEnv, ENV_PLACEHOLDERS } from "./env";
 
@@ -44,6 +44,23 @@ describe("loadEnv", () => {
     const text = readFileSync(new URL("../../.env.example", import.meta.url), "utf8");
     for (const [k, v] of Object.entries(ENV_PLACEHOLDERS)) {
       expect(text).toContain(`${k}=${v}`);
+    }
+  });
+});
+
+describe("instrumentation register()", () => {
+  it("throws at boot on a bad env and passes on a good one", async () => {
+    const { register } = await import("../instrumentation");
+    const saved = { ...process.env };
+    try {
+      vi.stubEnv("NEXT_RUNTIME", "nodejs");
+      vi.stubEnv("GEMINI_API_KEY", "");
+      expect(() => register()).toThrow(/GEMINI_API_KEY/);
+      for (const [k, v] of Object.entries(valid)) vi.stubEnv(k, v);
+      expect(() => register()).not.toThrow();
+    } finally {
+      vi.unstubAllEnvs();
+      Object.assign(process.env, saved);
     }
   });
 });
