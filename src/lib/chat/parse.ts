@@ -28,7 +28,9 @@ const ATTACH = [
   /<(Media (?:omitted|tidak disertakan))>/gi,
 ];
 
-const MAX_HEADER_LINE = 10_000; // longer lines are never message headers (ReDoS guard)
+// Headers are matched against a bounded prefix only (keeps matching linear on huge lines);
+// the body is taken from the full line.
+const HEADER_PREFIX = 300;
 
 type Raw = {
   line: number;
@@ -77,16 +79,13 @@ export function parseWhatsAppExport(text: string, opts: ParseOptions): ParseResu
 
   lines.forEach((ln, i) => {
     let m: RegExpExecArray | null = null;
-    if (ln.length > MAX_HEADER_LINE) {
-      if (raws.length) raws[raws.length - 1].text += "\n" + ln;
-      return;
-    }
+    const head = ln.length > HEADER_PREFIX ? ln.slice(0, HEADER_PREFIX) : ln;
     if (format !== "android") {
-      m = IOS.exec(ln);
+      m = IOS.exec(head);
       if (m && !format) format = "ios";
     }
     if (!m && format !== "ios") {
-      m = ANDROID.exec(ln);
+      m = ANDROID.exec(head);
       if (m && !format) format = "android";
     }
     if (m) {
@@ -102,7 +101,7 @@ export function parseWhatsAppExport(text: string, opts: ParseOptions): ParseResu
         line: i + 1, a, b, y,
         h: Number(m[4]), mi: Number(m[5]), s: Number(m[6] ?? 0),
         ap: (m[7] ?? "").toLowerCase().replace(/\./g, ""),
-        rest: m[8], text: "",
+        rest: m[8] + (ln.length > HEADER_PREFIX ? ln.slice(HEADER_PREFIX) : ""), text: "",
       });
     } else if (raws.length) {
       raws[raws.length - 1].text += "\n" + ln;

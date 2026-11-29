@@ -107,4 +107,22 @@ describe("parseWhatsAppExport", () => {
     parseWhatsAppExport("1/1/26, 1:11" + " ".repeat(9_000) + "x", IN);
     expect(performance.now() - t0).toBeLessThan(200);
   });
+
+  it("keeps very long message bodies as their own message", () => {
+    const body = "x".repeat(20_000);
+    const a = parseWhatsAppExport(`20/11/2026, 21:40 - A: first
+20/11/2026, 21:41 - B: ${body}
+20/11/2026, 21:42 - A: after`, IN);
+    expect(a.messages).toHaveLength(3);
+    expect(a.messages[1].sender).toBe("B");
+    expect(a.messages[1].at).toBe("2026-11-20T21:41:00+05:30");
+    expect(a.messages[1].text).toBe(body);
+    expect(a.messages[0].text).toBe("first");
+    const i = parseWhatsAppExport(`[20/11/26, 9.40.00 PM] A: first
+[20/11/26, 9.41.30 PM] B: ${body}`, IN);
+    expect(i.messages).toHaveLength(2);
+    expect(i.messages[1].sender).toBe("B");
+    expect(i.messages[1].at).toBe("2026-11-20T21:41:30+05:30");
+    expect(i.messages[1].text).toBe(body);
+  });
 });
