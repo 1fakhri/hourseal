@@ -1,6 +1,7 @@
 // The evidence-pack manifest: what gets time-stamped. Hashes, sizes and kinds only: no field values,
 // no names, no numbers. It is public (anyone with the verify link reads it), so file names are
 // replaced with neutral labels ("receipt-1.png"): WhatsApp export names carry the contact's name.
+// MIME types are limited to an allowlist. fieldsSha256 is salted (the salt stays on the device).
 //
 // Canonical form (what is hashed and what the TSA token's imprint covers): JSON with object keys
 // sorted by UTF-16 code units at every depth, no whitespace, UTF-8, integers only. For the value
@@ -35,24 +36,30 @@ const HEX64 = /^[0-9a-f]{64}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const KIND_LABEL = { chat_export: "chat-export", receipt: "receipt", screenshot: "screenshot" } as const;
 const LABEL_RE = /^(chat-export|receipt|screenshot)-([1-9]\d{0,3})(\.[a-z0-9]{1,5})?$/;
-const EXT: Record<string, string> = {
+// The only MIME types stored in the (public) manifest; anything else is application/octet-stream.
+const EXT = {
   "image/png": "png",
   "image/jpeg": "jpg",
   "image/webp": "webp",
-  "image/gif": "gif",
-  "image/heic": "heic",
-  "image/heif": "heif",
   "text/plain": "txt",
   "application/zip": "zip",
-  "application/x-zip-compressed": "zip",
-  "application/pdf": "pdf",
+} as const;
+type AllowedMime = keyof typeof EXT | "application/octet-stream";
+const DEFAULT_MIME = "application/octet-stream" as const;
+export const MANIFEST_MIMES = ["image/png", "image/jpeg", "image/webp", "text/plain", "application/zip", DEFAULT_MIME] as const satisfies readonly AllowedMime[];
+// spellings of an allowlisted type (Windows reports .zip as application/x-zip-compressed)
+const ALIASES: Record<string, AllowedMime> = {
+  "application/x-zip-compressed": "application/zip",
+  "application/x-zip": "application/zip",
+  "image/jpg": "image/jpeg",
+  "image/pjpeg": "image/jpeg",
 };
-const DEFAULT_MIME = "application/octet-stream";
+const SALT_RE = /^[A-Za-z0-9_-]{22}$/;
 
 const ManifestFileSchema = z.strictObject({
   name: z.string().regex(LABEL_RE),
   kind: z.enum(["chat_export", "receipt", "screenshot"]),
-  mime: z.string().max(100).regex(/^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/),
+  mime: z.enum(MANIFEST_MIMES),
   size: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
   sha256: z.string().regex(HEX64),
 });
@@ -92,10 +99,11 @@ export async function manifestSha256(m: Manifest): Promise<string> {
 
 export type ManifestFileInput = Pick<LocalFile, "id" | "kind" | "mime" | "size" | "sha256" | "addedAt"> & { blob?: Blob };
 
-const normMime = (mime: string) => {
+export function normMime(mime: string): AllowedMime {
   const m = mime.split(";")[0].trim().toLowerCase();
-  return /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/.test(m) && m.length <= 100 ? m : DEFAULT_MIME;
-};
+  if (m in EXT) return m as AllowedMime;
+  return ALIASES[m] ?? DEFAULT_MIME;
+}
 
 /**
  * Neutral label per file: "<kind>-<n>.<ext>", n counting per kind in the order the files were added
@@ -107,7 +115,8 @@ export function labelFiles(files: ManifestFileInput[]): Map<string, string> {
   const out = new Map<string, string>();
   for (const f of ordered) {
     const n = (counts[f.kind] = (counts[f.kind] ?? 0) + 1);
-    const ext = EXT[normMime(f.mime)];
+    const mime = normMime(f.mime);
+    const ext = mime === DEFAULT_MIME ? undefined : EXT[mime];
     out.set(f.id, `${KIND_LABEL[f.kind]}-${n}${ext ? `.${ext}` : ""}`);
   }
   return out;
@@ -121,11 +130,24 @@ export function confirmedFields(fields: ReviewField[]): Array<{ id: string; key:
     .sort((a, b) => cmp(a.id, b.id));
 }
 
-/** Canonical bytes of the confirmed fields and their SHA-256 (the manifest's fieldsSha256). */
-export async function fieldsDigest(fields: ReviewField[]): Promise<{ bytes: Uint8Array; sha256: string }> {
+/** 128 random bits, base64url (22 characters). Lives on the device and in the PDF, never on the server. */
+export function newFieldsSalt(): string {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  let s = "";
+  for (const x of b) s += String.fromCharCode(x);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/**
+ * The confirmed-fields document `{salt, fields: [{id, key, value}] sorted by id}` as canonical bytes,
+ * and its SHA-256 (the manifest's fieldsSha256). The salt keeps the public hash from being matched
+ * by guessing low-entropy values (an amount, a UTR).
+ */
+export async function fieldsDigest(fields: ReviewField[], salt: string): Promise<{ bytes: Uint8Array; sha256: string }> {
+  if (!SALT_RE.test(salt)) throw new ManifestError("the fields salt must be 128 bits of base64url");
   const list = confirmedFields(fields);
   if (new Set(list.map((f) => f.id)).size !== list.length) throw new ManifestError("duplicate field id");
-  const bytes = canonicalBytes(list);
+  const bytes = canonicalBytes({ salt, fields: list });
   return { bytes, sha256: await sha256Hex(bytes) };
 }
 
@@ -137,16 +159,20 @@ export type BuildManifestInput = {
   fields: ReviewField[];
   playbookId: "in" | "id";
   sealedAtClient: string;
+  /** Reuse a salt (re-building the same pack); omitted: a fresh one. Keep it on the device. */
+  fieldsSalt?: string;
 };
 
 /**
  * Build the manifest and its SHA-256. Each file with a blob is re-hashed: a file whose bytes no
  * longer match the hash recorded when it was added is refused rather than sealed under a stale hash.
  */
-export async function buildManifest(input: BuildManifestInput): Promise<{ manifest: Manifest; sha256: string }> {
+export async function buildManifest(input: BuildManifestInput): Promise<{ manifest: Manifest; sha256: string; fieldsSalt: string }> {
   if ((input.version === 1) !== (input.prevPackId === null)) {
     throw new ManifestError("version 1 has no previous pack; later versions must reference one");
   }
+  const fieldsSalt = input.fieldsSalt ?? newFieldsSalt();
+  if (!SALT_RE.test(fieldsSalt)) throw new ManifestError("the fields salt must be 128 bits of base64url");
   const labels = labelFiles(input.files);
   const files: ManifestFile[] = [];
   for (const f of input.files) {
@@ -169,7 +195,7 @@ export async function buildManifest(input: BuildManifestInput): Promise<{ manife
     playbookId: input.playbookId,
     sealedAtClient: new Date(input.sealedAtClient).toISOString(),
     files,
-    fieldsSha256: (await fieldsDigest(input.fields)).sha256,
+    fieldsSha256: (await fieldsDigest(input.fields, fieldsSalt)).sha256,
   });
-  return { manifest, sha256: await manifestSha256(manifest) };
+  return { manifest, sha256: await manifestSha256(manifest), fieldsSalt };
 }

@@ -1,6 +1,7 @@
 // Time-stamping for /api/seal: try each TSA in order (FreeTSA, then DigiCert); a reply counts only
 // when it passes every check BEFORE anything is stored: granted, imprint = our hash (SHA-256),
-// nonce = ours, and a full offline signature + chain check against the bundled certificates.
+// nonce = ours, a full offline signature + chain check against the bundled certificates, and a
+// signed time within 5 minutes of the server clock.
 //
 // FreeTSA asks for at most 1 request per second. The pace is a shared counter in Postgres (the
 // limiter table, 1 point per 1 s window, so it holds across serverless instances) with an
@@ -25,7 +26,11 @@ export type TimestamperOptions = {
   nonce?: () => Uint8Array; // tests only: replay a recorded reply
   trust?: TsaTrust[];
   log?: (line: Record<string, unknown>) => void;
+  now?: () => number; // server clock (ms); tests only
 };
+
+/** A TSA's signed time must be within this of the server clock, or the next TSA is tried. */
+export const MAX_CLOCK_SKEW_MS = 5 * 60_000;
 
 const hostOf = (url: string) => {
   try {
@@ -39,7 +44,7 @@ export function createTimestamper(o: TimestamperOptions): Timestamper {
   return async (sha256Hex) => {
     for (const t of o.tsas) {
       const t0 = Date.now();
-      const note = (outcome: TsaErrorCode | "ok" | "paced" | "invalid") => o.log?.({ tsa: hostOf(t.url), outcome, ms: Date.now() - t0 });
+      const note = (outcome: TsaErrorCode | "ok" | "paced" | "invalid" | "clock") => o.log?.({ tsa: hostOf(t.url), outcome, ms: Date.now() - t0 });
       if (t.pace && !(await t.pace().catch(() => false))) {
         note("paced");
         continue;
@@ -54,6 +59,11 @@ export function createTimestamper(o: TimestamperOptions): Timestamper {
         const v = await verifyTimestamp(bytesToBase64(r.tsr), sha256Hex, { trust: o.trust });
         if (!v.ok || !v.tsaTime || !v.tsa || v.tsaTime.getTime() !== r.genTime.getTime()) {
           note("invalid");
+          continue;
+        }
+        // a backdated (or broken) TSA clock must not be sealed: compare with ours before storing
+        if (Math.abs(v.tsaTime.getTime() - (o.now ?? Date.now)()) >= MAX_CLOCK_SKEW_MS) {
+          note("clock");
           continue;
         }
         note("ok");

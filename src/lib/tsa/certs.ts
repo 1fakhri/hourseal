@@ -1,7 +1,7 @@
-// Bundled TSA certificates (PEM). Generated from the .crt files in ./certs (see certs/README.md);
-// certs.test.ts checks these strings match the files byte for byte. Do not edit by hand.
-// Trust anchors are the two roots; the TSA/intermediate certificates only help build the path
-// when a token does not carry them (we always ask for certReq: true, so tokens normally do).
+// Bundled TSA certificates (PEM), the same text as the .crt files in ./certs (see certs/README.md);
+// tsa.test.ts checks these strings match the files byte for byte.
+// Trust is pinned per authority: a token's signer must be issued by one of that authority's
+// `issuers` and chain to one of its `anchors`, with the path built only from bundled certificates.
 
 export const FREETSA_ROOT_PEM = `-----BEGIN CERTIFICATE-----
 MIIH/zCCBeegAwIBAgIJAMHphhYNqOmAMA0GCSqGSIb3DQEBDQUAMIGVMREwDwYD
@@ -163,12 +163,30 @@ BlqmyIjlgp2+VqsS9/wQD7yFylIz0scmbKvFoW2jNrbM1pD2T7m3XA==
 -----END CERTIFICATE-----
 `;
 
-export type TsaTrust = { name: string; anchors: string[]; intermediates: string[] };
+export type TsaTrust = {
+  name: string;
+  /** Roots the path must end at. */
+  anchors: string[];
+  /** The only CAs allowed to have issued the TSA's signing certificate (the leaf's direct issuer). */
+  issuers: string[];
+  /** Bundled CA certificates used to build the path; the token's own CA certificates are never used. */
+  intermediates: string[];
+  /** Known TSA signing certificates, used when a token does not carry its signer. */
+  leaves: string[];
+};
 
-/** Who we trust to time-stamp, and with what. A token must chain to one of these anchors. */
+/** Who we trust to time-stamp. */
 export const BUNDLED_TRUST: TsaTrust[] = [
-  { name: "FreeTSA", anchors: [FREETSA_ROOT_PEM], intermediates: [FREETSA_TSA_PEM] },
-  { name: "DigiCert", anchors: [DIGICERT_TRUSTED_ROOT_G4_PEM], intermediates: [DIGICERT_G4_TIMESTAMPING_2025_CA1_PEM] },
+  // FreeTSA's root issues its TSA certificate directly.
+  { name: "FreeTSA", anchors: [FREETSA_ROOT_PEM], issuers: [FREETSA_ROOT_PEM], intermediates: [], leaves: [FREETSA_TSA_PEM] },
+  // DigiCert Trusted Root G4 issues many kinds of certificates; only its timestamping CA may issue the TSA's.
+  {
+    name: "DigiCert",
+    anchors: [DIGICERT_TRUSTED_ROOT_G4_PEM],
+    issuers: [DIGICERT_G4_TIMESTAMPING_2025_CA1_PEM],
+    intermediates: [DIGICERT_G4_TIMESTAMPING_2025_CA1_PEM],
+    leaves: [],
+  },
 ];
 
 /** File name -> PEM string, for the consistency test. */

@@ -33,7 +33,8 @@ export type PdfInput = {
   files: LocalFile[];
   manifest: Manifest;
   seal: SealInfo;
-  fields?: ReviewField[]; // attached as fields.json when given
+  fields?: ReviewField[]; // with fieldsSalt: attached as fields.json ({salt, fields}) and the salt printed
+  fieldsSalt?: string; // from buildManifest; kept on the device, never sent to the server
   fonts?: PdfFonts; // default: fetched from /fonts (browser)
 };
 
@@ -291,7 +292,7 @@ export async function buildPdf(input: PdfInput, deps: PdfDeps = {}): Promise<Blo
   w.box("What this proves", [
     `The ${n} file${n === 1 ? "" : "s"} listed here ${n === 1 ? "is" : "are"} byte for byte the same as the file${n === 1 ? "" : "s"} sealed at ${sealedAt}. ${seal.tsa}, an independent time-stamp authority, signed the pack fingerprint above at that time, from its own clock.`,
     "Anyone can check a file at the link above: the page computes the file's SHA-256 on their own device and compares it with the sealed list. Changing even one byte of a file makes the check fail.",
-    "The confirmed details in the report were fixed at the same time: their SHA-256 (fieldsSha256 in the appendix) is part of the sealed manifest.",
+    "The confirmed details in the report were fixed at the same time: their salted SHA-256 (fieldsSha256 in the appendix) is part of the sealed manifest; the salt and fields.json in this PDF recompute it.",
   ]);
   w.box("What it doesn't prove", [
     "That the chat or the receipts are genuine, or who wrote or sent the messages. The seal shows only that these exact files existed, unchanged, by the sealed time.",
@@ -360,7 +361,8 @@ export async function buildPdf(input: PdfInput, deps: PdfDeps = {}): Promise<Blo
     ["Previous pack", manifest.prevPackId ?? "none (first version)", !!manifest.prevPackId],
     ["Playbook", manifest.playbookId, false],
     ["Device clock at sealing (sealedAtClient, not independent)", manifest.sealedAtClient, true],
-    ["Confirmed details SHA-256 (fieldsSha256)", manifest.fieldsSha256, true],
+    ["Confirmed details SHA-256 (fieldsSha256, salted)", manifest.fieldsSha256, true],
+    ...(input.fieldsSalt ? ([["Salt for the confirmed details (not in the manifest; recomputes fieldsSha256 with fields.json)", input.fieldsSalt, true]] as Array<[string, string, boolean]>) : []),
     ["Time-stamp authority", seal.tsa, false],
     ["Time-stamp time (from the signed token)", seal.tsaTime, true],
   ];
@@ -378,7 +380,7 @@ export async function buildPdf(input: PdfInput, deps: PdfDeps = {}): Promise<Blo
   w.text("Check without GoldenHour", { font: bold, size: 11, gap: 2 });
   w.text("Save the attachments manifest.json and timestamp.tsr from this PDF, then run (with the TSA's root certificate):", { size: 9.5 });
   w.text("openssl ts -verify -in timestamp.tsr -data manifest.json -CAfile tsa-root.pem", { font: mono, size: 8.5 });
-  w.text("and compare each original file's SHA-256 (sha256sum <file>) with the list above. fields.json, when attached, holds the confirmed details as sealed; its SHA-256 is fieldsSha256.", { size: 9.5 });
+  w.text("and compare each original file's SHA-256 (sha256sum <file>) with the list above. fields.json, when attached, holds the salt and the confirmed details as sealed: its SHA-256 is fieldsSha256. The salt is random and is never on the server, so the public manifest's fieldsSha256 cannot be matched by guessing an amount or a reference.", { size: 9.5 });
 
   // ---- footers ----
   const pages = doc.getPages();
@@ -396,8 +398,8 @@ export async function buildPdf(input: PdfInput, deps: PdfDeps = {}): Promise<Blo
   await doc.attach(base64ToBytes(seal.tsr), "timestamp.tsr", {
     mimeType: "application/timestamp-reply", description: "RFC 3161 time-stamp reply for manifest.json", creationDate: at, modificationDate: at,
   });
-  if (input.fields) {
-    const { bytes, sha256 } = await fieldsDigest(input.fields);
+  if (input.fields && input.fieldsSalt) {
+    const { bytes, sha256 } = await fieldsDigest(input.fields, input.fieldsSalt);
     if (sha256 !== manifest.fieldsSha256) throw new Error("the fields do not match the sealed manifest");
     await doc.attach(bytes, "fields.json", {
       mimeType: "application/json", description: "The confirmed details as sealed (SHA-256 = fieldsSha256)", creationDate: at, modificationDate: at,

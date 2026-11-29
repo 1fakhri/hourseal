@@ -7,11 +7,15 @@
 //  3. there is exactly one signer; its signed attributes carry content-type = id-ct-TSTInfo and a
 //     message-digest equal to the digest of the TSTInfo bytes (SHA-256/384/512 only);
 //  4. the signature over the signed attributes verifies with the signer certificate's public key
-//     (RSA, RSA-PSS or ECDSA with SHA-2);
+//     (RSA, RSA-PSS or ECDSA, SHA-256/384/512 only; PSS parameters must name SHA-2 for both the
+//     hash and MGF1, since absent parameters default to SHA-1);
 //  5. the signing-certificate attribute (ESS, v1 or v2) names that same certificate by hash;
 //  6. the signer certificate has extended key usage id-kp-timeStamping only, marked critical;
-//  7. the signer certificate chains, with every signature checked and every certificate valid at
-//     the token's time (genTime), to one of the BUNDLED roots (never a system or browser store).
+//  7. issuer pinning: the signer certificate's direct issuer is one of the bundled `issuers` of an
+//     authority (FreeTSA: its root; DigiCert: its 2025 timestamping CA, not any CA under the broad
+//     DigiCert root), and the path, built ONLY from that authority's bundled certificates plus the
+//     signer, verifies (every signature, every certificate valid at genTime) up to its bundled root.
+//     The token's own CA certificates are never used; no system or browser store is used.
 // Not checked: revocation (no CRL/OCSP: offline). The time is the TSA's own signed claim.
 import * as asn1js from "asn1js";
 import * as pkijs from "pkijs";
@@ -35,10 +39,11 @@ const DIGESTS: Record<string, string> = {
   "2.16.840.1.101.3.4.2.3": "SHA-512",
 };
 const SHA1_OID = "1.3.14.3.2.26";
-// Signature algorithms accepted for the token signature (no SHA-1 based ones).
+const RSA_PSS = "1.2.840.113549.1.1.10";
+const MGF1 = "1.2.840.113549.1.1.8";
+// Signature algorithms accepted for the token signature (no SHA-1 based ones). PSS is checked apart.
 const SIGNATURE_ALGS = new Set([
   "1.2.840.113549.1.1.1", // rsaEncryption (hash from the signer's digest algorithm, SHA-2 only)
-  "1.2.840.113549.1.1.10", // RSASSA-PSS
   "1.2.840.113549.1.1.11", // sha256WithRSAEncryption
   "1.2.840.113549.1.1.12", // sha384WithRSAEncryption
   "1.2.840.113549.1.1.13", // sha512WithRSAEncryption
@@ -46,6 +51,33 @@ const SIGNATURE_ALGS = new Set([
   "1.2.840.10045.4.3.3", // ecdsa-with-SHA384
   "1.2.840.10045.4.3.4", // ecdsa-with-SHA512
 ]);
+
+/**
+ * Why a token signature algorithm is not accepted, or undefined when it is. RSASSA-PSS must name
+ * SHA-256/384/512 explicitly for both its hash and its MGF1 hash: absent parameters (or an absent
+ * field) default to SHA-1 (RFC 4055).
+ */
+export function signatureAlgorithmProblem(alg: pkijs.AlgorithmIdentifier): string | undefined {
+  if (alg.algorithmId !== RSA_PSS) return SIGNATURE_ALGS.has(alg.algorithmId) ? undefined : "unsupported signature algorithm";
+  if (!alg.algorithmParams || !(alg.algorithmParams instanceof asn1js.Sequence)) return "RSASSA-PSS without parameters defaults to SHA-1";
+  let params: pkijs.RSASSAPSSParams;
+  try {
+    params = new pkijs.RSASSAPSSParams({ schema: alg.algorithmParams });
+  } catch {
+    return "malformed RSASSA-PSS parameters";
+  }
+  // pkijs fills absent fields with the SHA-1 defaults, so a missing hash shows up as SHA-1 here
+  if (!DIGESTS[params.hashAlgorithm.algorithmId]) return "RSASSA-PSS hash is not SHA-256/384/512 (absent means SHA-1)";
+  if (params.maskGenAlgorithm.algorithmId !== MGF1) return "RSASSA-PSS mask generation is not MGF1";
+  let mgfHash: string | undefined;
+  try {
+    mgfHash = new pkijs.AlgorithmIdentifier({ schema: params.maskGenAlgorithm.algorithmParams }).algorithmId;
+  } catch {
+    return "malformed RSASSA-PSS MGF1 parameters";
+  }
+  if (!mgfHash || !DIGESTS[mgfHash]) return "RSASSA-PSS MGF1 hash is not SHA-256/384/512 (absent means SHA-1)";
+  return undefined;
+}
 
 class VerifyFail extends Error {}
 const fail = (reason: string): never => {
@@ -57,11 +89,18 @@ function pemToCert(pem: string): pkijs.Certificate {
   return pkijs.Certificate.fromBER(toArrayBuffer(base64ToBytes(b64)));
 }
 
-const parsed = new WeakMap<TsaTrust[], { name: string; anchors: pkijs.Certificate[]; intermediates: pkijs.Certificate[] }[]>();
-function trustOf(trust: TsaTrust[]) {
+type Authority = { name: string; anchors: pkijs.Certificate[]; issuers: pkijs.Certificate[]; intermediates: pkijs.Certificate[]; leaves: pkijs.Certificate[] };
+const parsed = new WeakMap<TsaTrust[], Authority[]>();
+function trustOf(trust: TsaTrust[]): Authority[] {
   let p = parsed.get(trust);
   if (!p) {
-    p = trust.map((t) => ({ name: t.name, anchors: t.anchors.map(pemToCert), intermediates: t.intermediates.map(pemToCert) }));
+    p = trust.map((t) => ({
+      name: t.name,
+      anchors: t.anchors.map(pemToCert),
+      issuers: t.issuers.map(pemToCert),
+      intermediates: t.intermediates.map(pemToCert),
+      leaves: t.leaves.map(pemToCert),
+    }));
     parsed.set(trust, p);
   }
   return p;
@@ -124,8 +163,6 @@ async function checkSigningCertificate(si: pkijs.SignerInfo, signer: pkijs.Certi
     fail("the signing-certificate attribute is malformed");
   }
 }
-
-const spki = (c: pkijs.Certificate) => new Uint8Array(c.subjectPublicKeyInfo.toSchema().toBER());
 
 /**
  * The validated path (leaf first, anchor last), or null. Every link's signature is checked and every
@@ -192,12 +229,12 @@ export async function verifyTimestamp(tsrB64: string, expectedSha256: string, op
     // signer certificate: from the token, else from the bundle
     const bundle = trustOf(opts.trust ?? BUNDLED_TRUST);
     const tokenCerts = (signedData.certificates ?? []).filter((c): c is pkijs.Certificate => c instanceof pkijs.Certificate);
-    const bundled = bundle.flatMap((b) => [...b.intermediates, ...b.anchors]);
-    const signer = findSigner(si, [...tokenCerts, ...bundled]);
+    const signer = findSigner(si, [...tokenCerts, ...bundle.flatMap((b) => b.leaves)]);
     if (!signer) fail("the signing certificate is not in the token or the bundle");
 
     // 4. signature (same call shape as pkijs SignedData.verify)
-    if (!SIGNATURE_ALGS.has(si.signatureAlgorithm.algorithmId)) fail("unsupported signature algorithm");
+    const algProblem = signatureAlgorithmProblem(si.signatureAlgorithm);
+    if (algProblem) fail(algProblem);
     const sigOk =
       si.signatureAlgorithm.algorithmId === "1.2.840.113549.1.1.1"
         ? await engine.verifyWithPublicKey(si.signedAttrs!.encodedValue, si.signature, signer!.subjectPublicKeyInfo, si.signatureAlgorithm, digestName)
@@ -208,24 +245,28 @@ export async function verifyTimestamp(tsrB64: string, expectedSha256: string, op
     await checkSigningCertificate(si, signer!, engine);
     checkTimeStampingEku(signer!);
 
-    // 7. chain to a bundled root, valid at genTime.
-    const anchors = bundle.flatMap((b) => b.anchors);
-    const anchorKeys = anchors.map(spki);
-    // A token may carry a cross-certificate for a root we already trust (DigiCert ships "Trusted
-    // Root G4" signed by "Assured ID Root CA"). pkijs's path builder gives up on the first branch
-    // that dead-ends, so certificates for an anchor's own key are dropped: the anchor stands in.
-    const notAnchorKey = (c: pkijs.Certificate) => !anchorKeys.some((k) => equalBytes(k, spki(c)));
-    const intermediates = bundle.flatMap((b) => b.intermediates);
-    const res =
-      (await chainTo(anchors, [...tokenCerts, ...intermediates].filter(notAnchorKey), signer!, tstInfo.genTime, engine)) ??
-      // other dead-end extras in the token: retry with the bundled intermediates only
-      (await chainTo(anchors, intermediates.filter(notAnchorKey), signer!, tstInfo.genTime, engine));
-    if (!res) fail("the signing certificate does not chain to a bundled TSA root");
-    const root = res!.at(-1)!;
-    const authority = bundle.find((b) => b.anchors.some((a) => sameCert(a, root)))?.name;
-    if (!authority) fail("the signing certificate does not chain to a bundled TSA root");
+    // 7. issuer pinning + chain, per authority, from bundled certificates only
+    let authority: string | undefined;
+    let issuerKnown = false;
+    for (const auth of bundle) {
+      if (!auth.issuers.some((c) => signer!.issuer.isEqual(c.subject))) continue;
+      issuerKnown = true;
+      const path = await chainTo(auth.anchors, auth.intermediates, signer!, tstInfo.genTime, engine);
+      // the certificate that actually signed the leaf must be a pinned issuer, not just share its name
+      if (path && path.length >= 2 && auth.issuers.some((c) => sameCert(c, path[1]))) {
+        authority = auth.name;
+        break;
+      }
+    }
+    if (!authority) {
+      fail(
+        issuerKnown
+          ? "the signing certificate does not chain to a bundled TSA root through its pinned issuing CA"
+          : "the signing certificate was not issued by a bundled issuing CA, so it does not chain to a pinned TSA issuer",
+      );
+    }
 
-    return { ok: true, tsaTime: tstInfo.genTime, tsa: commonName(signer!) ?? authority, authority };
+    return { ok: true, tsaTime: tstInfo.genTime, tsa: commonName(signer!) ?? authority!, authority };
   } catch (e) {
     if (e instanceof VerifyFail) return { ok: false, reason: e.message };
     if (e instanceof TsaError) return { ok: false, reason: e.message };

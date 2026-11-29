@@ -48,12 +48,12 @@ export default function SealDemo() {
       const files = [await file(caseId, "chat_export", chat, "2026-11-20T17:00:00.000Z"), await file(caseId, "receipt", png, "2026-11-20T17:01:00.000Z")];
 
       const seal = async (version: number, prevPackId: string | null, label: string) => {
-        const { manifest, sha256 } = await buildManifest({ caseId, version, prevPackId, files, fields, playbookId: "in", sealedAtClient: new Date().toISOString() });
+        const { manifest, sha256, fieldsSalt } = await buildManifest({ caseId, version, prevPackId, files, fields, playbookId: "in", sealedAtClient: new Date().toISOString() });
         const t0 = performance.now();
         const res = await fetch("/api/seal", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ caseId, manifest, sha256 }) });
         const body = await res.json().catch(() => ({}));
         add({ step: label, status: String(res.status), ms: Math.round(performance.now() - t0), note: res.ok ? `slug length ${body.slug?.length}, tsa ${body.tsa}, version ${body.version}` : undefined });
-        return { res, body, manifest, sha256 };
+        return { res, body, manifest, sha256, fieldsSalt };
       };
 
       const v1 = await seal(1, null, "seal v1");
@@ -85,6 +85,7 @@ export default function SealDemo() {
         manifest: last.manifest,
         seal: { slug: last.body.slug, tsa: last.body.tsa, tsaTime: last.body.tsaTime, version: last.body.version, verifyUrl: `${location.origin}/verify/${last.body.slug}`, tsr: last.body.tsr },
         fields,
+        fieldsSalt: last.fieldsSalt,
       });
       add({ step: "buildPdf in browser", status: pdf.type, ms: Math.round(performance.now() - t), note: `${pdf.size} bytes` });
       const a = document.createElement("a");

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { LocalFile } from "@/lib/store/db";
 import { sha256Hex } from "@/lib/evidence/hash";
 import type { FieldKey, ReviewField } from "@/lib/review/buildFields";
-import { buildManifest, canonicalJson, fieldsDigest, manifestSha256, ManifestError, ManifestSchema } from "./manifest";
+import { buildManifest, canonicalJson, confirmedFields, fieldsDigest, manifestSha256, ManifestError, ManifestSchema } from "./manifest";
 
 const CASE = "6f1c1d2e-8b0a-4c39-9a51-0d7c3b9e2a11";
 const enc = new TextEncoder();
@@ -90,7 +90,7 @@ describe("buildManifest", () => {
     reversed.files = a.manifest.files.map((f) => Object.fromEntries(Object.entries(f).reverse())) as typeof a.manifest.files;
     expect(await manifestSha256(reversed)).toBe(a.sha256);
     // input order of files and fields does not matter either
-    const b =await buildManifest({ ...b0, files: [...b0.files].reverse(), fields: [...b0.fields].reverse() });
+    const b = await buildManifest({ ...b0, files: [...b0.files].reverse(), fields: [...b0.fields].reverse(), fieldsSalt: a.fieldsSalt });
     expect(b.sha256).toBe(a.sha256);
     expect(a.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(a.sha256).toBe(await sha256Hex(enc.encode(canonicalJson(a.manifest))));
@@ -115,18 +115,60 @@ describe("buildManifest", () => {
     expect(hashes).toEqual([...hashes].sort());
   });
 
-  it("fieldsSha256 commits to the confirmed fields only, as [{id,key,value}] sorted by id", async () => {
+  it("fieldsSha256 commits to the confirmed fields only, as {salt, fields: [{id,key,value}] sorted by id}", async () => {
     const fs = fields();
-    const { manifest } = await buildManifest({ ...(await base()), fields: fs });
+    const { manifest, fieldsSalt } = await buildManifest({ ...(await base()), fields: fs });
     const confirmed = fs.filter((f) => f.confirmed).map((f) => ({ id: f.id, key: f.key, value: f.value }));
     confirmed.sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
-    expect(manifest.fieldsSha256).toBe(await sha256Hex(enc.encode(canonicalJson(confirmed))));
-    expect((await fieldsDigest(fs)).sha256).toBe(manifest.fieldsSha256);
+    expect(manifest.fieldsSha256).toBe(await sha256Hex(enc.encode(canonicalJson({ fields: confirmed, salt: fieldsSalt }))));
+    expect((await fieldsDigest(fs, fieldsSalt)).sha256).toBe(manifest.fieldsSha256);
     // an unconfirmed field's value does not change the hash; a confirmed one does
     const changedUnconfirmed = fs.map((f) => (f.key === "scam.type" ? { ...f, value: "Investment" } : f));
-    expect((await fieldsDigest(changedUnconfirmed)).sha256).toBe(manifest.fieldsSha256);
+    expect((await fieldsDigest(changedUnconfirmed, fieldsSalt)).sha256).toBe(manifest.fieldsSha256);
     const changedConfirmed = fs.map((f) => (f.key === "payment.amount" ? { ...f, value: "49999" } : f));
-    expect((await fieldsDigest(changedConfirmed)).sha256).not.toBe(manifest.fieldsSha256);
+    expect((await fieldsDigest(changedConfirmed, fieldsSalt)).sha256).not.toBe(manifest.fieldsSha256);
+  });
+
+  it("fieldsSha256 is salted: two seals of the same fields differ; the salt recomputes it", async () => {
+    const fs = fields();
+    const b = await base();
+    const one = await buildManifest({ ...b, fields: fs });
+    const two = await buildManifest({ ...b, fields: fs });
+    expect(one.fieldsSalt).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(one.fieldsSalt).not.toBe(two.fieldsSalt);
+    expect(one.manifest.fieldsSha256).not.toBe(two.manifest.fieldsSha256);
+    // the salt is never in the (public) manifest
+    expect(canonicalJson(one.manifest)).not.toContain(one.fieldsSalt);
+    expect(Object.keys(one.manifest)).not.toContain("fieldsSalt");
+    // with the salt and the fields, anyone recomputes the sealed value
+    const doc = { salt: one.fieldsSalt, fields: confirmedFields(fs) };
+    expect(await sha256Hex(enc.encode(canonicalJson(doc)))).toBe(one.manifest.fieldsSha256);
+    expect((await fieldsDigest(fs, one.fieldsSalt)).sha256).toBe(one.manifest.fieldsSha256);
+    // a given salt is reused (re-building the same pack is deterministic)
+    const again = await buildManifest({ ...b, fields: fs, fieldsSalt: one.fieldsSalt });
+    expect(again.sha256).toBe(one.sha256);
+    await expect(buildManifest({ ...b, fields: fs, fieldsSalt: "short" })).rejects.toBeInstanceOf(ManifestError);
+  });
+
+  it("stores only allowlisted MIME types; anything else is application/octet-stream", async () => {
+    const b = await base();
+    const odd = [
+      await file("receipt", "a.gif", "image/gif", "gif", "2026-11-20T18:00:00.000Z"),
+      await file("screenshot", "b.heic", "image/heic", "heic", "2026-11-20T18:01:00.000Z"),
+      await file("chat_export", "c.zip", "application/x-zip-compressed", "zip", "2026-11-20T18:02:00.000Z"),
+      await file("receipt", "d", "", "none", "2026-11-20T18:03:00.000Z"),
+      await file("receipt", "e.html", "text/html; charset=utf-8", "<b>", "2026-11-20T18:04:00.000Z"),
+    ];
+    const { manifest } = await buildManifest({ ...b, files: [...b.files, ...odd] });
+    const allowed = ["image/png", "image/jpeg", "image/webp", "text/plain", "application/zip", "application/octet-stream"];
+    for (const f of manifest.files) expect(allowed).toContain(f.mime);
+    const byHash = (h: string) => manifest.files.find((f) => f.sha256 === h)!;
+    expect(byHash(odd[0].sha256)).toMatchObject({ mime: "application/octet-stream", name: "receipt-3" });
+    expect(byHash(odd[1].sha256).mime).toBe("application/octet-stream");
+    expect(byHash(odd[2].sha256)).toMatchObject({ mime: "application/zip", name: "chat-export-2.zip" });
+    expect(byHash(odd[4].sha256).mime).toBe("application/octet-stream");
+    const gif = { ...manifest, files: manifest.files.map((f) => (f.sha256 === odd[0].sha256 ? { ...f, mime: "image/gif" } : f)) };
+    expect(ManifestSchema.safeParse(gif).success).toBe(false);
   });
 
   it("version 2 references version 1", async () => {

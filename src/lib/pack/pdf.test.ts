@@ -60,11 +60,11 @@ async function make(country: "in" | "id" = "in", deps: PdfDeps = { verify: stubV
     await localFile("chat_export", "WhatsApp Chat with Rohan Verma.txt", "text/plain", new TextEncoder().encode("chat"), "2026-11-20T17:00:00.000Z"),
     await localFile("receipt", "GPay 418297365012.png", "image/png", PNG, "2026-11-20T17:01:00.000Z"),
   ];
-  const { manifest, sha256 } = await buildManifest({ caseId: CASE, version: 1, prevPackId: null, files, fields, playbookId: country, sealedAtClient: "2026-11-20T17:05:00.000Z" });
+  const { manifest, sha256, fieldsSalt } = await buildManifest({ caseId: CASE, version: 1, prevPackId: null, files, fields, playbookId: country, sealedAtClient: "2026-11-20T17:05:00.000Z" });
   const seal: SealInfo = { slug: "AbCdEfGhIjKlMnOpQrStUv", tsa: "www.freetsa.org", tsaTime: "2026-11-20T17:05:02.000Z", version: 1, verifyUrl: "https://goldenhour.example/verify/AbCdEfGhIjKlMnOpQrStUv", tsr: TSR };
-  const blob = await buildPdf({ caseMeta: meta, rendered, files, manifest, seal, fields, fonts }, deps);
+  const blob = await buildPdf({ caseMeta: meta, rendered, files, manifest, seal, fields, fieldsSalt, fonts }, deps);
   const bytes = new Uint8Array(await blob.arrayBuffer());
-  return { bytes, manifest, sha256, files, blob, fields };
+  return { bytes, manifest, sha256, files, blob, fields, fieldsSalt };
 }
 
 async function pagesText(bytes: Uint8Array): Promise<string[]> {
@@ -130,14 +130,20 @@ describe("buildPdf", () => {
     expect(images.length).toBe(1);
   });
 
-  it("attaches manifest.json (the exact sealed bytes), timestamp.tsr and fields.json", async () => {
-    const { bytes, manifest, fields } = await make();
+  it("attaches manifest.json (the exact sealed bytes), timestamp.tsr and fields.json (salt + fields)", async () => {
+    const { bytes, manifest, fields, fieldsSalt } = await make();
     const att = await attachments(bytes);
     expect(new TextDecoder().decode(att["manifest.json"])).toBe(canonicalJson(manifest));
     expect(Buffer.from(att["timestamp.tsr"]).toString("base64")).toBe(TSR);
-    const confirmed = JSON.parse(new TextDecoder().decode(att["fields.json"]));
-    expect(confirmed.length).toBe(fields.filter((f) => f.confirmed).length);
+    const doc = JSON.parse(new TextDecoder().decode(att["fields.json"]));
+    expect(doc.salt).toBe(fieldsSalt);
+    expect(doc.fields.length).toBe(fields.filter((f) => f.confirmed).length);
     expect(await sha256Hex(att["fields.json"])).toBe(manifest.fieldsSha256);
+    // verification from the PDF alone: its salt + its fields recompute the sealed fieldsSha256
+    expect(await sha256Hex(new TextEncoder().encode(canonicalJson({ salt: doc.salt, fields: doc.fields })))).toBe(manifest.fieldsSha256);
+    // the salt is printed in the appendix too
+    const pages = await pagesText(bytes);
+    expect(pages.at(-1)! + pages.at(-2)!).toContain(fieldsSalt);
   });
 
   it("checks the token against the manifest hash before printing", async () => {

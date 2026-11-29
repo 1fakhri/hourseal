@@ -8,6 +8,7 @@ import { createPacer, createTimestamper, type Timestamper } from "@/server/times
 import { canonicalJson, manifestSha256, type Manifest } from "@/lib/pack/manifest";
 import { bytesToBase64, hexToBytes } from "@/lib/tsa/bytes";
 import { verifyTimestamp } from "@/lib/tsa/verify";
+import { makeToken, makeTstInfo, testPki, toPem } from "@/lib/tsa/testing/forge";
 
 const fx = resolve(import.meta.dirname, "../../../lib/tsa/__fixtures__");
 const FREETSA = new Uint8Array(readFileSync(resolve(fx, "freetsa.tsr")));
@@ -20,6 +21,8 @@ const CASE = MANIFEST.caseId;
 const OTHER = "0b9e6a3c-1d2f-4e5a-8b7c-9d0e1f2a3b4c";
 const PRIMARY = "https://freetsa.example/tsr";
 const FALLBACK = "http://digicert.example";
+// The recorded tokens were issued at 11:25:45-46 UTC; the server clock is set just after.
+const RECORDED_NOW = () => Date.parse("2026-11-29T11:26:00Z");
 
 type Row = NewPack & { id: string };
 
@@ -63,6 +66,7 @@ function realTimestamper(plan: Parameters<typeof tsaFetch>[0], pace?: () => Prom
     fetch: f.fetch,
     timeoutMs: 50,
     nonce: () => NONCE.slice(),
+    now: RECORDED_NOW,
   });
   return { ts, calls: f.calls };
 }
@@ -161,6 +165,7 @@ describe("POST /api/seal", () => {
       fetch: f.fetch,
       timeoutMs: 50,
       nonce: () => (i++ === 0 ? hexToBytes("1111111111111111") : NONCE.slice()),
+      now: RECORDED_NOW,
     });
     const a = setup({}, { timestamp: ts });
     const res = await a.POST(post(valid));
@@ -171,6 +176,35 @@ describe("POST /api/seal", () => {
     const b = setup({}, { timestamp: both.ts });
     expect((await b.POST(post(valid))).status).toBe(503);
     expect(b.packs.rows).toHaveLength(0);
+  });
+
+  it("refuses a TSA time more than 5 minutes from the server clock and tries the fallback", async () => {
+    const pki = await testPki();
+    const trust = [{ name: "Test", anchors: [toPem(pki.root.cert)], issuers: [toPem(pki.ca1.cert)], intermediates: [toPem(pki.ca1.cert)], leaves: [] }];
+    const now = Date.parse("2026-11-29T12:00:00Z");
+    const token = (genTime: number) =>
+      makeToken({ tstInfo: makeTstInfo({ sha256Hex: HASH, genTime: new Date(genTime), nonce: NONCE }), signer: pki.leaf1, certs: [pki.leaf1.cert] });
+    const run = async (primary: Uint8Array, fallback: Uint8Array) => {
+      const calls: string[] = [];
+      const fetchFn = (async (url: string) => {
+        calls.push(url);
+        return reply(url === PRIMARY ? primary : fallback);
+      }) as unknown as typeof fetch;
+      const ts = createTimestamper({ tsas: [{ url: PRIMARY }, { url: FALLBACK }], fetch: fetchFn, nonce: () => NONCE.slice(), trust, now: () => now });
+      const { POST, packs } = setup({}, { timestamp: ts });
+      return { res: await POST(post(valid)), calls, packs };
+    };
+    // primary 6 minutes behind (a backdated or broken clock): refused, the fallback's time is used
+    const a = await run(await token(now - 6 * 60_000), await token(now - 2_000));
+    expect(a.res.status).toBe(200);
+    expect(a.calls).toEqual([PRIMARY, FALLBACK]);
+    expect((await a.res.json()).tsaTime).toBe(new Date(now - 2_000).toISOString());
+    // both too far ahead: nothing is stored
+    const b = await run(await token(now + 6 * 60_000), await token(now + 10 * 60_000));
+    expect(b.res.status).toBe(503);
+    expect(b.packs.rows).toHaveLength(0);
+    // within 5 minutes either way is accepted
+    expect((await run(await token(now + 4 * 60_000), await token(now))).res.status).toBe(200);
   });
 
   it("skips FreeTSA when the global FreeTSA pace says no", async () => {
