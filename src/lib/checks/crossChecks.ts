@@ -43,7 +43,7 @@ export function crossCheckAmount(receipt: string | null, chat: string[], country
 // ---- time ----
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
-function zoneOffsetMs(utc: number, tz: string): number {
+export function zoneOffsetMs(utc: number, tz: string): number {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat("en-US", {
       timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric",
@@ -53,7 +53,7 @@ function zoneOffsetMs(utc: number, tz: string): number {
   return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(utc / 1000) * 1000;
 }
 
-function wallToUtc(y: number, mo: number, d: number, h: number, mi: number, s: number, tz: string): number {
+export function wallToUtc(y: number, mo: number, d: number, h: number, mi: number, s: number, tz: string): number {
   const wall = Date.UTC(y, mo - 1, d, h, mi, s);
   let off = zoneOffsetMs(wall, tz);
   off = zoneOffsetMs(wall - off, tz);

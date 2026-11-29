@@ -1,0 +1,108 @@
+// India playbook. Sources (research, Task 7 brief):
+//  - 1930 is the national cyber-fraud helpline. After calling 1930, register the complaint on
+//    https://cybercrime.gov.in within 24 hours using the acknowledgement number (government-hosted
+//    instruction sheet, nicdc.in).
+//  - Send a written complaint to the bank within 3 working days of the unauthorised transaction.
+//  - Portal fields per published guides: bank/wallet name, debited account or UPI ID, transaction ID / UTR,
+//    amount, date and time, suspect account/UPI/phone, how the fraud began, description. The portal needs an
+//    Indian phone OTP, so we could not walk it: the section says the names may differ slightly.
+//  - Upload limit: 5 MB (the stricter of the conflicting guides).
+import type { Playbook } from "./types";
+
+export const indiaPlaybook: Playbook = {
+  id: "in",
+  channelName: "India: 1930 helpline and cybercrime.gov.in",
+  callCard: {
+    number: "1930",
+    // Each line short, plain and speakable.
+    lines: [
+      "I was cheated of {payment.amount} at {payment.time|clock}.",
+      "The transaction ID / UTR is {payment.ref}.",
+      "I paid to {suspect.payee}.",
+      "My bank account is {victim.account}.",
+      "Please give me the acknowledgement number.",
+    ],
+  },
+  forms: [
+    {
+      id: "portal",
+      title: "National Cyber Crime Reporting Portal (cybercrime.gov.in)",
+      notes: [
+        "Check the field names on cybercrime.gov.in — they may differ slightly. The portal needs an Indian phone OTP, so we could not walk through it.",
+        "Register within 24 hours of your 1930 call, and enter the acknowledgement number the 1930 operator gave you.",
+      ],
+      steps: [
+        {
+          title: "Transaction details",
+          fields: [
+            { label: "Bank or wallet used for the payment", from: "Type the name of your bank or payment app", help: "Copy it from your payment app or receipt." },
+            { label: "Debited account number or UPI ID", from: "victim.account" },
+            { label: "Transaction ID / UTR", from: "payment.ref" },
+            { label: "Amount lost", from: "payment.amount" },
+            { label: "Date and time of transaction", from: "payment.time" },
+          ],
+        },
+        {
+          title: "Suspect details",
+          fields: [
+            { label: "Suspect account number / UPI ID", from: "{suspect.payee}" },
+            { label: "Suspect bank", from: "suspect.bank", optional: true },
+            { label: "Suspect phone number", from: "suspect.phone", optional: true },
+            { label: "Name the suspect used", from: "suspect.name", optional: true },
+          ],
+        },
+        {
+          title: "What happened",
+          fields: [
+            { label: "How the fraud began (call / WhatsApp / SMS / app)", from: "scam.type", help: "Pick the closest option on the portal." },
+            { label: "Description", from: "scam.narrative" },
+          ],
+        },
+      ],
+    },
+  ],
+  letters: [
+    {
+      id: "bank-letter",
+      title: "Complaint letter to your bank (send within 3 working days)",
+      body: [
+        "Date: {meta.today}",
+        "",
+        "To,",
+        "The Branch Manager",
+        "",
+        "Subject: Complaint about an unauthorised transaction of {payment.amount}. Request to block the beneficiary and hold the funds",
+        "",
+        "Sir / Madam,",
+        "",
+        "I am writing to report a cyber fraud on my account {victim.account}.",
+        "",
+        "On {payment.time} I was cheated of {payment.amount}. Transaction ID / UTR: {payment.ref}.",
+        "The money went to: {suspect.payee}. Beneficiary bank: {suspect.bank}.",
+        "",
+        "What happened:",
+        "{scam.narrative}",
+        "",
+        "Sequence of events:",
+        "{meta.timeline}",
+        "",
+        "I have reported this to the National Cyber Crime Helpline 1930 and will register the complaint on cybercrime.gov.in. Acknowledgement number: ______________",
+        "",
+        "I request you to: (1) block or freeze the beneficiary account, (2) hold the disputed amount, (3) start the dispute and reversal process, and (4) give me a written acknowledgement of this complaint.",
+        "",
+        "Evidence: a tamper-evident copy of my evidence is verifiable at {{verifyUrl}}",
+        "Evidence pack sealed at {{sealedAt}} (independent timestamp)",
+        "",
+        "Yours faithfully,",
+        "______________",
+      ].join("\n"),
+    },
+  ],
+  deadlines: [
+    { id: "portal-24h", label: "Register on cybercrime.gov.in with the acknowledgement number (24 hours after your 1930 call)", rule: { hours: 24 }, from: "openedAt" },
+    // Working days skip Saturday and Sunday only; public holidays are not modelled.
+    { id: "bank-3wd", label: "Written complaint to your bank (3 working days, weekends skipped, holidays not counted)", rule: { workingDays: 3 }, from: "scamAt" },
+  ],
+  uploadLimitBytes: 5 * 1024 * 1024,
+  verifyNote: "Nothing is filed for you. Call 1930 yourself, then enter these details on the portal and send the letter to your bank.",
+};
