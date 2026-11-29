@@ -3,6 +3,7 @@
 // evidence step, through the same reading code as a real upload.
 import { zoneForCountry } from "@/lib/case/clock";
 import { saveCase } from "@/lib/store/db";
+import { demoPaidAt } from "./timeline";
 import { postApi } from "@/lib/supabase/api";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
@@ -21,8 +22,6 @@ export const DEMO_FILES = {
   in: ["in-chat.zip", "in-receipt.png"],
   id: ["id-chat.zip", "id-receipt-1.png", "id-receipt-2.png"],
 } as const;
-/** The case opens as if the payment was made this long ago: the golden clock reads about 06:00. */
-export const DEMO_AGE_MS = 6 * 60_000;
 
 export async function startDemoCase(country: "in" | "id", now = new Date()): Promise<string> {
   let id: string;
@@ -53,7 +52,9 @@ export async function startDemoCase(country: "in" | "id", now = new Date()): Pro
       role: "victim",
       tz: zoneForCountry(country, "UTC", true).tz,
       openedAt: now.toISOString(),
-      scamAt: new Date(now.getTime() - DEMO_AGE_MS).toISOString(),
+      // the sample files are dated from this moment (lib/demo/timeline): paid 12 minutes ago
+      scamAt: demoPaidAt(country, now.toISOString()),
+      scamAtSource: "demo",
       isDemo: true,
       status: "evidence",
     });

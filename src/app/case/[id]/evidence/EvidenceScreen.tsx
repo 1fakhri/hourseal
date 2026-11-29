@@ -252,7 +252,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
     if (!c.isDemo || autoLoaded.current || ref.current.files.length > 0) return;
     if (new URLSearchParams(window.location.search).get("demo") !== "1") return;
     autoLoaded.current = true;
-    fetchDemoFiles(c.country).then(addAll, () => {
+    fetchDemoFiles(c.country, c.openedAt).then(addAll, () => {
       autoLoaded.current = false; // a retry (reload, remount) may try again
       fail(t.step.saveError);
     });
@@ -356,7 +356,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
         </ul>
       )}
 
-      <DropZone onFiles={addAll} compact={data.files.length > 0} demo={c.isDemo ? c.country : null} />
+      <DropZone onFiles={addAll} compact={data.files.length > 0} demo={c.isDemo ? { country: c.country, openedAt: c.openedAt } : null} />
 
       <p role="status" className="sr-only">
         {notice}
@@ -486,7 +486,7 @@ function Consent() {
   );
 }
 
-function DropZone({ onFiles, compact, demo }: { onFiles: (f: FileList | File[]) => Promise<void>; compact: boolean; demo: "in" | "id" | null }) {
+function DropZone({ onFiles, compact, demo }: { onFiles: (f: FileList | File[]) => Promise<void>; compact: boolean; demo: { country: "in" | "id"; openedAt: string } | null }) {
   const [over, setOver] = useState(false);
   const [loadingDemo, setLoadingDemo] = useState(false);
   const hydrated = useHydrated();
@@ -507,7 +507,7 @@ function DropZone({ onFiles, compact, demo }: { onFiles: (f: FileList | File[]) 
     if (!demo) return;
     setLoadingDemo(true);
     try {
-      await onFiles(await fetchDemoFiles(demo));
+      await onFiles(await fetchDemoFiles(demo.country, demo.openedAt));
     } finally {
       setLoadingDemo(false);
     }
