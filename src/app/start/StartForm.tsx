@@ -3,10 +3,10 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowClockwise, ArrowRight, CaretDown, Lock, WarningOctagon, WifiSlash } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
-import { isValidTimeZone, scamAtFromWallTime, wallTimeNow } from "@/lib/case/clock";
+import { isValidTimeZone, resolveScamTime, scamAtFromWallTime, wallTimeNow } from "@/lib/case/clock";
 import { saveCase, type LocalCase } from "@/lib/store/db";
 import { OpenCaseError, openServerCase } from "@/lib/supabase/openCase";
-import { useHydrated } from "@/components/case/hooks";
+import { useHydrated, useNow } from "@/components/case/hooks";
 import { Button } from "@/ui/Button";
 import { Field } from "@/ui/Field";
 import { cn } from "@/ui/cn";
@@ -60,7 +60,11 @@ export function StartForm() {
   const selectValue = tzSelect ?? detected;
   const tz = selectValue === OTHER ? tzOther.trim() : selectValue;
   const tzOk = isValidTimeZone(tz);
-  const timeValue = timeChoice ?? (hydrated && tzOk ? wallTimeNow(tz) : "");
+  // the default is "now", kept current by a minute ticker; what is shown is exactly what is stored
+  const tick = useNow(60_000);
+  const timeValue = timeChoice ?? (tick && tzOk ? wallTimeNow(tz, new Date(tick)) : "");
+  const resolved = !unsure && tick && tzOk && timeValue ? resolveScamTime(timeValue, tz, new Date(tick)) : null;
+  const dayId = useId();
 
   function validate(): Errors {
     const e: Errors = {};
@@ -84,7 +88,7 @@ export function StartForm() {
     setBusy(true);
     setFailed(null);
     const now = new Date();
-    const scamAt = unsure ? undefined : timeChoice === null ? now.toISOString() : scamAtFromWallTime(timeChoice, tz, now)!;
+    const scamAt = unsure || !timeValue ? undefined : (scamAtFromWallTime(timeValue, tz, now) ?? undefined);
 
     let id: string;
     try {
@@ -155,31 +159,39 @@ export function StartForm() {
 
       <Field label={s.when.label} help={s.when.help} error={errors.time}>
         {(p) => (
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-6">
-            <input
-              {...p}
-              ref={timeRef}
-              type="time"
-              value={unsure ? "" : timeValue}
-              disabled={unsure || !hydrated}
-              onChange={(e) => {
-                setTime(e.target.value);
-                setErrors((x) => ({ ...x, time: undefined }));
-              }}
-              className={cn(controlCls, "mono sm:w-44")}
-            />
-            <label className="inline-flex min-h-12 cursor-pointer items-center gap-3 text-ink">
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-6">
               <input
-                type="checkbox"
-                checked={unsure}
+                {...p}
+                aria-describedby={[p["aria-describedby"], resolved ? dayId : ""].filter(Boolean).join(" ") || undefined}
+                ref={timeRef}
+                type="time"
+                value={unsure ? "" : timeValue}
+                disabled={unsure || !hydrated}
                 onChange={(e) => {
-                  setUnsure(e.target.checked);
+                  setTime(e.target.value);
                   setErrors((x) => ({ ...x, time: undefined }));
                 }}
-                className="size-6 shrink-0 cursor-pointer accent-[var(--accent-ink)]"
+                className={cn(controlCls, "mono sm:w-44")}
               />
-              {s.when.unsure}
-            </label>
+              <label className="inline-flex min-h-12 cursor-pointer items-center gap-3 text-ink">
+                <input
+                  type="checkbox"
+                  checked={unsure}
+                  onChange={(e) => {
+                    setUnsure(e.target.checked);
+                    setErrors((x) => ({ ...x, time: undefined }));
+                  }}
+                  className="size-6 shrink-0 cursor-pointer accent-[var(--accent-ink)]"
+                />
+                {s.when.unsure}
+              </label>
+            </div>
+            {resolved && (
+              <p id={dayId} className="text-small font-medium text-ink">
+                {resolved.label}
+              </p>
+            )}
           </div>
         )}
       </Field>

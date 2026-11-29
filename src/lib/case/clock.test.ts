@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatElapsed, scamAtFromWallTime, wallTimeNow } from "./clock";
+import { formatElapsed, resolveScamTime, scamAtFromWallTime, wallTimeNow } from "./clock";
 
 describe("formatElapsed", () => {
   it("mm:ss under an hour", () => {
@@ -30,11 +30,33 @@ describe("scam time", () => {
   it("a time earlier today is today", () => {
     expect(scamAtFromWallTime("21:05", "Asia/Kolkata", now)).toBe("2026-11-29T15:35:00.000Z");
   });
-  it("a time later than now means yesterday", () => {
-    expect(scamAtFromWallTime("23:30", "Asia/Kolkata", now)).toBe("2026-11-28T18:00:00.000Z");
+  it("a time more than 2 h later than now means yesterday", () => {
+    expect(scamAtFromWallTime("23:45", "Asia/Kolkata", now)).toBe("2026-11-28T18:15:00.000Z");
+  });
+  it("a rounded-up time (up to 2 h ahead) is today, clamped to now", () => {
+    expect(scamAtFromWallTime("21:45", "Asia/Kolkata", now)).toBe(now.toISOString());
+    expect(scamAtFromWallTime("23:41", "Asia/Kolkata", now)).toBe(now.toISOString());
   });
   it("rejects malformed input", () => {
     expect(scamAtFromWallTime("25:00", "Asia/Kolkata", now)).toBeNull();
     expect(scamAtFromWallTime("", "Asia/Kolkata", now)).toBeNull();
+  });
+});
+
+describe("resolveScamTime (the day shown under the input)", () => {
+  const now = new Date("2026-11-29T16:11:00Z"); // 21:41 in Kolkata
+  it("today", () => {
+    expect(resolveScamTime("21:40", "Asia/Kolkata", now)).toEqual({ iso: "2026-11-29T16:10:00.000Z", day: "today", label: "Today, 9:40 PM" });
+  });
+  it("a rounded-up time reads as today, at the time now", () => {
+    expect(resolveScamTime("21:45", "Asia/Kolkata", now)).toEqual({ iso: now.toISOString(), day: "today", label: "Today, 9:41 PM" });
+  });
+  it("yesterday", () => {
+    expect(resolveScamTime("23:50", "Asia/Kolkata", now)?.label).toBe("Yesterday, 11:50 PM");
+    expect(resolveScamTime("23:50", "Asia/Kolkata", now)?.day).toBe("yesterday");
+    expect(resolveScamTime("23:30", "Asia/Kolkata", now)?.day).toBe("today"); // 1 h 49 min ahead: rounded up
+  });
+  it("null for a malformed time", () => {
+    expect(resolveScamTime("9:7", "Asia/Kolkata", now)).toBeNull();
   });
 });

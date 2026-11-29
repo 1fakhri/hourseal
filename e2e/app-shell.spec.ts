@@ -3,7 +3,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { deadline } from "../src/lib/playbooks/deadlines";
-import { admin, cleanupCases, hasSupabaseEnv, localCase, openCase } from "./helpers/cases";
+import { wallTimeNow } from "../src/lib/case/clock";
+import { admin, awaitOpenedCase, cleanupCases, hasSupabaseEnv, localCase, openCase, shareSession } from "./helpers/cases";
 import { contrastFailures } from "./helpers/contrast";
 
 test.afterAll(async () => {
@@ -22,11 +23,28 @@ test("landing renders and primary CTA goes to /start", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
+test.describe("landing still", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  test("the hero still matches the product: receipt value, checker reason, user confirmation, fixture values", async ({ page }) => {
+    await page.goto("/");
+    const still = page.getByRole("img", { name: /Example of the check screen/ });
+    await expect(still).toBeVisible();
+    await expect(still.getByText("The receipt says ₹49,999; the chat says ₹50,000")).toBeVisible();
+    await expect(still.getByText("₹49,999.00")).toHaveCount(2); // the receipt crop and the field value
+    await expect(still.getByText("₹50,000", { exact: true })).toBeVisible(); // the chat, as the other source
+    await expect(still.getByText("Confirmed by you")).toBeVisible();
+    await expect(still.getByText("Matches the screenshot")).toHaveCount(0);
+    await expect(still.getByText("Rohan Verma")).toBeVisible();
+    await expect(still.getByText("418297365012")).toHaveCount(2);
+    await expect(still.getByText("[UPI-1]")).toBeVisible();
+  });
+});
+
 test.describe("with Supabase", () => {
   test.skip(!hasSupabaseEnv, "needs the dev Supabase env (.env.local)");
 
   test("start → open my case creates an anonymous session, a cases row and a local case, and lands on /case/[id]", async ({ page }) => {
-    const id = await openCase(page, "India", "I'm helping someone");
+    const id = await openCase(page, "India", "I'm helping someone", { fresh: true }); // the real sign-in path
     const { data: row } = await admin().from("cases").select("id, owner, country, is_demo").eq("id", id).single();
     expect(row).toMatchObject({ id, country: "in", is_demo: false });
     const { data: u } = await admin().auth.admin.getUserById(row!.owner as string);
@@ -37,6 +55,43 @@ test.describe("with Supabase", () => {
     expect(Number.isNaN(Date.parse(local!.openedAt as string))).toBe(false);
     // the scam time defaults to "now": within a couple of minutes of opening
     expect(Math.abs(Date.parse(local!.scamAt as string) - Date.parse(local!.openedAt as string))).toBeLessThan(120_000);
+  });
+
+  test("start stores exactly the scam time shown, and the default keeps up with the clock", async ({ page }) => {
+    await shareSession(page);
+    await page.clock.install();
+    await page.goto("/start");
+    await expect(page.getByRole("button", { name: "Open my case" })).toBeEnabled({ timeout: 20_000 });
+    const time = page.getByLabel("When did you pay the scammer?");
+    const before = await time.inputValue();
+    await page.clock.fastForward("03:00");
+    await expect(time).not.toHaveValue(before);
+    const shown = await time.inputValue();
+    await expect(page.getByText(/^Today, \d{1,2}:\d{2} (AM|PM)$/)).toBeVisible();
+    await page.locator("label").filter({ has: page.getByText("India", { exact: true }) }).click();
+    await page.getByRole("button", { name: "Open my case" }).click();
+    const id = await awaitOpenedCase(page);
+    const local = (await localCase(page, id))!;
+    expect(wallTimeNow(local.tz as string, new Date(local.scamAt as string))).toBe(shown);
+  });
+
+  test("a rounded-up scam time (a little ahead of now) is today, not yesterday", async ({ page }) => {
+    await shareSession(page);
+    await page.goto("/start");
+    await expect(page.getByRole("button", { name: "Open my case" })).toBeEnabled({ timeout: 20_000 });
+    const tz = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+    const ahead = wallTimeNow(tz, new Date(Date.now() + 30 * 60_000));
+    test.skip(ahead < wallTimeNow(tz), "crosses midnight");
+    await page.getByLabel("When did you pay the scammer?").fill(ahead);
+    await expect(page.getByText(/^Today, /)).toBeVisible();
+    await expect(page.getByText(/^Yesterday, /)).toHaveCount(0);
+    await page.locator("label").filter({ has: page.getByText("India", { exact: true }) }).click();
+    await page.getByRole("button", { name: "Open my case" }).click();
+    const id = await awaitOpenedCase(page);
+    const local = (await localCase(page, id))!;
+    // clamped to the moment the case was opened: the clock starts near zero, not at ~24 h
+    expect(Math.abs(Date.parse(local.scamAt as string) - Date.parse(local.openedAt as string))).toBeLessThan(5_000);
+    await expect(page.getByRole("timer")).toHaveText(/^00:\d{2}$/);
   });
 
   test('case home shows the clock and the India 1930 panel; "I\'ve called 1930" hides it and persists calledAt', async ({ page }) => {
@@ -72,6 +127,7 @@ test.describe("with Supabase", () => {
     const id = await openCase(page, "India");
     const local = (await localCase(page, id))!;
     await page.goto("/cases");
+    await expect(page.getByText("Your files and answers are only on this phone.")).toBeVisible();
     const item = page.getByRole("article", { name: /India · 1930/ });
     await expect(item).toBeVisible();
     const hoursLeft = Math.floor((Date.parse(local.openedAt as string) + 24 * 3600_000 - Date.now()) / 3600_000);

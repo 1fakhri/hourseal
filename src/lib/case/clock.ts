@@ -1,3 +1,4 @@
+import { fmt, t } from "@/i18n";
 import { wallToUtc, zoneOffsetMs } from "@/lib/checks/crossChecks";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -21,23 +22,43 @@ export function wallTimeNow(tz: string, now: Date = new Date()): string {
   return `${pad(wall.getUTCHours())}:${pad(wall.getUTCMinutes())}`;
 }
 
+/** How far ahead of now an entered time may be and still mean "today" (people round up: "about 9:45"). */
+const ROUND_UP_MS = 2 * 3600_000;
+
 /**
- * The scam time as an ISO instant from an "HH:MM" wall time in `tz`: today, or yesterday when that time
- * has not happened yet today (a payment can't be in the future). null when the input isn't a time.
+ * Resolves an "HH:MM" wall time in `tz` to the payment instant and the day it falls on. A time up to 2 h
+ * ahead of now is today, clamped to now (a payment can't be in the future); further ahead means yesterday.
+ * null when the input isn't a time.
  */
-export function scamAtFromWallTime(hhmm: string, tz: string, now: Date = new Date()): string | null {
+export function resolveScamTime(
+  hhmm: string,
+  tz: string,
+  now: Date = new Date(),
+): { iso: string; day: "today" | "yesterday"; label: string } | null {
   const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
   if (!m) return null;
   const [h, mi] = [Number(m[1]), Number(m[2])];
   if (h > 23 || mi > 59) return null;
   const wall = new Date(now.getTime() + zoneOffsetMs(now.getTime(), tz));
   const [y, mo, d] = [wall.getUTCFullYear(), wall.getUTCMonth() + 1, wall.getUTCDate()];
-  let at = wallToUtc(y, mo, d, h, mi, 0, tz);
-  if (at > now.getTime() + 60_000) {
+  const today = wallToUtc(y, mo, d, h, mi, 0, tz);
+  let at: number;
+  let day: "today" | "yesterday";
+  if (today - now.getTime() > ROUND_UP_MS) {
     const prev = new Date(Date.UTC(y, mo - 1, d - 1));
     at = wallToUtc(prev.getUTCFullYear(), prev.getUTCMonth() + 1, prev.getUTCDate(), h, mi, 0, tz);
+    day = "yesterday";
+  } else {
+    at = Math.min(today, now.getTime());
+    day = "today";
   }
-  return new Date(at).toISOString();
+  const iso = new Date(at).toISOString();
+  return { iso, day, label: fmt(day === "today" ? t.start.when.today : t.start.when.yesterday, { time: formatCaseTime(iso, tz) }) };
+}
+
+/** The payment instant for an "HH:MM" wall time in `tz` (see resolveScamTime). */
+export function scamAtFromWallTime(hhmm: string, tz: string, now: Date = new Date()): string | null {
+  return resolveScamTime(hhmm, tz, now)?.iso ?? null;
 }
 
 /** A time zone name the browser understands. */
