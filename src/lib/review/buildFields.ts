@@ -196,9 +196,9 @@ export function buildReviewFields(
   const recSrc = (f: RF): ReviewSource => ({ kind: "receipt", fileId, ...(f.bbox ? { bbox: f.bbox } : {}) });
   const lowOcr = (f: RF): CheckResult | null =>
     f.lookalike
-      ? { status: "needs-check", reason: "We weren't sure we read the ₹ sign correctly — check the screenshot." }
+      ? { status: "needs-check", reason: "We weren't sure we read the ₹ sign correctly. Check the screenshot." }
       : f.conf !== undefined && f.conf <= LOW_CONF
-        ? { status: "needs-check", reason: "The receipt text was hard to read — check the screenshot." }
+        ? { status: "needs-check", reason: "The receipt text was hard to read. Check the screenshot." }
         : null;
   const withOcr = (check: CheckResult, f: RF) => {
     const o = lowOcr(f);
@@ -398,7 +398,7 @@ export function buildReviewFields(
     const names = x.droppedFields.map((k) => RECEIPT_LABELS[k]).join(", ");
     add("receipt.dropped", names, { kind: "receipt", fileId }, {
       status: "needs-check",
-      reason: `${names} — not sent to AI`,
+      reason: `${names}: not sent to AI`,
     });
   }
 

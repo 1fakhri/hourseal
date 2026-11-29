@@ -129,5 +129,24 @@ export function caseMetaOf(c: LocalCase, extraction: ExtractionSlot | undefined,
   };
 }
 
-export const verifyUrlOf = (slug: string) =>
-  `${typeof window === "undefined" ? "https://goldenhour-help.vercel.app" : window.location.origin}/verify/${slug}`;
+/**
+ * The public origin verify links are built from: NEXT_PUBLIC_SITE_URL when set, else the Vercel production domain
+ * (so a preview deploy still links to production), else this page's own origin (local development stays local).
+ * Never localhost on a deployed build.
+ */
+export function siteOrigin(): string {
+  const site = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, "");
+  if (site) return site;
+  const prod = process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (prod) return `https://${prod}`;
+  return typeof window === "undefined" ? "https://goldenhour-help.vercel.app" : window.location.origin;
+}
+
+export const verifyUrlOf = (slug: string) => `${siteOrigin()}/verify/${slug}`;
+
+/** "goldenhour-help.vercel.app/verify/HN_S_v…": the link as shown next to its Copy button (the full link is copied). */
+export function shortVerifyUrl(url: string): string {
+  const m = /^https?:\/\/([^/]+)\/verify\/(.+)$/.exec(url);
+  if (!m) return url.replace(/^https?:\/\//, "");
+  return `${m[1]}/verify/${m[2].length > 8 ? `${m[2].slice(0, 6)}…` : m[2]}`;
+}

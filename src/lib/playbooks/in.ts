@@ -4,8 +4,8 @@
 //    instruction sheet, nicdc.in).
 //  - Send a written complaint to the bank within 3 working days of the unauthorised transaction.
 //  - Portal fields per published guides: bank/wallet name, debited account or UPI ID, transaction ID / UTR,
-//    amount, date and time, suspect account/UPI/phone, how the fraud began, description. The portal needs an
-//    Indian phone OTP, so we could not walk it: the section says the names may differ slightly.
+//    amount, date and time, suspect account/UPI/phone, how the fraud began, description. The portal sends a one-time
+//    code to an Indian phone, so the field names were taken from the guides: the section says they may differ slightly.
 //  - Upload limit: 5 MB (the stricter of the conflicting guides).
 import type { Playbook } from "./types";
 
@@ -29,7 +29,7 @@ export const indiaPlaybook: Playbook = {
       id: "portal",
       title: "National Cyber Crime Reporting Portal (cybercrime.gov.in)",
       notes: [
-        "Check the field names on cybercrime.gov.in — they may differ slightly. The portal needs an Indian phone OTP, so we could not walk through it.",
+        "The field names on cybercrime.gov.in may differ slightly from ours. The portal will text a code to your phone; have it nearby.",
         "Register within 24 hours of your 1930 call, and enter the acknowledgement number the 1930 operator gave you.",
       ],
       steps: [
@@ -83,7 +83,7 @@ export const indiaPlaybook: Playbook = {
         "",
         "I was cheated of {payments.total} in total. The payments were:",
         "{payments.list}",
-        "Beneficiary bank: {suspect.bank*}.",
+        "Beneficiary bank: {suspect.bank*|omit}.",
         "",
         "What happened:",
         "{scam.narrative}",
@@ -101,18 +101,20 @@ export const indiaPlaybook: Playbook = {
         "Yours faithfully,",
         "______________",
       ].join("\n"),
+      fillIns: ["the acknowledgement number from your 1930 call", "your name and signature"],
     },
   ],
   deadlines: [
     {
       id: "portal-24h",
-      label: "Register on cybercrime.gov.in with the acknowledgement number (within 24 hours of your 1930 call)",
-      labelFallback: "Register on cybercrime.gov.in within 24 hours (call 1930 first)",
+      label: "Register on cybercrime.gov.in with the acknowledgement number, within 24 hours of your 1930 call",
+      labelFallback: "Register on cybercrime.gov.in within 24 hours of your 1930 call",
       rule: { hours: 24 },
       from: "calledAt",
     },
-    // Working days skip Saturday and Sunday only; public holidays are not modelled.
-    { id: "bank-3wd", label: "Written complaint to your bank (3 working days, weekends skipped, holidays not counted)", rule: { workingDays: 3 }, from: "scamAt" },
+    // Working days skip Saturday and Sunday only; public holidays are not modelled, so the date shown is never later
+    // than the real one.
+    { id: "bank-3wd", label: "Send the complaint letter to your bank within 3 working days (weekends and public holidays don't count)", rule: { workingDays: 3 }, from: "scamAt" },
   ],
   uploadLimitBytes: 5 * 1024 * 1024,
   verifyNote: "Nothing is filed for you. Call 1930 yourself, then enter these details on the portal and send the letter to your bank.",

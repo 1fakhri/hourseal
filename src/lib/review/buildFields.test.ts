@@ -219,7 +219,7 @@ describe("buildReviewFields", () => {
     const fs = buildReviewFields(base({ droppedFields: ["ref", "account"] }), receipt(), map, opts);
     const d = get(fs, "receipt.dropped");
     expect(d.value).toBe("Reference number, Account number");
-    expect(d.reason).toBe("Reference number, Account number — not sent to AI");
+    expect(d.reason).toBe("Reference number, Account number: not sent to AI");
     const t = get(fs, "scam.type");
     expect(t.value).toBe("Digital arrest");
     expect(t.code).toBe("digital_arrest");

@@ -57,6 +57,40 @@ export function resolveScamTime(
   return { iso, day, label: fmt(day === "today" ? t.start.when.today : t.start.when.yesterday, { time: formatCaseTime(iso, tz) }) };
 }
 
+export type PaidDay = "today" | "yesterday" | "earlier";
+export type PaidInput = { day: PaidDay; time: string; date?: string };
+
+/**
+ * The payment instant from the start page's "When did you pay?": earlier today, yesterday, or a date ("YYYY-MM-DD")
+ * and a time ("HH:MM"), in `tz`. A time up to 2 h ahead of now is clamped to now (people round up); later than that
+ * is an error the user fixes, never silently another day.
+ */
+export function resolvePaidAt(input: PaidInput, tz: string, now: Date = new Date()): { iso: string; label: string } | { error: "time" | "date" | "future" } {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(input.time.trim());
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return { error: "time" };
+  const [h, mi] = [Number(m[1]), Number(m[2])];
+  const wall = new Date(now.getTime() + zoneOffsetMs(now.getTime(), tz));
+  let [y, mo, d] = [wall.getUTCFullYear(), wall.getUTCMonth() + 1, wall.getUTCDate()];
+  if (input.day === "yesterday") {
+    const prev = new Date(Date.UTC(y, mo - 1, d - 1));
+    [y, mo, d] = [prev.getUTCFullYear(), prev.getUTCMonth() + 1, prev.getUTCDate()];
+  } else if (input.day === "earlier") {
+    const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input.date?.trim() ?? "");
+    if (!dm) return { error: "date" };
+    [y, mo, d] = [Number(dm[1]), Number(dm[2]), Number(dm[3])];
+  }
+  const at = wallToUtc(y, mo, d, h, mi, 0, tz);
+  if (at - now.getTime() > ROUND_UP_MS) return { error: "future" };
+  const iso = new Date(Math.min(at, now.getTime())).toISOString();
+  const label =
+    input.day === "today"
+      ? fmt(t.start.when.today, { time: formatCaseTime(iso, tz) })
+      : input.day === "yesterday"
+        ? fmt(t.start.when.yesterday, { time: formatCaseTime(iso, tz) })
+        : formatCaseTime(iso, tz, true);
+  return { iso, label };
+}
+
 /** The payment instant for an "HH:MM" wall time in `tz` (see resolveScamTime). */
 export function scamAtFromWallTime(hhmm: string, tz: string, now: Date = new Date()): string | null {
   return resolveScamTime(hhmm, tz, now)?.iso ?? null;

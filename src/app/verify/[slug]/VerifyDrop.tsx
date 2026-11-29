@@ -271,7 +271,7 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
               <p className="text-small">
                 {stamp.state === "checking"
                   ? "Waiting for the timestamp check to finish."
-                  : "Not confirmed — the timestamp could not be verified."}
+                  : "Not confirmed: the timestamp could not be verified."}
               </p>
             )}
           </div>
@@ -327,7 +327,7 @@ function TimestampPanel({ pack, stamp }: { pack: PublicPack; stamp: Stamp }) {
             <dd className="font-medium">
               {stamp.state === "ok" ? (
                 <>
-                  <span data-testid="tsa-name">{stamp.authority} — an independent timestamp authority</span>
+                  <span data-testid="tsa-name">{stamp.authority}, an independent timestamp authority</span>
                   <span data-testid="tsa-cn" className="block text-caption font-normal text-ink-muted">
                     {stamp.tsa}
                   </span>
@@ -379,15 +379,15 @@ function ResultRow({ row, stamp }: { row: Row; stamp: Stamp }) {
           </span>
         </span>
         {!v && !row.unreadable && <StatusBadge status="info" label="Checking" />}
-        {row.unreadable && <StatusBadge status="needs-check" label="Couldn't read this file — try again" />}
+        {row.unreadable && <StatusBadge status="needs-check" label="Couldn't read this file. Try again." />}
         {v?.status === "unchanged" && sealOk && <StatusBadge status="ok" label="Unchanged since sealing" />}
         {v?.status === "unchanged" && !sealOk && (
           <StatusBadge
             status="needs-check"
             label={
               stamp.state === "failed"
-                ? "Matches the listed fingerprint — but the seal itself is not confirmed"
-                : "Matches the listed fingerprint — still checking the seal"
+                ? "Matches the listed fingerprint, but the seal itself is not confirmed"
+                : "Matches the listed fingerprint. Still checking the seal."
             }
           />
         )}

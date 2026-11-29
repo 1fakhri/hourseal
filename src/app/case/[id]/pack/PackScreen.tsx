@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowClockwise, ArrowSquareOut, CheckCircle, DownloadSimple, FileText, Plus, SealCheck, XCircle } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
-import { caseMetaOf, currentPack, verifyUrlOf, type CaseData, type PackRecord } from "@/lib/case/data";
+import { caseMetaOf, currentPack, shortVerifyUrl, verifyUrlOf, type CaseData, type PackRecord } from "@/lib/case/data";
 import { formatWhen, humanSize } from "@/lib/case/format";
 import { buildManifest, ManifestError, type Manifest } from "@/lib/pack/manifest";
 import { indiaPlaybook } from "@/lib/playbooks/in";
@@ -307,9 +307,6 @@ function Certificate({ c, data, pack, justSealed = false }: { c: LocalCase; data
               <DownloadSimple size={20} aria-hidden="true" />
               {pdf.state === "building" ? k.building : k.download}
             </Button>
-            <CopyButton value={url} label={k.copyLink} copiedText={k.linkCopied} className="min-h-14 justify-center">
-              {k.copyLink}
-            </CopyButton>
             <a
               href={url}
               target="_blank"
@@ -326,9 +323,17 @@ function Certificate({ c, data, pack, justSealed = false }: { c: LocalCase; data
               {k.errors.pdf}
             </p>
           )}
-          <p className="text-small text-ink-secondary">
-            {k.linkLabel}: <span className="font-mono text-caption [overflow-wrap:anywhere]">{url}</span>
-          </p>
+          <div className="flex flex-col gap-2 rounded-control border border-line bg-subtle/60 p-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="flex min-w-0 flex-col text-small">
+              <span className="text-ink-secondary">{k.linkLabel}</span>
+              <span data-testid="pack-verify-link" title={url} className="truncate font-mono text-ink">
+                {shortVerifyUrl(url)}
+              </span>
+            </p>
+            <CopyButton value={url} label={k.copyLink} copiedText={k.linkCopied} className="justify-center">
+              {k.copyLink}
+            </CopyButton>
+          </div>
         </div>
       </section>
 
@@ -353,7 +358,7 @@ function Certificate({ c, data, pack, justSealed = false }: { c: LocalCase; data
         </div>
       </Panel>
 
-      <p className="text-ink-secondary">{k.next}</p>
+      <p className="text-ink-secondary">{k.next[c.country]}</p>
 
       <div className="flex flex-col gap-2">
         <ButtonLink href={`/case/${c.id}/evidence`} variant="ghost" className="self-start px-3">

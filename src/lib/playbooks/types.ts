@@ -11,9 +11,17 @@ import type { CountryCode } from "@/lib/checks/crossChecks";
  */
 export type Template = string;
 
+/** Instruction text per role: the UI says "you" to the victim and "they" to someone helping. */
+export type RoleText = { victim: string; family: string };
+
 export type FormField = {
   label: string;
-  from: FieldKey | Template;
+  /** a value to copy: a field key or a template. Absent for a "Do this" row. */
+  from?: FieldKey | Template;
+  /** a "Do this" row: an instruction for the user, never a value to copy into the form */
+  do?: RoleText;
+  /** the same text in every per-account form: the forms after the first point back to Form 1 */
+  shared?: boolean;
   help?: string;
   optional?: boolean;
   expand?: boolean; // `from` is a FieldKey: render one field per value (each gets its own copy button)
@@ -33,7 +41,9 @@ export type Playbook = {
   channelName: string;
   callCard?: { number: "1930"; lines: Template[] };
   forms: FormDef[];
-  letters: Array<{ id: string; title: string; body: Template }>;
+  /** lang: the document's language (the chronology for the Indonesian police is written in Indonesian). fillIns: blanks
+   * the user always completes by hand (an acknowledgement number, a signature), listed above the letter. */
+  letters: Array<{ id: string; title: string; body: Template; lang?: "en" | "id"; fillIns?: string[] }>;
   deadlines: Array<{
     id: string;
     label: string;
@@ -57,7 +67,17 @@ export type CaseMeta = {
 };
 
 export type RenderedLine = { text: string; missing: boolean; note?: string };
-export type RenderedField = { label: string; value: string; missing: boolean; help?: string; note?: string; optional?: boolean };
+/** kind "do": an instruction row (no copy button). sameAs: the same text as that form ("Form 1"). A missing value is "". */
+export type RenderedField = {
+  label: string;
+  value: string;
+  missing: boolean;
+  help?: string;
+  note?: string;
+  optional?: boolean;
+  kind?: "do";
+  sameAs?: string;
+};
 export type RenderedForm = {
   id: string;
   title: string;
@@ -69,8 +89,11 @@ export type RenderedPlaybook = {
   channelName: string;
   callCard?: { number: "1930"; lines: RenderedLine[] };
   forms: RenderedForm[];
-  letters: Array<{ id: string; title: string; text: string; missing: boolean }>;
-  deadlines: Array<{ id: string; label: string; due: string; approx?: boolean }>; // due is an ISO instant
+  /** text: the document, with a blank (BLANK) for anything not known, never a UI string; needs: what the user must
+   * fill in or check, shown above it */
+  letters: Array<{ id: string; title: string; text: string; missing: boolean; needs: string[]; lang: "en" | "id" }>;
+  /** due is an ISO instant; pending: it has not started yet (24 h from a 1930 call still to come) */
+  deadlines: Array<{ id: string; label: string; due: string; approx?: boolean; pending?: true }>;
   uploadLimitBytes: number;
   verifyNote: string;
 };

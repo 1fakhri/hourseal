@@ -1,29 +1,51 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { NOT_FOUND } from "@/lib/playbooks/render";
-import { FormSteps } from "./FormSteps";
+import type { RenderedField } from "@/lib/playbooks/types";
+import { FormSteps, Letter } from "./FormSteps";
 
-const form = (optional: boolean) => ({
-  id: "portal",
-  title: "Portal",
-  steps: [{ title: "Suspect details", fields: [{ label: "Suspect bank", value: NOT_FOUND, missing: true, ...(optional ? { optional: true } : {}) }] }],
-});
+const form = (f: RenderedField) => ({ id: "portal", title: "Portal", steps: [{ title: "Suspect details", fields: [f] }] });
 
 describe("FormSteps", () => {
-  it("tints a missing required value and asks the user to check the receipt", () => {
-    render(<FormSteps form={form(false)} />);
-    const row = screen.getByText("Suspect bank").closest("li")!;
+  it("tints a missing required value and says what to do, with nothing to copy", () => {
+    render(<FormSteps form={form({ label: "Transaction ID / UTR", value: "", missing: true })} />);
+    const row = screen.getByText("Transaction ID / UTR").closest("li")!;
     expect(row).toHaveAttribute("data-missing", "required");
     expect(row.className).toMatch(/bg-check-wash/);
-    expect(screen.getByText("Not found — check your receipt")).toBeInTheDocument();
+    expect(screen.getByText("We didn't find this. Look for it on your receipt or in your banking app.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Copy/ })).toBeNull();
   });
 
-  it("an optional value that is not there is not flagged (a UPI-only case has no suspect bank)", () => {
-    render(<FormSteps form={form(true)} />);
+  it("an optional value that is not there says to leave it blank (a UPI-only case has no suspect bank)", () => {
+    render(<FormSteps form={form({ label: "Suspect bank", value: "", missing: true, optional: true })} />);
     const row = screen.getByText("Suspect bank").closest("li")!;
     expect(row).toHaveAttribute("data-missing", "optional");
     expect(row.className).not.toMatch(/bg-check-wash/);
-    expect(screen.getByText("Not on your receipt or chat — leave it empty")).toBeInTheDocument();
+    expect(screen.getByText("Leave blank if you don't know.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Copy/ })).toBeNull();
+  });
+
+  it("an instruction is a Do-this row with no Copy button", () => {
+    render(<FormSteps form={form({ label: "Scan KTP / identitas (ID scan)", value: "Upload a scan of your KTP (ID card), under 1 MB.", missing: false, kind: "do" })} />);
+    const row = screen.getByText("Scan KTP / identitas (ID scan)").closest("li")!;
+    expect(row).toHaveAttribute("data-kind", "do");
+    expect(screen.getByText("Do this")).toBeInTheDocument();
+    expect(screen.getByText("Upload a scan of your KTP (ID card), under 1 MB.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Copy/ })).toBeNull();
+  });
+
+  it("a shared text in a later form points back to Form 1 and still copies", () => {
+    render(<FormSteps form={form({ label: "Kronologi Kejadian", value: "20 Nov 2026, 9:14 PM: I asked about my card.", missing: false, sameAs: "Form 1" })} />);
+    expect(screen.getByText("Same as in Form 1.")).toBeInTheDocument();
+    expect(screen.queryByText("20 Nov 2026, 9:14 PM: I asked about my card.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy Kronologi Kejadian" })).toBeInTheDocument();
+  });
+});
+
+describe("Letter", () => {
+  it("lists what needs the user above the letter and offers a PDF", () => {
+    render(<Letter id="bank-letter" title="Complaint letter" text={"Acknowledgement number: ______________"} note="" needs={["your account number", "your name and signature"]} file="bank-letter" lang="en" />);
+    expect(screen.getByText("Needs you before you send it")).toBeInTheDocument();
+    expect(screen.getByText("your account number")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download Complaint letter as a PDF" })).toBeInTheDocument();
   });
 });

@@ -4,7 +4,7 @@ const MAX_SIDE = 3000; // never keep more pixels than a form upload needs
 // Legibility floors: a receipt that is too small or too blurry is useless as evidence, so we stop and say so.
 const QUALITIES = [0.85, 0.72, 0.6];
 const MIN_LONG_SIDE = 1200; // px
-export const TOO_LARGE_MESSAGE = "This image is too large to upload to IASC — crop it";
+export const TOO_LARGE_MESSAGE = "This image is too large to upload to IASC. Crop it";
 
 function toBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
   return new Promise((resolve, reject) =>

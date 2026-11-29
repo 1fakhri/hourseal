@@ -1,9 +1,10 @@
 "use client";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowClockwise, ArrowRight, CaretDown, Lock, WarningOctagon, WifiSlash } from "@phosphor-icons/react/dist/ssr";
+import { ArrowClockwise, ArrowRight, CaretDown, GlobeHemisphereEast, Lock, WarningOctagon, WifiSlash } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
-import { isValidTimeZone, resolveScamTime, scamAtFromWallTime, wallTimeNow, zoneForCountry } from "@/lib/case/clock";
+import { isValidTimeZone, resolvePaidAt, wallTimeNow, zoneForCountry, type PaidDay } from "@/lib/case/clock";
+import { zoneOffsetMs } from "@/lib/checks/crossChecks";
 import { saveCase, type LocalCase } from "@/lib/store/db";
 import { OpenCaseError, openServerCase } from "@/lib/supabase/openCase";
 import { useHydrated, useNow } from "@/components/case/hooks";
@@ -50,6 +51,9 @@ export function StartForm() {
   const [tzSelect, setTzSelect] = useState<string | null>(null); // null: the detected zone
   const [tzOther, setTzOther] = useState("");
   const [timeChoice, setTime] = useState<string | null>(null); // null: "now"
+  const [day, setDay] = useState<PaidDay>("today");
+  const [date, setDate] = useState("");
+  const [tzOpen, setTzOpen] = useState(false);
   const [unsure, setUnsure] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
@@ -66,14 +70,20 @@ export function StartForm() {
   // the default is "now", kept current by a minute ticker; what is shown is exactly what is stored
   const tick = useNow(60_000);
   const timeValue = timeChoice ?? (tick && tzOk ? wallTimeNow(tz, new Date(tick)) : "");
-  const resolved = !unsure && tick && tzOk && timeValue ? resolveScamTime(timeValue, tz, new Date(tick)) : null;
+  const paid = !unsure && tick && tzOk && timeValue ? resolvePaidAt({ day, time: timeValue, date }, tz, new Date(tick)) : null;
+  const resolved = paid && "iso" in paid ? paid : null;
   const dayId = useId();
+  // the user said when: their own time (or day), not the default "now"
+  const userSetTime = timeChoice !== null || day !== "today";
 
   function validate(): Errors {
     const e: Errors = {};
     if (!country) e.country = s.country.error;
     if (!tzOk) e.tz = s.tz.otherError;
-    if (!unsure && timeChoice !== null && tzOk && !scamAtFromWallTime(timeChoice, tz)) e.time = s.when.error;
+    if (!unsure && tzOk && timeValue) {
+      const r = resolvePaidAt({ day, time: timeValue, date }, tz);
+      if ("error" in r) e.time = s.when.errors[r.error];
+    }
     return e;
   }
 
@@ -85,13 +95,17 @@ export function StartForm() {
     if (e.country || e.tz || e.time) {
       if (e.country) document.getElementById("country-in")?.focus();
       else if (e.time) timeRef.current?.focus();
-      else otherRef.current?.focus();
+      else {
+        setTzOpen(true);
+        otherRef.current?.focus();
+      }
       return;
     }
     setBusy(true);
     setFailed(null);
     const now = new Date();
-    const scamAt = unsure || !timeValue ? undefined : (scamAtFromWallTime(timeValue, tz, now) ?? undefined);
+    const r = unsure || !timeValue ? null : resolvePaidAt({ day, time: timeValue, date }, tz, now);
+    const scamAt = r && "iso" in r ? r.iso : undefined;
 
     let id: string;
     try {
@@ -110,7 +124,7 @@ export function StartForm() {
         role,
         tz,
         openedAt: now.toISOString(),
-        ...(scamAt ? { scamAt } : {}),
+        ...(scamAt ? { scamAt, scamAtSource: userSetTime ? ("user" as const) : ("default" as const) } : {}),
         isDemo: false,
         status: "evidence",
       });
@@ -139,7 +153,6 @@ export function StartForm() {
             }}
             title={s.country[c].name}
             desc={s.country[c].channel}
-            mark={c.toUpperCase()}
             invalid={Boolean(errors.country)}
             describedBy={errors.country ? "country-error" : undefined}
           />
@@ -162,8 +175,51 @@ export function StartForm() {
 
       <Field label={s.when.label} help={s.when.help} error={errors.time}>
         {(p) => (
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-6">
+          <div className="flex flex-col gap-3">
+            <div role="radiogroup" aria-label={s.when.dayLabel} className="grid grid-cols-3 gap-2 sm:max-w-md">
+              {(["today", "yesterday", "earlier"] as const).map((d) => (
+                <label
+                  key={d}
+                  data-control-border
+                  className={cn(
+                    "flex min-h-12 cursor-pointer items-center justify-center rounded-control border px-3 text-center font-medium transition-colors duration-150",
+                    "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent-ink",
+                    unsure && "cursor-not-allowed opacity-60",
+                    day === d ? "border-accent-ink bg-accent-wash text-ink shadow-[inset_0_0_0_1px_var(--accent-ink)]" : "border-line-strong bg-surface text-ink hover:bg-subtle",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="paid-day"
+                    value={d}
+                    checked={day === d}
+                    disabled={unsure || !hydrated}
+                    onChange={() => {
+                      setDay(d);
+                      setErrors((x) => ({ ...x, time: undefined }));
+                    }}
+                    className="sr-only"
+                  />
+                  {s.when.days[d]}
+                </label>
+              ))}
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+              {day === "earlier" && (
+                <input
+                  type="date"
+                  aria-label={s.when.dateLabel}
+                  value={unsure ? "" : date}
+                  max={tick && tzOk ? new Date(tick + zoneOffsetMs(tick, tz)).toISOString().slice(0, 10) : undefined}
+                  disabled={unsure || !hydrated}
+                  aria-invalid={errors.time ? true : undefined}
+                  onChange={(e) => {
+                    setDate(e.target.value);
+                    setErrors((x) => ({ ...x, time: undefined }));
+                  }}
+                  className={cn(controlCls, "mono sm:w-52")}
+                />
+              )}
               <input
                 {...p}
                 aria-describedby={[p["aria-describedby"], resolved ? dayId : ""].filter(Boolean).join(" ") || undefined}
@@ -177,19 +233,19 @@ export function StartForm() {
                 }}
                 className={cn(controlCls, "mono sm:w-44")}
               />
-              <label className="inline-flex min-h-12 cursor-pointer items-center gap-3 text-ink">
-                <input
-                  type="checkbox"
-                  checked={unsure}
-                  onChange={(e) => {
-                    setUnsure(e.target.checked);
-                    setErrors((x) => ({ ...x, time: undefined }));
-                  }}
-                  className="size-6 shrink-0 cursor-pointer accent-[var(--accent-ink)]"
-                />
-                {s.when.unsure}
-              </label>
             </div>
+            <label className="inline-flex min-h-12 cursor-pointer items-center gap-3 self-start text-ink">
+              <input
+                type="checkbox"
+                checked={unsure}
+                onChange={(e) => {
+                  setUnsure(e.target.checked);
+                  setErrors((x) => ({ ...x, time: undefined }));
+                }}
+                className="size-6 shrink-0 cursor-pointer accent-[var(--accent-ink)]"
+              />
+              {s.when.unsure}
+            </label>
             {resolved && (
               <p id={dayId} className="text-small font-medium text-ink">
                 {resolved.label}
@@ -199,51 +255,69 @@ export function StartForm() {
         )}
       </Field>
 
-      <div className="flex flex-col gap-4">
-        <Field label={s.tz.label} help={zoneSwitched && country ? s.tz.countryZone[country] : s.tz.help}>
-          {(p) => (
-            <div className="relative">
-              <select
-                {...p}
-                value={selectValue}
-                disabled={!hydrated}
-                onChange={(e) => {
-                  setTzSelect(e.target.value);
-                  setErrors((x) => ({ ...x, tz: undefined }));
-                }}
-                className={cn(controlCls, "appearance-none pr-12")}
-              >
-                {detected && !ZONES.includes(detected) && <option value={detected}>{fmt(s.tz.detected, { zone: detected })}</option>}
-                {ZONES.map((z) => (
-                  <option key={z} value={z}>
-                    {z === detected ? fmt(s.tz.detected, { zone: zoneLabel(z) }) : zoneLabel(z)}
-                  </option>
-                ))}
-                <option value={OTHER}>{s.tz.other}</option>
-              </select>
-              <CaretDown size={20} aria-hidden="true" className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-ink-secondary" />
-            </div>
-          )}
-        </Field>
-        {selectValue === OTHER && (
-          <Field label={s.tz.otherLabel} help={s.tz.otherHelp} error={errors.tz}>
+      <div className="flex flex-col gap-3">
+        <p className="flex flex-wrap items-center gap-x-1 text-small text-ink-secondary">
+          <GlobeHemisphereEast size={20} aria-hidden="true" className="mr-1 shrink-0" />
+          <span>{fmt(s.tz.collapsed, { zone: s.tz.short[tz] ?? tz })}</span>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            aria-expanded={tzOpen}
+            aria-controls="tz-fields"
+            onClick={() => setTzOpen((o) => !o)}
+            className="-mx-1 inline-flex min-h-12 items-center rounded-control px-2 font-medium text-accent-ink transition-colors duration-150 hover:bg-accent-wash"
+          >
+            {tzOpen ? s.tz.done : s.tz.change}
+            <span className="sr-only"> {s.tz.changeLabel}</span>
+          </button>
+        </p>
+        {zoneSwitched && country && <p className="text-small text-ink-secondary">{s.tz.countryZone[country]}</p>}
+        <div id="tz-fields" hidden={!tzOpen} className="flex flex-col gap-4">
+          <Field label={s.tz.label} help={s.tz.help}>
             {(p) => (
-              <input
-                {...p}
-                ref={otherRef}
-                value={tzOther}
-                onChange={(e) => {
-                  setTzOther(e.target.value);
-                  setErrors((x) => ({ ...x, tz: undefined }));
-                }}
-                autoComplete="off"
-                spellCheck={false}
-                autoCapitalize="none"
-                className={cn(controlCls, "mono")}
-              />
+              <div className="relative">
+                <select
+                  {...p}
+                  value={selectValue}
+                  disabled={!hydrated}
+                  onChange={(e) => {
+                    setTzSelect(e.target.value);
+                    setErrors((x) => ({ ...x, tz: undefined }));
+                  }}
+                  className={cn(controlCls, "appearance-none pr-12")}
+                >
+                  {detected && !ZONES.includes(detected) && <option value={detected}>{fmt(s.tz.detected, { zone: detected })}</option>}
+                  {ZONES.map((z) => (
+                    <option key={z} value={z}>
+                      {z === detected ? fmt(s.tz.detected, { zone: zoneLabel(z) }) : zoneLabel(z)}
+                    </option>
+                  ))}
+                  <option value={OTHER}>{s.tz.other}</option>
+                </select>
+                <CaretDown size={20} aria-hidden="true" className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-ink-secondary" />
+              </div>
             )}
           </Field>
-        )}
+          {selectValue === OTHER && (
+            <Field label={s.tz.otherLabel} help={s.tz.otherHelp} error={errors.tz}>
+              {(p) => (
+                <input
+                  {...p}
+                  ref={otherRef}
+                  value={tzOther}
+                  onChange={(e) => {
+                    setTzOther(e.target.value);
+                    setErrors((x) => ({ ...x, tz: undefined }));
+                  }}
+                  autoComplete="off"
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  className={cn(controlCls, "mono")}
+                />
+              )}
+            </Field>
+          )}
+        </div>
       </div>
 
       {failed && (
@@ -299,7 +373,6 @@ function Tile({
   onChange,
   title,
   desc,
-  mark,
   invalid,
   describedBy,
 }: {
@@ -309,7 +382,6 @@ function Tile({
   onChange: () => void;
   title: string;
   desc: string;
-  mark?: string;
   invalid?: boolean;
   describedBy?: string;
 }) {
@@ -354,11 +426,6 @@ function Tile({
           {desc}
         </span>
       </span>
-      {mark && (
-        <span aria-hidden="true" className="mono rounded-full border border-line px-2 py-0.5 text-caption font-semibold text-ink-secondary">
-          {mark}
-        </span>
-      )}
     </label>
   );
 }

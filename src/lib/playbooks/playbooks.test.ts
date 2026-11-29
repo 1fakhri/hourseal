@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ReviewField, FieldKey } from "@/lib/review/buildFields";
-import { renderPlaybook, NOT_FOUND } from "./render";
+import { renderPlaybook, BLANK } from "./render";
 import { indiaPlaybook } from "./in";
 import { indonesiaPlaybook } from "./id";
 
@@ -51,20 +51,21 @@ describe("India playbook", () => {
     expect(text).toContain("50100123456789");
     expect(text).toContain("XXXX1234");
     expect(text).toContain("My bank is HDFC Bank.");
-    expect(text).not.toContain(NOT_FOUND);
+    expect(text).not.toContain(BLANK);
   });
 
   it("call card shows a fill-in My bank is ___ line, marked missing, when the bank is unknown", () => {
     const fs = inFields().map((f) => (f.key === "victim.bank" ? { ...f, value: "", confirmed: false } : f));
     const line = renderPlaybook(indiaPlaybook, fs, inMeta).callCard!.lines.find((l) => l.text.startsWith("My bank is"))!;
-    expect(line.text).toBe("My bank is ___.");
+    expect(line.text).toBe(`My bank is ${BLANK}.`);
     expect(line.missing).toBe(true);
   });
 
   it("has portal fields, a bank letter with placeholders, and deadlines", () => {
     const r = renderPlaybook(indiaPlaybook, inFields(), inMeta);
     const portal = r.forms[0];
-    expect(portal.notes?.join(" ")).toContain("Check the field names on cybercrime.gov.in");
+    expect(portal.notes?.join(" ")).toContain("The portal will text a code to your phone; have it nearby.");
+    expect(portal.notes?.join(" ")).not.toMatch(/could not walk|OTP/);
     const vals = portal.steps.flatMap((s) => s.fields.map((f) => f.value)).join("\n");
     expect(vals).toContain("418297365012");
     const letter = r.letters.find((l) => l.id === "bank-letter")!;
@@ -88,19 +89,20 @@ describe("India playbook", () => {
     expect(r.callCard!.lines[0].note).toContain("receipt");
   });
 
-  it("unfilled values show the not-found text and the line is marked", () => {
+  it("unfilled values are a blank to fill in, never a UI string, and the line is marked", () => {
     const fs = inFields().filter((f) => f.key !== "payment.ref" && f.key !== "suspect.upi" && f.key !== "suspect.account");
     const r = renderPlaybook(indiaPlaybook, fs, inMeta);
     const utr = r.callCard!.lines.find((l) => l.text.includes("transaction ID"))!;
     expect(utr.missing).toBe(true);
-    expect(utr.text).toContain("Not found — check your receipt");
+    expect(utr.text).toBe(`The transaction ID / UTR is ${BLANK}.`);
     const payee = r.callCard!.lines.find((l) => l.text.startsWith("I paid to"))!;
     expect(payee.missing).toBe(true);
-    expect(NOT_FOUND).toBe("Not found — check your receipt");
     const refField = r.forms[0].steps.flatMap((s) => s.fields).find((f) => f.label.includes("UTR"))!;
     expect(refField.missing).toBe(true);
-    expect(refField.value).toBe(NOT_FOUND);
+    expect(refField.value).toBe("");
     expect(r.letters[0].missing).toBe(true);
+    expect(r.letters[0].needs).toContain("the UTR (transaction ID)");
+    expect(r.letters[0].text).not.toMatch(/Not found|check your receipt/);
   });
 
   it("lists every suspect UPI on the call card", () => {
@@ -178,7 +180,9 @@ describe("India playbook: several payments, deadlines, notes", () => {
     expect(withCall.deadlines[0].due).toBe(new Date("2026-11-21T23:00:00+05:30").toISOString());
     expect(withCall.deadlines[0].label).toContain("1930 call");
     const without = renderPlaybook(indiaPlaybook, inFields(), inMeta);
-    expect(without.deadlines[0].label).toContain("call 1930 first");
+    expect(without.deadlines[0].label).toContain("1930 call");
+    expect(without.deadlines[0].pending).toBe(true);
+    expect(withCall.deadlines[0].pending).toBeUndefined();
   });
 
   it("bank-3wd: scamAt first, else the earliest payment time, else approximate from opening", () => {
@@ -196,15 +200,16 @@ describe("India playbook: several payments, deadlines, notes", () => {
     expect(none.label.toLowerCase()).toContain("about");
   });
 
-  it("an unresolved mismatch carries its note into the bank letter", () => {
+  it("an unresolved mismatch is listed above the bank letter, not written into it", () => {
     const fs = inFields().map((f) =>
       f.key === "payment.amount"
         ? { ...f, value: "49999.00", status: "mismatch" as const, confirmed: false, reason: "The receipt says ₹49,999; the chat says ₹50,000" }
         : f,
     );
-    const letter = renderPlaybook(indiaPlaybook, fs, inMeta).letters[0].text;
-    expect(letter).toContain("The receipt says ₹49,999; the chat says ₹50,000");
-    expect(letter).toContain("please check");
+    const letter = renderPlaybook(indiaPlaybook, fs, inMeta).letters[0];
+    expect(letter.needs).toContain("Check the amount: The receipt says ₹49,999; the chat says ₹50,000");
+    expect(letter.text).not.toContain("please check");
+    expect(letter.text).not.toContain("The receipt says");
   });
 });
 
@@ -254,7 +259,7 @@ describe("Indonesia playbook", () => {
     expect(l.text).toContain("1234567890");
     expect(l.text).toContain("9876543210");
     expect(l.text).toContain("{{verifyUrl}}");
-    expect(l.text).toContain("{{sealedAt}}");
+    expect(l.text).toContain("{{sealedAtId}}");
   });
 
   it("still gives one form when no suspect account was found, marked missing", () => {
@@ -303,7 +308,7 @@ describe("Indonesia playbook", () => {
       ];
       const r = renderPlaybook(indonesiaPlaybook, fs, idMeta).forms.filter((f) => f.id.startsWith("iasc"));
       expect(holder(r[0]).value).toBe("BUDI SANTOSO");
-      expect(holder(r[1]).value).toBe(NOT_FOUND);
+      expect(holder(r[1]).value).toBe("");
       expect(holder(r[1]).missing).toBe(true);
     });
 
@@ -317,7 +322,7 @@ describe("Indonesia playbook", () => {
       const r = renderPlaybook(indonesiaPlaybook, fs, idMeta).forms.filter((f) => f.id.startsWith("iasc"));
       for (const f of r) {
         expect(holder(f).missing).toBe(true);
-        expect(holder(f).value).toBe(NOT_FOUND);
+        expect(holder(f).value).toBe("");
         expect(holder(f).note).toContain("Check the name matches this account");
       }
     });
@@ -346,14 +351,15 @@ describe("Indonesia playbook", () => {
       expect(holder(r[1]).note).toContain("Check the name matches this account");
     });
 
-    it("the police chronology carries an unresolved mismatch note", () => {
+    it("an unresolved mismatch is listed above the police chronology", () => {
       const fs = one().map((f) =>
         f.key === "payment.amount" && f.payIdx === 0
           ? { ...f, status: "mismatch" as const, confirmed: false, reason: "The receipt says Rp 1.000.000; the chat says Rp 900.000" }
           : f,
       );
-      const l = renderPlaybook(indonesiaPlaybook, fs, idMeta).letters[0].text;
-      expect(l).toContain("The receipt says Rp 1.000.000; the chat says Rp 900.000");
+      const l = renderPlaybook(indonesiaPlaybook, fs, idMeta).letters[0];
+      expect(l.needs.join(" ")).toContain("The receipt says Rp 1.000.000; the chat says Rp 900.000");
+      expect(l.text).not.toContain("The receipt says");
     });
   });
 });
@@ -368,5 +374,92 @@ describe("India portal: the bank used for the payment", () => {
     const bank = { id: "victim.bank", key: "victim.bank" as const, label: "Your bank", value: "Kotak Mahindra Bank", source: { kind: "user" as const }, status: "ok" as const, confirmed: true };
     expect(row([bank])).toMatchObject({ value: "Kotak Mahindra Bank", missing: false });
     expect(row([{ ...bank, value: "" }])).toMatchObject({ missing: true });
+  });
+});
+
+describe("F3: documents never carry UI strings; instructions are Do-this rows", () => {
+  const idMeta = {
+    country: "id" as const,
+    role: "victim" as const,
+    tz: "Asia/Jakarta",
+    openedAt: "2026-11-20T22:00:00+07:00",
+    timeline: [{ at: "2026-11-20T21:14:00+07:00", actor: "victim", summary: "x" }],
+  };
+  const two = (): ReviewField[] => [
+    fld("payment.amount", "2500000", { payIdx: 0 }),
+    fld("payment.time", "2026-11-20T21:41:35+07:00", { payIdx: 0 }),
+    fld("payment.ref", "20261120214135881", { payIdx: 0 }),
+    fld("payment.amount", "1500000", { payIdx: 1 }),
+    fld("payment.time", "2026-11-20T21:56:04+07:00", { payIdx: 1 }),
+    fld("suspect.account", "7712 0098 341", { payIdxs: [0], source: { kind: "chat", messageId: "m6" } }),
+    fld("suspect.account", "0231847562", { payIdxs: [1], source: { kind: "chat", messageId: "m10" } }),
+    fld("suspect.bank", "BRI", { source: { kind: "chat", messageId: "m6" } }),
+    fld("suspect.bank", "BCA", { source: { kind: "chat", messageId: "m10" } }),
+    fld("suspect.name", "PT Layanan Nasabah", { source: { kind: "chat", messageId: "m6" } }),
+    fld("suspect.name", "PT Verifikasi Aman", { source: { kind: "chat", messageId: "m10" } }),
+    fld("scam.type", "Fake bank customer service", { code: "fake_bank_cs" }),
+    fld("scam.narrative", "I was told my card was blocked."),
+    fld("scam.timeline", "20 Nov 2026, 9:14 PM: I asked about my card."),
+  ];
+  const all = (r: ReturnType<typeof renderPlaybook>) => r.forms.flatMap((f) => f.steps.flatMap((s) => s.fields));
+
+  it("IASC instructions are Do-this rows with no value to copy, in the right voice", () => {
+    const r = renderPlaybook(indonesiaPlaybook, two(), idMeta);
+    const dos = all(r).filter((f) => f.kind === "do");
+    expect(dos.length).toBeGreaterThanOrEqual(4);
+    const text = dos.map((f) => f.value).join("\n");
+    expect(text).toContain("Upload a scan of your KTP (ID card), under 1 MB.");
+    expect(text).not.toMatch(/the victim/i);
+    const fam = all(renderPlaybook(indonesiaPlaybook, two(), { ...idMeta, role: "family" })).filter((f) => f.kind === "do");
+    expect(fam.map((f) => f.value).join("\n")).toContain("Upload a scan of their KTP (ID card), under 1 MB.");
+    // a copyable value is never an instruction
+    for (const f of all(r).filter((x) => x.kind !== "do")) expect(f.value).not.toMatch(/^(?:Upload|Type|Not needed|Choose|Skip)/);
+  });
+
+  it("the second IASC form points to the first form's chronology and summary", () => {
+    const [f1, f2] = renderPlaybook(indonesiaPlaybook, two(), idMeta).forms;
+    const chron = (f: typeof f1) => f.steps.flatMap((s) => s.fields).find((x) => x.label.startsWith("Kronologi"))!;
+    expect(chron(f1).sameAs).toBeUndefined();
+    expect(chron(f2).sameAs).toBe("Form 1");
+    expect(chron(f2).value).toBe(chron(f1).value);
+  });
+
+  it("the police chronology is written in Indonesian, with the facts filled in", () => {
+    const l = renderPlaybook(indonesiaPlaybook, two(), idMeta).letters.find((x) => x.id === "kronologi")!;
+    expect(l.text).toContain("KRONOLOGI KEJADIAN");
+    expect(l.text).toContain(
+      "Pada 20 November 2026 pukul 21.41 WIB, saya mentransfer Rp 2.500.000 ke rekening 7712 0098 341 (BRI) atas nama PT Layanan Nasabah, nomor referensi 20261120214135881.",
+    );
+    expect(l.text).toContain("Pada 20 November 2026 pukul 21.56 WIB, saya mentransfer Rp 1.500.000 ke rekening 0231847562 (BCA) atas nama PT Verifikasi Aman.");
+    expect(l.text).toContain("Total kerugian: Rp 4.000.000.");
+    expect(l.text).toContain("Pelaku mengaku sebagai petugas layanan nasabah (customer service) bank.");
+    expect(l.text).toContain("Percakapan dengan pelaku melalui WhatsApp dimulai pada 20 November 2026 pukul 21.14 WIB.");
+    expect(l.text).not.toMatch(/\b(?:account|sealed|Evidence|Not found|transfer to|check)\b/);
+    // the victim's account is unknown: a blank, and it is listed above the letter
+    expect(l.text).toContain("Nomor rekening saya: ____________");
+    expect(l.needs).toContain("your account number");
+  });
+
+  it("India: an unknown beneficiary bank leaves the line out, and the portal field is optional and empty", () => {
+    const fs = inFields().filter((f) => f.key !== "suspect.bank");
+    const r = renderPlaybook(indiaPlaybook, fs, inMeta);
+    expect(r.letters[0].text).not.toContain("Beneficiary bank");
+    const bank = all(r).find((f) => f.label === "Suspect bank")!;
+    expect(bank).toMatchObject({ missing: true, optional: true, value: "" });
+  });
+
+  it("no rendered text anywhere carries an em dash or a UI placeholder", () => {
+    for (const r of [renderPlaybook(indiaPlaybook, inFields(), inMeta), renderPlaybook(indonesiaPlaybook, two(), idMeta)]) {
+      const texts = [
+        ...all(r).map((f) => f.value + (f.note ?? "")),
+        ...r.letters.map((l) => l.text),
+        ...(r.callCard?.lines.map((l) => l.text) ?? []),
+        ...r.forms.flatMap((f) => [f.title, ...(f.notes ?? []), ...f.steps.map((s) => s.title)]),
+      ];
+      for (const t of texts) {
+        expect(t).not.toContain("—");
+        expect(t).not.toMatch(/Not found|check your receipt|please check/);
+      }
+    }
   });
 });

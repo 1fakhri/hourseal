@@ -71,7 +71,7 @@ test('shows the TSA time and name and the "What this proves / what it doesn\'t" 
   await expect(page.getByTestId("proves-heading")).toHaveClass(/text-ok/);
   await expect(page.getByText("The signature was checked in your browser")).toBeVisible();
   await expect(page.getByTestId("tsa-time")).toHaveText(utcText(v1.tsaTime));
-  await expect(page.getByTestId("tsa-name")).toHaveText(/^(FreeTSA|DigiCert) — an independent timestamp authority$/);
+  await expect(page.getByTestId("tsa-name")).toHaveText(/^(FreeTSA|DigiCert), an independent timestamp authority$/);
   await expect(page.getByTestId("tsa-cn")).toHaveText(v1.tsa);
   await expect(page.getByRole("heading", { name: "What this proves, and what it doesn't" })).toBeVisible();
   await expect(page.getByText("byte for byte")).toBeVisible();
@@ -105,7 +105,7 @@ test("a record whose timestamp does not verify shows no green rows and no unveri
   await expect(page.getByText("but the seal itself is not confirmed")).toBeVisible();
   await expect(page.getByText("Unchanged since sealing")).toHaveCount(0);
   await expect(page.getByRole("alert").filter({ hasText: "seal on this record" })).toBeVisible();
-  await expect(page.getByText("Not confirmed — the timestamp could not be verified")).toBeVisible();
+  await expect(page.getByText("Not confirmed: the timestamp could not be verified")).toBeVisible();
   await expect(page.getByText(utcText(v3.tsaTime))).toHaveCount(0);
   await expect(page.getByTestId("tsa-name")).toHaveCount(0);
   await expect(page.getByTestId("proves-heading")).not.toHaveClass(/text-ok/);
@@ -122,7 +122,7 @@ test("a file that cannot be hashed is not reported as different", async ({ page 
   });
   await page.goto(`/verify/${v1.slug}`);
   await upload(page, file("seven.txt", Buffer.from("1234567")));
-  await expect(page.getByText("Couldn't read this file — try again")).toBeVisible();
+  await expect(page.getByText("Couldn't read this file. Try again.")).toBeVisible();
   await expect(page.getByText("Different from the sealed file")).toHaveCount(0);
 });
 

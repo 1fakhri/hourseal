@@ -7,6 +7,8 @@ export type LocalCase = {
   tz: string;
   openedAt: string;
   scamAt?: string;
+  /** where scamAt came from: the user, the start page default ("now"), the confirmed receipt, or a demo case */
+  scamAtSource?: "user" | "default" | "receipt" | "demo";
   calledAt?: string; // set when the user taps "I've called 1930"; the 24 h portal deadline counts from it
   isDemo: boolean;
   status: "evidence" | "review" | "report" | "sealed";

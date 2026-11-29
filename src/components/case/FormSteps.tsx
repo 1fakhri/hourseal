@@ -1,21 +1,24 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, Copy, DownloadSimple, Info, Question } from "@phosphor-icons/react/dist/ssr";
+import { ArrowCircleRight, Check, Copy, DownloadSimple, Info, NotePencil, Question } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
-import { NOT_FOUND } from "@/lib/playbooks/render";
 import type { RenderedField, RenderedForm } from "@/lib/playbooks/types";
 import { cn } from "@/ui/cn";
 
 const p = t.report;
 
-/** Numbers, UPI IDs and times inside running text, set in mono (never broken). */
-const NUMBERISH = /([\w.+-]+@[A-Za-z][\w-]*|(?:₹|Rp ?)?\d[\d,.:/]*\d(?: ?[AP]M)?)/g;
+/**
+ * UPI IDs and long reference or account numbers inside running text, set in mono and never broken. Amounts and times
+ * stay in the sentence's own font, so a line reads smoothly out loud (the 1930 script).
+ */
+const NUMBERISH = /([\w.+-]+@[A-Za-z][\w-]*|X*\d[\dX ]{6,}\d)/g;
+const isIdent = (s: string) => s.includes("@") || s.replace(/[^\dX]/g, "").length >= 8;
 export function MonoNumbers({ text }: { text: string }) {
   const parts = text.split(NUMBERISH);
   return (
     <>
       {parts.map((s, i) =>
-        i % 2 === 1 && (/\d{3,}|@/.test(s) || /[:₹]|Rp/.test(s)) ? (
+        i % 2 === 1 && isIdent(s) ? (
           <span key={i} className={s.includes("@") ? "font-mono font-medium tabular-nums [overflow-wrap:anywhere]" : "mono font-medium"}>
             {s}
           </span>
@@ -59,8 +62,8 @@ export function CopyButton({ value, label, children, copiedText, className }: { 
   );
 }
 
-export function downloadText(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+export function downloadBlob(name: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = name;
@@ -71,8 +74,29 @@ export function downloadText(name: string, text: string) {
 }
 
 function FieldLine({ f }: { f: RenderedField }) {
+  if (f.kind === "do") {
+    // an instruction for the user: a distinct row with no Copy button, so it never ends up pasted into the form
+    return (
+      <li data-kind="do" className="flex flex-col gap-2 bg-subtle/60 px-4 py-3.5 md:px-5">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="text-small font-medium text-ink-secondary">{f.label}</span>
+          {f.optional && <span className="rounded-full bg-surface px-2 text-caption text-ink-secondary">{p.optional}</span>}
+        </div>
+        <p className="flex items-start gap-2.5 text-ink">
+          <ArrowCircleRight size={20} aria-hidden="true" className="mt-[3px] shrink-0 text-accent-ink" />
+          <span>
+            <span className="font-semibold">{p.doThis}</span>
+            <span aria-hidden="true">: </span>
+            <span>{f.value}</span>
+          </span>
+        </p>
+        {f.help && <p className="text-small text-ink-secondary">{f.help}</p>}
+      </li>
+    );
+  }
   const long = f.value.length > 80 || f.value.includes("\n");
   const mono = !long && /^[\w.+-]+@[\w-]+$|\d{5,}|^(?:₹|Rp )\d/.test(f.value);
+  const stack = long && !f.sameAs;
   return (
     // an optional answer that is not there (a UPI-only case has no suspect bank) is not something to fix
     <li
@@ -83,20 +107,28 @@ function FieldLine({ f }: { f: RenderedField }) {
         <span className="text-small font-medium text-ink-secondary">{f.label}</span>
         {f.optional && <span className="rounded-full bg-subtle px-2 text-caption text-ink-secondary">{p.optional}</span>}
       </div>
-      <div className={cn("flex gap-3", long ? "flex-col" : "flex-wrap items-center justify-between")}>
+      <div className={cn("flex gap-3", stack ? "flex-col" : "flex-wrap items-center justify-between")}>
         {f.missing && f.optional ? (
-          <span className="text-small text-ink-secondary">{t.report.optionalMissing}</span>
+          <span className="text-small text-ink-secondary">{p.optionalMissing}</span>
         ) : f.missing ? (
-          <span className="flex items-center gap-2 font-medium text-check">
-            <Question size={20} aria-hidden="true" className="shrink-0" />
-            {f.value === NOT_FOUND ? t.report.missingValue : f.value}
+          <span className="flex items-start gap-2 font-medium text-check">
+            <Question size={20} aria-hidden="true" className="mt-[3px] shrink-0" />
+            {f.value ? <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{f.value}</span> : p.missingValue}
           </span>
+        ) : f.sameAs ? (
+          <span className="text-ink-secondary">{fmt(p.sameAs, { form: f.sameAs })}</span>
         ) : (
-          <span className={cn("min-w-0 select-all text-ink", mono ? cn("text-[17px] font-semibold", f.value.includes("@") ? "font-mono tabular-nums [overflow-wrap:anywhere]" : "mono") : "whitespace-pre-wrap [overflow-wrap:anywhere]", long && "text-small")}>
+          <span
+            className={cn(
+              "min-w-0 select-all text-ink",
+              mono ? cn("text-[17px] font-semibold", f.value.includes("@") ? "font-mono tabular-nums [overflow-wrap:anywhere]" : "mono") : "whitespace-pre-wrap [overflow-wrap:anywhere]",
+              long && "text-small",
+            )}
+          >
             {f.value}
           </span>
         )}
-        {!f.missing && <CopyButton value={f.value} label={fmt(p.copyLabel, { label: f.label })} className={cn(long && "self-start")} />}
+        {!f.missing && <CopyButton value={f.value} label={fmt(p.copyLabel, { label: f.label })} className={cn(stack && "self-start")} />}
       </div>
       {f.help && <p className="text-small text-ink-secondary">{f.help}</p>}
       {f.note && (
@@ -145,13 +177,59 @@ export function FormSteps({ form, extra }: { form: RenderedForm; extra?: (stepTi
   );
 }
 
-/** A letter to copy or download (plain text). */
-export function Letter({ id, title, text, note, file }: { id: string; title: string; text: string; note: string; file: string }) {
+/** A letter to copy, or download as a print-ready PDF. What it still needs from the user is listed above it. */
+export function Letter({
+  id,
+  title,
+  text,
+  note,
+  needs,
+  file,
+  lang,
+}: {
+  id: string;
+  title: string;
+  text: string;
+  note: string;
+  needs: string[];
+  file: string;
+  lang: "en" | "id";
+}) {
+  const [pdf, setPdf] = useState<"idle" | "building" | "error">("idle");
+  async function download() {
+    setPdf("building");
+    try {
+      const { buildLetterPdf } = await import("@/lib/pack/letterPdf");
+      downloadBlob(`${file}.pdf`, await buildLetterPdf({ title, text, lang }));
+      setPdf("idle");
+    } catch {
+      setPdf("error");
+    }
+  }
   return (
     <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3">
       <h2 id={`${id}-title`}>{title}</h2>
-      <p className="text-small text-ink-secondary">{note}</p>
-      <div tabIndex={0} aria-label={title} className="max-h-96 overflow-y-auto rounded-panel border border-line bg-surface p-4 text-small leading-6 whitespace-pre-wrap text-ink [overflow-wrap:anywhere] md:p-5">
+      {note && <p className="text-small text-ink-secondary">{note}</p>}
+      {needs.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-panel border border-check/30 bg-check-wash p-4 md:p-5">
+          <p className="flex items-center gap-2 font-semibold text-ink">
+            <NotePencil size={20} aria-hidden="true" className="shrink-0 text-check" />
+            {p.letter.needsTitle}
+          </p>
+          <p className="text-small text-ink">{p.letter.needsBody}</p>
+          <ul className="flex list-disc flex-col gap-1 pl-9 text-small text-ink">
+            {needs.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div
+        tabIndex={0}
+        aria-label={title}
+        lang={lang}
+        className="max-h-96 overflow-y-auto rounded-panel border border-line bg-surface p-4 text-small leading-6 whitespace-pre-wrap text-ink [overflow-wrap:anywhere] md:p-5"
+      >
         {text}
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -160,13 +238,20 @@ export function Letter({ id, title, text, note, file }: { id: string; title: str
         </CopyButton>
         <button
           type="button"
-          onClick={() => downloadText(file, text)}
-          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control border border-line bg-surface px-4 text-small font-medium text-accent-ink transition-colors duration-150 hover:bg-accent-wash active:scale-[0.98]"
+          onClick={download}
+          disabled={pdf === "building"}
+          aria-label={fmt(p.letter.downloadLabel, { title })}
+          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control border border-line bg-surface px-4 text-small font-medium text-accent-ink transition-colors duration-150 hover:bg-accent-wash active:scale-[0.98] disabled:opacity-60"
         >
           <DownloadSimple size={20} aria-hidden="true" />
-          {p.letter.download}
+          {pdf === "building" ? p.letter.building : p.letter.download}
         </button>
       </div>
+      {pdf === "error" && (
+        <p role="alert" className="text-small font-medium text-mismatch">
+          {p.letter.pdfError}
+        </p>
+      )}
     </section>
   );
 }

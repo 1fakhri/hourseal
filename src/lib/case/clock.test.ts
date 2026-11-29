@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatElapsed, resolveScamTime, scamAtFromWallTime, wallTimeNow, zoneForCountry } from "./clock";
+import { formatElapsed, resolvePaidAt, resolveScamTime, scamAtFromWallTime, wallTimeNow, zoneForCountry } from "./clock";
 
 describe("zoneForCountry", () => {
   it("keeps the phone's zone when it is the country's; otherwise uses the country's zone", () => {
@@ -69,5 +69,28 @@ describe("resolveScamTime (the day shown under the input)", () => {
   });
   it("null for a malformed time", () => {
     expect(resolveScamTime("9:7", "Asia/Kolkata", now)).toBeNull();
+  });
+});
+
+describe("resolvePaidAt (F3: earlier today, yesterday, or a date and time)", () => {
+  const now = new Date("2026-11-29T15:40:00.000Z"); // Sun 29 Nov 2026, 9:10 PM IST
+  const tz = "Asia/Kolkata";
+  it("today: the time on today's date, clamped to now when a little ahead", () => {
+    expect(resolvePaidAt({ day: "today", time: "19:05" }, tz, now)).toEqual({ iso: "2026-11-29T13:35:00.000Z", label: "Today, 7:05 PM" });
+    expect(resolvePaidAt({ day: "today", time: "21:40" }, tz, now)).toEqual({ iso: now.toISOString(), label: "Today, 9:10 PM" });
+  });
+  it("today: a time far ahead of now is an error, not silently yesterday", () => {
+    expect(resolvePaidAt({ day: "today", time: "23:45" }, tz, now)).toEqual({ error: "future" });
+  });
+  it("yesterday", () => {
+    expect(resolvePaidAt({ day: "yesterday", time: "23:45" }, tz, now)).toEqual({ iso: "2026-11-28T18:15:00.000Z", label: "Yesterday, 11:45 PM" });
+  });
+  it("an earlier date and time", () => {
+    expect(resolvePaidAt({ day: "earlier", date: "2026-11-20", time: "21:41" }, tz, now)).toEqual({ iso: "2026-11-20T16:11:00.000Z", label: "Fri 20 Nov, 9:41 PM" });
+    expect(resolvePaidAt({ day: "earlier", date: "", time: "21:41" }, tz, now)).toEqual({ error: "date" });
+    expect(resolvePaidAt({ day: "earlier", date: "2026-12-05", time: "21:41" }, tz, now)).toEqual({ error: "future" });
+  });
+  it("a bad time", () => {
+    expect(resolvePaidAt({ day: "today", time: "25:00" }, tz, now)).toEqual({ error: "time" });
   });
 });

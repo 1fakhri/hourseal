@@ -5,23 +5,24 @@ import {
   ArrowSquareOut,
   Check,
   CheckCircle,
-  Clock,
   Hourglass,
   Phone,
   ShieldCheck,
-  WarningOctagon,
 } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { formatCaseTime } from "@/lib/case/clock";
 import { caseDeadlines, timeLeft } from "@/lib/case/due";
+import { sincePaid } from "@/lib/case/format";
+import { caseTitle } from "@/lib/case/title";
 import type { LocalCase } from "@/lib/store/db";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { ProgressRail, STEPS, stepIndex } from "@/components/case/ProgressRail";
+import { DueRow } from "@/components/case/DueRow";
 import { useNow } from "@/components/case/hooks";
+import { useCaseData } from "@/components/case/step";
 import { Button } from "@/ui/Button";
 import { ButtonAnchor, ButtonLink } from "@/ui/ButtonLink";
 import { Panel } from "@/ui/Panel";
-import { cn } from "@/ui/cn";
 
 const h = t.caseHome;
 
@@ -31,12 +32,18 @@ export function CaseHome({ id }: { id: string }) {
 
 function Home({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const needsCall = c.country === "in" && !c.calledAt;
+  const d = useCaseData(c.id);
+  // what's at stake once the details are extracted ("₹49,999 sent by UPI")
+  const title = d.state === "ready" ? caseTitle(d.data.fields, c.country) : null;
+  const now = useNow(60_000);
+  const since = c.scamAt && now ? sincePaid(c.scamAt, new Date(now)) : null;
   return (
     <>
       <div className="flex flex-col gap-1">
         <p className="text-small font-medium text-accent-ink">{h.country[c.country]}</p>
-        <h1>{h.title}</h1>
+        <h1>{title ?? h.title}</h1>
         <p className="text-small text-ink-secondary">{fmt(h.opened, { time: formatCaseTime(c.openedAt, c.tz, true) })}</p>
+        {since && <p className="mt-2 font-medium text-ink">{fmt(h.sincePaid, { since })}</p>}
       </div>
 
       {c.country === "in" ? <CallPanel c={c} update={update} /> : <IascPanel c={c} />}
@@ -223,14 +230,7 @@ function DueList({ c }: { c: LocalCase }) {
       </h2>
       <ul className="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
         {items.map((d) => (
-          <li key={d.id} className={cn("flex items-start gap-3 px-4 py-3.5 text-small md:px-5", d.overdue ? "text-mismatch" : "text-ink")}>
-            {d.overdue ? (
-              <WarningOctagon size={20} aria-hidden="true" className="mt-px shrink-0" />
-            ) : (
-              <Clock size={20} aria-hidden="true" className="mt-px shrink-0 text-accent-ink" />
-            )}
-            <span className={cn(d.overdue && "font-medium")}>{d.text}</span>
-          </li>
+          <DueRow key={d.id} text={d.text} left={d.left} note={d.note} overdue={d.overdue} pending={d.pending} />
         ))}
       </ul>
     </section>
@@ -241,8 +241,8 @@ function Details({ c }: { c: LocalCase }) {
   const d = h.details;
   const rows: Array<[string, string]> = [
     [d.role, c.role === "victim" ? d.roleVictim : d.roleFamily],
-    [d.paid, c.scamAt ? formatCaseTime(c.scamAt, c.tz, true) : d.paidUnknown],
-    [d.tz, c.tz],
+    [d.paid, c.scamAt ? formatCaseTime(c.scamAt, c.tz, true) + (c.scamAtSource === "receipt" ? d.paidFromReceipt : "") : d.paidUnknown],
+    [d.tz, t.start.tz.short[c.tz] ?? c.tz],
   ];
   return (
     <section aria-labelledby="details-title" className="flex flex-col gap-3">

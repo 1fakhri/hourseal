@@ -111,3 +111,31 @@ export const formatAmount = (value: string, country: CountryCode) => formatMoney
 
 export const humanSize = (n: number) =>
   n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+
+// ---- Indonesian documents (the police chronology): "20 November 2026 pukul 21.41 WIB" ----
+const ID_MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+const ID_ZONE: Record<string, string> = { "Asia/Jakarta": "WIB", "Asia/Pontianak": "WIB", "Asia/Makassar": "WITA", "Asia/Ujung_Pandang": "WITA", "Asia/Jayapura": "WIT" };
+
+function idParts(ms: number, tz: string) {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(new Date(ms))
+      .map((x) => [x.type, x.value]),
+  ) as Record<string, string>;
+  return { date: `${Number(p.day)} ${ID_MONTHS[Number(p.month) - 1]} ${p.year}`, clock: `${p.hour}.${p.minute}` };
+}
+
+/** "20 November 2026" in the case's zone (Indonesian). */
+export function formatDateId(value: string, tz: string): string {
+  const ms = msOf(value, tz);
+  return ms === null ? value : idParts(ms, tz).date;
+}
+
+/** "20 November 2026 pukul 21.41 WIB" in the case's zone (Indonesian; the zone name only for Indonesian zones). */
+export function formatWhenId(value: string, tz: string): string {
+  const ms = msOf(value, tz);
+  if (ms === null) return value;
+  const p = idParts(ms, tz);
+  const zone = ID_ZONE[tz];
+  return `${p.date} pukul ${p.clock}${zone ? ` ${zone}` : ""}`;
+}

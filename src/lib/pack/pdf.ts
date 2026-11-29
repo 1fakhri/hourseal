@@ -14,6 +14,7 @@ import type { ReviewField } from "@/lib/review/buildFields";
 import type { CaseMeta, RenderedPlaybook } from "@/lib/playbooks/types";
 import { base64ToBytes } from "@/lib/tsa/bytes";
 import { verifyTimestamp } from "@/lib/tsa/verify";
+import { fillSeal } from "@/lib/playbooks/render";
 import { canonicalBytes, fieldsDigest, manifestSha256, type Manifest } from "./manifest";
 
 export type SealInfo = {
@@ -325,7 +326,7 @@ export async function buildPdf(input: PdfInput, deps: PdfDeps = {}): Promise<Blo
     }
     w.rule();
   }
-  const fill = (s: string) => s.replaceAll("{{verifyUrl}}", seal.verifyUrl).replaceAll("{{sealedAt}}", `${sealedAt} by ${seal.tsa}`);
+  const fill = (s: string) => fillSeal(s, { verifyUrl: seal.verifyUrl, tsaTime: seal.tsaTime, tsa: seal.tsa }, tz);
   for (const letter of rendered.letters) {
     w.heading(letter.title, 12);
     w.text(fill(letter.text));

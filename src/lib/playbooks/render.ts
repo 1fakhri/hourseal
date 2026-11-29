@@ -1,6 +1,9 @@
 // Turns confirmed review fields into a playbook's concrete output. Pure: no I/O, nothing is filed.
-// A value that is not there renders as NOT_FOUND and the line/field/letter is flagged `missing`; we never invent one.
+// A value that is not there is never invented and never replaced by a UI string: a form field is left empty and
+// marked `missing` (the screen says what to do), and a document gets a blank line (BLANK) and lists what it
+// needs in `needs`, shown above it.
 import { formatMoney, parseTime } from "@/lib/checks/crossChecks";
+import { formatClock, formatDateId, formatWhen, formatWhenId } from "@/lib/case/format";
 import type { FieldKey, ReviewField } from "@/lib/review/buildFields";
 import { deadline } from "./deadlines";
 import type {
@@ -15,7 +18,9 @@ import type {
   Template,
 } from "./types";
 
-export const NOT_FOUND = "Not found — check your receipt";
+/** The blank a generated document leaves for anything we could not find. */
+export const BLANK = "____________";
+const OMIT = "\u0000omit\u0000";
 
 const KEYS = new Set<string>([
   "payment.amount", "payment.time", "payment.ref", "suspect.upi", "suspect.account", "suspect.bank",
@@ -25,6 +30,43 @@ const KEYS = new Set<string>([
 const AI_TEXT = new Set<string>(["scam.narrative", "scam.timeline"] satisfies FieldKey[]);
 const TOKEN = /(?<!\{)\{([A-Za-z][A-Za-z.]*)(\*)?(?:\|([a-z]+))?\}(?!\})/g;
 const PAY_SCOPED_LINE = /\{(?:payment\.ref|suspect\.payee)/;
+
+// What a blank stands for, as the "needs you" list above a document says it.
+const NEED: Record<string, string> = {
+  "payment.amount": "the amount",
+  "payment.time": "when you paid",
+  "suspect.account": "the scammer's account number",
+  "suspect.upi": "the scammer's UPI ID",
+  "suspect.payee": "who you paid",
+  "suspect.bank": "the scammer's bank",
+  "suspect.name": "the account holder's name",
+  "suspect.phone": "the scammer's phone number",
+  "victim.account": "your account number",
+  "victim.bank": "your bank",
+  "scam.narrative": "what happened",
+  "scam.type": "how it started",
+  "meta.timeline": "the chronology",
+  "meta.today": "the date",
+  "payments.total": "the total amount",
+  "payments.cheated": "the amount",
+  "payments.list": "the payments",
+};
+const needOf = (name: string, meta: CaseMeta) =>
+  name === "payment.ref" ? (meta.country === "in" ? "the UTR (transaction ID)" : "the reference number") : (NEED[name] ?? "a missing detail");
+const CHECK_WHAT: Record<string, string> = { "payment.amount": "the amount", "payment.time": "the time", "payment.ref": "the reference" };
+
+// The scam type as the Indonesian chronology says it (what the scammer claimed to be).
+const SCAM_ID: Record<string, string> = {
+  digital_arrest: "Pelaku mengaku sebagai polisi atau petugas, dan mengancam akan menangkap saya.",
+  fake_bank_cs: "Pelaku mengaku sebagai petugas layanan nasabah (customer service) bank.",
+  fake_courier: "Pelaku mengaku sebagai kurir atau jasa pengiriman paket.",
+  investment: "Pelaku menawarkan investasi dengan keuntungan besar.",
+  job_task: "Pelaku menawarkan pekerjaan atau tugas online berbayar.",
+  loan_app: "Pelaku menawarkan atau menagih pinjaman online.",
+  family_impersonation: "Pelaku mengaku sebagai anggota keluarga saya dengan nomor baru.",
+  marketplace: "Pelaku mengaku sebagai penjual atau pembeli di marketplace.",
+  other: "Pelaku membujuk saya untuk mentransfer uang.",
+};
 
 // One payment, assembled from the payment.* fields that share a payIdx (or, without it, an occurrence index).
 type Pay = { idx: number; amount?: ReviewField; time?: ReviewField; ref?: ReviewField };
@@ -37,32 +79,22 @@ type Ctx = {
   exact: boolean; // every payment is tied to its recipient through payIdxs
   acct?: { f: ReviewField; i: number }; // account-scoped form
   pay?: Pay; // payment-scoped rendering
-  inline?: boolean; // letters: notes go inline in the text
+  inline?: boolean; // documents: what needs checking goes to `needs`, never into the text
 };
-type Acc = { notes: string[]; missing: boolean };
+type Acc = { notes: string[]; missing: boolean; needs: string[] };
 
 const blank = (f?: ReviewField): boolean => !f || f.value.trim() === "";
 
 // ---- time ----
-function parts(ms: number, tz: string) {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", {
-      timeZone: tz, day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true,
-    }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]),
-  );
-  return {
-    date: `${p.day} ${p.month} ${p.year}`,
-    clock: `${p.hour}:${p.minute} ${String(p.dayPeriod).toUpperCase()}`,
-  };
-}
 function fmtTime(value: string, meta: CaseMeta, style: "full" | "clock"): string {
   const ms = parseTime(value, meta.tz);
   if (ms === null) return value;
-  const t = parts(ms, meta.tz);
-  if (style === "full") return `${t.date}, ${t.clock}`;
+  const iso = new Date(ms).toISOString();
+  if (style === "full") return formatWhen(iso, meta.tz);
   const opened = parseTime(meta.openedAt, meta.tz);
-  const today = opened !== null && parts(opened, meta.tz).date === t.date;
-  return `${t.clock} ${today ? "today" : `on ${t.date}`}`;
+  const day = (x: number) => formatDateId(new Date(x).toISOString(), meta.tz);
+  const today = opened !== null && day(opened) === day(ms);
+  return `${formatClock(iso, meta.tz)} ${today ? "today" : `on ${formatWhen(iso, meta.tz).split(",")[0]}`}`;
 }
 /** The chronology as letters and forms carry it: one "20 Nov 2026, 9:41 PM: summary" line per event. */
 export const chronologyText = (events: Array<{ at: string; summary: string }>, tz: string): string =>
@@ -148,8 +180,17 @@ const noteOf = (f: ReviewField): string =>
   f.key.startsWith("payment.")
     ? `Using the receipt value. ${f.reason ?? ""}`.trim()
     : `Not yet resolved. ${f.reason ?? ""}`.trim();
-const inlineNote = (f: ReviewField, ctx: Ctx): string =>
-  ctx.inline && unresolved(f) && f.reason ? ` (${f.reason} — please check)` : "";
+/** An unresolved value: a note under a form field, or a "check" line above a document. */
+function flag(f: ReviewField, ctx: Ctx, acc: Acc) {
+  if (!unresolved(f)) return;
+  if (ctx.inline) acc.needs.push(`Check ${CHECK_WHAT[f.key] ?? "this detail"}: ${f.reason ?? "it may not be right"}`);
+  else acc.notes.push(noteOf(f));
+}
+const missingHere = (acc: Acc, name: string, ctx: Ctx) => {
+  acc.missing = true;
+  acc.needs.push(needOf(name, ctx.meta));
+  return BLANK;
+};
 
 function sumCents(pays: Pay[]): number | null {
   let total = 0;
@@ -165,55 +206,77 @@ const totalText = (ctx: Ctx): string | null => {
   return c === null ? null : money((c / 100).toFixed(2), ctx);
 };
 
+/** Bank and holder name of one suspect account, never another account's (see assoc). */
+function accountDetails(ctx: Ctx, f: ReviewField): { bank?: string; name?: string } {
+  const i = ctx.accounts.indexOf(f);
+  if (i < 0) return {};
+  const c: Ctx = { ...ctx, acct: { f, i } };
+  const bank = assoc(c, "suspect.bank");
+  const name = assoc(c, "suspect.name");
+  return { ...(bank.f && !bank.guess ? { bank: bank.f.value } : {}), ...(name.f && !name.guess ? { name: name.f.value } : {}) };
+}
+
 function rowText(ctx: Ctx, pay: Pay, k: number, style: string | undefined, acc: Acc): string {
   const id = style === "id";
-  const part = (f: ReviewField | undefined, optional = false): string => {
-    if (blank(f)) {
-      if (!optional) acc.missing = true;
-      return optional ? "" : NOT_FOUND;
-    }
-    if (unresolved(f)) acc.notes.push(noteOf(f!));
-    return show(f!, ctx) + inlineNote(f!, ctx);
+  const part = (f: ReviewField | undefined, name: string, optional = false): string => {
+    if (blank(f)) return optional ? "" : missingHere(acc, name, ctx);
+    flag(f!, ctx, acc);
+    return f!.key === "payment.time" && id ? formatWhenId(f!.value, ctx.meta.tz) : show(f!, ctx);
   };
-  const amount = part(pay.amount);
-  const time = part(pay.time);
-  const ref = part(pay.ref, id);
+  const amount = part(pay.amount, "payment.amount");
+  const time = part(pay.time, "payment.time");
+  const ref = part(pay.ref, "payment.ref", id);
   const py = payeesOf(ctx, pay);
-  let payee = py.list.length ? payeeText(py.list, "prose") : "";
-  if (!payee) {
-    acc.missing = true;
-    payee = NOT_FOUND;
-  } else if (py.guess && ctx.suspects.length > 1) payee += " (please check the payee)";
-  return id
-    ? `${k}. Nominal ${amount}, waktu ${time}${ref ? `, nomor referensi ${ref}` : ""}, ke ${payee}`
-    : `${k}. ${amount} on ${time}, transaction ID / UTR ${ref}, paid to ${payee}`;
+  if (py.guess && ctx.suspects.length > 1) acc.needs.push("Check which account each payment went to");
+  if (id) {
+    const accs = py.list.filter((x) => x.key === "suspect.account");
+    let dest: string;
+    if (!accs.length) dest = `ke rekening ${missingHere(acc, "suspect.account", ctx)}`;
+    else
+      dest = accs
+        .map((a) => {
+          const d = accountDetails(ctx, a);
+          return `ke rekening ${a.value}${d.bank ? ` (${d.bank})` : ""}${d.name ? ` atas nama ${d.name}` : ""}`;
+        })
+        .join(" dan ");
+    return `${k}. Pada ${time}, saya mentransfer ${amount} ${dest}${ref ? `, nomor referensi ${ref}` : ""}.`;
+  }
+  const payee = py.list.length ? payeeText(py.list, "prose") : missingHere(acc, "suspect.payee", ctx);
+  return `${k}. ${amount} on ${time}, transaction ID / UTR ${ref}, paid to ${payee}`;
 }
 
 function token(name: string, star: boolean, fmt: string | undefined, ctx: Ctx, acc: Acc): string | null {
-  if (name === "meta.reporter")
-    return ctx.meta.role === "family"
-      ? "Tidak, saya mewakili korban (No, I am reporting for the victim)"
-      : "Ya, saya korban (Yes, I am the victim)";
-  if (name === "meta.relation") return ctx.meta.role === "family" ? "Keluarga (Family)" : "Not needed: you are the victim";
   if (name === "meta.today") {
     const ms = parseTime(ctx.meta.openedAt, ctx.meta.tz);
-    return ms === null ? null : parts(ms, ctx.meta.tz).date;
+    if (ms === null) return null;
+    const iso = new Date(ms).toISOString();
+    return fmt === "id" ? formatDateId(iso, ctx.meta.tz) : formatWhen(iso, ctx.meta.tz).split(",")[0];
   }
   if (name === "meta.timeline") {
     // only the reviewed chronology, once confirmed (unconfirmed AI text is filtered out). A case reviewed before the
     // chronology field existed has none: its AI timeline was never read by the user, so it is not used.
     return ctx.by.get("scam.timeline")?.[0]?.value.trim() || null;
   }
+  if (name === "meta.firstContact") {
+    // when the chat with the scammer began: the earliest event time (a fact from the chat, not AI wording)
+    const ms = (ctx.meta.timeline ?? []).map((e) => parseTime(e.at, ctx.meta.tz)).filter((x): x is number => x !== null);
+    if (!ms.length) return null;
+    return `Percakapan dengan pelaku melalui WhatsApp dimulai pada ${formatWhenId(new Date(Math.min(...ms)).toISOString(), ctx.meta.tz)}.`;
+  }
+  if (name === "scam.type" && fmt === "id") {
+    const code = ctx.by.get("scam.type")?.[0]?.code;
+    return SCAM_ID[code ?? "other"] ?? SCAM_ID.other;
+  }
   if (name === "payments.count") return ctx.pays.length ? String(ctx.pays.length) : null;
   if (name === "payments.total") return totalText(ctx);
   if (name === "payments.cheated") {
     const first = ctx.pays[0];
     if (!first || blank(first.amount)) return null;
-    for (const p of ctx.pays) if (unresolved(p.amount)) acc.notes.push(noteOf(p.amount!));
-    const when = blank(first.time) ? ((acc.missing = true), NOT_FOUND) : fmtTime(first.time!.value, ctx.meta, "clock");
+    for (const p of ctx.pays) if (p.amount) flag(p.amount, ctx, acc);
+    const when = blank(first.time) ? missingHere(acc, "payment.time", ctx) : fmtTime(first.time!.value, ctx.meta, "clock");
     const one = `${money(first.amount!.value, ctx)} at ${when}`;
     if (ctx.pays.length === 1) return `I was cheated of ${one}.`;
-    const total = totalText(ctx) ?? ((acc.missing = true), NOT_FOUND);
+    const total = totalText(ctx) ?? missingHere(acc, "payments.total", ctx);
     return `I made ${ctx.pays.length} payments totalling ${total}. The first was ${one}.`;
   }
   if (name === "payments.list") {
@@ -230,35 +293,35 @@ function token(name: string, star: boolean, fmt: string | undefined, ctx: Ctx, a
   }
   if (!KEYS.has(name)) return null;
   const { list, guess, ambiguous } = pickG(ctx, name);
-  if (ambiguous) acc.notes.push(name === "suspect.bank" ? "Check the bank matches this account." : "Check the name matches this account.");
+  if (ambiguous || guess) acc.notes.push(name === "suspect.bank" ? "Check the bank matches this account." : "Check the name matches this account.");
   if (!list.length) return null;
-  if (guess) acc.notes.push(name === "suspect.bank" ? "Check the bank matches this account." : "Check the name matches this account.");
   const used = star ? list : [list[0]];
-  for (const f of used) if (unresolved(f)) acc.notes.push(noteOf(f));
-  return used.map((f) => show(f, ctx, fmt) + inlineNote(f, ctx)).join(star ? ", " : "");
+  for (const f of used) flag(f, ctx, acc);
+  return used.map((f) => show(f, ctx, fmt)).join(star ? ", " : "");
 }
 
-type Out = { text: string; missing: boolean; notes: string[] };
+type Out = { text: string; missing: boolean; notes: string[]; needs: string[] };
 function renderTemplate(t: Template, ctx: Ctx): Out {
-  const acc: Acc = { notes: [], missing: false };
+  const acc: Acc = { notes: [], missing: false, needs: [] };
   const text = t.replace(TOKEN, (_m, name: string, star: string | undefined, fmt: string | undefined) => {
     const v = token(name, !!star, fmt, ctx, acc);
-    if (v === null) {
-      acc.missing = true;
-      return fmt === "blank" ? "___" : NOT_FOUND;
-    }
+    if (v === null) return fmt === "omit" ? OMIT : missingHere(acc, name, ctx);
     return v;
   });
-  return { text, missing: acc.missing, notes: [...new Set(acc.notes)] };
+  // a line whose optional detail is unknown is left out of a document entirely ("Beneficiary bank: …")
+  const kept = text.includes(OMIT) ? text.split("\n").filter((l) => !l.includes(OMIT)).join("\n") : text;
+  return { text: kept, missing: acc.missing, notes: [...new Set(acc.notes)], needs: [...new Set(acc.needs)] };
 }
 
 const toLine = (o: Out): RenderedLine => ({ text: o.text, missing: o.missing, ...(o.notes.length ? { note: o.notes.join(" ") } : {}) });
 
 function renderFields(f: FormField, ctx: Ctx): RenderedField[] {
   const base = { ...(f.help ? { help: f.help } : {}), ...(f.optional ? { optional: true } : {}) };
-  if (f.expand && KEYS.has(f.from)) {
-    const { list } = pickG(ctx, f.from);
-    if (!list.length) return [{ label: f.label, value: NOT_FOUND, missing: true, ...base }];
+  if (f.do) return [{ label: f.label, value: f.do[ctx.meta.role], missing: false, kind: "do", ...base }];
+  const from = f.from ?? "";
+  if (f.expand && KEYS.has(from)) {
+    const { list } = pickG(ctx, from);
+    if (!list.length) return [{ label: f.label, value: "", missing: true, ...base }];
     return list.map((x, i) => ({
       label: list.length > 1 ? `${f.label} ${i + 1}` : f.label,
       value: x.value,
@@ -267,8 +330,12 @@ function renderFields(f: FormField, ctx: Ctx): RenderedField[] {
       ...(unresolved(x) ? { note: noteOf(x) } : {}),
     }));
   }
-  const o = renderTemplate(KEYS.has(f.from) ? `{${f.from}}` : f.from, ctx);
-  return [{ label: f.label, value: o.text, missing: o.missing, ...base, ...(o.notes.length ? { note: o.notes.join(" ") } : {}) }];
+  const tpl = KEYS.has(from) ? `{${from}}` : from;
+  const o = renderTemplate(tpl, ctx);
+  // a field that is one value and has none is left empty: the screen says what to do, the form gets nothing
+  const single = /^\{[^{}]+\}$/.test(tpl);
+  const value = o.missing && single ? "" : o.text;
+  return [{ label: f.label, value, missing: o.missing, ...base, ...(o.notes.length ? { note: o.notes.join(" ") } : {}) }];
 }
 
 function renderSteps(steps: FormStep[], ctx: Ctx): RenderedForm["steps"] {
@@ -278,7 +345,7 @@ function renderSteps(steps: FormStep[], ctx: Ctx): RenderedForm["steps"] {
     const pays = ctx.acct ? acctPays(ctx).pays : ctx.pays;
     if (!pays.length) return [{ title: s.title, fields: fields(ctx) }];
     return pays.map((p, i) => ({
-      title: pays.length > 1 ? `${s.title} — transfer ${i + 1} of ${pays.length}` : s.title,
+      title: pays.length > 1 ? `${s.title}, transfer ${i + 1} of ${pays.length}` : s.title,
       fields: fields({ ...ctx, pay: p }),
     }));
   });
@@ -340,13 +407,19 @@ export function renderPlaybook(pb: Playbook, all: ReviewField[], meta: CaseMeta)
         extra.push(`You have ${pays.length} payment(s) and ${accounts.length} suspect accounts. Check which payment went to which account.`);
       if (accounts.length > 1 && c.acct && acctPays(c).guess) extra.push("We matched payments to accounts by order. Check which payment went to this account.");
       if (accounts.length > 1) extra.push("IASC takes one report per victim-account to suspect-account pair. File each one separately.");
-      forms.push(mk(c, `${def.id}-${i + 1}`, count > 1 ? `${def.title} (${i + 1} of ${count})` : def.title, extra));
+      const form = mk(c, `${def.id}-${i + 1}`, count > 1 ? `${def.title} (${i + 1} of ${count})` : def.title, extra);
+      if (i > 0) {
+        // the chronology and summary are the same in every form: shown once, the later forms point back to Form 1
+        const shared = new Set(def.steps.flatMap((s) => s.fields.filter((f) => f.shared).map((f) => f.label)));
+        for (const s of form.steps) for (const f of s.fields) if (shared.has(f.label) && !f.missing) f.sameAs = "Form 1";
+      }
+      forms.push(form);
     }
   }
 
   const letters = pb.letters.map((l) => {
     const o = renderTemplate(l.body, { ...ctx, inline: true });
-    return { id: l.id, title: l.title, text: o.text, missing: o.missing };
+    return { id: l.id, title: l.title, text: o.text, missing: o.missing, needs: [...o.needs, ...(l.fillIns ?? [])], lang: l.lang ?? ("en" as const) };
   });
 
   const earliestPay = (): string | null => {
@@ -359,9 +432,13 @@ export function renderPlaybook(pb: Playbook, all: ReviewField[], meta: CaseMeta)
     let from = meta.openedAt;
     let label = d.label;
     let approx = false;
+    let pending = false;
     if (d.from === "calledAt") {
       if (meta.calledAt) from = meta.calledAt;
-      else label = d.labelFallback ?? d.label;
+      else {
+        label = d.labelFallback ?? d.label;
+        pending = true;
+      }
     } else if (d.from === "scamAt") {
       const found = meta.scamAt ?? earliestPay();
       if (found) from = found;
@@ -370,7 +447,7 @@ export function renderPlaybook(pb: Playbook, all: ReviewField[], meta: CaseMeta)
         label = `About: ${d.label} (we could not find when the money left your account, so this date is approximate)`;
       }
     }
-    return { id: d.id, label, due: deadline(from, d.rule, meta.tz).toISOString(), ...(approx ? { approx } : {}) };
+    return { id: d.id, label, due: deadline(from, d.rule, meta.tz).toISOString(), ...(approx ? { approx } : {}), ...(pending ? { pending: true as const } : {}) };
   });
 
   return {
@@ -383,4 +460,19 @@ export function renderPlaybook(pb: Playbook, all: ReviewField[], meta: CaseMeta)
     uploadLimitBytes: pb.uploadLimitBytes,
     verifyNote: pb.verifyNote,
   };
+}
+
+/** A sealed pack's details for a document's {{verifyUrl}} / {{sealedAt}} / {{sealedAtId}}. */
+export type SealFill = { verifyUrl: string; tsaTime: string; tsa: string };
+
+/**
+ * Fills a document's seal placeholders: from the sealed pack, or before sealing with a plain note in the document's
+ * language. Local time first; the UTC time and the authority follow in brackets.
+ */
+export function fillSeal(text: string, seal: SealFill | undefined, tz: string): string {
+  const utc = (iso: string) => `${new Date(iso).toISOString().slice(11, 16)} UTC`;
+  const en = seal ? `${formatWhen(seal.tsaTime, tz)} (${utc(seal.tsaTime)}, ${seal.tsa})` : "[added when you seal]";
+  const id = seal ? `${formatWhenId(seal.tsaTime, tz)} (${utc(seal.tsaTime)}, ${seal.tsa})` : "[diisi saat bukti disegel]";
+  const url = seal ? seal.verifyUrl : text.includes("{{sealedAtId}}") ? "[tautan diisi saat bukti disegel]" : "[verify link: added when you seal]";
+  return text.replaceAll("{{verifyUrl}}", url).replaceAll("{{sealedAtId}}", id).replaceAll("{{sealedAt}}", en);
 }

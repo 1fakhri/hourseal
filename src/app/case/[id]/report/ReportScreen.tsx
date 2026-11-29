@@ -2,27 +2,26 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import * as Tabs from "@radix-ui/react-tabs";
-import { ArrowRight, ArrowSquareOut, Clock, DownloadSimple, Image as ImageIcon, ListChecks, SealCheck, WarningOctagon } from "@phosphor-icons/react/dist/ssr";
+import { ArrowRight, ArrowSquareOut, DownloadSimple, Image as ImageIcon, ListChecks, SealCheck, WarningOctagon } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { caseMetaOf, currentPack, orderedReceipts, verifyUrlOf, type CaseData, type PackRecord } from "@/lib/case/data";
-import { formatAmount, formatWhen, humanSize } from "@/lib/case/format";
-import { timeLeft } from "@/lib/case/due";
+import { formatAmount, formatLeft, formatRelative, humanSize } from "@/lib/case/format";
+import { paidAtFromReceipt } from "@/lib/case/paidAt";
 import { compressImage, TOO_LARGE_MESSAGE } from "@/lib/images/compress";
 import { indiaPlaybook } from "@/lib/playbooks/in";
 import { indonesiaPlaybook } from "@/lib/playbooks/id";
-import { renderPlaybook } from "@/lib/playbooks/render";
+import { fillSeal as fillSealText, renderPlaybook } from "@/lib/playbooks/render";
 import type { RenderedPlaybook } from "@/lib/playbooks/types";
 import type { ReviewField } from "@/lib/review/buildFields";
 import type { LocalCase, LocalFile } from "@/lib/store/db";
-import { formatUtc } from "@/lib/verify/match";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { CallCard } from "@/components/case/CallCard";
+import { DueRow } from "@/components/case/DueRow";
 import { FormSteps, Letter } from "@/components/case/FormSteps";
 import { useNow } from "@/components/case/hooks";
 import { DataError, Notice, Skeleton, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
 import { Button } from "@/ui/Button";
 import { ButtonAnchor, ButtonLink } from "@/ui/ButtonLink";
-import { cn } from "@/ui/cn";
 
 const p = t.report;
 
@@ -50,9 +49,7 @@ function Report({ c, update }: { c: LocalCase; update: CaseUpdate }) {
 
 /** The letters' {{verifyUrl}} / {{sealedAt}}: from the sealed pack, or a plain placeholder before sealing. */
 export function fillSeal(text: string, pack: PackRecord | undefined, tz: string): string {
-  const url = pack ? verifyUrlOf(pack.slug) : p.letter.link;
-  const at = pack ? `${formatWhen(pack.tsaTime, tz)} (${formatUtc(pack.tsaTime)}) by ${pack.tsa}` : p.letter.time;
-  return text.replaceAll("{{verifyUrl}}", url).replaceAll("{{sealedAt}}", at);
+  return fillSealText(text, pack ? { verifyUrl: verifyUrlOf(pack.slug), tsaTime: pack.tsaTime, tsa: pack.tsa } : undefined, tz);
 }
 
 function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: CaseData }) {
@@ -66,6 +63,12 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   // the story and the timeline come from the chat: when the receipt's amount differs, say so next to them
   const differing = fields.find((f) => f.key === "payment.amount" && f.status === "mismatch" && f.source.kind === "receipt");
   const amountNote = differing ? fmt(t.review.amountNoteReport, { amount: formatAmount(differing.value, c.country) }) : null;
+
+  // "Paid at" follows the confirmed receipt time when the user did not give one (not sure, or left the default "now")
+  useEffect(() => {
+    const at = paidAtFromReceipt(c, fields);
+    if (at) void update({ ...c, scamAt: at, scamAtSource: "receipt" }).catch(() => {});
+  }, [c, fields, update]);
 
   return (
     <>
@@ -86,7 +89,9 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           title={l.title}
           text={fillSeal(l.text, pack, c.tz)}
           note={(pack ? p.letter.sealed : p.letter.afterSeal) + (amountNote ? ` ${amountNote}` : "")}
-          file={`${l.id}.txt`}
+          needs={l.needs}
+          lang={l.lang}
+          file={l.id}
         />
       ))}
 
@@ -294,26 +299,20 @@ function Deadlines({ rendered, tz }: { rendered: RenderedPlaybook; tz: string })
       <ul className="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
         {rendered.deadlines.map((d) => {
           const left = now ? Date.parse(d.due) - now : 1;
-          const over = left <= 0;
+          const over = !d.pending && left <= 0;
+          const by = fmt(p.by, { time: formatRelative(d.due, tz, now ? new Date(now) : undefined) });
           return (
-            <li key={d.id} className={cn("flex items-start gap-3 px-4 py-3.5 md:px-5", over && "bg-mismatch-wash")}>
-              {over ? (
-                <WarningOctagon size={20} aria-hidden="true" className="mt-0.5 shrink-0 text-mismatch" />
-              ) : (
-                <Clock size={20} aria-hidden="true" className="mt-0.5 shrink-0 text-accent-ink" />
-              )}
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="text-small text-ink">{d.label}</span>
-                <span className="text-small text-ink-secondary">
-                  <span className="mono">{fmt(p.by, { time: formatWhen(d.due, tz) })}</span>
-                  {now > 0 && <span className={cn("ml-2 font-medium", over ? "text-mismatch" : "text-ink")}>{over ? p.overdue : timeLeft(left)}</span>}
-                </span>
-              </span>
-            </li>
+            <DueRow
+              key={d.id}
+              text={d.pending ? d.label : `${d.label}: ${by}`}
+              left={!d.pending && now > 0 && !over ? formatLeft(left) : undefined}
+              note={d.pending ? p.afterCall : over ? p.overdue : undefined}
+              overdue={over}
+              pending={d.pending}
+            />
           );
         })}
       </ul>
     </section>
   );
 }
-
