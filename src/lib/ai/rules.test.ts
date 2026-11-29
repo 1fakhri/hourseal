@@ -38,8 +38,12 @@ describe("rules extraction", () => {
       expect.objectContaining({ amount: "2500000", currency: "IDR", toToken: acc, sourceIds: expect.arrayContaining(["m7", "m9"]) }),
     );
     expect(out.suspects).toContainEqual(expect.objectContaining({ token: acc, kind: "ACC" }));
-    // the victim's own phone (sent by the victim) is not a suspect
-    expect(out.suspects.some((s) => s.token === tokenFor(map, "0812-3456-7890"))).toBe(false);
+    // the victim's own phone ("Hubungi saya di [PH-1]"): the victim is only guessed, so it is kept
+    // but flagged for review; with a confirmed victimSender it is excluded
+    const ph = tokenFor(map, "0812-3456-7890");
+    expect(out.suspects).toContainEqual(expect.objectContaining({ token: ph, needsReview: true }));
+    const confirmed = rulesExtract({ country: "id", chat, receipt: {}, victimSender: "[NAME-1]" });
+    expect(confirmed.suspects.some((s) => s.token === ph)).toBe(false);
     expect(ExtractionResult.safeParse(out).success).toBe(true);
   });
 

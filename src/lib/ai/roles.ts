@@ -4,11 +4,13 @@
 //
 // Policy (missing the real suspect is worse than listing an extra one: the review screen can remove
 // an extra entry but cannot recover a missing one):
-// - exclude (entry dropped): tokens in the receipt's `payer`; the confirmed `victimSender`; and a
-//   token the identified victim's own message introduces with "my account / my UPI / rekening saya
-//   / nomor saya / hubungi saya" just before it.
+// - exclude (entry dropped): tokens in the receipt's `payer`; the confirmed `victimSender`; and,
+//   only when the victim IS that confirmed victimSender, a token their own message introduces with
+//   "my account / my UPI / rekening saya / nomor saya / hubungi saya" just before it.
 // - review (kept, `needsReview: true`): any other token first introduced by the victim's messages
-//   (e.g. "I paid [UPI-1] ₹50,000" when the UPI came by phone).
+//   (e.g. "I paid [UPI-1] ₹50,000" when the UPI came by phone), and "my account [ACC-1]" tokens when
+//   the victim is only guessed: a guess can be the scammer ("I sent you my account…", "Sudah saya
+//   transfer, kembalikan ke rekening saya…" in refund and fake-buyer scams).
 import type { ChatLine } from "./prompt";
 import { TOKEN_SRC, type ExtractionInput } from "./schema";
 
@@ -16,19 +18,24 @@ const TOKEN_G = new RegExp(TOKEN_SRC, "g");
 export const tokensIn = (text: string): string[] => [...text.matchAll(TOKEN_G)].map((m) => m[0]);
 export const kindOf = (t: string) => t.slice(1, t.lastIndexOf("-"));
 
-// First person + past tense. English also needs an amount or a destination token right after it
-// ("I have transferred ₹50,000", "I paid [UPI-1]"), so openers such as "your duty is not paid" or
-// "I sent you the KYC form" never match. Indonesian perfective forms with an explicit "saya/aku"
-// ("Sudah saya transfer.") are first-person past on their own and are accepted as they are.
+// First person + past tense. English also needs something right after the verb: for "paid" and
+// "transferred" an amount or a destination token ("I have transferred ₹50,000", "I paid [UPI-1]");
+// for "sent" an amount only, because "I sent you my account [ACC-1]" is a scammer's line. So openers
+// such as "your duty is not paid" or "I sent you the KYC form" never match. Indonesian perfective
+// forms with an explicit "saya/aku" ("Sudah saya transfer.") are accepted as they are (the demo
+// chat says only that); a wrong guess here only moves tokens to review, never to exclude.
+const I_DID = String.raw`\bI(?:'ve| have| had)?(?:\s+(?:just|already|now))?\s+`;
+const AMOUNT = String.raw`(?:₹|\bRs\b|\bRp\b|\bINR\b|\bIDR\b)`;
 export const PAID_RE = new RegExp(
-  String.raw`\bI(?:'ve| have| had)?(?:\s+(?:just|already|now))?\s+(?:paid|transferred|sent)\b[^\n]{0,30}?` +
-    String.raw`(?:₹|\bRs\b|\bRp\b|\bINR\b|\bIDR\b|\[(?:UPI|ACC|PH)-\d)` +
+  String.raw`${I_DID}(?:paid|transferred)\b[^\n]{0,30}?(?:${AMOUNT}|\[(?:UPI|ACC|PH)-\d)` +
+    String.raw`|${I_DID}sent\b[^\n]{0,30}?${AMOUNT}` +
     String.raw`|\b(?:sudah|telah|udah)\s+(?:saya|aku)\s+(?:transfer|tf|kirim|bayar)\b` +
     String.raw`|\b(?:saya|aku)\s+(?:sudah|telah|udah)\s+(?:transfer|tf|kirim|bayar)\b`,
   "i",
 );
 
-// "this is mine" phrases; only ever used to DROP an entry, and only in the victim's own messages.
+// "this is mine" phrases, only in the victim's own messages: they exclude a token when the victim
+// is the confirmed victimSender, and only flag it (needsReview) when the victim is guessed.
 const MINE_RE =
   /\b(?:my|mine)\s+(?:own\s+)?(?:bank\s+)?(?:account|a\/c|acct|upi(?:\s*id)?|number|phone(?:\s+number)?|mobile|no\.?)\b|\brekening\s+saya\b|\bnomor\s+(?:hp\s+|wa\s+|rekening\s+)?saya\b|\bno\.?\s*(?:hp|rek|wa)\s+saya\b|\bhubungi\s+saya\b/i;
 
@@ -61,6 +68,7 @@ export type SuspectPolicy = { victim: string | undefined; exclude: Set<string>; 
 
 export function suspectPolicy(lines: ChatLine[], input: Pick<ExtractionInput, "receipt" | "victimSender">): SuspectPolicy {
   const victim = identifyVictim(lines, input.victimSender);
+  const confirmed = input.victimSender !== undefined && victim === input.victimSender;
   const exclude = new Set<string>(tokensIn(input.receipt.payer ?? ""));
   if (input.victimSender) exclude.add(input.victimSender);
 
@@ -69,7 +77,8 @@ export function suspectPolicy(lines: ChatLine[], input: Pick<ExtractionInput, "r
   for (const m of lines) {
     if (m.system) continue;
     const mine = victim !== undefined && m.sender === victim;
-    if (mine) for (const t of claimedAsMine(m.text)) exclude.add(t);
+    // "my account [ACC-n]" excludes only for the user-confirmed sender; for a guessed victim it flags
+    if (mine) for (const t of claimedAsMine(m.text)) (confirmed ? exclude : review).add(t);
     for (const t of [m.sender, ...tokensIn(m.text)]) {
       if (!t || seen.has(t)) continue;
       seen.add(t);

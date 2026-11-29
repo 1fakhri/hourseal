@@ -150,6 +150,17 @@ describe("POST /api/extract", () => {
     expect((await POST(post({ ...valid, chat: `\n\n  ${chat}` }))).status).toBe(200);
   });
 
+  it("400 (refunded, no model call) when nothing is left after dropping non-token fields", async () => {
+    const { POST, generate } = setup();
+    for (let i = 0; i < 25; i++) {
+      const res = await POST(post({ ...valid, chat: "", receipt: { ref: "TXN8F3K2", payeeName: "PT Verifikasi Aman" } }));
+      expect(res.status).toBe(400);
+    }
+    expect(generate).not.toHaveBeenCalled();
+    // refunded: the session budget is intact
+    expect((await POST(post(valid))).status).toBe(200);
+  });
+
   it("drops receipt identifier fields that are not tokens, never sending them, and lists them", async () => {
     const { POST, generate } = setup();
     const receipt = { ...valid.receipt, ref: "TXN8F3K2", payeeName: "PT Verifikasi Aman", payer: "", bank: "HDFC Bank" };

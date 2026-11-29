@@ -142,6 +142,8 @@ export function createExtractHandler(deps: ExtractDeps) {
         }
         if (!chatIsTokenized(input.chat, input.victimSender)) return refuse(400);
         const droppedFields = dropNonTokenFields(input.receipt);
+        // nothing left to extract from: refuse before any model call
+        if (input.chat.trim() === "" && !Object.values(input.receipt).some((v) => v && v.trim() !== "")) return refuse(400);
 
         let owned: { country: "in" | "id" | null } | null;
         try {

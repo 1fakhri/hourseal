@@ -301,20 +301,58 @@ describe("victim-owned details", () => {
     expect(rules.payments[0].toToken).toBe("[ACC-1]");
   });
 
-  it("'my account' in the victim's own message drops that token; the same words from the scammer do not", async () => {
+  const tokensOf = (r: { suspects: { token: string }[] }) => r.suspects.map((s) => s.token);
+
+  it("scammer opener 'I sent you my account [ACC-1]' does not make the scammer the victim: [ACC-1] stays a suspect", async () => {
     const c = [
-      "m1 | 2026-11-20 21:00 +05:30 | [NAME-1]: My account is [ACC-1], my bank is asking",
-      "m2 | 2026-11-20 21:01 +05:30 | [NAME-2]: my account [ACC-3] is the safe one, transfer to it",
-      "m3 | 2026-11-20 21:05 +05:30 | [NAME-1]: I have transferred Rs 5,000 to [ACC-3]",
+      "m1 | 2026-11-20 21:00 +05:30 | [NAME-2]: I sent you my account [ACC-1], pay the fee there",
+      "m2 | 2026-11-20 21:05 +05:30 | [NAME-1]: I have transferred Rs 5,000 to [ACC-1]",
     ].join("\n");
     const i = { country: "in" as const, chat: c, receipt: {} };
-    const a = provider("gemini", "a", async () =>
-      out([{ token: "[ACC-1]", sourceIds: ["m1"] }, { token: "[ACC-3]", sourceIds: ["m2"] }]),
-    );
+    const a = provider("gemini", "a", async () => out([{ token: "[ACC-1]", sourceIds: ["m1"] }]));
     const { result } = await runExtraction(i, [a], quiet);
-    expect(result.suspects).toEqual([{ token: "[ACC-3]", kind: "ACC", sourceIds: ["m2"] }]);
+    expect(result.suspects).toEqual([{ token: "[ACC-1]", kind: "ACC", sourceIds: ["m1"] }]);
     const rules = (await runExtraction(i, [], quiet)).result;
-    expect(rules.suspects.map((s) => s.token)).toContain("[ACC-3]");
-    expect(rules.suspects.map((s) => s.token)).not.toContain("[ACC-1]");
+    expect(tokensOf(rules)).toContain("[ACC-1]");
+    expect(rules.timeline.find((t) => t.sourceIds[0] === "m2")?.actor).toBe("victim");
+  });
+
+  it("scammer opener 'Sudah saya transfer, kembalikan ke rekening saya [ACC-1]': [ACC-1] stays a suspect (needsReview)", async () => {
+    const c = [
+      "m1 | 2026-11-12 09:00 +07:00 | [NAME-2]: Sudah saya transfer, kembalikan ke rekening saya [ACC-1]",
+      "m2 | 2026-11-12 09:10 +07:00 | [NAME-1]: Baik, saya kembalikan Rp 1.500.000",
+    ].join("\n");
+    const i = { country: "id" as const, chat: c, receipt: {} };
+    const a = provider("gemini", "a", async () => out([{ token: "[ACC-1]", sourceIds: ["m1"] }]));
+    const { result } = await runExtraction(i, [a], quiet);
+    // the guessed "victim" here is really the scammer: the token is kept, flagged for review
+    expect(result.suspects).toEqual([{ token: "[ACC-1]", kind: "ACC", sourceIds: ["m1"], needsReview: true }]);
+    const rules = (await runExtraction(i, [], quiet)).result;
+    expect(tokensOf(rules)).toContain("[ACC-1]");
+  });
+
+  it("'my account' from a guessed victim only flags; from the confirmed victimSender it excludes", async () => {
+    const c = [
+      "m1 | 2026-11-20 21:00 +05:30 | [NAME-1]: My account is [ACC-3], my bank is asking",
+      "m2 | 2026-11-20 21:01 +05:30 | [NAME-2]: my account [ACC-4] is the safe one, transfer to it",
+      "m3 | 2026-11-20 21:05 +05:30 | [NAME-1]: I have transferred Rs 5,000 to [ACC-4]",
+    ].join("\n");
+    const model = () =>
+      provider("gemini", "a", async () => out([{ token: "[ACC-3]", sourceIds: ["m1"] }, { token: "[ACC-4]", sourceIds: ["m2"] }]));
+
+    const guessed = { country: "in" as const, chat: c, receipt: {} };
+    expect((await runExtraction(guessed, [model()], quiet)).result.suspects).toEqual([
+      { token: "[ACC-3]", kind: "ACC", sourceIds: ["m1"], needsReview: true },
+      { token: "[ACC-4]", kind: "ACC", sourceIds: ["m2"] },
+    ]);
+    expect(tokensOf((await runExtraction(guessed, [], quiet)).result)).toContain("[ACC-3]");
+
+    const confirmed = { ...guessed, victimSender: "[NAME-1]" };
+    expect((await runExtraction(confirmed, [model()], quiet)).result.suspects).toEqual([
+      { token: "[ACC-4]", kind: "ACC", sourceIds: ["m2"] },
+    ]);
+    const rules = (await runExtraction(confirmed, [], quiet)).result;
+    expect(tokensOf(rules)).toContain("[ACC-4]");
+    expect(tokensOf(rules)).not.toContain("[ACC-3]");
   });
 });
