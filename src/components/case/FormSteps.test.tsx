@@ -46,6 +46,6 @@ describe("Letter", () => {
     render(<Letter id="bank-letter" title="Complaint letter" text={"Acknowledgement number: ______________"} note="" needs={["your account number", "your name and signature"]} file="bank-letter" lang="en" />);
     expect(screen.getByText("Needs you before you send it")).toBeInTheDocument();
     expect(screen.getByText("your account number")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Download Complaint letter as a PDF" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download PDF: Complaint letter" })).toBeInTheDocument();
   });
 });

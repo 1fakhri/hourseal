@@ -16,11 +16,7 @@ export function DueRow({ text, left, note, overdue, pending }: { text: string; l
           {text}
           {left && (
             <>
-              <span aria-hidden="true" className="text-ink-secondary">
-                {" "}
-                ·{" "}
-              </span>
-              <span className="sr-only">, </span>
+              {" · "}
               <span className="font-medium text-ink">{left}</span>
             </>
           )}

@@ -3,7 +3,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
 import { admin, hasSupabaseEnv, localCase } from "./helpers/cases";
-import { cleanupCoreCases, confirmAll, demo, demoFilesReady, extract, seal, slot, startDemo } from "./helpers/coreLoop";
+import { cleanupCoreCases, confirmAll, demoFilesReady, extract, localFile, seal, slot, startDemo } from "./helpers/coreLoop";
 
 test.skip(!hasSupabaseEnv, "needs the dev Supabase env (.env.local)");
 test.describe.configure({ mode: "serial" });
@@ -45,6 +45,14 @@ test("demo runs the real extraction", async ({ page }) => {
   await expect(ribbon(page)).toBeVisible();
   await demoFilesReady(page, 2);
   await expect(page.getByRole("radio", { name: "Meera Iyer" })).toBeChecked();
+  // the sample files are dated from this case: the receipt's time is the case's payment time, about 12 minutes ago
+  const local = (await localCase(page, id))!;
+  const paidAgo = (Date.now() - Date.parse(local.scamAt as string)) / 60_000;
+  expect(paidAgo).toBeGreaterThan(11);
+  expect(paidAgo).toBeLessThan(20);
+  const receipts = (await slot(page, id, "receipts")) as Array<{ fields: { time: { value: string } | null; amount: { value: string } | null } }>;
+  expect(Math.abs(Date.parse(receipts[0].fields.time!.value) - Date.parse(local.scamAt as string))).toBeLessThan(60_000);
+  expect(receipts[0].fields.amount!.value).toBe("49999.00"); // the planted mismatch: the chat says 50,000
   await extract(page, id);
   const x = (await slot(page, id, "extraction")) as { result: { provider: string; payments: unknown[] } };
   expect(x.result.provider).not.toBe("none");
@@ -54,11 +62,12 @@ test("demo runs the real extraction", async ({ page }) => {
   await expect(ribbon(page)).toBeVisible();
   const pack = await seal(page, id);
   await expect(ribbon(page)).toBeVisible();
+  const receipt = await localFile(page, id, "in-receipt.png"); // the receipt made for this case, as sealed
   await page.goto(`/verify/${pack.public_slug}`);
   await expect(page.getByRole("heading", { level: 1, name: "Check sealed evidence" })).toBeVisible();
   await expect(ribbon(page)).toHaveCount(0); // the public verify page never says "demo"
   await expect(page.getByRole("button", { name: "Choose files", exact: true })).toBeEnabled({ timeout: 20_000 });
-  await page.getByLabel("Choose files to check").setInputFiles(demo("in-receipt.png"));
+  await page.getByLabel("Choose files to check").setInputFiles(receipt);
   await expect(page.getByText("Unchanged since sealing")).toBeVisible({ timeout: 20_000 });
 });
 
@@ -70,6 +79,12 @@ test.describe("Indonesia", () => {
     await expect(ribbon(page)).toBeVisible(); // evidence
     await demoFilesReady(page, 3);
     await expect(page.getByRole("radio", { name: "Dewi Lestari" })).toBeChecked();
+    const local = (await localCase(page, id))!;
+    expect(local.tz).toBe("Asia/Jakarta");
+    const receipts = (await slot(page, id, "receipts")) as Array<{ fields: { time: { value: string } | null } }>;
+    const times = receipts.map((r) => Date.parse(r.fields.time!.value)).sort((a, b) => a - b);
+    expect(Math.abs(times[0] - Date.parse(local.scamAt as string))).toBeLessThan(60_000); // first transfer = the case's payment
+    expect(times[1]).toBeLessThan(Date.now());
     await extract(page, id);
     await expect(ribbon(page)).toBeVisible(); // review
     await confirmAll(page, id);

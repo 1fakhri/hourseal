@@ -524,7 +524,7 @@ export const en = {
       copy: "Copy letter",
       copied: "Letter copied",
       download: "Download PDF",
-      downloadLabel: "Download {title} as a PDF",
+      downloadLabel: "Download PDF: {title}",
       building: "Making the PDF…",
       pdfError: "We couldn't make the PDF on this phone. Copy the letter instead.",
       needsTitle: "Needs you before you send it",

@@ -211,7 +211,7 @@ function CaseCard({ c, now, onDelete }: { c: LocalCase; now: number; onDelete: (
               ) : (
                 <Clock size={20} aria-hidden="true" className="mt-px shrink-0 text-accent-ink" />
               )}
-              <span>{d.text}</span>
+              <span>{d.left ? `${d.text} · ${d.left}` : d.text}</span>
             </li>
           ))}
         </ul>

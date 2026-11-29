@@ -82,7 +82,7 @@ export function retimeChat(text: string, country: Country, openedAt: string): st
   });
 }
 
-/** One synthetic receipt, as the browser draws it (scripts/make-demo-receipt.mjs has the same layout). */
+/** One synthetic receipt: the static sample (scripts/make-demo-receipt.mjs) with its changed rows redrawn. */
 export type DemoReceipt = {
   name: string;
   style: "upi" | "bca";
@@ -92,6 +92,8 @@ export type DemoReceipt = {
   /** UPI: headline lines under the amount; BCA: the header */
   heading: string[];
   rows: Array<[label: string, value: string]>;
+  /** the rows whose value differs from the static sample in /demo (redrawn on it, the rest is the sample as is) */
+  changed: number[];
 };
 
 /** The demo receipts with their times (and Indonesian reference numbers) from the case's opening. */
@@ -114,6 +116,7 @@ export function demoReceipts(country: Country, openedAt: string): DemoReceipt[] 
           ["UTR", "418297365012"],
           ["Date and time", time],
         ],
+        changed: [4],
       },
     ];
   }
@@ -134,6 +137,7 @@ export function demoReceipts(country: Country, openedAt: string): DemoReceipt[] 
         ["No. referensi", ref],
         ["Waktu", time],
       ],
+      changed: [3, 4],
     };
   };
   const second = Math.floor(mapTime(wallMs("2026-11-20T21:56:04", tz), "id", paid) / 1000) * 1000;

@@ -3,6 +3,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { deadline } from "../src/lib/playbooks/deadlines";
+import { formatDayTime } from "../src/lib/case/format";
 import { wallTimeNow } from "../src/lib/case/clock";
 import { admin, awaitOpenedCase, cleanupCases, hasSupabaseEnv, localCase, openCase, shareSession } from "./helpers/cases";
 import { contrastFailures } from "./helpers/contrast";
@@ -76,6 +77,30 @@ test.describe("with Supabase", () => {
     expect(wallTimeNow(local.tz as string, new Date(local.scamAt as string))).toBe(shown);
   });
 
+  test("start: 'Earlier' takes a date and a time, and the case stores exactly that", async ({ page }) => {
+    await shareSession(page, true); // its own session: the shared one's case-opening budget is spent by the other tests
+    await page.goto("/start");
+    await expect(page.getByRole("button", { name: "Open my case" })).toBeEnabled({ timeout: 20_000 });
+    await expect(page.getByText("Three quick questions, then we'll show you the one next thing to do.")).toBeVisible();
+    // the three questions: where, who, when (the time zone is a collapsed line, not a question)
+    await expect(page.getByRole("group", { name: "Where did it happen?" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Who is this for?" })).toBeVisible();
+    await expect(page.getByLabel("When did you pay the scammer?")).toBeVisible();
+    await expect(page.getByLabel("Your time zone")).toBeHidden();
+    await page.locator("label").filter({ has: page.getByText("India", { exact: true }) }).click();
+    await page.getByRole("radiogroup", { name: "Which day did you pay?" }).getByText("Earlier").click();
+    await page.getByLabel("Date you paid").fill("2026-11-20");
+    await page.getByLabel("When did you pay the scammer?").fill("21:41");
+    await expect(page.getByText("Fri 20 Nov, 9:41 PM")).toBeVisible();
+    await page.getByRole("button", { name: "Open my case" }).click();
+    const id = await awaitOpenedCase(page);
+    const local = (await localCase(page, id))!;
+    expect(local.scamAt).toBe("2026-11-20T16:11:00.000Z");
+    expect(local.scamAtSource).toBe("user");
+    // long ago: the case home says so, and what still works
+    await expect(page.getByText(/^\d+ days since you paid\. The first hour has passed; here is what still works\.$/)).toBeVisible();
+  });
+
   test("a rounded-up scam time (a little ahead of now) is today, not yesterday", async ({ page }) => {
     await shareSession(page);
     await page.goto("/start");
@@ -107,9 +132,14 @@ test.describe("with Supabase", () => {
     await expect(page.getByRole("list", { name: "Your progress" }).getByRole("listitem")).toHaveCount(4);
     await expect(page.getByRole("link", { name: "Add your evidence" })).toHaveAttribute("href", `/case/${id}/evidence`);
 
+    // before the call: the portal rule, no countdown
+    await expect(page.getByText("Register on the portal within 24 hours of your 1930 call", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "I've called 1930" }).click();
     await expect(page.getByRole("heading", { name: "Call 1930 now" })).toHaveCount(0);
     await expect(page.getByText(/You called 1930 at/)).toBeVisible();
+    // after the call: an absolute deadline that only counts down, and where it counts from
+    await expect(page.getByText(/^Register on the portal by \d{1,2}:\d{2} (AM|PM) tomorrow · (24 h|23 h 5\d m) left$/)).toBeVisible();
+    await expect(page.getByText(/^The 24 hours count from your call at \d{1,2}:\d{2} (AM|PM)\.$/)).toBeVisible();
     const local = await localCase(page, id);
     expect(Number.isNaN(Date.parse(local!.calledAt as string))).toBe(false);
     await page.reload();
@@ -131,13 +161,10 @@ test.describe("with Supabase", () => {
     await expect(page.getByText("Your files and answers are only on this phone.")).toBeVisible();
     const item = page.getByRole("article", { name: /India · 1930/ });
     await expect(item).toBeVisible();
-    const hoursLeft = Math.floor((Date.parse(local.openedAt as string) + 24 * 3600_000 - Date.now()) / 3600_000);
-    await expect(item.getByText(`Register on the portal within 24 h: ${hoursLeft} h left`)).toBeVisible();
+    // before the 1930 call the portal's 24 hours have not started: no countdown, only the rule
+    await expect(item.getByText("Register on the portal within 24 hours of your 1930 call", { exact: true })).toBeVisible();
     const due = deadline(local.scamAt as string, { workingDays: 3 }, local.tz as string);
-    const day = new Intl.DateTimeFormat("en-GB", { timeZone: local.tz as string, weekday: "short", day: "numeric", month: "short" })
-      .format(due)
-      .replace(",", "");
-    await expect(item.getByText(`Bank letter due in 3 working days: by ${day}`)).toBeVisible();
+    await expect(item.getByText(new RegExp(`^Send the letter to your bank by ${formatDayTime(due.toISOString(), local.tz as string)} · \\d+ days( \\d+ h)? left$`))).toBeVisible();
 
     await item.getByRole("button", { name: /Delete/ }).click();
     const dialog = page.getByRole("dialog", { name: "Delete this case from this phone?" });
@@ -160,9 +187,14 @@ test.describe("phone in another zone", () => {
     await expect(page.getByRole("button", { name: "Open my case" })).toBeEnabled({ timeout: 20_000 });
     await page.locator("label").filter({ has: page.getByText("India", { exact: true }) }).click();
     await expect(page.getByText("Using India time (IST). Change it if you paid from elsewhere.")).toBeVisible();
+    // the time zone is one collapsed line ("Times in India (Kolkata) · Change"), opened only to change it
+    await expect(page.getByText("Times in India (Kolkata)")).toBeVisible();
+    await expect(page.getByLabel("Your time zone")).toBeHidden();
+    await page.getByRole("button", { name: "Change the time zone" }).click();
     await expect(page.getByLabel("Your time zone")).toHaveValue("Asia/Kolkata");
     await page.locator("label").filter({ has: page.getByText("Indonesia", { exact: true }) }).click();
     await expect(page.getByLabel("Your time zone")).toHaveValue("Asia/Jakarta");
+    await expect(page.getByText("Times in Indonesia, western (Jakarta)")).toBeVisible();
     await expect(page.getByText("Using India time (IST)")).toHaveCount(0);
   });
 });

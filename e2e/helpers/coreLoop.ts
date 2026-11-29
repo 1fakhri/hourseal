@@ -79,6 +79,31 @@ export async function slot(page: Page, id: string, key: string): Promise<unknown
   );
 }
 
+/** A file of this case as stored on the device (the demo's files are made in the browser), for setInputFiles. */
+export async function localFile(page: Page, id: string, name: string): Promise<{ name: string; mimeType: string; buffer: Buffer }> {
+  const b64 = await page.evaluate(
+    ([caseId, n]) =>
+      new Promise<string>((res, rej) => {
+        const req = indexedDB.open("goldenhour");
+        req.onerror = () => rej(req.error);
+        req.onsuccess = () => {
+          const all = req.result.transaction("files").objectStore("files").index("caseId").getAll(caseId);
+          all.onsuccess = async () => {
+            const f = (all.result as Array<{ name: string; blob: Blob }>).find((x) => x.name === n);
+            if (!f) return rej(new Error("no such file"));
+            const bytes = new Uint8Array(await f.blob.arrayBuffer());
+            let bin = "";
+            for (const x of bytes) bin += String.fromCharCode(x);
+            res(btoa(bin));
+          };
+          all.onerror = () => rej(all.error);
+        };
+      }),
+    [id, name] as const,
+  );
+  return { name, mimeType: name.endsWith(".zip") ? "application/zip" : "image/png", buffer: Buffer.from(b64, "base64") };
+}
+
 export async function extract(page: Page, id: string) {
   await page.getByRole("button", { name: "Extract the details" }).click();
   await expect(page.getByRole("list", { name: "Extraction progress" })).toBeVisible();
