@@ -6,8 +6,7 @@ import { fmt, t } from "@/i18n";
 import type { ScamType } from "@/lib/ai/schema";
 import { extractionCurrent, orderedReceipts, type CaseData } from "@/lib/case/data";
 import { formatWhen } from "@/lib/case/format";
-import { detokenize } from "@/lib/privacy/tokenize";
-import type { ReviewField } from "@/lib/review/buildFields";
+import { displayTimeline, type ReviewField } from "@/lib/review/buildFields";
 import { applyReview, overrideFor, removalKey, reportGate, sameTarget, stableKey, type ReviewInputs, type ReviewState } from "@/lib/review/model";
 import { saveFields } from "@/lib/review/store";
 import { saveJson, type LocalCase } from "@/lib/store/db";
@@ -136,7 +135,9 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   const rest = (pred: (f: ReviewField) => boolean) => fields.filter((f) => pred(f) && f.status !== "mismatch");
   const total = view.needsConfirm.size;
   const done = view.fields.filter((f) => view.needsConfirm.has(f.id) && f.confirmed).length;
-  const timeline = x.result.timeline.map((ev, i) => ({ ...ev, i, summary: detokenize(ev.summary, data.map) }));
+  // as displayed and as it goes in the report: tokens restored, text that looked like instructions removed
+  const timeline = displayTimeline(x.result, data.map).events.map((ev, i) => ({ ...ev, i }));
+  const chronology = fields.find((f) => f.key === "scam.timeline");
   const firstSelected = view.fields.find((f) => f.id === selected) ?? pinned[0] ?? fields[0];
   const timelineRef = selected?.startsWith("timeline:") ? timeline[Number(selected.slice(9))] : undefined;
   const paneRef: SourceRef | null = timelineRef
@@ -187,11 +188,14 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
       id: "timeline",
       count: timeline.length,
       body: (
-        <ol className="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
-          {timeline.map((ev) => (
-            <TimelineRow key={ev.i} ev={ev} role={c.role} tz={c.tz} selected={selected === `timeline:${ev.i}`} onSelect={() => setSelected(`timeline:${ev.i}`)} source={<SourceView r={{ id: `timeline:${ev.i}`, label: "", source: sourceOfIds(ev.sourceIds) }} {...sourceProps} />} />
-          ))}
-        </ol>
+        <>
+          <ol className="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
+            {timeline.map((ev) => (
+              <TimelineRow key={ev.i} ev={ev} role={c.role} tz={c.tz} selected={selected === `timeline:${ev.i}`} onSelect={() => setSelected(`timeline:${ev.i}`)} source={<SourceView r={{ id: `timeline:${ev.i}`, label: "", source: sourceOfIds(ev.sourceIds) }} {...sourceProps} />} />
+            ))}
+          </ol>
+          {chronology && chronology.status !== "mismatch" && row(chronology)}
+        </>
       ),
     },
     { id: "story", count: rest(STORY).length, body: rest(STORY).map((f) => row(f)) },
@@ -215,11 +219,16 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
     }
   }
 
+  const numbersLeft = gate.unconfirmed - gate.toRead;
   const gateText =
-    gate.unconfirmed > 0
-      ? gate.unconfirmed === 1
+    numbersLeft > 0
+      ? numbersLeft === 1
         ? r.gate.number
-        : fmt(r.gate.numbers, { n: gate.unconfirmed })
+        : fmt(r.gate.numbers, { n: numbersLeft })
+      : gate.toRead > 0
+        ? gate.toRead === 1
+          ? r.gate.readOne
+          : r.gate.read
       : gate.undecided === 1
         ? r.gate.decideOne
         : fmt(r.gate.decide, { n: gate.undecided });

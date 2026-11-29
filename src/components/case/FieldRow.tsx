@@ -6,7 +6,7 @@ import { SCAM_TYPES } from "@/lib/ai/schema";
 import type { ChatMessage } from "@/lib/chat/parse";
 import { parseTime, type CountryCode } from "@/lib/checks/crossChecks";
 import { formatAmount, formatClock, formatWhen } from "@/lib/case/format";
-import type { ReviewField } from "@/lib/review/buildFields";
+import { AI_TEXT, type ReviewField } from "@/lib/review/buildFields";
 import { isoInZone, normalizeAmountInput } from "@/lib/review/model";
 import { Button } from "@/ui/Button";
 import { StatusBadge } from "@/ui/StatusBadge";
@@ -127,7 +127,7 @@ export function FieldRow({
             {f.label}
           </h3>
           {!editing && !emptyBank && (
-            <p className={cn("min-w-0 text-ink", mono ? cn("text-[17px] font-semibold leading-7 sm:text-[19px]", f.value.includes("@") ? "font-mono tabular-nums [overflow-wrap:anywhere]" : "mono") : f.key === "scam.narrative" ? "text-[17px] leading-[26px]" : "text-[17px] font-medium leading-[26px]")}>
+            <p className={cn("min-w-0 text-ink", mono ? cn("text-[17px] font-semibold leading-7 sm:text-[19px]", f.value.includes("@") ? "font-mono tabular-nums [overflow-wrap:anywhere]" : "mono") : AI_TEXT.has(f.key) ? "whitespace-pre-line text-[17px] leading-[26px]" : "text-[17px] font-medium leading-[26px]")}>
               {shown || <span className="font-normal text-ink-secondary">{r.source.none}</span>}
             </p>
           )}
@@ -153,7 +153,7 @@ export function FieldRow({
         )}
       </div>
 
-      {f.reason && !(f.confirmed && f.status === "ok") && (
+      {f.reason && !(f.confirmed && (f.status === "ok" || AI_TEXT.has(f.key))) && (
         <p className={cn("text-small font-medium", f.status === "mismatch" ? "text-mismatch" : "text-check")}>{f.reason}</p>
       )}
       {f.notes && f.notes.length > 0 && (
@@ -221,7 +221,7 @@ export function FieldRow({
               <Button
                 variant="secondary"
                 disabled={!f.value.trim()}
-                aria-label={fmt(r.confirmLabel, { label: f.label })}
+                aria-label={fmt(AI_TEXT.has(f.key) ? r.confirmReadLabel : r.confirmLabel, { label: f.label })}
                 onClick={() => {
                   setJustSaved(false);
                   actions.onConfirm(f);
@@ -229,7 +229,7 @@ export function FieldRow({
                 className="w-full sm:w-auto"
               >
                 <CheckCircle size={20} aria-hidden="true" />
-                {r.confirm}
+                {AI_TEXT.has(f.key) ? r.confirmRead : r.confirm}
               </Button>
             ))}
           {removable && !needsReview && (
@@ -310,8 +310,8 @@ function EditForm({
             </option>
           ))}
         </select>
-      ) : f.key === "scam.narrative" ? (
-        <textarea id={`${uid}-input`} value={draft} rows={6} onChange={(ev) => setDraft(ev.target.value)} aria-describedby={describedBy} aria-invalid={error ? true : undefined} className={cn(input, "py-3 leading-[26px]")} />
+      ) : AI_TEXT.has(f.key) ? (
+        <textarea id={`${uid}-input`} value={draft} rows={f.key === "scam.timeline" ? 8 : 6} onChange={(ev) => setDraft(ev.target.value)} aria-describedby={describedBy} aria-invalid={error ? true : undefined} className={cn(input, "py-3 leading-[26px]")} />
       ) : (
         <input
           id={`${uid}-input`}

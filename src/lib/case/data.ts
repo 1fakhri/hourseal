@@ -5,8 +5,8 @@ import type { ChatMessage } from "@/lib/chat/parse";
 import type { ReceiptFields } from "@/lib/ocr/receipt";
 import type { Manifest } from "@/lib/pack/manifest";
 import type { CaseMeta, RenderedPlaybook } from "@/lib/playbooks/types";
-import { detokenize, type TokenMap } from "@/lib/privacy/tokenize";
-import type { ReviewField } from "@/lib/review/buildFields";
+import type { TokenMap } from "@/lib/privacy/tokenize";
+import { displayTimeline, type ReviewField } from "@/lib/review/buildFields";
 import { emptyReviewState, type ReviewState } from "@/lib/review/model";
 import { getJson, listFiles, type LocalCase, type LocalFile } from "@/lib/store/db";
 
@@ -124,7 +124,7 @@ export function caseMetaOf(c: LocalCase, extraction: ExtractionSlot | undefined,
     ...(c.scamAt ? { scamAt: c.scamAt } : {}),
     ...(c.calledAt ? { calledAt: c.calledAt } : {}),
     ...(extraction
-      ? { timeline: extraction.result.timeline.map((e) => ({ at: e.at, actor: e.actor, summary: detokenize(e.summary, map) })) }
+      ? { timeline: displayTimeline(extraction.result, map).events.map((e) => ({ at: e.at, actor: e.actor, summary: e.summary })) }
       : {}),
   };
 }

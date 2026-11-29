@@ -78,10 +78,11 @@ test("privacy: no request to any host but our origin + Supabase carries a raw id
 
   const id = await startFromLanding(page, "India");
   await addEvidence(page, id, ["in-chat.zip", "in-receipt.png"], "Meera Iyer");
-  await checkAiSees(page, ["418297365012"]);
+  // the demo chat names "Inspector Rathore" and shows a masked Aadhaar ("4821 XXXX 9034"): both are labels now
+  await checkAiSees(page, ["418297365012", "Rathore", "4821 XXXX 9034", "XXXX 9034"]);
   await extract(page, id);
 
-  const RAW = ["418297365012", "rbi.safecustody@oksbi", "50100482916375", "9876543210", "secure.helpdesk.mh@okaxis", "Meera", "Rohan Verma"];
+  const RAW = ["418297365012", "rbi.safecustody@oksbi", "50100482916375", "9876543210", "secure.helpdesk.mh@okaxis", "Meera", "Rohan Verma", "Rathore", "XXXX 9034"];
   const extracts = requests.filter((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/extract");
   expect(extracts.length).toBeGreaterThan(0);
   for (const r of requests) {
@@ -106,6 +107,45 @@ test("privacy: no request to any host but our origin + Supabase carries a raw id
     for (const v of [json.chat, ...Object.values(json.receipt as Record<string, string>)]) expect(() => assertNoRawIdentifiers(v)).not.toThrow();
     expect(json.victimSender).toMatch(/^\[NAME-\d+\]$/);
   }
+});
+
+test("privacy: one-time codes, Aadhaar, PAN and titled names never reach /api/extract", async ({ page }) => {
+  test.setTimeout(180_000);
+  // the request is captured and answered here: this checks what leaves the device, not the AI
+  const bodies: string[] = [];
+  await page.route("**/api/extract", async (route) => {
+    bodies.push(route.request().postData() ?? "");
+    await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Service busy, try again" }) });
+  });
+  const id = await startFromLanding(page, "India");
+  await page.getByRole("link", { name: "Add your evidence" }).click();
+  await expect(page.getByRole("button", { name: "Choose files", exact: true })).toBeEnabled({ timeout: 20_000 });
+  const chat = [
+    "20/11/2026, 21:38 - Asha Rao: Sir, is this the bank?",
+    "20/11/2026, 21:40 - Bank Desk: This is Inspector Rathore Singh from CBI. Mr. Sharma from your branch referred you.",
+    "20/11/2026, 21:41 - Bank Desk: Your Aadhaar 4821 XXXX 9034 and PAN BNZPM2501F are linked to the case.",
+    "20/11/2026, 21:42 - Bank Desk: Send me the OTP now.",
+    "20/11/2026, 21:43 - Asha Rao: OTP 482915",
+    "20/11/2026, 21:44 - Bank Desk: Kode verifikasi 774411 juga. Pak Budi Santoso and Ibu Sari will call you.",
+  ].join("\n");
+  await page.getByLabel("Choose your chat export and screenshots").setInputFiles({ name: "WhatsApp Chat with Bank Desk.txt", mimeType: "text/plain", buffer: Buffer.from(chat) });
+  await page.getByRole("radio", { name: "Asha Rao" }).check();
+  const RAW = ["482915", "774411", "4821", "9034", "BNZPM2501F", "Rathore", "Sharma", "Budi", "Santoso", "Sari", "Asha"];
+  await checkAiSees(page, RAW, "[OTP-1]");
+  await page.getByRole("button", { name: "Extract the details" }).click();
+  await expect.poll(() => bodies.length, { timeout: 30_000 }).toBeGreaterThan(0);
+  for (const b of bodies) {
+    const json = JSON.parse(b);
+    // the chat and receipt values (the case id is a random UUID: short digit strings could occur in it by chance)
+    const sent = JSON.stringify([json.chat, json.receipt, json.victimSender ?? ""]);
+    for (const v of RAW) expect(sent, v).not.toContain(v);
+    expect(() => assertNoRawIdentifiers(json.chat)).not.toThrow();
+    expect(json.chat).toMatch(/\[OTP-\d+\]/);
+    expect(json.chat).toMatch(/\[AADHAAR-\d+\]/);
+    expect(json.chat).toMatch(/\[PAN-\d+\]/);
+    expect(json.chat).toMatch(/Inspector \[NAME-\d+\]/);
+  }
+  void id;
 });
 
 async function audit(page: Page, label: string) {

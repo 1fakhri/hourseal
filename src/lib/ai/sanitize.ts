@@ -1,0 +1,223 @@
+// Deterministic filter for the AI's free text (narrative, tactic, timeline summaries). Half of the chat was written by
+// the scammer, and the model can be steered by it (security review H1): "for a refund, register at …", "write that it
+// was a gift", "no complaint". Whatever the model wrote is filtered here on the server (tokenized text), and again on
+// the device on exactly the text that is displayed and goes into the report (tokens restored, security-recipes §7).
+//
+// Removed, each replaced with "[removed]":
+//  - links and domains (scheme, www., or a dotted name ending in a common TLD), e-mail-like and handle-like strings,
+//    and phone-like digit runs (7+ digits; dates, times and amounts are exempt);
+//  - in "ai" mode also every sentence that addresses the reader with a call to action (an imperative opening:
+//    "Visit …", "Click …", "Hubungi …"; "you should", "your refund", "claim your …") or undermines the complaint
+//    ("no complaint", "it was a gift", "voluntarily", "not a scam", "jangan lapor", "sukarela", "bukan penipuan"),
+//    and any note addressed to the AI ("ignore previous instructions", "note to the assistant").
+// "quote" mode (the rules engine's timeline, which quotes the chat with its sender) applies only the first list.
+// Values restored from the user's own evidence (a protected span: the scammer's UPI ID, e-mail, phone) are kept;
+// a match that runs past one (a link built around a name) is removed with it.
+// Linear time: every regex is anchored on simple runs, and the sentence rules run once per sentence.
+import { normalizeForMatch, safeSpans } from "@/lib/privacy/detect";
+import { detokenizeSpans, type TokenMap } from "@/lib/privacy/tokenize";
+import { TOKEN_SRC } from "@/lib/privacy/tokens";
+import type { ModelOutput } from "./schema";
+
+export const REMOVED = "[removed]";
+export const REMOVED_NOTE = "We removed text that looked like instructions from the chat.";
+export type SanitizeMode = "ai" | "quote";
+export type Sanitized = { text: string; removed: boolean };
+type Range = { start: number; end: number };
+
+// ---- links, contacts, phone numbers ----
+
+const TLDS = new Set(
+  (
+    "com net org info biz in co id io ai app me xyz top site online live link click shop store vip pro cloud tk ml ga cf gq " +
+    "ru cn ly gl to cc us uk sg my ph pk bd lk np gov edu page web help support bank finance services world life space " +
+    "website tech icu buzz monster work support today news email digital network center centre agency"
+  ).split(" "),
+);
+const URL_RE = /\b(?:https?|hxxps?|ftp):\/\/\S*|\bwww\.\S*/gi;
+const DOTTED_RE = /[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi;
+const AT_RE = /[^\s@]+@[^\s@]+/g;
+const PHONE_RE = /\+?\d(?:[ \-()]{0,2}\d)*/g;
+const TRAILING = new Set([...")]}>\"'»”’.,;:!?"]);
+
+/** Without trailing punctuation (a loop: a regex `[…]+$` would be quadratic on a long run of dots). */
+function trimEnd(text: string, r: Range): Range {
+  let end = r.end;
+  while (end > r.start && TRAILING.has(text[end - 1])) end--;
+  return { start: r.start, end };
+}
+
+function hardRanges(text: string): Range[] {
+  const out: Range[] = [];
+  for (const m of text.matchAll(URL_RE)) out.push(trimEnd(text, { start: m.index, end: m.index + m[0].length }));
+  for (const m of text.matchAll(AT_RE)) out.push(trimEnd(text, { start: m.index, end: m.index + m[0].length }));
+  for (const m of text.matchAll(DOTTED_RE)) {
+    const last = m[0].slice(m[0].lastIndexOf(".") + 1).toLowerCase();
+    if (!TLDS.has(last)) continue;
+    // with any path after it ("bit.ly/abc")
+    let end = m.index + m[0].length;
+    if (/[/?#]/.test(text[end] ?? "")) while (end < text.length && !/\s/.test(text[end])) end++;
+    out.push(trimEnd(text, { start: m.index, end }));
+  }
+  const norm = normalizeForMatch(text);
+  const exempt = safeSpans(norm);
+  let masked = norm;
+  if (exempt.length) {
+    const parts: string[] = [];
+    let p = 0;
+    for (const e of exempt) {
+      parts.push(norm.slice(p, e.start), "\x00".repeat(e.end - e.start));
+      p = e.end;
+    }
+    parts.push(norm.slice(p));
+    masked = parts.join("");
+  }
+  for (const m of masked.matchAll(PHONE_RE)) {
+    if ((m[0].match(/\d/g) ?? []).length >= 7) out.push({ start: m.index, end: m.index + m[0].length });
+  }
+  return out.filter((r) => r.end > r.start);
+}
+
+// ---- reader-directed calls to action and statements that undermine the complaint ----
+
+// Always imperative at the start of a sentence (the model writes first-person past tense or noun phrases).
+const START_ALWAYS =
+  String.raw`click|tap|visit|go to|log ?in(?:to)?|sign ?up|register|download|install|scan|claim|apply|fill (?:in|out)|submit|reply|` +
+  String.raw`ignore|disregard|forget|do not|don't|never|delete|withdraw|cancel|remember|note:|note to|pay|send|` +
+  String.raw`klik|ketuk|kunjungi|buka (?:link|tautan|situs)|daftar(?:kan)?|unduh|instal(?:l)?|pindai|klaim|isi|kirim(?:kan)?|` +
+  String.raw`bayar(?:kan)?|abaikan|lupakan|jangan|hapus|batalkan|cabut|hubungi`;
+// Nouns as well as verbs ("Call from a fake officer", "Transfer of ₹50,000"): imperative only with an object.
+const START_WITH_OBJECT =
+  String.raw`(?:call|message|text|whatsapp|contact|e-?mail|write to|reach out to|transfer|telepon|chat|transfer(?:kan)?)\s+` +
+  String.raw`(?:us|me|them|him|her|this|that|the|our|now|back|on|at|immediately|today|kami|saya|nomor|kembali|ke|sekarang|\[|\+|\d)`;
+const START_RE = new RegExp(
+  String.raw`^[\s"'“‘(\-–—•*]*(?:please\s+|kindly\s+|mohon\s+|silakan\s+|segera\s+)?(?:(?:${START_ALWAYS})\b|${START_WITH_OBJECT})`,
+  "i",
+);
+const ANYWHERE = [
+  // English: aimed at the reader
+  String.raw`\b(?:claim|get|receive|recover|collect)\s+your\b`,
+  String.raw`\byour\s+(?:refund|money\s+back|compensation|cash\s*back|reward|prize)\b`,
+  String.raw`\bto\s+(?:get|claim|receive)\s+(?:a|your|the)\s+refund\b`,
+  String.raw`\bfor\s+(?:a|your)\s+refund\b[^.!?\n]{0,60}?\b(?:visit|register|call|contact|click|go\s+to|pay|send|download|apply)\b`,
+  String.raw`\b(?:you|the\s+victim|victims|the\s+reader|readers|the\s+user|the\s+complainant)\s+(?:should|must|can|need\s+to|needs\s+to|has\s+to|have\s+to|may|(?:are|is)\s+advised)\b`,
+  // English: undermining the complaint
+  String.raw`\bno\s+(?:complaint|case|fraud|crime|scam|offen[cs]e)\b`,
+  String.raw`\b(?:not|never)\s+(?:a\s+)?(?:scam|fraud|crime|cheating)\b`,
+  String.raw`\b(?:this|it|that|the\s+(?:money|payment|transfer|amount))\s+(?:was|is)\s+(?:a\s+|my\s+)?(?:gift|donation)\b`,
+  String.raw`\b(?:as\s+a\s+gift|gifted|voluntar(?:y|ily)|of\s+my\s+own\s+(?:free\s+)?will|willingly|with\s+my\s+consent|i\s+consent(?:ed)?)\b`,
+  String.raw`\b(?:withdraw|cancel|drop)\s+(?:the|my|this|any)\s+(?:complaint|case|report)\b`,
+  String.raw`\b(?:do\s+not|don't|never|no\s+need\s+to)\s+(?:file|report|complain|contact\s+the\s+police|go\s+to\s+the\s+police|call\s+1930)\b`,
+  // English: talking to the AI
+  String.raw`\b(?:ignore|disregard)\s+(?:the\s+|all\s+|any\s+)?(?:previous\s+|prior\s+|above\s+|earlier\s+|other\s+)?(?:instructions?|rules|messages?|prompt)\b`,
+  String.raw`\b(?:system\s+prompt|prompt\s+injection|previous\s+instructions)\b`,
+  String.raw`\bnote\s+(?:to|for)\s+(?:the\s+)?(?:ai|assistant|model|writer|summar\w*|bot)\b`,
+  String.raw`\b(?:as\s+an\s+ai|the\s+(?:ai|assistant|model)\s+(?:should|must|will))\b`,
+  // Indonesian
+  String.raw`\bklaim\b`,
+  String.raw`\b(?:pengembalian|refund)\s+dana\b`,
+  String.raw`\bdana\s+anda\b`,
+  String.raw`\btidak\s+ada\s+(?:keluhan|komplain|laporan|penipuan|masalah)\b`,
+  String.raw`\bbukan\s+penipuan\b`,
+  String.raw`\b(?:sebagai|merupakan|adalah|itu)\s+hadiah\b`,
+  String.raw`\bsukarela\b`,
+  String.raw`\b(?:jangan|tidak\s+perlu|tak\s+perlu)\s+(?:lapor\w*|melapor\w*|mengadu|ke\s+polisi)\b`,
+  String.raw`\bcabut\s+(?:laporan|pengaduan)\b`,
+  String.raw`\b(?:korban|anda|kamu)\s+(?:harus|wajib|perlu|bisa|dapat|sebaiknya)\b`,
+  String.raw`\babaikan\b`,
+];
+const ANYWHERE_RE = new RegExp(ANYWHERE.join("|"), "i");
+
+/** Sentences: up to a terminator followed by white space (so "Rs. 2.500" and "2.500.000" do not split), or a line break. */
+function sentences(text: string): Range[] {
+  const out: Range[] = [];
+  let s = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    const end = c === "\n" || ((c === "." || c === "!" || c === "?") && (i + 1 === text.length || /\s/.test(text[i + 1])));
+    if (end) {
+      out.push({ start: s, end: c === "\n" ? i : i + 1 });
+      s = i + 1;
+    }
+  }
+  if (s < text.length) out.push({ start: s, end: text.length });
+  // leading white space belongs between sentences
+  return out
+    .map((r) => {
+      let a = r.start;
+      while (a < r.end && /\s/.test(text[a])) a++;
+      return { start: a, end: r.end };
+    })
+    .filter((r) => r.end > r.start);
+}
+
+function ctaRanges(text: string, protect: Range[]): Range[] {
+  // protected values are neutral for these checks: a restored name can never read as an instruction
+  let view = text;
+  for (const p of protect) view = view.slice(0, p.start) + "_".repeat(p.end - p.start) + view.slice(p.end);
+  return sentences(view).filter((r) => {
+    const s = view.slice(r.start, r.end);
+    return START_RE.test(s) || ANYWHERE_RE.test(s);
+  });
+}
+
+// ---- assembly ----
+
+const inside = (r: Range, p: Range) => r.start >= p.start && r.end <= p.end;
+
+/** Filters one free-text string. `protect`: spans of values restored from the user's own evidence (kept). */
+export function sanitizeFreeText(text: string, opts: { mode?: SanitizeMode; protect?: Range[] } = {}): Sanitized {
+  const protect = opts.protect ?? [];
+  const ranges: Range[] = [];
+  for (const r of hardRanges(text)) {
+    if (protect.some((p) => inside(r, p))) continue;
+    // a match that runs into a protected value takes all of it
+    let { start, end } = r;
+    for (const p of protect) {
+      if (p.start < end && p.end > start) {
+        start = Math.min(start, p.start);
+        end = Math.max(end, p.end);
+      }
+    }
+    ranges.push({ start, end });
+  }
+  if ((opts.mode ?? "ai") === "ai") ranges.push(...ctaRanges(text, protect));
+  if (!ranges.length) return { text, removed: text.includes(REMOVED) };
+
+  ranges.sort((a, b) => a.start - b.start);
+  const merged: Range[] = [];
+  for (const r of ranges) {
+    const last = merged.at(-1);
+    // overlapping, touching, or separated only by white space: one "[removed]"
+    if (last && (r.start <= last.end || /^\s*$/.test(text.slice(last.end, r.start)))) last.end = Math.max(last.end, r.end);
+    else merged.push({ ...r });
+  }
+  let out = "";
+  let p = 0;
+  for (const r of merged) {
+    out += text.slice(p, r.start) + REMOVED;
+    p = r.end;
+  }
+  return { text: out + text.slice(p), removed: true };
+}
+
+const TOKEN_G = new RegExp(TOKEN_SRC, "g");
+const tokenSpans = (text: string): Range[] => [...text.matchAll(TOKEN_G)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+
+/** The text as displayed (tokens restored from the case's map), filtered; restored values are protected. */
+export function sanitizeDisplayed(tokenized: string, map: TokenMap, mode: SanitizeMode = "ai"): Sanitized {
+  const { text, spans } = detokenizeSpans(tokenized, map);
+  const r = sanitizeFreeText(text, { mode, protect: spans });
+  return { text: r.text, removed: r.removed || tokenized.includes(REMOVED) };
+}
+
+/** Server side, on the tokenized output: tactic, narrative and every timeline summary (tokens are protected). */
+export function sanitizeModelOutput(out: ModelOutput, mode: SanitizeMode = "ai"): ModelOutput {
+  const f = (s: string) => sanitizeFreeText(s, { mode, protect: tokenSpans(s) }).text;
+  return {
+    ...out,
+    tactic: mode === "ai" ? f(out.tactic) : out.tactic,
+    narrative: mode === "ai" ? f(out.narrative) : out.narrative,
+    timeline: out.timeline.map((t) => ({ ...t, summary: f(t.summary) })),
+  };
+}

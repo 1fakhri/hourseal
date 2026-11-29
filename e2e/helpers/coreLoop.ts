@@ -86,14 +86,15 @@ export async function extract(page: Page, id: string) {
   console.log(`extraction: provider ${x?.result.provider}, ${x?.ms} ms, payments ${JSON.stringify(x?.result.payments)}, suspects ${JSON.stringify(x?.result.suspects)}`);
 }
 
-/** Confirms every number and keeps every suspect the AI was unsure of, then makes the report. */
+/** Confirms every number, reads the story and chronology, keeps every suspect the AI was unsure of, then makes the report. */
 export async function confirmAll(page: Page, id: string) {
   const primary = page.getByRole("button", { name: "Everything's right: make my report" });
   await expect(primary).toBeDisabled();
   for (let i = 0; i < 40 && !(await primary.isEnabled()); i++) {
     const keep = page.getByRole("button", { name: "Yes, it's the scammer's" });
     if (await keep.count()) await keep.first().click();
-    else await page.getByRole("button", { name: /matches the screenshot$/ }).first().click();
+    // numbers: "matches the screenshot"; the AI's story and chronology: "I've read it"
+    else await page.getByRole("button", { name: /(?:matches the screenshot|I've read it)$/ }).first().click();
   }
   await expect(primary).toBeEnabled();
   await primary.click();

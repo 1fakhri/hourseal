@@ -5,6 +5,7 @@
 // zod parse afterwards enforces them, plus lengths, patterns and token shapes.
 import { z } from "zod";
 import type { ReceiptFields } from "@/lib/ocr/receipt";
+import { TOKEN_KINDS, TOKEN_SRC } from "@/lib/privacy/tokens";
 
 /** Scam types shared by both playbooks (India and Indonesia). */
 export const SCAM_TYPES = [
@@ -40,10 +41,8 @@ export const ACTORS = ["victim", "scammer", "bank", "other"] as const;
 export const SUSPECT_KINDS = ["UPI", "ACC", "PH", "NAME"] as const;
 export const CURRENCIES = ["INR", "IDR"] as const;
 
-/** Every token kind tokenize() emits. A token is `[KIND-n]`. */
-export const TOKEN_KINDS = ["UPI", "IFSC", "ACC", "UTR", "PH", "NIK", "EMAIL", "NAME"] as const;
-const KINDS = TOKEN_KINDS.join("|");
-export const TOKEN_SRC = String.raw`\[(?:${KINDS})-\d{1,6}\]`;
+/** Every token kind tokenize() emits, and the one token pattern `[KIND-n]` (defined in src/lib/privacy/tokens). */
+export { TOKEN_KINDS, TOKEN_SRC };
 const TOKEN_RE = new RegExp(`^${TOKEN_SRC}$`);
 
 export const MAX_CHAT_CHARS = 12_000;

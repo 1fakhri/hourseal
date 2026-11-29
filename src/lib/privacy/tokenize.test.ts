@@ -29,8 +29,9 @@ describe("detect", () => {
     expect(detect("Transaction ID: 412345678901")[0].kind).toBe("UTR");
   });
 
-  it("does not treat short numbers or amounts as identifiers", () => {
-    expect(detect("Rp 12.500.000 and OTP 482915 on 20/11/2026")).toEqual([]);
+  it("does not treat short numbers or amounts as identifiers; a one-time code is one", () => {
+    expect(detect("Rp 12.500.000 and 482915 on 20/11/2026")).toEqual([]);
+    expect(detect("Rp 12.500.000 and OTP 482915 on 20/11/2026").map((d) => d.kind)).toEqual(["OTP"]);
   });
 });
 
@@ -113,7 +114,12 @@ describe("assertNoRawIdentifiers", () => {
   });
 
   it("accepts tokens and short numbers", () => {
-    expect(() => assertNoRawIdentifiers("[ACC-1] [UPI-12] [NIK-3] Rp 12.500.000 OTP 482915 @bob")).not.toThrow();
+    expect(() => assertNoRawIdentifiers("[ACC-1] [UPI-12] [NIK-3] [OTP-1] [AADHAAR-2] [PAN-1] OTP [OTP-1] @bob Rp 12.500.000 and 482915")).not.toThrow();
+  });
+  it("refuses a raw one-time code, Aadhaar or PAN", () => {
+    expect(() => assertNoRawIdentifiers("OTP 482915")).toThrow();
+    expect(() => assertNoRawIdentifiers("Aadhaar 4821 XXXX 9034")).toThrow();
+    expect(() => assertNoRawIdentifiers("PAN ABCDE1234F")).toThrow();
   });
 });
 

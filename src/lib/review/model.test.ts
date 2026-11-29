@@ -172,11 +172,46 @@ describe("India review (rules provider)", () => {
     expect(gate.left).toBeGreaterThan(0);
     for (const f of r.fields.filter((x) => r.needsConfirm.has(x.id))) state = { ...state, confirmed: [...state.confirmed, stableKey(f, r)] };
     r = applyReview(inputs, state);
-    expect(reportGate(r)).toEqual({ ready: true, left: 0, unconfirmed: 0, undecided: 0 });
+    expect(reportGate(r)).toEqual({ ready: true, left: 0, unconfirmed: 0, undecided: 0, toRead: 0 });
     expect(r.fields.filter((f) => r.needsConfirm.has(f.id)).every((f) => f.confirmed)).toBe(true);
     // a confirmed mismatch is resolved for the playbook: the call card has the UTR and no "please check" note
     const pb = renderPlaybook(indiaPlaybook, r.fields, meta("in", "Asia/Kolkata"));
     expect(pb.callCard!.lines.map((l) => l.text).join("\n")).toContain("418297365012");
+  });
+
+  it("the story and the chronology must be read (confirmed) or edited before the report unlocks", () => {
+    const inputs = india("Meera Iyer");
+    let state = emptyReviewState();
+    let r = applyReview(inputs, state);
+    for (const k of ["scam.narrative", "scam.timeline"]) expect(r.needsConfirm.has(k), k).toBe(true);
+    // confirm every number, keep every unsure suspect: still gated on the two texts
+    for (const f of r.fields.filter((x) => r.needsConfirm.has(x.id) && !x.key.startsWith("scam."))) state = { ...state, confirmed: [...state.confirmed, stableKey(f, r)] };
+    state = { ...state, kept: [...r.needsReview].map((id) => r.tokens.get(id)!) };
+    r = applyReview(inputs, state);
+    expect(reportGate(r)).toMatchObject({ ready: false, toRead: 2, unconfirmed: 2 });
+    // reading the timeline confirms it; editing the story confirms the edited text
+    const tl = r.fields.find((f) => f.key === "scam.timeline")!;
+    const story = r.fields.find((f) => f.key === "scam.narrative")!;
+    const o = overrideFor(story, "A caller said I was under digital arrest. I paid.", r)!;
+    expect(o).toEqual({ t: "field", id: "scam.narrative", value: "A caller said I was under digital arrest. I paid." });
+    expect(overrideFor(tl, "x", r)).toEqual({ t: "field", id: "scam.timeline", value: "x" });
+    state = { ...state, overrides: [...state.overrides, o], confirmed: [...state.confirmed, stableKey(tl, r)] };
+    r = applyReview(inputs, state);
+    expect(reportGate(r).ready).toBe(true);
+    const pb = renderPlaybook(indiaPlaybook, r.fields, meta("in", "Asia/Kolkata"));
+    const letters = pb.letters.map((l) => l.text).join("\n");
+    expect(letters).toContain("A caller said I was under digital arrest. I paid.");
+    expect(letters).toContain(tl.value.split("\n")[0]);
+  });
+
+  it("letters never carry an unconfirmed story or chronology", () => {
+    const r = applyReview(india("Meera Iyer"), emptyReviewState());
+    const story = r.fields.find((f) => f.key === "scam.narrative")!;
+    const tl = r.fields.find((f) => f.key === "scam.timeline")!;
+    const pb = renderPlaybook(indiaPlaybook, r.fields, meta("in", "Asia/Kolkata"));
+    const all = JSON.stringify(pb);
+    expect(all).not.toContain(story.value.slice(0, 40));
+    expect(all).not.toContain(tl.value.split("\n")[0]);
   });
 
   it("editing the receipt amount re-runs the checks and asks for a fresh confirmation", () => {

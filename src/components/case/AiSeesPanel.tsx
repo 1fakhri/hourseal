@@ -51,13 +51,19 @@ export function AiSeesPanel({
 }) {
   const ref = useRef<HTMLElement>(null);
   const key = chat + "\u0000" + JSON.stringify(receipt);
-  const { lines, rows, total, distinct } = useMemo(() => {
+  const { lines, rows, total, distinct, byKind } = useMemo(() => {
     const counter = { n: 0 };
     const lines = chat ? chat.split("\n").map((l) => segments(l, counter)) : [];
     const rows = Object.entries(receipt).map(([k, v]) => ({ k, segs: segments(v, counter) }));
+    // every distinct token of every kind is one hidden detail
     const all = new Set<string>();
     for (const s of [...lines.flat(), ...rows.flatMap((r) => r.segs)]) if (s.token) all.add(s.text);
-    return { lines, rows, total: counter.n, distinct: all.size };
+    const byKind = new Map<string, number>();
+    for (const tok of all) {
+      const k = tok.slice(1, tok.lastIndexOf("-"));
+      byKind.set(k, (byKind.get(k) ?? 0) + 1);
+    }
+    return { lines, rows, total: counter.n, distinct: all.size, byKind };
   }, [chat, receipt]);
 
   // the morph runs once per payload, when the panel is first seen
@@ -93,6 +99,7 @@ export function AiSeesPanel({
   const shown = run?.key === key ? run.shown : 0;
   const done = shown >= total;
   const hidden = distinct === 1 ? a.hiddenOne : fmt(a.hidden, { n: distinct });
+  const kindList = [...byKind].map(([k, n]) => `${a.kinds[k] ?? k}${n > 1 ? ` (${n})` : ""}`).join(", ");
   const raw = (s: Seg) => (shown > s.n ? undefined : map.get(s.text)?.value);
 
   return (
@@ -107,8 +114,12 @@ export function AiSeesPanel({
             <p className="text-small text-ink-secondary">{a.lead}</p>
           </div>
         </div>
-        {distinct > 0 && <span className="rounded-full bg-info-wash px-3 py-1 text-small font-medium text-info">{hidden}</span>}
+        {/* the count shows once the labels are on screen, so it always matches what is visibly hidden */}
+        {done && distinct > 0 && <span className="rounded-full bg-info-wash px-3 py-1 text-small font-medium text-info">{hidden}</span>}
       </div>
+
+      {done && distinct > 0 && <p className="text-small text-ink-secondary">{fmt(a.hiddenKinds, { list: kindList })}</p>}
+      {(lines.length > 0 || rows.length > 0) && <p className="text-small text-ink-secondary">{a.notHidden}</p>}
 
       {windowed && <p className="text-small text-ink-secondary">{fmt(a.windowed, windowed)}</p>}
 

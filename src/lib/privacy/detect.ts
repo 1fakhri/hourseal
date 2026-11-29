@@ -7,10 +7,12 @@
 // spans index into the ORIGINAL text and raw values are sliced from it.
 //
 // Contract: tokenize() output passes assertNoRawIdentifiers() by construction. detect() ends with
-// the guard's own window scan and emits an ACC span for every window the guard would refuse that
-// no other span covers, and every exemption (dates, times, currency) fails closed.
+// the guard's own checks (digit windows, IFSC, and the PAN / masked-Aadhaar / one-time-code shapes) run on
+// the text as the guard will see it, and emits a span for everything the guard would refuse that no other
+// span covers; every exemption (dates, times, currency) fails closed.
+import { TOKEN_SRC, type Kind } from "./tokens";
 
-export type Kind = "UPI" | "IFSC" | "ACC" | "UTR" | "PH" | "NIK" | "EMAIL" | "NAME";
+export type { Kind };
 
 export type Detection = {
   kind: Kind;
@@ -36,6 +38,7 @@ const DOMAIN_CH = /[A-Za-z0-9-]/;
 const IFSC_SRC = String.raw`\b[A-Z]{4}0[A-Z0-9]{6}\b`;
 const UTR_KEYWORD = /utr|rrn|ref|transaction\s*id/i;
 const ACC_KEYWORD = /a\/c|acct|account|rek/i;
+const AADHAAR_KEYWORD = /aadha?ar|\buid(?:ai)?\b|आधार/i;
 const WINDOW = 20;
 const MASK = "\x00";
 
@@ -246,6 +249,107 @@ function maskSpans(text: string, spans: Span[], fill: string = MASK): string {
   return parts.join("");
 }
 
+// ---- guard shapes: PAN, masked Aadhaar, one-time codes. One function each, shared by detect and the guard. ----
+
+// India PAN: five letters, four digits, a letter.
+const PAN_SRC = String.raw`\b[A-Z]{5}\d{4}[A-Z]\b`;
+// Aadhaar written 4-4-4 with at least one group masked (X, *, bullet) and at least one group of digits. An
+// unmasked 12-digit Aadhaar is a digit run (classifyNumber names it AADHAAR next to the keyword; the window rule
+// refuses it raw).
+const AAD_GROUP = String.raw`(?:\d{4}|[Xx*•]{4})`;
+const AADHAAR_MASKED_SRC = String.raw`(?<![\p{L}\p{N}*•])${AAD_GROUP}[ \-]?${AAD_GROUP}[ \-]?${AAD_GROUP}(?![\p{L}\p{N}*•])`;
+// A one-time code: 4-8 digits (single spaces or hyphens allowed between them) within OTP_WINDOW characters of
+// a keyword. Not part of a longer number (no digit next to it through one separator), not an amount (no currency
+// before, no currency word after), not a message id of the AI chat format ("\nm1234 | ").
+const OTP_KEYWORD_SRC = String.raw`\b(?:otp|one[ \-]time (?:password|code|pin)|passcode|codes?|kode|pin|verification|verifikasi)\b`;
+const OTP_RUN_SRC =
+  String.raw`(?<![\d\x01][ .,:/\-]?)(?<!(?:Rp|IDR|Rs\.?|₹|INR)[ ]?)(?<!(?:^|\n)m)` +
+  String.raw`\d\x01*(?:[ \-]?\d\x01*){3,7}(?![ .,:/\-]?\d)(?![ ]?(?:rupees?|rs\b|inr\b|rupiah|rb\b|ribu|juta|k\b|lakh|crore))`;
+// "20 November 2026", "Nov 20, 2026": a year next to a month name is not a code.
+const MONTH = String.raw`(?:jan(?:uary|uari)?|feb(?:ruary|ruari)?|mar(?:ch|et)?|apr(?:il)?|may|mei|jun[ei]?|jul[iy]?|aug(?:ust)?|agu(?:stus)?|sep(?:t(?:ember)?)?|o[ck]t(?:ober)?|nov(?:ember)?|de[cs](?:ember)?)`;
+const MONTH_DATE_SRC = String.raw`(?<![\p{L}\d])(?:\d{1,2}(?:st|nd|rd|th)? )?${MONTH}\.?,? (?:\d{1,2},? )?(?:19|20)\d\d(?!\d)`;
+const OTP_WINDOW = 20;
+
+type Shape = Span & { kind: "PAN" | "AADHAAR" | "OTP" };
+
+function panSpans(s: string): Span[] {
+  return matchAll(new RegExp(PAN_SRC, "gi"), s);
+}
+
+function maskedAadhaarSpans(s: string): Span[] {
+  return matchAll(new RegExp(AADHAAR_MASKED_SRC, "gu"), s, (m) => /\d{4}/.test(m[0]) && /[Xx*•]{4}/.test(m[0]));
+}
+
+function otpSpans(s: string): Span[] {
+  const kws = matchAll(new RegExp(OTP_KEYWORD_SRC, "gi"), s);
+  if (!kws.length) return [];
+  const base = maskSpans(s, [...safeSpans(s), ...matchAll(new RegExp(MONTH_DATE_SRC, "giu"), s)]);
+  const out: Span[] = [];
+  let k = 0;
+  for (const r of matchAll(new RegExp(OTP_RUN_SRC, "gi"), base)) {
+    while (k < kws.length && kws[k].end < r.start - OTP_WINDOW) k++;
+    for (let j = k; j < kws.length && kws[j].start <= r.end + OTP_WINDOW; j++) {
+      const kw = kws[j];
+      if ((kw.end <= r.start && r.start - kw.end <= OTP_WINDOW) || (kw.start >= r.end && kw.start - r.end <= OTP_WINDOW)) {
+        out.push(r);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Everything the guard refuses by shape (PAN, masked Aadhaar, one-time code) in `s`, where a token (or a detected
+ * span) is one NUL character. PAN and Aadhaar first; a code is looked for with those masked.
+ */
+function shapeSpans(s: string): Shape[] {
+  const out: Shape[] = [
+    ...panSpans(s).map((x) => ({ ...x, kind: "PAN" as const })),
+    ...maskedAadhaarSpans(s).map((x) => ({ ...x, kind: "AADHAAR" as const })),
+  ];
+  const rest = maskSpans(s, out);
+  out.push(...otpSpans(rest).map((x) => ({ ...x, kind: "OTP" as const })));
+  return out;
+}
+
+/** `text` with every span collapsed to one NUL (as the guard sees each token), and each position's original index. */
+function collapse(text: string, spans: Span[]): { s: string; at: number[] } {
+  const parts: string[] = [];
+  const at: number[] = [];
+  let p = 0;
+  for (const d of [...spans].sort((a, b) => a.start - b.start)) {
+    if (d.start < p) continue;
+    parts.push(text.slice(p, d.start), MASK);
+    for (let i = p; i < d.start; i++) at.push(i);
+    at.push(d.start);
+    p = d.end;
+  }
+  parts.push(text.slice(p));
+  for (let i = p; i < text.length; i++) at.push(i);
+  return { s: parts.join(""), at };
+}
+
+// ---- titled names: a title, then 1-3 capitalized words (case-sensitive, so plain words stay) ----
+
+const TITLES = [
+  "Sub-Inspector", "Inspector", "Officer", "Constable", "SI", "DCP", "ACP", "CBI",
+  "Mrs", "Mr", "Ms", "Dr", "Shri", "Smt", "Bapak", "Pak", "Ibu", "Bu", "Mbak", "Mas",
+];
+const NAME_WORD = String.raw`\p{Lu}\p{Ll}+`;
+const TITLED_NAME_SRC =
+  String.raw`(?<![\p{L}\p{N}])(?:(?:${TITLES.join("|")})\.?[ ]{1,3}){1,3}` +
+  String.raw`(${NAME_WORD}(?:[ ]{1,3}${NAME_WORD}){0,2})(?![\p{L}\p{N}])`;
+
+function detectTitledNames(base: string, text: string, out: Detection[]): void {
+  const re = new RegExp(TITLED_NAME_SRC, "gud");
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(base)) !== null) {
+    const [start, end] = m.indices![1];
+    out.push({ kind: "NAME", start, end, raw: text.slice(start, end), normalized: normalizeName(base.slice(start, end)) });
+  }
+}
+
 // ---- detectors ----
 
 function detectHandles(norm: string, text: string, out: Detection[]): void {
@@ -277,6 +381,7 @@ function classifyNumber(norm: string, start: number, end: number, digits: string
   const n = digits.length;
   if (plus) return "PH";
   const around = norm.slice(Math.max(0, start - WINDOW), start) + " " + norm.slice(end, end + WINDOW);
+  if (n === 12 && AADHAAR_KEYWORD.test(around)) return "AADHAAR";
   if (n === 12 && UTR_KEYWORD.test(around)) return "UTR";
   if (n === 16) return "NIK";
   if (n >= 10 && n <= 13 && digits.startsWith("08")) return "PH";
@@ -380,11 +485,23 @@ export function detect(text: string, opts: DetectOptions = {}): Detection[] {
   base = maskSpans(base, nums);
 
   if (opts.names?.length) detectNames(base, text, opts.names, out);
+  detectTitledNames(maskSpans(norm, out), text, out);
 
   // Fixpoint with the guard: masking neighbours can create new word boundaries (the guard sees
-  // tokens as non-word separators) and new digit windows, so repeat until nothing is added.
+  // tokens as non-word separators), new digit windows and, since a token is shorter than what it hides, a
+  // keyword closer to a code; so the guard's own checks run on the text as the guard sees it (every span one
+  // NUL) until nothing is added.
   for (let added = true; added; ) {
     added = false;
+    const c = collapse(norm, out);
+    for (const x of shapeSpans(c.s)) {
+      const start = c.at[x.start];
+      const end = c.at[x.end - 1] + 1;
+      const normalized = x.kind === "OTP" ? digitsOf(norm.slice(start, end)) : norm.slice(start, end).toUpperCase();
+      out.push({ kind: x.kind, start, end, raw: text.slice(start, end), normalized });
+      added = true;
+    }
+    if (added) continue;
     const masked = maskSpans(norm, out);
     for (const s of matchAll(new RegExp(IFSC_SRC, "gi"), masked)) {
       out.push({
@@ -412,12 +529,13 @@ export function detect(text: string, opts: DetectOptions = {}): Detection[] {
 
 // Tokens produced by tokenize(): [KIND-n]; the counter is short, which keeps a long digit string
 // from hiding inside something that merely looks like a token (tokenize escapes token-shaped input).
-const TOKEN_MASK_RE = /\[(?:UPI|IFSC|ACC|UTR|PH|NIK|EMAIL|NAME)-\d{1,6}\]/g;
+const TOKEN_MASK_RE = new RegExp(TOKEN_SRC, "g");
 
 /**
  * Last-line guard. Throws without ever echoing the offending value. Stricter than the detector's
  * run rule: refuses 9+ digits in any stretch not interrupted by a letter, any `x@y` handle, any
- * IFSC-shaped string and any compatibility digit character.
+ * IFSC-shaped string, any compatibility digit character, and any PAN, masked Aadhaar or one-time code
+ * (4-8 digits next to OTP / code / kode / PIN / verification, each token counting as one character).
  */
 export function assertNoRawIdentifiers(text: string): void {
   if (hasCompatDigit(text)) throw new Error("Raw identifier check failed: compatibility digits present");
@@ -433,6 +551,7 @@ export function assertNoRawIdentifiers(text: string): void {
     at = hnorm.indexOf("@", at + 1);
   }
   if (new RegExp(IFSC_SRC, "i").test(hnorm)) throw new Error("Raw identifier check failed: bank code present");
+  if (shapeSpans(hnorm).length) throw new Error("Raw identifier check failed: ID number or code present");
 
   const norm = plain.replace(TOKEN_MASK_RE, "T");
   if (flaggedWindows(norm, safeSpans(norm)).length) {

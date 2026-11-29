@@ -21,7 +21,7 @@ export const en = {
     cta: "I just got scammed",
     demo: "Try the demo case",
     trust: {
-      ai: "The AI never sees your account numbers",
+      ai: "The AI never sees your account numbers or codes",
       files: "Your files stay on your phone",
       filed: "Nothing is filed without you",
     },
@@ -32,7 +32,7 @@ export const en = {
     steps: [
       {
         title: "Add your WhatsApp chat and receipt",
-        body: "Export the chat with the scammer and add a screenshot of the payment. Account numbers are hidden before anything leaves your phone.",
+        body: "Export the chat with the scammer and add a screenshot of the payment. Account numbers, ID numbers, codes and names are hidden before anything leaves your phone.",
       },
       {
         title: "Check what we found",
@@ -78,7 +78,7 @@ export const en = {
     idDesc: "A fake bank agent, two transfers to two accounts, so two IASC forms.",
     go: "Start this case",
     starting: "Opening your case…",
-    note: "Sample files, staged conversations — not real people. Everything runs for real: the AI sees only labels, the timestamp is real.",
+    note: "Sample files, staged conversations — not real people. Everything runs for real: the AI sees labels instead of numbers and names, the timestamp is real.",
     slow: "Still loading. On a slow connection this can take a moment.",
     noscript: "The demo needs JavaScript, because your files stay in your browser and never leave it. Turn it on and reload this page.",
     errors: {
@@ -189,7 +189,7 @@ export const en = {
       label: "Next step",
       evidence: {
         heading: "Your WhatsApp chat and a payment screenshot",
-        body: "About two minutes. Account numbers are hidden before anything leaves your phone.",
+        body: "About two minutes. Account numbers, ID numbers, codes and names are hidden before anything leaves your phone.",
         cta: "Add your evidence",
       },
       review: {
@@ -251,13 +251,13 @@ export const en = {
       title: "What GoldenHour does with your data",
       lines: [
         "Your chat and screenshots stay on this phone. We never upload them.",
-        "Before the AI reads anything, account numbers, UPI IDs, phone numbers and names are swapped for labels like [UPI-1].",
+        "Account and card numbers, UPI IDs, phone numbers, email addresses, ID numbers, codes and names are swapped for labels like [UPI-1] before anything is sent to the AI. The wording of the messages, amounts and dates are sent as they are.",
         "When you seal your evidence, only fingerprints of your files are stored, so anyone can check them later.",
       ],
       more: "Read the full privacy note",
       note: [
         "On this phone: your chat, your screenshots, the text we read from them and the details you confirm. They are stored in this browser and removed when you delete the case.",
-        "Sent for the AI step: the chat with every account number, UPI ID, phone number and name replaced by a label, and the receipt details as labels. The AI provider never gets the real values. Our server does not keep the text.",
+        "Sent for the AI step: the chat with account and card numbers, UPI IDs, phone numbers, email addresses, ID numbers (Aadhaar, PAN, NIK), one-time codes, bank and reference codes, and the names of the people in the chat (and names after a title such as Mr, Inspector or Ibu) replaced by labels, and the receipt details as labels. The AI provider never gets those values. Still sent as written: the wording of each message, amounts, dates, and any other name we can't recognise as one. Our server does not keep the text.",
         "Stored on our server: a case number with the country, and for each sealed pack the files' fingerprints (SHA-256), the timestamp and a random link. No names, numbers or files.",
         "Nothing is filed for you. You copy the answers into the official forms yourself.",
       ],
@@ -333,7 +333,9 @@ export const en = {
     },
     aiSees: {
       title: "What the AI sees",
-      lead: "This is exactly what leaves your phone. Account numbers, UPI IDs, phone numbers and names are swapped for labels. The real values stay here.",
+      lead: "This is exactly what leaves your phone. Account and card numbers, UPI IDs, phone numbers, email addresses, ID numbers, codes and names are swapped for labels before anything is sent. The real values stay here.",
+      notHidden: "Not hidden: the wording of the messages, amounts and dates, and any name we don't recognise as one.",
+      hiddenKinds: "Hidden here: {list}.",
       hidden: "{n} details hidden",
       hiddenOne: "1 detail hidden",
       chat: "Chat",
@@ -342,7 +344,7 @@ export const en = {
       windowed: "Your chat is long, so we send the part around the payment: the last {kept} of {total} messages.",
       empty: "Add your chat or a receipt to see exactly what the AI would get.",
       srDone: "Every identifier is now a label. {hidden}.",
-      kinds: { UPI: "UPI ID", IFSC: "IFSC code", ACC: "account number", UTR: "reference", PH: "phone number", NIK: "ID number", EMAIL: "email", NAME: "name" } as Record<string, string>,
+      kinds: { UPI: "UPI ID", IFSC: "IFSC code", ACC: "account or card number", UTR: "reference", PH: "phone number", NIK: "ID or card number", EMAIL: "email address", NAME: "name", OTP: "one-time code", AADHAAR: "Aadhaar number", PAN: "PAN number" } as Record<string, string>,
       receiptKeys: { amount: "Amount", currency: "Currency", time: "Time", ref: "Reference", payee: "Paid to", payer: "Paid from", bank: "Bank", account: "Account", payeeName: "Payee name", payerName: "Your name", payerBank: "Your bank", payerAccount: "Your account" } as Record<string, string>,
     },
     extract: {
@@ -374,7 +376,7 @@ export const en = {
   review: {
     title: "Check what we found",
     lead: "Compare each number with your screenshot. When it's right, tap Matches the screenshot.",
-    progress: "{done} of {total} numbers confirmed",
+    progress: "{done} of {total} confirmed",
     rules: "AI unavailable — we filled what we could from the rules; check the highlighted fields",
     dropped: "These receipt details had no label to hide them behind, so they stayed on this phone:",
     droppedChip: "Not sent to AI",
@@ -384,14 +386,16 @@ export const en = {
     groupLead: {
       payment: "What you paid, when, and the reference number.",
       scammer: "The details the scammer used. These go in the report.",
-      timeline: "Key moments from your chat, used for the chronology.",
-      story: "What happened. You can change it.",
+      timeline: "Key moments from your chat. The chronology below goes in your report as you leave it.",
+      story: "What happened, in the AI's words. Read it and change anything before it goes in your report.",
     },
     transfer: "Transfer {n}",
     source: { receipt: "Receipt", chat: "Chat · {time}", user: "You", none: "Not in your files" },
     status: { ok: "Looks right", mismatch: "Doesn't match", "needs-check": "Check this", confirmed: "Confirmed by you", edited: "Edited by you" },
     confirm: "Matches the screenshot",
     confirmLabel: "{label}: matches the screenshot",
+    confirmRead: "I've read it",
+    confirmReadLabel: "{label}: I've read it",
     undo: "Undo",
     undoLabel: "Undo confirming {label}",
     edit: "Edit",
@@ -440,6 +444,8 @@ export const en = {
       number: "Confirm 1 more number to make your report.",
       decide: "Decide on {n} details the AI wasn't sure about.",
       decideOne: "Decide on 1 detail the AI wasn't sure about.",
+      read: "Read the story and the chronology, then tap I've read it on each.",
+      readOne: "Read the last text before it goes in your report, then tap I've read it.",
     },
     pane: {
       title: "Source",

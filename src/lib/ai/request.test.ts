@@ -90,6 +90,26 @@ describe("prepareChat", () => {
   });
 });
 
+describe("L3: an oversized message is tokenized first, then cut between tokens", () => {
+  const TOKEN_G = new RegExp(TOKEN_SRC, "g");
+  it.each(Array.from({ length: 40 }, (_, i) => i))("no digit of a split identifier reaches the AI (offset %i)", (k) => {
+    // a 14-digit account straddles the cut for some offsets; before the fix the first 1-8 digits went raw
+    const text = "x ".repeat(60 + k) + "50100482916375 and OTP 482915 then Inspector Rathore " + "y ".repeat(400);
+    const map: TokenMap = new Map();
+    const r = prepareChat([msg(1, minute(0), "Asha Rao", text)], { names: ["Asha Rao"], map, max: 200 + k });
+    expect(r.text.length).toBeLessThanOrEqual(200 + k);
+    expect(r.text.startsWith("m1 | ")).toBe(true);
+    const body = r.text.slice(r.text.indexOf("]: ") + 3);
+    expect(body.replace(TOKEN_G, ""), body).not.toMatch(/\d/);
+    expect(body).not.toContain("Rathore");
+    expect(() => assertNoRawIdentifiers(r.text)).not.toThrow();
+    // never inside a token: every "[" opens a whole token
+    expect(body.replace(TOKEN_G, "")).not.toContain("[");
+    // only tokens that were sent are in the case map
+    for (const t of map.keys()) expect(r.text).toContain(t);
+  });
+});
+
 describe("tokenizeReceipt", () => {
   it("sends each identifier field as one token of its kind, sharing the chat's tokens", () => {
     const parsed = parseWhatsAppExport(fx("android-in.txt"), { tz: "Asia/Kolkata" });
@@ -118,6 +138,13 @@ describe("tokenizeReceipt", () => {
     expect(r.account).toMatch(/^\[ACC-\d+\]$/);
     expect(r.bank).toBe("BRI");
     expect(r.amount).toBe("2500000");
+  });
+
+  it("refuses a value over 200 characters instead of cutting it", () => {
+    const fields = { bank: { value: "Bank ".repeat(60) }, amount: { value: "49999.00" } } as unknown as ReceiptFields;
+    const r = tokenizeReceipt(fields, new Map(), []);
+    expect(r.bank).toBeUndefined();
+    expect(r.amount).toBe("49999.00");
   });
 
   it("returns {} without a receipt and leaves a non-identifier short ref for the server to drop", () => {

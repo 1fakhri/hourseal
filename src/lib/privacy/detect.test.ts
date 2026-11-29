@@ -226,7 +226,7 @@ describe("C2 line breaks", () => {
     expect(roundTrip("12.11.2026 09.30\n12.11.2026 09.31 - Meera", ["Meera"])).toBe(
       "12.11.2026 09.30\n12.11.2026 09.31 - [NAME-1]",
     );
-    expect(roundTrip("OTP 482915\n20/11/2026, 21:38")).toBe("OTP 482915\n20/11/2026, 21:38");
+    expect(roundTrip("OTP 482915\n20/11/2026, 21:38")).toBe("OTP [OTP-1]\n20/11/2026, 21:38");
     for (const br of ["\r\n", "\u2028", "\u2029", "\u0085"]) {
       // each side is a short run on its own; only the fail-closed window rule joins them
       expect(roundTrip("a/c 12345" + br + "67890")).toBe("a/c [ACC-1]");
@@ -323,6 +323,7 @@ describe("property: guard(tokenize(x)) never throws for chat-like text", () => {
       () => pick(["a/c ", "Rek. ", "UPI Ref No: ", "NIK ", "UTR ", ""]) + uni(num(9 + int(10))),
       () => pick(["x@ybl", "user@123", "a.b@okaxis", "m@my-bank.com", "HDFC0001234", "sbin0abc123"]),
       () => pick(["Meera", "Meera Iyer", "Rathore", "hello", "OTP", "ok thanks", "pay now", "-", "...", "1", "12", "482915", "see you"]),
+      () => pick(["kode", "PIN", "Aadhaar 4821 XXXX 9034", "xxxx xxxx 9034", "ABCDE1234F", "Inspector Rathore", "Pak Budi", "Mr. Sharma", "[OTP-1]", "[AADHAAR-2]"]),
       () => pick(["\n", " ", ", ", " - ", "\r\n", "\u2028", ": "]),
       () => pick(["\u200B", "\u0000", "\u115F", "\u180E", "\uFE0F", "⑩", "¹²"]),
       () => pick(["[ACC-1]", "[NAME-12]", "[PH-3\u200B]", "[UPI-123456789]"]),

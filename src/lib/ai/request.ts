@@ -5,8 +5,12 @@
 import type { ChatMessage } from "@/lib/chat/parse";
 import { parseAmounts, type ReceiptFields } from "@/lib/ocr/receipt";
 import { assertNoRawIdentifiers, tokenize, type Kind, type TokenMap } from "@/lib/privacy/tokenize";
+import { TOKEN_SRC } from "@/lib/privacy/tokens";
 import { formatChatForAi } from "./prompt";
 import { MAX_CHAT_CHARS, RECEIPT_KEYS, type ExtractionRequest, type ReceiptKey } from "./schema";
+
+const TOKEN_G = new RegExp(TOKEN_SRC, "g");
+const ELLIPSIS = "…";
 
 const PAY_WORDS = /\b(?:paid|pay|payment|transfer(?:red)?|sent|send|deposit(?:ed)?|bayar|dibayar|kirim|setor|tf)\b/i;
 const REF_WORDS = /\b(?:UTR|RRN)\b/i;
@@ -24,7 +28,9 @@ export type PreparedChat = { text: string; kept: number; total: number; windowed
  * The chat as the AI receives it. When the whole chat is longer than `max` characters (after
  * tokenizing), keeps the messages from 30 minutes before the first payment-like message to the end,
  * then drops whole messages from the start until it fits; a single message that is still too long is
- * cut. Deterministic. Only the final text's tokens are added to `map`.
+ * tokenized whole and then cut at white space between tokens (never inside a token, never before
+ * tokenizing: a cut identifier could otherwise slip under the detector's rules). Deterministic. Only the
+ * final text's tokens are added to `map`.
  */
 export function prepareChat(
   messages: ChatMessage[],
@@ -61,20 +67,41 @@ export function prepareChat(
   kept = kept.slice(cut);
   while (kept.length > 1 && tok(kept, new Map(opts.map)).length > max) kept = kept.slice(1);
 
-  // one message left and still too long: keep the start of its text
+  // one message left and still too long: tokenize it whole, then keep the start of the tokenized text
   if (tok(kept, new Map(opts.map)).length > max) {
-    const m = kept[0];
-    let lo = 0;
-    let hi = m.text.length;
-    while (lo < hi) {
-      const mid = Math.ceil((lo + hi) / 2);
-      const t = tok([{ ...m, text: (m.text.slice(0, mid) + "…").toWellFormed() }], new Map(opts.map));
-      if (t.length <= max) lo = mid;
-      else hi = mid - 1;
-    }
-    kept = [{ ...m, text: (m.text.slice(0, lo) + "…").toWellFormed() }];
+    const scratch = new Map(opts.map);
+    const full = tokenize(formatChatForAi(kept), { names: opts.names, existing: scratch }).text;
+    const text = cutTokenized(full, max);
+    for (const t of text.matchAll(TOKEN_G)) if (!opts.map.has(t[0]) && scratch.has(t[0])) opts.map.set(t[0], scratch.get(t[0])!);
+    return { text, kept: 1, total, windowed: true };
   }
   return commit(kept, true);
+}
+
+/**
+ * The start of an already tokenized one-message chat, at most `max` characters with the "…" mark: cut at white
+ * space, never inside a token or the message header, and only where the result still passes the guard (cutting
+ * can only remove text, but a shape check that looks at what follows is re-checked anyway).
+ */
+function cutTokenized(full: string, max: number): string {
+  const headerEnd = full.indexOf(": ") + 2;
+  const tokens = [...full.matchAll(TOKEN_G)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+  const insideToken = (i: number) => tokens.some((t) => i > t.start && i < t.end);
+  let end = Math.min(full.length, max - ELLIPSIS.length);
+  for (;;) {
+    while (end > headerEnd && (insideToken(end) || !/\s/.test(full[end] ?? " "))) end--;
+    // drop trailing white space before the mark
+    let e = end;
+    while (e > headerEnd && /\s/.test(full[e - 1])) e--;
+    const text = (full.slice(0, Math.max(e, headerEnd)) + ELLIPSIS).toWellFormed();
+    if (e <= headerEnd) return text;
+    try {
+      assertNoRawIdentifiers(text);
+      return text;
+    } catch {
+      end = e - 1;
+    }
+  }
 }
 
 const IDENTIFIER_FIELDS = new Set<ReceiptKey>(["payee", "payer", "account", "ref", "payeeName", "payerName", "payerAccount"]);
@@ -133,7 +160,9 @@ export function tokenizeReceipt(
         sent = tokenize(v, { names, existing: map }).text;
       }
     }
-    out[k] = sent.slice(0, MAX_RECEIPT_CHARS);
+    // too long to be one receipt value: not sent (cutting could split an identifier), never cut
+    if (sent.length > MAX_RECEIPT_CHARS) continue;
+    out[k] = sent;
   }
   return out;
 }

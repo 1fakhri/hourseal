@@ -19,8 +19,10 @@ export const NOT_FOUND = "Not found — check your receipt";
 
 const KEYS = new Set<string>([
   "payment.amount", "payment.time", "payment.ref", "suspect.upi", "suspect.account", "suspect.bank",
-  "suspect.phone", "suspect.name", "victim.account", "victim.bank", "scam.type", "scam.narrative", "receipt.dropped",
+  "suspect.phone", "suspect.name", "victim.account", "victim.bank", "scam.type", "scam.narrative", "scam.timeline", "receipt.dropped",
 ] satisfies FieldKey[]);
+// AI-written free text: it reaches a letter or a form only as the user confirmed or edited it.
+const AI_TEXT = new Set<string>(["scam.narrative", "scam.timeline"] satisfies FieldKey[]);
 const TOKEN = /(?<!\{)\{([A-Za-z][A-Za-z.]*)(\*)?(?:\|([a-z]+))?\}(?!\})/g;
 const PAY_SCOPED_LINE = /\{(?:payment\.ref|suspect\.payee)/;
 
@@ -36,6 +38,7 @@ type Ctx = {
   acct?: { f: ReviewField; i: number }; // account-scoped form
   pay?: Pay; // payment-scoped rendering
   inline?: boolean; // letters: notes go inline in the text
+  hasTimelineField?: boolean; // the review built a chronology field (confirmed or not)
 };
 type Acc = { notes: string[]; missing: boolean };
 
@@ -62,8 +65,10 @@ function fmtTime(value: string, meta: CaseMeta, style: "full" | "clock"): string
   const today = opened !== null && parts(opened, meta.tz).date === t.date;
   return `${t.clock} ${today ? "today" : `on ${t.date}`}`;
 }
-const fmtTimeline = (meta: CaseMeta): string =>
-  (meta.timeline ?? []).map((e) => `${fmtTime(e.at, meta, "full")}: ${e.summary}`).join("\n");
+/** The chronology as letters and forms carry it: one "20 Nov 2026, 9:41 PM: summary" line per event. */
+export const chronologyText = (events: Array<{ at: string; summary: string }>, tz: string): string =>
+  events.map((e) => `${fmtTime(e.at, { tz } as CaseMeta, "full")}: ${e.summary}`).join("\n");
+const fmtTimeline = (meta: CaseMeta): string => chronologyText(meta.timeline ?? [], meta.tz);
 
 // ---- payments, payees, accounts ----
 function buildPays(by: Map<string, ReviewField[]>): Pay[] {
@@ -196,7 +201,11 @@ function token(name: string, star: boolean, fmt: string | undefined, ctx: Ctx, a
     const ms = parseTime(ctx.meta.openedAt, ctx.meta.tz);
     return ms === null ? null : parts(ms, ctx.meta.tz).date;
   }
-  if (name === "meta.timeline") return fmtTimeline(ctx.meta) || null;
+  if (name === "meta.timeline") {
+    // the reviewed chronology when the review has one (only once confirmed: unconfirmed AI text is filtered out)
+    if (ctx.hasTimelineField) return ctx.by.get("scam.timeline")?.[0]?.value.trim() || null;
+    return fmtTimeline(ctx.meta) || null;
+  }
   if (name === "payments.count") return ctx.pays.length ? String(ctx.pays.length) : null;
   if (name === "payments.total") return totalText(ctx);
   if (name === "payments.cheated") {
@@ -299,14 +308,16 @@ function renderCallCard(lines: Template[], ctx: Ctx): RenderedLine[] {
   return out;
 }
 
-export function renderPlaybook(pb: Playbook, fields: ReviewField[], meta: CaseMeta): RenderedPlaybook {
+export function renderPlaybook(pb: Playbook, all: ReviewField[], meta: CaseMeta): RenderedPlaybook {
+  const hasTimelineField = all.some((f) => f.key === "scam.timeline");
+  const fields = all.filter((f) => !AI_TEXT.has(f.key) || f.confirmed);
   const by = new Map<string, ReviewField[]>();
   for (const f of fields) by.set(f.key, [...(by.get(f.key) ?? []), f]);
   const pays = buildPays(by);
   const suspects = fields.filter((f) => f.key === "suspect.upi" || f.key === "suspect.account");
   const accounts = by.get("suspect.account") ?? [];
   const exact = pays.length > 0 && pays.every((p) => suspects.some((s) => s.payIdxs?.includes(p.idx)));
-  const ctx: Ctx = { by, meta, pays, suspects, accounts, exact };
+  const ctx: Ctx = { by, meta, pays, suspects, accounts, exact, hasTimelineField };
 
   const callCard = pb.callCard ? { number: pb.callCard.number, lines: renderCallCard(pb.callCard.lines, ctx) } : undefined;
 

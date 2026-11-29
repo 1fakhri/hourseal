@@ -1,4 +1,5 @@
 import { detect, normalizeName, normalizeForMatch, digitsOf, assertNoRawIdentifiers, type Kind } from "./detect";
+import { MAX_TOKEN_COUNTER, TOKEN_KIND_SRC } from "./tokens";
 
 export { assertNoRawIdentifiers };
 export type { Kind };
@@ -6,12 +7,13 @@ export type { Kind };
 export type TokenMap = Map<string, { kind: Kind; value: string }>;
 export type Span = { kind: Kind; token: string; start: number; end: number; raw: string };
 
-const DIGIT_KINDS = new Set<Kind>(["ACC", "UTR", "PH", "NIK"]);
-const KINDS = "UPI|IFSC|ACC|UTR|PH|NIK|EMAIL|NAME";
+const DIGIT_KINDS = new Set<Kind>(["ACC", "UTR", "PH", "NIK", "OTP"]);
 const ESC = "\u200B";
-// Group 1 is set for a literal token-shaped string that tokenize() escaped (zero-width space before "]").
-const TOKEN_RE = new RegExp(String.raw`\[(?:${KINDS})-\d+(\u200B*)\]`, "g");
-const LITERAL_RE = new RegExp(String.raw`\[(?:${KINDS})-\d+\u200B*\]`, "g");
+// Group 1 is set for a literal token-shaped string that tokenize() escaped (zero-width space before "]"). Any
+// counter length, so an escaped literal with a long counter is restored too; only map entries are replaced.
+const TOKEN_RE = new RegExp(String.raw`\[(?:${TOKEN_KIND_SRC})-\d+(\u200B*)\]`, "g");
+// Any input that looks like one of our tokens (whatever its counter length) is escaped.
+const LITERAL_RE = new RegExp(String.raw`\[(?:${TOKEN_KIND_SRC})-\d+\u200B*\]`, "g");
 
 // Input that already looks like a token is escaped so it can never be mistaken for one of ours.
 const escapeLiteral = (s: string) => s.replace(LITERAL_RE, (m) => m.replace(/\]$/, ESC + "]"));
@@ -20,6 +22,11 @@ const escapeLiteral = (s: string) => s.replace(LITERAL_RE, (m) => m.replace(/\]$
 function keyOf(kind: Kind, value: string): string {
   if (DIGIT_KINDS.has(kind)) return "D|" + digitsOf(value);
   if (kind === "NAME") return "NAME|" + normalizeName(value);
+  if (kind === "AADHAAR") {
+    // a masked Aadhaar is keyed with its mask; a full one by its digits (the same digits may be an account elsewhere)
+    const v = normalizeForMatch(value).toUpperCase().replace(/[*•]/g, "X").replace(/[^0-9X]/g, "");
+    return v.includes("X") ? "AADHAAR|" + v : "D|" + digitsOf(value);
+  }
   const v = normalizeForMatch(value);
   return kind + "|" + (kind === "IFSC" ? v.toUpperCase() : v.toLowerCase());
 }
@@ -50,6 +57,7 @@ export function tokenize(
     let token = index.get(key);
     if (!token) {
       const n = (counters.get(d.kind) ?? 0) + 1;
+      if (n > MAX_TOKEN_COUNTER) throw new Error("Too many identifiers to tokenize");
       counters.set(d.kind, n);
       token = `[${d.kind}-${n}]`;
       index.set(key, token);
@@ -65,5 +73,24 @@ export function tokenize(
 
 /** Replaces only tokens present in this map; escaped literals are restored, unknown tokens are left alone. */
 export function detokenize(text: string, map: TokenMap): string {
-  return text.replace(TOKEN_RE, (t, esc) => (esc ? t.replace(ESC + "]", "]") : (map.get(t)?.value ?? t)));
+  return detokenizeSpans(text, map).text;
+}
+
+/** detokenize, plus where each restored value sits in the output (for filters that must keep those values intact). */
+export function detokenizeSpans(text: string, map: TokenMap): { text: string; spans: Array<{ start: number; end: number }> } {
+  const spans: Array<{ start: number; end: number }> = [];
+  let out = "";
+  let p = 0;
+  for (const m of text.matchAll(TOKEN_RE)) {
+    out += text.slice(p, m.index);
+    const value = m[1] ? undefined : map.get(m[0])?.value;
+    if (value !== undefined) {
+      spans.push({ start: out.length, end: out.length + value.length });
+      out += value;
+    } else {
+      out += m[1] ? m[0].replace(ESC + "]", "]") : m[0];
+    }
+    p = m.index + m[0].length;
+  }
+  return { text: out + text.slice(p), spans };
 }

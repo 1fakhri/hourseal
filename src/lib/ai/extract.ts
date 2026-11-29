@@ -1,11 +1,16 @@
 // Provider fallback with hedging: AI providers are tried in order (Gemini models from GEMINI_MODELS,
 // then Groq when a key is set). If the running one hasn't answered after `hedgeMs`, the next one
 // starts in parallel (at most two at a time); the first valid answer wins and the others are
-// aborted. A provider that fails (error, timeout, invalid JSON, schema, unknown reference, steering,
-// raw identifier) starts the next one at once. Deterministic rules come last.
+// aborted. A provider that fails (error, timeout, invalid JSON, schema, unknown reference, raw
+// identifier) starts the next one at once. Deterministic rules come last.
+// Chat text cannot steer the result (security review H1): the winner's free text is filtered (sanitize.ts:
+// links, contacts, reader-directed instructions, "no complaint" / "it was a gift"), and the deterministic
+// rules' suspects are merged in by token, so a suspect the model was talked into leaving out comes back
+// (marked needsReview for the user to keep or remove).
 // Logs carry no request text and no model output.
 import { buildPrompt, type Prompt } from "./prompt";
 import { rulesExtract } from "./rules";
+import { sanitizeModelOutput } from "./sanitize";
 import type { ExtractionInput, ExtractionResult, ModelOutput } from "./schema";
 import { parseModelOutput, referenceContext } from "./validate";
 
@@ -25,6 +30,19 @@ export type RunOptions = {
 };
 
 export const DEFAULTS = { timeoutMs: 10_000, hedgeMs: 6_000, budgetMs: 20_000 } as const;
+const MAX_SUSPECTS = 30;
+
+/**
+ * The model's suspects, then every suspect the deterministic rules found that the model did not list (union by
+ * token), each marked needsReview. The rules apply the same victim policy (roles.ts), so excluded tokens stay out.
+ */
+export function mergeRuleSuspects(model: ModelOutput, rules: Pick<ModelOutput, "suspects">): ModelOutput {
+  const have = new Set(model.suspects.map((s) => s.token));
+  const extra = rules.suspects
+    .filter((s) => !have.has(s.token))
+    .map((s) => ({ token: s.token, kind: s.kind, sourceIds: s.sourceIds, needsReview: true as const }));
+  return { ...model, suspects: [...model.suspects, ...extra].slice(0, MAX_SUSPECTS) };
+}
 
 const defaultLog = (line: AttemptLog) => console.info(JSON.stringify({ route: "extract", ...line }));
 
@@ -138,10 +156,17 @@ export async function runExtraction(
     launch();
   });
 
-  if (winner) return { result: { provider: winner.p.name, ...winner.value }, model: winner.p.model };
+  const rules = rulesExtract(input);
+  if (winner) {
+    const value = mergeRuleSuspects(sanitizeModelOutput(winner.value), rules);
+    return { result: { provider: winner.p.name, ...value }, model: winner.p.model };
+  }
 
   const t0 = Date.now();
-  const result = rulesExtract(input);
+  // the rules timeline quotes the chat: links and contact details in it are filtered too
+  const { provider: _p, ...out } = rules;
+  void _p;
+  const result: ExtractionResult = { provider: "rules", ...sanitizeModelOutput(out, "quote") };
   log({ provider: "rules", model: "rules", outcome: "ok", ms: Date.now() - t0 });
   return { result, model: "rules" };
 }

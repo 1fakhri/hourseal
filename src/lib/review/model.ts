@@ -18,7 +18,7 @@ import { parseAmounts, type ReceiptFields } from "@/lib/ocr/receipt";
 import type { ChatMessage } from "@/lib/chat/parse";
 import { digitsOf } from "@/lib/privacy/detect";
 import type { TokenMap } from "@/lib/privacy/tokenize";
-import { buildReviewFields, type BuildOptions, type FieldKey, type ReviewField } from "./buildFields";
+import { AI_TEXT, buildReviewFields, type BuildOptions, type FieldKey, type ReviewField } from "./buildFields";
 
 export type ReceiptInput = { fileId: string; fields: ReceiptFields };
 export type ReviewInputs = {
@@ -323,7 +323,7 @@ export function buildFieldsForReceipts(
   if (victimBanks.some((f) => f.value.trim())) victimBanks = victimBanks.filter((f) => f.value.trim());
   victimBanks = uniqueBy(victimBanks, (f) => f.value.trim().toLowerCase());
 
-  const rest = runs[0].filter((f) => ["scam.type", "scam.narrative", "receipt.dropped"].includes(f.key));
+  const rest = runs[0].filter((f) => ["scam.type", "scam.narrative", "scam.timeline", "receipt.dropped"].includes(f.key));
   return attachReceipts(reId([...payments, ...suspects, ...banks, ...victimAccounts, ...victimBanks, ...rest]), x, receipts, removedNames);
 }
 
@@ -439,7 +439,7 @@ export function stableKey(f: ReviewField, view: Pick<ReviewView, "tokens">): str
 /** Which input a new value for this field changes (so the checks re-run on it). null: not editable. */
 export function overrideFor(f: ReviewField, value: string, view: Pick<ReviewView, "tokens">): Override | null {
   if (f.key === "receipt.dropped") return null;
-  if (f.key === "victim.bank" || f.key === "scam.narrative") return { t: "field", id: f.id, value };
+  if (f.key === "victim.bank" || AI_TEXT.has(f.key)) return { t: "field", id: f.id, value };
   if (f.key === "scam.type") return (SCAM_TYPES as readonly string[]).includes(value) || value === "" ? { t: "scamType", value: value as ScamType } : null;
   const rk = RECEIPT_KEY[f.key];
   if (f.source.kind === "receipt" && rk) return { t: "receipt", fileId: f.source.fileId, key: rk, value };
@@ -466,11 +466,16 @@ export function sameTarget(a: Override, b: Override): boolean {
   }
 }
 
-/** The report unlocks once every number is confirmed and every unsure suspect is decided. */
-export function reportGate(view: ReviewView): { ready: boolean; left: number; unconfirmed: number; undecided: number } {
-  const unconfirmed = view.fields.filter((f) => view.needsConfirm.has(f.id) && !f.confirmed).length;
+/**
+ * The report unlocks once every number is confirmed, the story and the chronology are read (or edited), and every
+ * unsure suspect is decided. `toRead`: how many of the unconfirmed are those texts.
+ */
+export function reportGate(view: ReviewView): { ready: boolean; left: number; unconfirmed: number; undecided: number; toRead: number } {
+  const open = view.fields.filter((f) => view.needsConfirm.has(f.id) && !f.confirmed);
+  const unconfirmed = open.length;
+  const toRead = open.filter((f) => AI_TEXT.has(f.key)).length;
   const undecided = view.needsReview.size;
-  return { ready: unconfirmed + undecided === 0, left: unconfirmed + undecided, unconfirmed, undecided };
+  return { ready: unconfirmed + undecided === 0, left: unconfirmed + undecided, unconfirmed, undecided, toRead };
 }
 
 /** A typed amount as digits with an optional 2-digit decimal part; null when it is not an amount. */

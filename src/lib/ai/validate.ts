@@ -12,6 +12,7 @@
 //     the output is rejected.
 import { z } from "zod";
 import { assertNoRawIdentifiers } from "@/lib/privacy/tokenize";
+import { TOKENISH_SRC } from "@/lib/privacy/tokens";
 import { parseChatLines } from "./prompt";
 import { kindOf, suspectPolicy } from "./roles";
 import {
@@ -31,7 +32,7 @@ export type RefContext = { tokens: Set<string>; sourceIds: Set<string>; exclude:
 const TOKEN_G = new RegExp(TOKEN_SRC, "g");
 const TOKEN_RE = new RegExp(`^${TOKEN_SRC}$`);
 // Anything token-shaped, including kinds we never emit ("[FOO-1]") and long counters.
-const TOKENISH_G = /\[[A-Za-z]{2,8}-\d+\]/g;
+const TOKENISH_G = new RegExp(TOKENISH_SRC, "g");
 
 export function referenceContext(input: ExtractionInput): RefContext {
   const tokens = new Set<string>();

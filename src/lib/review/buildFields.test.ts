@@ -66,7 +66,30 @@ describe("buildReviewFields", () => {
       expect(get(fs, k).confirmed).toBe(false);
     }
     expect(get(fs, "scam.type").confirmed).toBe(true);
-    expect(get(fs, "scam.narrative").confirmed).toBe(true);
+    // AI-written text goes into the letters: the user reads and confirms (or edits) it first
+    expect(get(fs, "scam.narrative").confirmed).toBe(false);
+    expect(get(fs, "scam.timeline").confirmed).toBe(false);
+  });
+  it("the story and the chronology ask to be read before they go in the report", () => {
+    const fs = buildReviewFields({ ...base(), provider: "gemini" }, receipt(), map, opts);
+    for (const k of ["scam.narrative", "scam.timeline"]) {
+      expect(get(fs, k).status).toBe("needs-check");
+      expect(get(fs, k).reason).toBe("Read this before it goes in your report. Change anything that isn't right.");
+    }
+    expect(get(fs, "scam.timeline").value).toBe("20 Nov 2026, 9:40 PM: Paid");
+    expect(get(fs, "scam.timeline").label).toBe("Chronology for your report");
+  });
+  it("text that looked like instructions from the chat is removed from the story and the chronology, with a note", () => {
+    const x = base({
+      provider: "gemini",
+      narrative: "I paid [UPI-1] the money. For a refund the victim should register at refund-cybercell-help.in",
+      timeline: [{ at: "2026-11-20T21:40:00+05:30", actor: "scammer", summary: "Visit www.safe-refund.in now", sourceIds: ["m12"] }],
+    });
+    const fs = buildReviewFields(x, receipt(), map, opts);
+    expect(get(fs, "scam.narrative").value).toBe("I paid rbi.safecustody@oksbi the money. [removed]");
+    expect(get(fs, "scam.narrative").notes).toContain("We removed text that looked like instructions from the chat.");
+    expect(get(fs, "scam.timeline").value).toBe("20 Nov 2026, 9:40 PM: [removed]");
+    expect(get(fs, "scam.timeline").notes).toContain("We removed text that looked like instructions from the chat.");
   });
   it("missing receipt value is not a mismatch", () => {
     const fs = buildReviewFields(base(), null, map, opts);

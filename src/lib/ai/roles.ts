@@ -13,6 +13,7 @@
 //   the victim is only guessed: a guess can be the scammer ("I sent you my account…", "Sudah saya
 //   transfer, kembalikan ke rekening saya…" in refund and fake-buyer scams).
 import type { ChatLine } from "./prompt";
+import type { Kind } from "@/lib/privacy/tokens";
 import { TOKEN_SRC, type ExtractionInput } from "./schema";
 
 const TOKEN_G = new RegExp(TOKEN_SRC, "g");
@@ -27,8 +28,11 @@ export const kindOf = (t: string) => t.slice(1, t.lastIndexOf("-"));
 // chat says only that); a wrong guess here only moves tokens to review, never to exclude.
 const I_DID = String.raw`\bI(?:'ve| have| had)?(?:\s+(?:just|already|now))?\s+`;
 const AMOUNT = String.raw`(?:₹|\bRs\b|\bRp\b|\bINR\b|\bIDR\b)`;
+// the start of a payment-destination token ("[UPI-", "[ACC-", "[PH-")
+const DEST_KINDS: Kind[] = ["UPI", "ACC", "PH"];
+const DEST_TOKEN_START = String.raw`\[(?:${DEST_KINDS.join("|")})-\d`;
 export const PAID_RE = new RegExp(
-  String.raw`${I_DID}(?:paid|transferred)\b[^\n]{0,30}?(?:${AMOUNT}|\[(?:UPI|ACC|PH)-\d)` +
+  String.raw`${I_DID}(?:paid|transferred)\b[^\n]{0,30}?(?:${AMOUNT}|${DEST_TOKEN_START})` +
     String.raw`|${I_DID}sent\b[^\n]{0,30}?${AMOUNT}` +
     String.raw`|\b(?:sudah|telah|udah)\s+(?:saya|aku)\s+(?:transfer|tf|kirim|bayar)\b` +
     String.raw`|\b(?:saya|aku)\s+(?:sudah|telah|udah)\s+(?:transfer|tf|kirim|bayar)\b`,

@@ -1,6 +1,8 @@
 // Builds the review screen's fields. Status is decided here, by code; the AI only supplies values.
 // Values are detokenized and live on the device only. Only a cross-check between two sources
 // (receipt vs chat) can produce "mismatch"; anything unverifiable is "needs-check".
+// The AI's free text (the story and the chronology) is filtered on exactly what is displayed (sanitize.ts), starts
+// unconfirmed and goes into the report only once the user has read (confirmed) or edited it (security review H1).
 import { checkIfsc } from "@/lib/checks/ifsc";
 import { checkIdAccount, checkIdBank } from "@/lib/checks/idBank";
 import { crossCheckAmount, crossCheckTime, type CountryCode } from "@/lib/checks/crossChecks";
@@ -8,11 +10,13 @@ import type { CheckResult, Status } from "@/lib/checks/types";
 import { checkPhone } from "@/lib/checks/phone";
 import { checkUpi } from "@/lib/checks/upi";
 import { checkUtr } from "@/lib/checks/utr";
+import { REMOVED_NOTE, sanitizeDisplayed } from "@/lib/ai/sanitize";
 import { TOKEN_SRC, type ExtractionResult, type ReceiptKey, type ScamType } from "@/lib/ai/schema";
 import type { ChatMessage } from "@/lib/chat/parse";
 import { KNOWN_BANKS, parseAmounts, type Bbox, type ReceiptFields } from "@/lib/ocr/receipt";
 import { detect, digitsOf } from "@/lib/privacy/detect";
 import { detokenize, type TokenMap } from "@/lib/privacy/tokenize";
+import { chronologyText } from "@/lib/playbooks/render";
 
 // The brief's union plus the keys the playbooks need: suspect.name and receipt.dropped.
 export type FieldKey =
@@ -28,6 +32,7 @@ export type FieldKey =
   | "victim.bank"
   | "scam.type"
   | "scam.narrative"
+  | "scam.timeline"
   | "receipt.dropped";
 
 export type ReviewSource =
@@ -73,8 +78,27 @@ const LABELS: Record<FieldKey, string> = {
   "victim.bank": "Your bank",
   "scam.type": "Type of scam",
   "scam.narrative": "What happened",
+  "scam.timeline": "Chronology for your report",
   "receipt.dropped": "Receipt details not read by AI",
 };
+/** AI-written text that goes into the letters: read (confirmed) or edited by the user first. */
+export const AI_TEXT = new Set<FieldKey>(["scam.narrative", "scam.timeline"]);
+export const READ_REASON = "Read this before it goes in your report. Change anything that isn't right.";
+
+/**
+ * The model's timeline as displayed: tokens restored, and each summary filtered like the story (a rules timeline
+ * quotes the chat, so only links and contact details are removed from it). `removed`: something was taken out.
+ */
+export function displayTimeline(x: Pick<ExtractionResult, "timeline" | "provider">, map: TokenMap) {
+  const mode = x.provider === "rules" ? "quote" : "ai";
+  let removed = false;
+  const events = x.timeline.map((e) => {
+    const r = sanitizeDisplayed(e.summary, map, mode);
+    removed ||= r.removed;
+    return { ...e, summary: r.text };
+  });
+  return { events, removed };
+}
 const NUMBER_LIKE = new Set<FieldKey>([
   "payment.amount",
   "payment.ref",
@@ -148,7 +172,7 @@ export function buildReviewFields(
     check: CheckResult = { status: "ok" },
     extra: { code?: string; payIdx?: number; payIdxs?: number[] } = {},
   ) => {
-    if (unresolved(value) && key !== "scam.narrative") {
+    if (unresolved(value) && !AI_TEXT.has(key)) {
       check = worse(check, {
         status: "needs-check",
         reason: "This value could not be restored on your device. Enter it yourself.",
@@ -164,7 +188,7 @@ export function buildReviewFields(
       status: check.status,
       ...(check.reason ? { reason: check.reason } : {}),
       ...(check.notes?.length ? { notes: check.notes } : {}),
-      confirmed: !NUMBER_LIKE.has(key),
+      confirmed: !NUMBER_LIKE.has(key) && !AI_TEXT.has(key),
     });
   };
   const recSrc = (f: RF): ReviewSource => ({ kind: "receipt", fileId, ...(f.bbox ? { bbox: f.bbox } : {}) });
@@ -360,7 +384,11 @@ export function buildReviewFields(
       : { status: "ok" },
     { code: x.scamType },
   );
-  add("scam.narrative", resolve(x.narrative), textSrc);
+  const story = sanitizeDisplayed(x.narrative, map, x.provider === "rules" ? "quote" : "ai");
+  const toRead = (removed: boolean): CheckResult => ({ status: "needs-check", reason: READ_REASON, ...(removed ? { notes: [REMOVED_NOTE] } : {}) });
+  add("scam.narrative", story.text, textSrc, toRead(story.removed));
+  const tl = displayTimeline(x, map);
+  if (tl.events.length) add("scam.timeline", chronologyText(tl.events, opts.tz), textSrc, toRead(tl.removed));
 
   if (x.droppedFields?.length) {
     const names = x.droppedFields.map((k) => RECEIPT_LABELS[k]).join(", ");
