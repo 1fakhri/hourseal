@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import {
   CaretDown,
   CaretUp,
@@ -15,21 +15,13 @@ import { Panel } from "@/ui/Panel";
 import { StatusBadge } from "@/ui/StatusBadge";
 import { cn } from "@/ui/cn";
 import { sha256Hex } from "@/lib/evidence/hash";
-import { manifestSha256, type Manifest } from "@/lib/pack/manifest";
+import { manifestSha256 } from "@/lib/pack/manifest";
+import type { PublicPack } from "@/lib/verify/pack";
 import { formatSize, formatUtc, judgeFile, type Verdict } from "@/lib/verify/match";
-
-export type PublicPack = {
-  version: number;
-  manifest: Manifest;
-  manifestSha256: string;
-  tsr: string;
-  tsa: string;
-  tsaTime: string;
-};
 
 type Stamp =
   | { state: "checking" }
-  | { state: "ok"; tsaTime: string; tsa: string }
+  | { state: "ok"; tsaTime: string; tsa: string; authority: string }
   | { state: "failed"; why: string };
 
 type Row = {
@@ -38,7 +30,15 @@ type Row = {
   size: number;
   sha256?: string;
   verdict?: Verdict;
+  /** The file could not be read or hashed: no claim either way. */
+  unreadable?: boolean;
 };
+
+const noop = () => () => {};
+/** false while the server HTML is on screen, true once React has hydrated (the zone is inert until then). */
+const useHydrated = () => useSyncExternalStore(noop, () => true, () => false);
+
+const FRIENDLY_AUTHORITY: Record<string, string> = { FreeTSA: "FreeTSA", DigiCert: "DigiCert" };
 
 const KIND_WORD = { chat_export: "Chat export", receipt: "Receipt", screenshot: "Screenshot" } as const;
 
@@ -46,6 +46,7 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
   const [stamp, setStamp] = useState<Stamp>({ state: "checking" });
   const [rows, setRows] = useState<Row[]>([]);
   const [over, setOver] = useState(false);
+  const hydrated = useHydrated();
   const nextId = useRef(1);
   const input = useRef<HTMLInputElement>(null);
   const uid = useId();
@@ -62,7 +63,12 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
         const { verifyTimestamp } = await import("@/lib/tsa/verify");
         const r = await verifyTimestamp(pack.tsr, pack.manifestSha256);
         if (!live) return;
-        if (r.ok && r.tsaTime) setStamp({ state: "ok", tsaTime: r.tsaTime.toISOString(), tsa: r.tsa ?? pack.tsa });
+        if (r.ok && r.tsaTime) setStamp({
+            state: "ok",
+            tsaTime: r.tsaTime.toISOString(),
+            tsa: r.tsa ?? pack.tsa,
+            authority: FRIENDLY_AUTHORITY[r.authority ?? ""] ?? r.authority ?? r.tsa ?? pack.tsa,
+          });
         else setStamp({ state: "failed", why: r.reason ?? "The timestamp could not be verified." });
       } catch (e) {
         if (live) setStamp({ state: "failed", why: e instanceof Error ? e.message : "The timestamp could not be verified." });
@@ -73,6 +79,17 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
     };
   }, [pack]);
 
+  // A file dropped outside the zone must never make the browser open it and leave the page.
+  useEffect(() => {
+    const stop = (e: Event) => e.preventDefault();
+    window.addEventListener("dragover", stop);
+    window.addEventListener("drop", stop);
+    return () => {
+      window.removeEventListener("dragover", stop);
+      window.removeEventListener("drop", stop);
+    };
+  }, []);
+
   const check = useCallback(
     async (list: FileList | File[]) => {
       const files = Array.from(list);
@@ -81,32 +98,31 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
       setRows((r) => [...r, ...fresh]);
       await Promise.all(
         files.map(async (f, i) => {
-          let verdict: Verdict;
-          let sha256: string | undefined;
+          let patch: Partial<Row>;
           try {
-            sha256 = await sha256Hex(f);
-            verdict = judgeFile({ sha256, size: f.size, type: f.type }, sealed);
+            const sha256 = await sha256Hex(f);
+            patch = { sha256, verdict: judgeFile({ sha256, size: f.size, type: f.type }, sealed) };
           } catch {
-            verdict = { status: "different", closest: null, why: null };
+            patch = { unreadable: true };
           }
-          setRows((r) => r.map((x) => (x.id === fresh[i].id ? { ...x, sha256, verdict } : x)));
+          setRows((r) => r.map((x) => (x.id === fresh[i].id ? { ...x, ...patch } : x)));
         }),
       );
     },
     [sealed],
   );
 
-  const done = rows.filter((r) => r.verdict);
+  const ok = stamp.state === "ok";
+  const done = rows.filter((r) => r.verdict || r.unreadable);
   const unchanged = done.filter((r) => r.verdict?.status === "unchanged");
+  const unreadable = done.filter((r) => r.unreadable);
   const different = done.filter((r) => r.verdict?.status === "different");
   const matched = new Set(unchanged.map((r) => (r.verdict as { label: string }).label));
   const unchecked = sealed.filter((f) => !matched.has(f.name));
-  const shownTime = stamp.state === "ok" ? stamp.tsaTime : pack.tsaTime;
-  const shownTsa = stamp.state === "ok" ? stamp.tsa : pack.tsa;
 
   const summary = !done.length
     ? ""
-    : `${done.length} ${done.length === 1 ? "file" : "files"} checked: ${unchanged.length} unchanged, ${different.length} different.`;
+    : `${done.length} ${done.length === 1 ? "file" : "files"} checked: ${unchanged.length} ${ok ? "unchanged" : "matching"}, ${different.length} different${unreadable.length ? `, ${unreadable.length} unreadable` : ""}.`;
 
   return (
     <>
@@ -124,14 +140,15 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
         <div
           onDragOver={(e) => {
             e.preventDefault();
-            setOver(true);
+            if (hydrated) setOver(true);
           }}
           onDragLeave={() => setOver(false)}
           onDrop={(e) => {
             e.preventDefault();
             setOver(false);
-            void check(e.dataTransfer.files);
+            if (hydrated) void check(e.dataTransfer.files);
           }}
+          aria-disabled={!hydrated || undefined}
           className={cn(
             "flex flex-col items-center gap-4 rounded-panel border-2 border-dashed px-5 py-10 text-center transition-colors duration-150",
             over ? "border-accent-ink bg-accent-wash" : "border-line bg-subtle",
@@ -151,12 +168,15 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
             aria-label="Choose files to check"
             className="sr-only"
             tabIndex={-1}
+            disabled={!hydrated}
             onChange={(e) => {
               if (e.target.files) void check(e.target.files);
               e.target.value = "";
             }}
           />
-          <Button onClick={() => input.current?.click()}>Choose files</Button>
+          <Button disabled={!hydrated} onClick={() => input.current?.click()}>
+            {hydrated ? "Choose files" : "Loading…"}
+          </Button>
           <p className="flex items-center gap-2 text-small text-ink-secondary">
             <Lock size={20} aria-hidden="true" className="shrink-0" />
             <span>Your files stay on this device; we only compare fingerprints.</span>
@@ -167,10 +187,20 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
           {summary}
         </p>
 
+        {rows.length > 0 && stamp.state === "failed" && (
+          <div role="alert" className="flex items-start gap-2 rounded-panel bg-mismatch-wash p-4 text-small text-mismatch">
+            <WarningOctagon size={20} aria-hidden="true" className="mt-0.5 shrink-0" />
+            <span>
+              The seal on this record could not be confirmed, so these results prove nothing. Ask whoever sent you the link
+              for a fresh one.
+            </span>
+          </div>
+        )}
+
         {rows.length > 0 && (
           <ul className="flex flex-col gap-3" aria-label="Files you checked">
             {rows.map((r) => (
-              <ResultRow key={r.id} row={r} />
+              <ResultRow key={r.id} row={r} stamp={stamp} />
             ))}
           </ul>
         )}
@@ -187,7 +217,11 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
         <h2 id={`${uid}-sealed`}>Sealed files</h2>
         {unchecked.length === 0 ? (
           <div>
-            <StatusBadge status="ok" label="Every sealed file has been checked" />
+            {ok ? (
+              <StatusBadge status="ok" label="Every sealed file has been checked" />
+            ) : (
+              <StatusBadge status="needs-check" label="Every sealed file matched a fingerprint, but the seal is not confirmed" />
+            )}
           </div>
         ) : (
           <>
@@ -219,11 +253,19 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
             <p className="flex items-center gap-2 font-medium text-ok">
               <CheckCircle size={20} aria-hidden="true" /> It proves
             </p>
-            <p className="text-small">
-              The files you dropped are, byte for byte, the files sealed at{" "}
-              <span className="whitespace-nowrap font-medium">{formatUtc(shownTime)}</span> by{" "}
-              {shownTsa || "the timestamp authority"}, an independent timestamp authority.
-            </p>
+            {stamp.state === "ok" ? (
+              <p className="text-small">
+                The files you dropped are, byte for byte, the files sealed at{" "}
+                <span className="whitespace-nowrap font-medium">{formatUtc(stamp.tsaTime)}</span> by {stamp.authority}, an
+                independent timestamp authority.
+              </p>
+            ) : (
+              <p className="text-small">
+                {stamp.state === "checking"
+                  ? "Waiting for the timestamp check to finish."
+                  : "Not confirmed — the timestamp could not be verified."}
+              </p>
+            )}
           </div>
           <div className="flex flex-col gap-2">
             <p className="flex items-center gap-2 font-medium text-check">
@@ -274,8 +316,17 @@ function TimestampPanel({ pack, stamp }: { pack: PublicPack; stamp: Stamp }) {
           </div>
           <div>
             <dt className="text-caption text-ink-muted">Timestamp authority</dt>
-            <dd data-testid="tsa-name" className="font-medium">
-              {stamp.state === "ok" ? stamp.tsa : <span className="text-ink-muted">Checking…</span>}
+            <dd className="font-medium">
+              {stamp.state === "ok" ? (
+                <>
+                  <span data-testid="tsa-name">{stamp.authority} — an independent timestamp authority</span>
+                  <span data-testid="tsa-cn" className="block text-caption font-normal text-ink-muted">
+                    {stamp.tsa}
+                  </span>
+                </>
+              ) : (
+                <span className="text-ink-muted">Checking…</span>
+              )}
             </dd>
           </div>
         </dl>
@@ -293,16 +344,17 @@ function TimestampPanel({ pack, stamp }: { pack: PublicPack; stamp: Stamp }) {
   );
 }
 
-function ResultRow({ row }: { row: Row }) {
+function ResultRow({ row, stamp }: { row: Row; stamp: Stamp }) {
   const [open, setOpen] = useState(false);
   const v = row.verdict;
+  const sealOk = stamp.state === "ok";
   const panelId = useId();
   return (
     <li
       className={cn(
         "gh-fade flex flex-col gap-3 rounded-panel border p-4",
-        !v && "border-line bg-surface",
-        v?.status === "unchanged" && "border-ok/30 bg-ok-wash",
+        (!v || (v.status === "unchanged" && !sealOk)) && "border-line bg-surface",
+        v?.status === "unchanged" && sealOk && "border-ok/30 bg-ok-wash",
         v?.status === "different" && "gh-shake border-mismatch/40 bg-mismatch-wash",
       )}
     >
@@ -314,8 +366,19 @@ function ResultRow({ row }: { row: Row }) {
             {v?.status === "unchanged" && <> · matches {v.label}</>}
           </span>
         </span>
-        {!v && <StatusBadge status="info" label="Checking" />}
-        {v?.status === "unchanged" && <StatusBadge status="ok" label="Unchanged since sealing" />}
+        {!v && !row.unreadable && <StatusBadge status="info" label="Checking" />}
+        {row.unreadable && <StatusBadge status="needs-check" label="Couldn't read this file — try again" />}
+        {v?.status === "unchanged" && sealOk && <StatusBadge status="ok" label="Unchanged since sealing" />}
+        {v?.status === "unchanged" && !sealOk && (
+          <StatusBadge
+            status="needs-check"
+            label={
+              stamp.state === "failed"
+                ? "Matches the listed fingerprint — but the seal itself is not confirmed"
+                : "Matches the listed fingerprint — still checking the seal"
+            }
+          />
+        )}
         {v?.status === "different" && <StatusBadge status="mismatch" label="Different from the sealed file" />}
       </div>
 

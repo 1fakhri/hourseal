@@ -97,6 +97,15 @@ export class Sealer {
     return { slug: j.slug, version: j.version, packId: j.packId, tsaTime: j.tsaTime, tsa: j.tsa };
   }
 
+  /** Corrupts the stored time-stamp token of a pack (test-only), so the page must refuse to confirm it. */
+  async tamperTsr(slug: string) {
+    const { data } = await this.admin.from("packs").select("tsr").eq("public_slug", slug).single();
+    const tsr = data!.tsr as string;
+    const i = tsr.length - 80;
+    const flipped = tsr.slice(0, i) + (tsr[i] === "A" ? "B" : "A") + tsr.slice(i + 1);
+    await this.admin.from("packs").update({ tsr: flipped }).eq("public_slug", slug);
+  }
+
   async cleanup() {
     if (this.caseId) {
       const { data } = await this.admin.from("packs").select("id").eq("case_id", this.caseId).order("version", { ascending: false });

@@ -3,9 +3,9 @@ import { Suspense } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { SealCheck, ShieldCheck } from "@phosphor-icons/react/dist/ssr";
 import { Panel } from "@/ui/Panel";
-import { ManifestSchema } from "@/lib/pack/manifest";
 import { SLUG_RE } from "@/lib/verify/match";
-import { VerifyDrop, type PublicPack } from "./VerifyDrop";
+import { toPublicPack, type PublicPack } from "@/lib/verify/pack";
+import { VerifyDrop } from "./VerifyDrop";
 
 // A public page reached by an unguessable link: keep it out of search and do not leak the link as a referrer.
 export const metadata: Metadata = {
@@ -41,16 +41,7 @@ async function loadPack(slug: string): Promise<PublicPack | null> {
   const { data, error } = await supabase.rpc("get_public_pack", { slug });
   const row = Array.isArray(data) ? data[0] : null;
   if (error || !row) return null;
-  const manifest = ManifestSchema.safeParse(row.manifest);
-  if (!manifest.success || typeof row.tsr !== "string" || typeof row.manifest_sha256 !== "string") return null;
-  return {
-    version: row.version as number,
-    manifest: manifest.data,
-    manifestSha256: row.manifest_sha256,
-    tsr: row.tsr,
-    tsa: typeof row.tsa === "string" ? row.tsa : "",
-    tsaTime: new Date(row.tsa_time).toISOString(),
-  };
+  return toPublicPack(row);
 }
 
 function Shell({ children }: { children: React.ReactNode }) {

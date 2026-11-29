@@ -14,6 +14,7 @@ const f = fixtureFiles();
 const file = (name: string, buffer: Buffer) => ({ name, mimeType: "text/plain", buffer });
 let sealer: Sealer;
 let pack: SealedPack;
+let bad: SealedPack;
 
 test.beforeAll(async ({ baseURL }) => {
   test.setTimeout(90_000);
@@ -28,6 +29,8 @@ test.beforeAll(async ({ baseURL }) => {
     1,
     null,
   );
+  bad = await sealer.seal([{ kind: "receipt", mime: "text/plain", bytes: f.receipt }], 2, pack.packId);
+  await sealer.tamperTsr(bad.slug);
 });
 test.afterAll(async () => {
   await sealer?.cleanup();
@@ -48,6 +51,12 @@ async function states(page: Page, tag: string) {
   await expect(page.getByText("Every sealed file has been checked")).toBeVisible();
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${OUT}/verify-${tag}-3-all-checked.png`, fullPage: true });
+  await page.goto(`/verify/${bad.slug}`);
+  await expect(page.getByText("Timestamp not confirmed")).toBeVisible({ timeout: 20_000 });
+  await page.getByLabel("Choose files to check").setInputFiles([file("receipt.txt", f.receipt)]);
+  await expect(page.getByText("but the seal itself is not confirmed")).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${OUT}/verify-${tag}-5-failed.png`, fullPage: true });
   await page.goto("/verify/aaaaaaaaaaaaaaaaaaaaaa");
   await expect(page.getByRole("heading", { name: "We can't find that sealed pack" })).toBeVisible();
   await page.screenshot({ path: `${OUT}/verify-${tag}-4-not-found.png`, fullPage: true });
