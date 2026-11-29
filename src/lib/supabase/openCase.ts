@@ -28,7 +28,7 @@ export async function openServerCase(country: "in" | "id"): Promise<string> {
       const { error } = await sb.auth.signInAnonymously();
       if (error) fail(error);
     }
-    const insert = () => sb.from("cases").insert({ country, is_demo: false }).select("id").single();
+    const insert = () => sb.from("cases").insert({ country }).select("id").single();
     let r = await insert();
     // a stale or revoked session on this browser: start a fresh anonymous one and try once more
     if (r.error && data.session && (r.status === 401 || /jwt/i.test(r.error.message))) {

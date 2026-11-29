@@ -20,6 +20,9 @@ export const admin = () =>
 
 const opened = new Set<string>();
 
+/** Tracks a case a test opened some other way (the demo route), so the cleanup removes it. */
+export const trackCase = (id: string) => void opened.add(id);
+
 export const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
 
 /**

@@ -3,7 +3,7 @@
 import { resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { assertNoRawIdentifiers } from "../../src/lib/privacy/detect";
-import { admin, awaitOpenedCase, cleanupCases, shareSession } from "./cases";
+import { admin, awaitOpenedCase, cleanupCases, shareSession, trackCase, UUID_RE } from "./cases";
 import { utcText } from "./seal";
 
 export const demo = (n: string) => resolve(__dirname, "../../public/demo", n);
@@ -112,3 +112,24 @@ export async function seal(page: Page, id: string) {
   return data![0] as { tsa_time: string; public_slug: string; version: number };
 }
 
+
+/** /demo -> choose a tile -> the evidence step of a fresh demo case. `fresh` keeps the no-session sign-in path. */
+export async function startDemo(page: Page, tile: "India" | "Indonesia", { fresh = false }: { fresh?: boolean } = {}) {
+  await shareSession(page, fresh);
+  await page.goto("/demo");
+  const button = page.getByRole("button", { name: new RegExp(`^${tile}: `) });
+  await expect(button).toBeEnabled({ timeout: 20_000 });
+  await button.click();
+  await page.waitForURL(/\/case\/[0-9a-f-]{36}\/evidence/, { timeout: 30_000 });
+  const id = page.url().match(UUID_RE)![0];
+  trackCase(id);
+  opened.push(id);
+  return id;
+}
+
+/** The sample files appear on their own and are read on the device; the judge presses "Extract the details". */
+export async function demoFilesReady(page: Page, count: number) {
+  const list = page.getByRole("list", { name: "Your files" });
+  await expect(list.getByRole("listitem")).toHaveCount(count, { timeout: 30_000 });
+  await expect(list.getByText(/Reading/)).toHaveCount(0, { timeout: 90_000 });
+}

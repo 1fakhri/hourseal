@@ -29,6 +29,8 @@ import {
 import { asFile, checkImage, classify, foundKeys, mimeOf, readChat, readReceipt } from "@/lib/case/evidence";
 import { applyReview, emptyReviewState } from "@/lib/review/model";
 import { saveFields } from "@/lib/review/store";
+import { DEMO_VICTIM } from "@/lib/demo/start";
+import { fetchDemoFiles } from "@/lib/demo/files";
 import { addFile, deleteFile, saveJson, type LocalCase, type LocalFile } from "@/lib/store/db";
 import { OfflineError, postApi } from "@/lib/supabase/api";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
@@ -150,6 +152,8 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
         }
         const prev = ref.current.chat?.victim;
         if (prev !== undefined && (prev === "" || slot.senders.includes(prev))) slot.victim = prev;
+        // the demo victim is "This is me" from the start; the picker stays visible and changeable
+        else if (c.isDemo && prev === undefined && slot.senders.includes(DEMO_VICTIM[c.country])) slot.victim = DEMO_VICTIM[c.country];
         const next = mutate((d) => ({ ...d, chat: slot }));
         await saveJson(c.id, "chat", next.chat);
       } else {
@@ -241,6 +245,17 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
     });
     return { ...req, map };
   }, [data.chat, data.map, receipts, c.id, c.country]);
+
+  // /demo sends the judge here with the sample files already added; "Extract the details" stays theirs to press
+  const autoLoaded = useRef(false);
+  useEffect(() => {
+    if (!c.isDemo || autoLoaded.current || ref.current.files.length > 0) return;
+    if (new URLSearchParams(window.location.search).get("demo") !== "1") return;
+    autoLoaded.current = true;
+    fetchDemoFiles(c.country).then(addAll, () => fail(t.step.saveError));
+    // once, on arrival
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const busy = reading.size > 0;
   const needsOrder = !!data.chat?.ambiguous && !data.chat.orderChosen;
@@ -468,11 +483,6 @@ function Consent() {
   );
 }
 
-const DEMO_FILES = {
-  in: ["in-chat.zip", "in-receipt.png"],
-  id: ["id-chat.zip", "id-receipt-1.png", "id-receipt-2.png"],
-} as const;
-
 function DropZone({ onFiles, compact, demo }: { onFiles: (f: FileList | File[]) => Promise<void>; compact: boolean; demo: "in" | "id" | null }) {
   const [over, setOver] = useState(false);
   const [loadingDemo, setLoadingDemo] = useState(false);
@@ -494,13 +504,7 @@ function DropZone({ onFiles, compact, demo }: { onFiles: (f: FileList | File[]) 
     if (!demo) return;
     setLoadingDemo(true);
     try {
-      const files = await Promise.all(
-        DEMO_FILES[demo].map(async (n) => {
-          const b = await (await fetch(`/demo/${n}`)).blob();
-          return new File([b], n, { type: n.endsWith(".zip") ? "application/zip" : "image/png" });
-        }),
-      );
-      await onFiles(files);
+      await onFiles(await fetchDemoFiles(demo));
     } finally {
       setLoadingDemo(false);
     }

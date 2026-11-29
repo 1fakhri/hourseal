@@ -15,7 +15,7 @@ async function renewSession(): Promise<void> {
   await sb.auth.signInAnonymously();
 }
 
-export async function postApi(path: "/api/extract" | "/api/seal", body: unknown): Promise<Response> {
+export async function postApi(path: "/api/extract" | "/api/seal" | "/api/demo-case", body: unknown): Promise<Response> {
   const send = () =>
     fetch(path, {
       method: "POST",

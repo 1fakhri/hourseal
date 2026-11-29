@@ -69,6 +69,27 @@ export const en = {
     },
   },
 
+  demo: {
+    title: "Try the demo case",
+    lead: "Pick a scam. You get your own fresh case with sample files, and you press every button yourself.",
+    inTitle: "India: digital-arrest scam (₹49,999, UPI)",
+    inDesc: "A fake police call, one UPI payment, and a receipt that disagrees with the chat.",
+    idTitle: "Indonesia: fake bank customer service (2 transfers, 2 accounts)",
+    idDesc: "A fake bank agent, two transfers to two accounts, so two IASC forms.",
+    go: "Start this case",
+    starting: "Opening your case…",
+    note: "Sample files, staged conversations — not real people. Everything runs for real: the AI sees only labels, the timestamp is real.",
+    slow: "Still loading. On a slow connection this can take a moment.",
+    noscript: "The demo needs JavaScript, because your files stay in your browser and never leave it. Turn it on and reload this page.",
+    errors: {
+      offline: "You seem to be offline. Check your connection and try again.",
+      server: "We could not open the demo case. Try again in a moment.",
+      slow: "Too many demo cases from this connection just now. Wait a few minutes and try again.",
+      storage: "This browser would not let us save the case on your device. Allow site data, or try another browser.",
+      retry: "Try again",
+    },
+  },
+
   start: {
     title: "Let's open your case",
     lead: "Three quick questions, then we'll show you the one next thing to do.",

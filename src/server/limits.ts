@@ -1,5 +1,5 @@
 // Attempt limiters for the costly endpoints (security-recipes §1). One module, used by /api/extract
-// and /api/seal:
+// , /api/seal and /api/demo-case:
 // - reserve first: points are taken before the body is read or anything costly runs;
 // - narrow before wide: the per-session limit is charged before the per-IP one, so an exhausted
 //   session cannot burn its IP's shared budget;
@@ -23,6 +23,7 @@ import { pgSsl } from "./pgSsl";
 export const LIMITS = {
   extract: { session: 20, ip: 60, duration: 3600 },
   seal: { session: 10, ip: 30, duration: 3600 },
+  demo: { session: 20, ip: 60, duration: 3600 },
 } as const;
 export type LimitKind = keyof typeof LIMITS;
 

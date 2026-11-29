@@ -59,7 +59,7 @@ export class Sealer {
     const { data, error } = await anon.auth.signInAnonymously();
     if (error || !data.session) throw new Error("anonymous sign-in failed");
     this.userId = data.session.user.id;
-    const { data: c, error: ce } = await anon.from("cases").insert({ country: "in", is_demo: true }).select("id").single();
+    const { data: c, error: ce } = await anon.from("cases").insert({ country: "in" }).select("id").single();
     if (ce || !c) throw new Error("case insert failed");
     this.caseId = c.id;
     // @supabase/ssr cookie format: "base64-" + base64url(JSON session), chunked at 3180 characters

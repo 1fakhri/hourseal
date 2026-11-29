@@ -1,0 +1,107 @@
+// Task 11: the judge route /demo on the production build with the real dev Supabase, the real /api/extract and
+// the real /api/seal. Run with --workers=1 (extract and seal are rate limited per session).
+import { createClient } from "@supabase/supabase-js";
+import { expect, test, type Page } from "@playwright/test";
+import { admin, hasSupabaseEnv, localCase } from "./helpers/cases";
+import { cleanupCoreCases, confirmAll, demo, demoFilesReady, extract, seal, slot, startDemo } from "./helpers/coreLoop";
+
+test.skip(!hasSupabaseEnv, "needs the dev Supabase env (.env.local)");
+test.describe.configure({ mode: "serial" });
+test.afterAll(cleanupCoreCases);
+test.use({ timezoneId: "Asia/Kolkata" });
+
+const ribbon = (page: Page) => page.getByRole("note", { name: "Demo case: sample files" });
+
+test("two visitors get different case ids", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const a = await browser.newContext({ timezoneId: "Asia/Kolkata" });
+  const b = await browser.newContext({ timezoneId: "Asia/Kolkata" });
+  const [pa, pb] = [await a.newPage(), await b.newPage()];
+  const idA = await startDemo(pa, "India");
+  const idB = await startDemo(pb, "India", { fresh: true }); // no session yet: the real anonymous sign-in path
+  expect(idA).not.toBe(idB);
+  // each has its own server row (is_demo) and its own device case: nothing one does reaches the other
+  const { data } = await admin().from("cases").select("id, owner, is_demo, country").in("id", [idA, idB]);
+  expect(data).toHaveLength(2);
+  for (const r of data!) expect(r).toMatchObject({ is_demo: true, country: "in" });
+  expect(await localCase(pa, idA)).toMatchObject({ isDemo: true, role: "victim", tz: "Asia/Kolkata", country: "in" });
+  expect(await localCase(pb, idB)).toMatchObject({ isDemo: true });
+  expect(await localCase(pa, idB)).toBeNull(); // another browser's case is not in this one
+  // the sample files are already added, and the victim is "This is me"
+  await demoFilesReady(pa, 2);
+  await expect(pa.getByRole("radio", { name: "Meera Iyer" })).toBeChecked();
+  await expect(pa.getByRole("button", { name: "Extract the details" })).toBeEnabled();
+  // a judge's edit (removing a file) stays in their own case
+  await pa.getByRole("button", { name: "Remove in-receipt.png" }).click();
+  await expect(pa.getByRole("list", { name: "Your files" }).getByRole("listitem")).toHaveCount(1);
+  await demoFilesReady(pb, 2);
+  await a.close();
+  await b.close();
+});
+
+test("demo runs the real extraction", async ({ page }) => {
+  test.setTimeout(300_000);
+  const id = await startDemo(page, "India");
+  await expect(ribbon(page)).toBeVisible();
+  await demoFilesReady(page, 2);
+  await expect(page.getByRole("radio", { name: "Meera Iyer" })).toBeChecked();
+  await extract(page, id);
+  const x = (await slot(page, id, "extraction")) as { result: { provider: string; payments: unknown[] } };
+  expect(x.result.provider).not.toBe("none");
+  expect(x.result.payments.length).toBeGreaterThan(0);
+  await expect(ribbon(page)).toBeVisible();
+  await confirmAll(page, id);
+  await expect(ribbon(page)).toBeVisible();
+  const pack = await seal(page, id);
+  await expect(ribbon(page)).toBeVisible();
+  await page.goto(`/verify/${pack.public_slug}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Check sealed evidence" })).toBeVisible();
+  await expect(ribbon(page)).toHaveCount(0); // the public verify page never says "demo"
+  await expect(page.getByRole("button", { name: "Choose files", exact: true })).toBeEnabled({ timeout: 20_000 });
+  await page.getByLabel("Choose files to check").setInputFiles(demo("in-receipt.png"));
+  await expect(page.getByText("Unchanged since sealing")).toBeVisible({ timeout: 20_000 });
+});
+
+test.describe("Indonesia", () => {
+  test.use({ timezoneId: "Asia/Jakarta" });
+  test("demo ribbon visible on every step", async ({ page }) => {
+    test.setTimeout(300_000);
+    const id = await startDemo(page, "Indonesia");
+    await expect(ribbon(page)).toBeVisible(); // evidence
+    await demoFilesReady(page, 3);
+    await expect(page.getByRole("radio", { name: "Dewi Lestari" })).toBeChecked();
+    await extract(page, id);
+    await expect(ribbon(page)).toBeVisible(); // review
+    await confirmAll(page, id);
+    await expect(ribbon(page)).toBeVisible(); // report
+    await seal(page, id);
+    await expect(ribbon(page)).toBeVisible(); // pack
+    await page.goto(`/case/${id}`);
+    await expect(ribbon(page)).toBeVisible(); // case home
+  });
+});
+
+test("is_demo is set server-side (a client insert with is_demo true is refused or ignored)", async ({ baseURL }) => {
+  test.setTimeout(60_000);
+  const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+  const { data: s, error: se } = await anon.auth.signInAnonymously();
+  expect(se).toBeNull();
+  const owner = s.session!.user.id;
+  try {
+    const refused = await anon.from("cases").insert({ country: "in", is_demo: true }).select("id").single();
+    expect(refused.error).not.toBeNull();
+    expect(refused.data).toBeNull();
+    // the plain client insert still works and is never a demo
+    const ok = await anon.from("cases").insert({ country: "in" }).select("id, is_demo").single();
+    expect(ok.error).toBeNull();
+    expect(ok.data!.is_demo).toBe(false);
+    // the route answers 401 without a session
+    const bare = await fetch(`${baseURL}/api/demo-case`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ country: "in" }) });
+    expect(bare.status).toBe(401);
+    const { data: rows } = await admin().from("cases").select("is_demo").eq("owner", owner);
+    expect(rows!.every((r) => r.is_demo === false)).toBe(true);
+  } finally {
+    await admin().from("cases").delete().eq("owner", owner);
+    await admin().auth.admin.deleteUser(owner);
+  }
+});
