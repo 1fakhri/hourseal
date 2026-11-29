@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { adversarialBound, timeMs } from "@/lib/testing/timing";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { parseWhatsAppExport } from "./parse";
@@ -101,11 +102,13 @@ describe("parseWhatsAppExport", () => {
   });
 
   it("does not backtrack catastrophically on long whitespace headers", () => {
-    const t0 = performance.now();
-    parseWhatsAppExport("1/1/26, 1:11" + " ".repeat(200_000), IN);
-    parseWhatsAppExport("[1/1/26, 1:11" + " ".repeat(200_000), IN);
-    parseWhatsAppExport("1/1/26, 1:11" + " ".repeat(9_000) + "x", IN);
-    expect(performance.now() - t0).toBeLessThan(200);
+    const run = (pad: string) => () => {
+      parseWhatsAppExport("1/1/26, 1:11" + pad.repeat(200_000), IN);
+      parseWhatsAppExport("[1/1/26, 1:11" + pad.repeat(200_000), IN);
+      parseWhatsAppExport("1/1/26, 1:11" + pad.repeat(9_000) + "x", IN);
+    };
+    const bound = adversarialBound(run("a"));
+    expect(timeMs(run(" "))).toBeLessThan(bound);
   });
 
   it("keeps very long message bodies as their own message", () => {

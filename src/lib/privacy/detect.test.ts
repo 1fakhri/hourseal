@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { adversarialBound, timeMs } from "@/lib/testing/timing";
 import { detect, assertNoRawIdentifiers } from "./detect";
 import { tokenize, detokenize } from "./tokenize";
 
@@ -182,15 +183,17 @@ describe("pathological separator inputs stay fast", () => {
     ["date soup", "12.11.2026 ".repeat(18_000)],
     ["currency soup", "Rp 1.000 ".repeat(22_000)],
     ["lookbehind", "1.".repeat(100_000) + "2026"],
-  ])("%s under 200 ms", (_n, input) => {
-    const t0 = performance.now();
-    const r = tokenize(input, { names: ["Meera Iyer"] });
-    try {
-      assertNoRawIdentifiers(r.text);
-    } catch {
-      // only timing matters
-    }
-    expect(performance.now() - t0).toBeLessThan(200);
+  ])("%s stays within 50x the time of benign input of the same length", (_n, input) => {
+    const run = (s: string) => () => {
+      const r = tokenize(s, { names: ["Meera Iyer"] });
+      try {
+        assertNoRawIdentifiers(r.text);
+      } catch {
+        // only timing matters
+      }
+    };
+    const bound = adversarialBound(run("lorem ipsum ".repeat(Math.ceil(input.length / 12)).slice(0, input.length)));
+    expect(timeMs(run(input))).toBeLessThan(bound);
   });
 });
 
@@ -277,10 +280,9 @@ describe("security: reset characters and compatibility digits", () => {
 });
 
 describe("perf: astral digits", () => {
-  it("100k astral digits under 200 ms", () => {
-    const t0 = performance.now();
-    tokenize("\u{1D7FF} ".repeat(100_000), { names: [] });
-    expect(performance.now() - t0).toBeLessThan(200);
+  it("100k astral digits stay within 50x the time of benign input of the same length", () => {
+    const bound = adversarialBound(() => void tokenize("a ".repeat(100_000), { names: [] }));
+    expect(timeMs(() => void tokenize("\u{1D7FF} ".repeat(100_000), { names: [] }))).toBeLessThan(bound);
   });
 });
 

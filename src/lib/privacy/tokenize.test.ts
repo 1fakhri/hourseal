@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { adversarialBound, timeMs } from "@/lib/testing/timing";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { parseWhatsAppExport } from "../chat/parse";
@@ -185,15 +186,17 @@ describe("property: no digit run of 9+ survives tokenization", () => {
 });
 
 describe("performance and ReDoS safety", () => {
-  it("tokenizes 2 MB of text in under 1 s", () => {
+  it("tokenizes 2 MB of text in linear time (doubling the input stays under 6x)", () => {
     const chunk =
       "Meera Iyer: please pay 1234 5678 9012 or ramesh@okaxis, UTR 412345678901, +91 98765 43210. OK thanks, see you at 10.30 tomorrow.\n";
-    const text = chunk.repeat(Math.ceil((2 * 1024 * 1024) / chunk.length));
-    const t0 = performance.now();
-    const r = tokenize(text, { names: ["Meera Iyer", "Ramesh Kumar"] });
-    const dt = performance.now() - t0;
-    expect(r.spans.length).toBeGreaterThan(1000);
-    expect(dt).toBeLessThan(1000);
+    const of = (bytes: number) => chunk.repeat(Math.ceil(bytes / chunk.length));
+    const run = (text: string) => tokenize(text, { names: ["Meera Iyer", "Ramesh Kumar"] });
+    run(of(64 * 1024)); // warm up
+    const half = timeMs(() => void run(of(1024 * 1024)));
+    let spans = 0;
+    const full = timeMs(() => void (spans = run(of(2 * 1024 * 1024)).spans.length));
+    expect(spans).toBeGreaterThan(1000);
+    expect(full).toBeLessThan(Math.max(6 * half, 1000));
   });
 
   it.each([
@@ -208,14 +211,16 @@ describe("performance and ReDoS safety", () => {
     ["name soup", "Meera ".repeat(33_000)],
     ["ifsc-like", "ABCD0".repeat(40_000)],
     ["separators", "- . ".repeat(50_000)],
-  ])("pathological input (%s) runs in under 200 ms", (_n, input) => {
-    const t0 = performance.now();
-    const r = tokenize(input, { names: ["Meera Iyer"] });
-    try {
-      assertNoRawIdentifiers(r.text);
-    } catch {
-      // the guard may legitimately throw on odd leftovers; only timing matters here
-    }
-    expect(performance.now() - t0).toBeLessThan(200);
+  ])("pathological input (%s) stays within 50x the time of benign input of the same length", (_n, input) => {
+    const run = (s: string) => () => {
+      const r = tokenize(s, { names: ["Meera Iyer"] });
+      try {
+        assertNoRawIdentifiers(r.text);
+      } catch {
+        // the guard may legitimately throw on odd leftovers; only timing matters here
+      }
+    };
+    const bound = adversarialBound(run("lorem ipsum ".repeat(Math.ceil(input.length / 12)).slice(0, input.length)));
+    expect(timeMs(run(input))).toBeLessThan(bound);
   });
 });

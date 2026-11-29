@@ -252,7 +252,10 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
     if (!c.isDemo || autoLoaded.current || ref.current.files.length > 0) return;
     if (new URLSearchParams(window.location.search).get("demo") !== "1") return;
     autoLoaded.current = true;
-    fetchDemoFiles(c.country).then(addAll, () => fail(t.step.saveError));
+    fetchDemoFiles(c.country).then(addAll, () => {
+      autoLoaded.current = false; // a retry (reload, remount) may try again
+      fail(t.step.saveError);
+    });
     // once, on arrival
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
