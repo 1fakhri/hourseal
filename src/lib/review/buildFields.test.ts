@@ -10,7 +10,7 @@ const map: TokenMap = new Map([
   ["[ACC-1]", { kind: "ACC", value: "50100123456789" }],
 ]);
 const noReceipt: ReceiptFields = {
-  amount: null, currency: null, time: null, ref: null, payee: null, payer: null, bank: null, account: null, payeeName: null,
+  amount: null, currency: null, time: null, ref: null, payee: null, payer: null, bank: null, account: null, payeeName: null, payerName: null, payerBank: null, payerAccount: null,
 };
 const f = (v: string, extra: object = {}) => ({ value: v, ...extra });
 const receipt = (over: Partial<ReceiptFields> = {}): ReceiptFields => ({
@@ -224,6 +224,30 @@ describe("buildReviewFields", () => {
       const fs = buildReviewFields(base(), receipt(), map, opts);
       expect(get(fs, "payment.amount").payIdx).toBe(0);
       expect(get(fs, "suspect.upi").payIdxs).toEqual([0]);
+    });
+  });
+
+  describe("the payer side and the chat's own amounts", () => {
+    const msg = (id: string, text: string) => ({ id, line: 1, at: "2026-11-20T22:05:00+05:30", sender: "Meera Iyer", text, attachments: [], system: false });
+    it("victim.account is the payer's account (masked), victim.bank the payer's bank; a payer name is neither", () => {
+      const fs = buildReviewFields(
+        base(),
+        receipt({ payer: f("Meera lyer"), payerName: f("Meera lyer"), payerBank: f("Kotak Mahindra Bank", { bbox: { x0: 1, y0: 1, x1: 2, y1: 2 } }), payerAccount: f("XXXX4821", { bbox: { x0: 5, y0: 5, x1: 6, y1: 6 } }) }),
+        map,
+        opts,
+      );
+      expect(get(fs, "victim.account")).toMatchObject({ value: "XXXX4821", status: "ok", source: { kind: "receipt", bbox: { x0: 5 } } });
+      expect(get(fs, "victim.bank")).toMatchObject({ value: "Kotak Mahindra Bank", status: "ok" });
+      expect(fs.some((x) => x.key === "suspect.bank")).toBe(false);
+    });
+    it("a payer that is only a name makes no victim.account field", () => {
+      const fs = buildReviewFields(base(), receipt({ payer: f("Meera lyer"), payerName: f("Meera lyer") }), map, opts);
+      expect(fs.some((x) => x.key === "victim.account")).toBe(false);
+    });
+    it("cross-checks the receipt against the amounts the cited messages state, not the AI's figure", () => {
+      const x = base({ payments: [{ ...base().payments[0], amount: "49999", sourceIds: ["m12", "receipt.amount"] }] });
+      const fs = buildReviewFields(x, receipt(), map, { ...opts, messages: [msg("m12", "I have transferred ₹50,000 just now. UTR 418297365012")] });
+      expect(get(fs, "payment.amount")).toMatchObject({ status: "mismatch", reason: "The receipt says ₹49,999; the chat says ₹50,000" });
     });
   });
 });

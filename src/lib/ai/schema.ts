@@ -30,6 +30,9 @@ export const RECEIPT_KEYS = [
   "bank",
   "account",
   "payeeName",
+  "payerName",
+  "payerBank",
+  "payerAccount",
 ] as const satisfies readonly (keyof ReceiptFields)[];
 export type ReceiptKey = (typeof RECEIPT_KEYS)[number];
 

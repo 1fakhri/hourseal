@@ -10,7 +10,7 @@ import { checkUpi } from "@/lib/checks/upi";
 import { checkUtr } from "@/lib/checks/utr";
 import { TOKEN_SRC, type ExtractionResult, type ReceiptKey, type ScamType } from "@/lib/ai/schema";
 import type { ChatMessage } from "@/lib/chat/parse";
-import { KNOWN_BANKS, type Bbox, type ReceiptFields } from "@/lib/ocr/receipt";
+import { KNOWN_BANKS, parseAmounts, type Bbox, type ReceiptFields } from "@/lib/ocr/receipt";
 import { detect, digitsOf } from "@/lib/privacy/detect";
 import { detokenize, type TokenMap } from "@/lib/privacy/tokenize";
 
@@ -120,6 +120,9 @@ const RECEIPT_LABELS: Record<ReceiptKey, string> = {
   bank: "Bank",
   account: "Account number",
   payeeName: "Payee name",
+  payerName: "Payer name",
+  payerBank: "Payer bank",
+  payerAccount: "Payer account",
 };
 const TOKEN_ANY = new RegExp(TOKEN_SRC);
 const unresolved = (v: string) => TOKEN_ANY.test(v);
@@ -180,6 +183,16 @@ export function buildReviewFields(
   const chatTimesOf = (p: Pay) =>
     p.at ? [p.at] : p.sourceIds.map((i) => byId.get(i)?.at).filter((t): t is string => !!t);
   const refOf = (p: Pay) => (p.refToken ? resolve(p.refToken) : null);
+  // what the chat itself says was paid: the amounts in the messages the payment cites (not the AI's figure,
+  // which may be copied from the receipt); the AI's amount only when the cited messages state none
+  const chatAmountsOf = (p: Pay): string[] => {
+    const stated = p.sourceIds
+      .filter((i) => /^m\d+$/.test(i))
+      .flatMap((i) => parseAmounts(byId.get(i)?.text ?? "", opts.country === "id" ? "ID" : "IN"))
+      .filter((a) => a.currency === p.currency)
+      .map((a) => a.value);
+    return stated.length ? stated : [p.amount];
+  };
   const chatSrc = (p: Pay): ReviewSource => {
     const id = msgId(p.sourceIds);
     return id ? { kind: "chat", messageId: id } : { kind: "user" };
@@ -221,7 +234,7 @@ export function buildReviewFields(
     const ra = rec ? r!.amount : null;
     if (ra || p) {
       const check: CheckResult = ra
-        ? note(withOcr(p ? crossCheckAmount(ra.value, [p.amount], opts.country) : { status: "ok" }, ra))
+        ? note(withOcr(p ? crossCheckAmount(ra.value, chatAmountsOf(p), opts.country) : { status: "ok" }, ra))
         : { status: "needs-check", reason: "Only the chat states this amount; no receipt backs it." };
       add("payment.amount", ra?.value ?? p!.amount, ra ? recSrc(ra) : src, check, { payIdx: idx });
     }
@@ -319,17 +332,16 @@ export function buildReviewFields(
     add("suspect.bank", r.bank.value, recSrc(r.bank), withOcr(check, r.bank));
   }
 
-  // the victim's own account (receipt payer)
-  if (r?.payer) {
-    const check: CheckResult = /\d{4}/.test(r.payer.value)
-      ? { status: "ok" }
-      : { status: "needs-check", reason: "This does not look like an account number." };
-    add("victim.account", r.payer.value, recSrc(r.payer), withOcr(check, r.payer));
-  }
+  // the victim's own account: the payer's account (often masked, "XXXX4821"); the "From" value only when it
+  // holds digits (it is usually the victim's name)
+  const payAcc = r?.payerAccount ?? (r?.payer && /\d{4}/.test(r.payer.value) ? r.payer : null);
+  if (payAcc) add("victim.account", payAcc.value, recSrc(payAcc), withOcr({ status: "ok" }, payAcc));
 
-  // the victim's bank name, when the receipt's payer line names a known bank; otherwise an empty needs-check field
-  const bankName = r?.payer ? KNOWN_BANKS.exec(r.payer.value)?.[0] : undefined;
-  if (bankName) add("victim.bank", bankName, recSrc(r!.payer!));
+  // the victim's bank: the payer's bank row, else a known bank named on a payer line with an account;
+  // otherwise (India) an empty needs-check field for the call card ("My bank is ...")
+  const payBank = r?.payerBank ?? null;
+  const bankName = payBank ? payBank.value : r?.payer && /\d{4}/.test(r.payer.value) ? KNOWN_BANKS.exec(r.payer.value)?.[0] : undefined;
+  if (bankName) add("victim.bank", bankName, recSrc(payBank ?? r!.payer!), payBank ? withOcr({ status: "ok" }, payBank) : { status: "ok" });
   else if (opts.country === "in") {
     // the empty needs-check field exists for the India call card ("My bank is ...")
     add("victim.bank", "", { kind: "user" }, { status: "needs-check", reason: "We could not read your bank's name from the receipt. Enter it yourself." });

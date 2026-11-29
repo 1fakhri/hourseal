@@ -77,13 +77,17 @@ export function prepareChat(
   return commit(kept, true);
 }
 
-const IDENTIFIER_FIELDS = new Set<ReceiptKey>(["payee", "payer", "account", "ref", "payeeName"]);
+const IDENTIFIER_FIELDS = new Set<ReceiptKey>(["payee", "payer", "account", "ref", "payeeName", "payerName", "payerAccount"]);
+// a masked account ("XXXX4821") identifies nothing and has no token: it stays on the device
+const MASKED = /^[xX*•]{2,}\d{3,4}$/;
 const PREFER: Record<string, Kind[]> = {
   payee: ["UPI", "ACC", "PH", "NAME"],
   account: ["ACC", "UPI", "PH"],
   ref: ["UTR", "ACC"],
   payer: ["ACC", "UPI", "PH", "NAME"],
   payeeName: ["NAME"],
+  payerName: ["NAME"],
+  payerAccount: ["ACC", "UPI", "PH"],
 };
 const MAX_RECEIPT_CHARS = 200;
 
@@ -118,7 +122,7 @@ export function tokenizeReceipt(
   if (!fields) return out;
   for (const k of RECEIPT_KEYS) {
     const v = fields[k]?.value?.trim();
-    if (!v) continue;
+    if (!v || (k === "payerAccount" && MASKED.test(v))) continue;
     let sent: string;
     if (IDENTIFIER_FIELDS.has(k)) sent = fieldToken(v, k, map, names);
     else {
@@ -144,7 +148,7 @@ export function senderToken(name: string, names: string[], map: TokenMap): strin
 export function hiddenNames(senders: string[], receipts: Array<ReceiptFields | null>): string[] {
   const names = [...senders];
   for (const r of receipts) {
-    for (const k of ["payeeName", "payer"] as const) {
+    for (const k of ["payeeName", "payer", "payerName"] as const) {
       const v = r?.[k]?.value?.trim();
       // only name-like values: an account or UPI is tokenized by its own kind
       if (v && /\p{L}{2,}/u.test(v) && !/\d|@/.test(v) && !names.includes(v)) names.push(v);

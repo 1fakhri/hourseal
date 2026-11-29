@@ -9,8 +9,11 @@ export type Country = "IN" | "ID";
 // lookalike: the currency sign was a misread glyph (yen/euro read as rupee); treat as "needs your check".
 export type Field = { value: string; bbox?: Bbox; conf?: number; lookalike?: true } | null;
 type Key = "amount" | "currency" | "time" | "ref" | "payee" | "payer" | "bank";
-// `account` (payee account number) and `payeeName` are extras beyond the seven core fields.
-export type ReceiptFields = Record<Key | "account" | "payeeName", Field>;
+// `account` (payee account number) and `payeeName` are extras beyond the seven core fields. The payer side:
+// `payer` is what the "From" row says (usually a name); `payerName` the same when it is a name; `payerBank` and
+// `payerAccount` (often masked, "XXXX4821") come from the plain "Bank ..." row that follows "From" or that carries
+// a masked account. `bank` is only ever the receiving side.
+export type ReceiptFields = Record<Key | "account" | "payeeName" | "payerName" | "payerBank" | "payerAccount", Field>;
 
 // ---- amounts ----
 // OCR often reads the rupee sign as a yen/euro sign; those count as rupee only for Indian receipts.
@@ -148,6 +151,8 @@ function findTime(text: string, country: Country): { start: number; end: number;
 const PAYEE_RE = /^(?:paid to|sent to|transferred to|to|ke|kepada|penerima)\b[\s:]*(.+)$/i;
 const PAYER_RE = /^(?:from|dari|pengirim|debited from)\b[\s:]*(.+)$/i;
 const BANK_LABEL_RE = /^(?:bank(?: tujuan| penerima)?|banking)\b[\s:]*(.+)$/i;
+const TO_SIDE_BANK = /^bank (?:tujuan|penerima)\b/i;
+const MASKED_ACC = /\b[xX*•]{2,}\s?\d{3,4}\b/;
 const REF_LABEL = /ref|utr|rrn|transaction|trx|transaksi/i;
 const ACC_LABEL = /rek|a\/c|acc|no\./i;
 export const KNOWN_BANKS =
@@ -164,6 +169,9 @@ export function parseReceipt(ocr: OcrResult, country: Country): ReceiptFields {
     bank: null,
     account: null,
     payeeName: null,
+    payerName: null,
+    payerBank: null,
+    payerAccount: null,
   };
   let lines: Line[];
   try {
@@ -199,7 +207,9 @@ export function parseReceipt(ocr: OcrResult, country: Country): ReceiptFields {
     out.currency = { value: bestParsed.currency, bbox: best.bbox, conf: best.conf, ...(best.lookalike ? { lookalike: true as const } : {}) };
   }
 
-  for (const ln of lines) {
+  const payerLines = new Set<number>();
+  let fromAt = -2;
+  for (const [i, ln] of lines.entries()) {
     if (!out.time) {
       const t = findTime(ln.text, country);
       if (t) out.time = field(ln, t.start, t.end, t.iso);
@@ -218,18 +228,32 @@ export function parseReceipt(ocr: OcrResult, country: Country): ReceiptFields {
     let m = PAYEE_RE.exec(ln.text);
     if (m && !out.payeeName) out.payeeName = field(ln, m.index + m[0].length - m[1].length, m.index + m[0].length, m[1].trim());
     m = PAYER_RE.exec(ln.text);
-    if (m && !out.payer) out.payer = field(ln, m.index + m[0].length - m[1].length, m.index + m[0].length, m[1].trim());
+    if (m && !out.payer) {
+      const at = m.index + m[0].length - m[1].length;
+      out.payer = field(ln, at, m.index + m[0].length, m[1].trim());
+      if (!/\d/.test(m[1])) out.payerName = out.payer;
+      fromAt = i;
+      payerLines.add(i);
+    }
     m = BANK_LABEL_RE.exec(ln.text);
-    if (m && !out.bank) {
+    if (m) {
       // "Bank Kotak Mahindra Bank a/c XXXX4821": keep the name, drop the account tail.
       const name = m[1].replace(/\s*(?:a\/c|acct?|account|no\.?|rek).*$/i, "").trim();
       const at = m.index + m[0].indexOf(m[1]);
-      if (name) out.bank = field(ln, at, at + name.length, name);
+      const masked = MASKED_ACC.exec(ln.text);
+      // the payer's bank: a plain "Bank ..." row right after "From", or one that carries a masked account
+      const payerSide = !TO_SIDE_BANK.test(ln.text) && (fromAt === i - 1 || !!masked);
+      if (payerSide) {
+        payerLines.add(i);
+        if (name && !out.payerBank) out.payerBank = field(ln, at, at + name.length, name);
+        if (masked && !out.payerAccount) out.payerAccount = field(ln, masked.index, masked.index + masked[0].length, masked[0].replace(/\s/g, ""));
+      } else if (name && !out.bank) out.bank = field(ln, at, at + name.length, name);
     }
   }
   if (!out.payee && out.payeeName) out.payee = out.payeeName;
   if (!out.bank) {
-    for (const ln of lines) {
+    for (const [i, ln] of lines.entries()) {
+      if (payerLines.has(i)) continue; // the payer's own bank is never the receiving bank
       const m = KNOWN_BANKS.exec(ln.text);
       if (m) {
         out.bank = field(ln, m.index, m.index + m[0].length, m[0]);

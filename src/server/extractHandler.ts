@@ -47,7 +47,7 @@ function guardText(s: string): string {
 }
 
 const TOKEN_RE = new RegExp(`^${TOKEN_SRC}$`);
-const IDENTIFIER_FIELDS = ["payee", "payer", "account", "ref", "payeeName"] as const;
+const IDENTIFIER_FIELDS = ["payee", "payer", "account", "ref", "payeeName", "payerName", "payerAccount"] as const;
 const HEADER_START = /^m\d{1,6} \| /;
 
 /**

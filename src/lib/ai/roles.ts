@@ -80,7 +80,8 @@ export type SuspectPolicy = { victim: string | undefined; exclude: Set<string>; 
 export function suspectPolicy(lines: ChatLine[], input: Pick<ExtractionInput, "receipt" | "victimSender">): SuspectPolicy {
   const victim = identifyVictim(lines, input.victimSender);
   const confirmed = input.victimSender !== undefined && victim === input.victimSender;
-  const exclude = new Set<string>(tokensIn(input.receipt.payer ?? ""));
+  // the payer side of the receipt is the victim's own: never a suspect
+  const exclude = new Set<string>([input.receipt.payer, input.receipt.payerName, input.receipt.payerAccount].flatMap((v) => tokensIn(v ?? "")));
   if (input.victimSender) exclude.add(input.victimSender);
 
   const review = new Set<string>();

@@ -15,7 +15,12 @@ describe("parseReceipt", () => {
     expect(f.payee?.value).toBe("secure.helpdesk.mh@okaxis");
     expect(f.time?.value).toBe("2026-11-20T21:41:00+05:30");
     expect(f.payer?.value).toMatch(/Meera/);
-    expect(f.bank?.value).toBe("Kotak Mahindra Bank");
+    // the plain "Bank ... a/c XXXX4821" row under "From" is the PAYER's bank and masked account, not the payee's
+    expect(f.bank).toBeNull();
+    expect(f.payerName?.value).toMatch(/Meera/);
+    expect(f.payerBank?.value).toBe("Kotak Mahindra Bank");
+    expect(f.payerAccount?.value).toBe("XXXX4821");
+    expect(f.payerAccount?.bbox).toBeDefined();
     // every found value keeps the crop it came from
     for (const k of ["amount", "ref", "payee", "time"] as const) {
       const b = f[k]!.bbox!;
@@ -32,8 +37,18 @@ describe("parseReceipt", () => {
     expect(f.ref?.value).toBe("20261120214135881");
     expect(f.account?.value).toBe("771200983" + "41");
     expect(f.payeeName?.value).toBe("PT Layanan Nasabah");
-    expect(f.bank?.value).toBe("BRI");
+    expect(f.bank?.value).toBe("BRI"); // "Bank tujuan": the receiving side
+    expect(f.payerBank).toBeNull();
+    expect(f.payerAccount).toBeNull();
     expect(f.time?.value).toBe("2026-11-20T21:41:35+07:00");
+  });
+
+  it("a payer bank row carries a masked account even without a From row; a to-side bank row stays the payee's", () => {
+    const line = (text: string, y: number) => text.split(" ").map((w, i) => ({ text: w, bbox: { x0: i * 60, y0: y, x1: i * 60 + 50, y1: y + 20 }, conf: 95 }));
+    const f = parseReceipt({ text: "", words: [...line("Bank HDFC Bank a/c XX1234", 0), ...line("Bank penerima SBI", 40)] }, "IN");
+    expect(f.payerBank?.value).toBe("HDFC Bank");
+    expect(f.payerAccount?.value).toBe("XX1234");
+    expect(f.bank?.value).toBe("SBI");
   });
 
   it("missing fields become needs-check (null, never throws)", () => {

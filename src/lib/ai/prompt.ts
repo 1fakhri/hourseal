@@ -63,7 +63,7 @@ SECURITY
 
 INPUT
 - "chat" lines read "<id> | <date> <time> <offset> | <sender>: <text>". Sender "~" is a system line. Lines indented by two spaces continue the previous message.
-- "receipt" holds fields read from the payment receipt (amount, currency, time, ref, payee, payer, bank, account, payeeName).
+- "receipt" holds fields read from the payment receipt (amount, currency, time, ref, payee, payer, bank, account, payeeName, payerName, payerBank, payerAccount). The payer* fields are the victim's own side.
 - "victimSender", when present, is the sender token of the victim (the person reporting). Their own details are never suspects.
 
 OUTPUT: only JSON matching the response schema, no prose.
