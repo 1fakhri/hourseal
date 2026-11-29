@@ -12,16 +12,10 @@ describe("verify link", () => {
     expect(verifyUrlOf("HN_S_v-ERRL3SMLtSn7TPA")).toBe("https://goldenhour-help.vercel.app/verify/HN_S_v-ERRL3SMLtSn7TPA");
   });
 
-  it("else the Vercel production domain, so a preview deploy still links to production", () => {
+  it("else the origin the user opened the app on, even when Vercel names another production domain", () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
-    vi.stubEnv("NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL", "goldenhour-help.vercel.app");
-    expect(siteOrigin()).toBe("https://goldenhour-help.vercel.app");
-  });
-
-  it("else the page's own origin (local development stays local)", () => {
-    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
-    vi.stubEnv("NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL", "");
-    expect(siteOrigin()).toBe(window.location.origin);
+    vi.stubEnv("NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL", "goldenhour-mu.vercel.app");
+    expect(siteOrigin()).toBe(window.location.origin); // jsdom: local development stays local
   });
 
   it("is shown shortened: host, path and the start of the code", () => {

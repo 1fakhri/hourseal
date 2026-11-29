@@ -326,7 +326,7 @@ function Certificate({ c, data, pack, justSealed = false }: { c: LocalCase; data
           <div className="flex flex-col gap-2 rounded-control border border-line bg-subtle/60 p-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="flex min-w-0 flex-col text-small">
               <span className="text-ink-secondary">{k.linkLabel}</span>
-              <span data-testid="pack-verify-link" title={url} className="truncate font-mono text-ink">
+              <span data-testid="pack-verify-link" title={url} className="font-mono text-ink [overflow-wrap:anywhere]">
                 {shortVerifyUrl(url)}
               </span>
             </p>

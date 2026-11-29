@@ -130,16 +130,16 @@ export function caseMetaOf(c: LocalCase, extraction: ExtractionSlot | undefined,
 }
 
 /**
- * The public origin verify links are built from: NEXT_PUBLIC_SITE_URL when set, else the Vercel production domain
- * (so a preview deploy still links to production), else this page's own origin (local development stays local).
- * Never localhost on a deployed build.
+ * The public origin verify links are built from: NEXT_PUBLIC_SITE_URL when set; else the origin the user opened the
+ * app on (the deployed domain, e.g. goldenhour-help.vercel.app; local development stays local); else, off the
+ * browser, the Vercel production domain. A deployed build never links to localhost.
  */
 export function siteOrigin(): string {
   const site = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, "");
   if (site) return site;
+  if (typeof window !== "undefined") return window.location.origin;
   const prod = process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL?.trim();
-  if (prod) return `https://${prod}`;
-  return typeof window === "undefined" ? "https://goldenhour-help.vercel.app" : window.location.origin;
+  return prod ? `https://${prod}` : "https://goldenhour-help.vercel.app";
 }
 
 export const verifyUrlOf = (slug: string) => `${siteOrigin()}/verify/${slug}`;
