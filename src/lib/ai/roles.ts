@@ -13,7 +13,6 @@
 //   the victim is only guessed: a guess can be the scammer ("I sent you my account…", "Sudah saya
 //   transfer, kembalikan ke rekening saya…" in refund and fake-buyer scams).
 import type { ChatLine } from "./prompt";
-import { isCaseNumberAt } from "@/lib/privacy/detect";
 import type { Kind } from "@/lib/privacy/tokens";
 import { TOKEN_SRC, type ExtractionInput } from "./schema";
 
@@ -77,13 +76,6 @@ function claimedAsMine(text: string): string[] {
     if (hit && !DIRECTION_RE.test(hit.groups?.gap ?? "")) out.push(m[0]);
     prevEnd = m.index + m[0].length;
   }
-  return out;
-}
-
-/** Tokens written right after a case keyword somewhere in the chat: a ranking hint only (rank.ts), never a kind. */
-export function caseLikeTokens(lines: ChatLine[]): Set<string> {
-  const out = new Set<string>();
-  for (const m of lines) for (const hit of m.text.matchAll(TOKEN_G)) if (isCaseNumberAt(m.text, hit.index)) out.add(hit[0]);
   return out;
 }
 

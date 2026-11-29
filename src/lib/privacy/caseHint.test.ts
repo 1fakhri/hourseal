@@ -171,7 +171,7 @@ describe("the 30-suspect cap keeps the payment destination (flood)", () => {
         expect(r.merged.suspects.length).toBeLessThanOrEqual(30);
         for (const rows of [r.rows.rules, r.rows.model]) expect(rows.some((x) => x.value.includes("okaxis"))).toBe(true);
         // a model-only UPI (the rules missed it) survives the merge too
-        const m2 = mergeRuleSuspects(r.model, { suspects: r.rules.suspects.filter((s) => s.token !== upi) });
+        const m2 = mergeRuleSuspects(r.model, { payments: [], suspects: r.rules.suspects.filter((s) => s.token !== upi) });
         expect(m2.suspects.some((s) => s.token === upi)).toBe(true);
       }
     });

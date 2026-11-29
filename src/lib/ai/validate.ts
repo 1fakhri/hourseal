@@ -14,7 +14,7 @@ import { z } from "zod";
 import { assertNoRawIdentifiers } from "@/lib/privacy/tokenize";
 import { TOKENISH_SRC } from "@/lib/privacy/tokens";
 import { parseChatLines } from "./prompt";
-import { caseLikeTokens, kindOf, suspectPolicy } from "./roles";
+import { kindOf, suspectPolicy } from "./roles";
 import { MAX_SUSPECTS, rankSuspects } from "./rank";
 import {
   ACTORS,
@@ -28,7 +28,7 @@ import {
   type ExtractionInput,
 } from "./schema";
 
-export type RefContext = { tokens: Set<string>; sourceIds: Set<string>; exclude: Set<string>; review: Set<string>; caseLike?: Set<string> };
+export type RefContext = { tokens: Set<string>; sourceIds: Set<string>; exclude: Set<string>; review: Set<string> };
 
 const TOKEN_G = new RegExp(TOKEN_SRC, "g");
 const TOKEN_RE = new RegExp(`^${TOKEN_SRC}$`);
@@ -51,7 +51,7 @@ export function referenceContext(input: ExtractionInput): RefContext {
     }
   }
   const { exclude, review } = suspectPolicy(lines, input);
-  return { tokens, sourceIds, exclude, review, caseLike: caseLikeTokens(lines) };
+  return { tokens, sourceIds, exclude, review };
 }
 
 function strings(v: unknown, out: string[] = []): string[] {
@@ -224,7 +224,7 @@ export function parseModelOutput(text: string, ctx: RefContext): ParseResult {
   if (!knownTokens([t.tactic, t.narrative], ctx)) return { ok: false, reason: "unknown_token" };
 
   const payments = salvagePayments(t.payments, ctx);
-  const suspects = rankSuspects(salvageSuspects(t.suspects, ctx), { payTo: payments.map((p) => p.toToken), caseLike: ctx.caseLike }).slice(0, MAX_SUSPECTS);
+  const suspects = rankSuspects(salvageSuspects(t.suspects, ctx), { payTo: payments.map((p) => p.toToken) }).slice(0, MAX_SUSPECTS);
   const value = ModelOutput.parse({
     scamType: t.scamType,
     tactic: t.tactic,

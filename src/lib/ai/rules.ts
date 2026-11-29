@@ -2,7 +2,7 @@
 // Works only on the tokenized request, so it can only ever cite tokens and ids from the input.
 import { parseAmounts } from "@/lib/ocr/receipt";
 import { parseChatLines, type ChatLine } from "./prompt";
-import { caseLikeTokens, kindOf, PAID_RE, suspectPolicy, tokensIn } from "./roles";
+import { kindOf, PAID_RE, suspectPolicy, tokensIn } from "./roles";
 import { MAX_SUSPECTS, rankSuspects } from "./rank";
 import {
   ModelOutput,
@@ -208,7 +208,7 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
     payments: payments.slice(0, 20),
     suspects: rankSuspects(
       [...suspects.values()].map((s) => (review.has(s.token) || unsureAcc.has(s.token) ? { ...s, needsReview: true as const } : s)),
-      { payTo: payments.map((p) => p.toToken), caseLike: caseLikeTokens(msgs) },
+      { payTo: payments.map((p) => p.toToken) },
     ).slice(0, MAX_SUSPECTS),
     narrative: narrative.slice(0, 3000),
   });

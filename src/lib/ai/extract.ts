@@ -13,7 +13,7 @@ import { rulesExtract } from "./rules";
 import { sanitizeModelOutput } from "./sanitize";
 import type { ExtractionInput, ExtractionResult, ModelOutput } from "./schema";
 import { parseModelOutput, referenceContext } from "./validate";
-import { MAX_SUSPECTS, rankSuspects } from "./rank";
+import { capWithReserve, rankSuspects } from "./rank";
 
 export type Provider = {
   name: "gemini" | "groq";
@@ -38,13 +38,17 @@ export const DEFAULTS = { timeoutMs: 10_000, hedgeMs: 6_000, budgetMs: 20_000 } 
  * 30-suspect cap: a model talked into listing 30 decoys cannot push the real UPI out. The rules apply the same
  * victim policy (roles.ts), so excluded tokens stay out.
  */
-export function mergeRuleSuspects(model: ModelOutput, rules: Pick<ModelOutput, "suspects">, caseLike?: Set<string>): ModelOutput {
+export function mergeRuleSuspects(model: ModelOutput, rules: Pick<ModelOutput, "suspects" | "payments">): ModelOutput {
   const have = new Set(model.suspects.map((s) => s.token));
   const extra = rules.suspects
     .filter((s) => !have.has(s.token))
     .map((s) => ({ token: s.token, kind: s.kind, sourceIds: s.sourceIds, needsReview: true as const }));
-  // ranked before the cap (rank.ts): what the money went to and what the receipt names always survive
-  return { ...model, suspects: rankSuspects([...extra, ...model.suspects], { payTo: model.payments.map((p) => p.toToken), caseLike }).slice(0, MAX_SUSPECTS) };
+  // ranked before the cap (rank.ts): the payment destinations of BOTH the model and the rules first (a steered model
+  // cannot hide one by leaving its payment out), the rules' own finds ahead of the model's within a group, and a
+  // reserved share of the cap for them so model decoys cannot push them all out
+  const ruleOnly = new Set(extra.map((s) => s.token));
+  const ranked = rankSuspects([...extra, ...model.suspects], { payTo: [...model.payments, ...rules.payments].map((p) => p.toToken), prefer: ruleOnly });
+  return { ...model, suspects: capWithReserve(ranked, ruleOnly) };
 }
 
 const defaultLog = (line: AttemptLog) => console.info(JSON.stringify({ route: "extract", ...line }));
@@ -161,7 +165,7 @@ export async function runExtraction(
 
   const rules = rulesExtract(input);
   if (winner) {
-    const value = mergeRuleSuspects(sanitizeModelOutput(winner.value), rules, ctx.caseLike);
+    const value = mergeRuleSuspects(sanitizeModelOutput(winner.value), rules);
     return { result: { provider: winner.p.name, ...value }, model: winner.p.model };
   }
 
