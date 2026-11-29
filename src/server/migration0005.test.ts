@@ -26,12 +26,15 @@ describe("migration 0005 (M1 + L10)", () => {
   });
 });
 
-describe("migration 0006", () => {
-  const sql6 = readFileSync(new URL("../../supabase/migrations/0006_function_privileges_cases_index.sql", import.meta.url), "utf8")
-    .replace(/--.*$/gm, "")
-    .toLowerCase();
-  it("revokes default function EXECUTE from public and indexes cases.owner", () => {
-    expect(sql6).toMatch(/alter default privileges for role postgres in schema public revoke execute on functions from public/);
-    expect(sql6).toMatch(/create index if not exists cases_owner_idx on public\.cases \(owner\)/);
+// Behavior is verified against the live database by scripts/check-function-privileges.mjs (a throwaway function
+// in a rolled-back transaction); this only guards the migration text against reverting to the per-schema form.
+describe("migrations 0006/0007", () => {
+  const read = (f: string) =>
+    readFileSync(new URL(`../../supabase/migrations/${f}`, import.meta.url), "utf8").replace(/--.*$/gm, "").toLowerCase();
+  it("0006 indexes cases.owner", () => {
+    expect(read("0006_function_privileges_cases_index.sql")).toMatch(/create index if not exists cases_owner_idx on public\.cases \(owner\)/);
+  });
+  it("0007 revokes default function EXECUTE from public in the GLOBAL form (no `in schema`)", () => {
+    expect(read("0007_function_privileges_global.sql")).toMatch(/alter default privileges for role postgres revoke execute on functions from public/);
   });
 });
