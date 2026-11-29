@@ -1,0 +1,102 @@
+// Computed-style contrast sweep (axe alone isn't enough: it skips text over gradients and some overlaps).
+// For every visible element with its own text, finds the effective background by walking up the ancestors
+// (solid colours composited for alpha; for a gradient background every colour stop is checked and the worst
+// one counts), then applies WCAG AA: 4.5:1 for normal text, 3:1 for large text (>= 24 px, or >= 18.66 px bold).
+// Also checks the borders of form controls and radio tiles against their background (non-text contrast, 3:1).
+import type { Page } from "@playwright/test";
+
+export async function contrastFailures(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    type RGBA = [number, number, number, number];
+    const parse = (s: string): RGBA[] =>
+      [...s.matchAll(/rgba?\(([^)]+)\)/g)].map((m) => {
+        const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+        return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
+      });
+    // Any single CSS colour (oklab(), color-mix() results, ...) to RGBA through a 1x1 canvas.
+    const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+    const one = (s: string): RGBA | undefined => {
+      if (!s || s === "transparent") return [0, 0, 0, 0];
+      const direct = parse(s);
+      if (direct.length === 1 && /^rgba?\(/.test(s.trim())) return direct[0];
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = "rgba(0,0,0,0)";
+      ctx.fillStyle = s;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+      return [r, g, b, a / 255];
+    };
+    const over = (top: RGBA, under: RGBA): RGBA => {
+      const a = top[3];
+      return [top[0] * a + under[0] * (1 - a), top[1] * a + under[1] * (1 - a), top[2] * a + under[2] * (1 - a), 1];
+    };
+    const lum = ([r, g, b]: RGBA) => {
+      const f = (v: number) => {
+        const c = v / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+    };
+    const ratio = (a: RGBA, b: RGBA) => {
+      const [x, y] = [lum(a), lum(b)];
+      return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+    };
+
+    /** Every background colour the element can sit on (several for a gradient). */
+    const backgrounds = (start: Element): RGBA[] => {
+      const layers: RGBA[][] = [];
+      for (let el: Element | null = start; el; el = el.parentElement) {
+        const cs = getComputedStyle(el);
+        const img = cs.backgroundImage.includes("gradient") ? parse(cs.backgroundImage) : [];
+        const col = one(cs.backgroundColor);
+        if (img.length) layers.push(img);
+        if (col && col[3] > 0) layers.push([col]);
+        if (col && col[3] >= 1) break;
+      }
+      let result: RGBA[] = [[255, 255, 255, 1]];
+      for (const layer of layers.reverse()) result = layer.flatMap((c) => result.map((u) => over(c, u)));
+      return result;
+    };
+
+    const visible = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) return false;
+      for (let e: Element | null = el; e; e = e.parentElement) {
+        const cs = getComputedStyle(e);
+        if (cs.visibility === "hidden" || cs.display === "none" || Number(cs.opacity) === 0) return false;
+        if (cs.clipPath === "inset(50%)" || (cs.position === "absolute" && cs.clip === "rect(0px, 0px, 0px, 0px)")) return false;
+      }
+      return true;
+    };
+
+    const fails: string[] = [];
+    const describe = (el: Element) =>
+      `${el.tagName.toLowerCase()}${el.id ? "#" + el.id : ""} "${(el.textContent ?? "").trim().slice(0, 40)}"`;
+
+    for (const el of document.querySelectorAll("body *")) {
+      if (["SCRIPT", "STYLE", "NOSCRIPT", "svg", "path"].includes(el.tagName)) continue;
+      const ownText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim());
+      if (!ownText || !visible(el)) continue;
+      if ((el as HTMLButtonElement).disabled || el.closest("[disabled]")) continue;
+      const cs = getComputedStyle(el);
+      const size = parseFloat(cs.fontSize);
+      const weight = Number(cs.fontWeight) || 400;
+      const large = size >= 24 || (size >= 18.66 && weight >= 700);
+      const need = large ? 3 : 4.5;
+      const bgs = backgrounds(el);
+      const fg = one(cs.color)!;
+      const worst = Math.min(...bgs.map((b) => ratio(over(fg, b), b)));
+      if (worst < need - 0.005) fails.push(`${describe(el)}: ${worst.toFixed(2)} < ${need}`);
+    }
+
+    for (const el of document.querySelectorAll("input:not([type=radio]):not([type=checkbox]), select, textarea, [data-control-border]")) {
+      if (!visible(el)) continue;
+      const cs = getComputedStyle(el);
+      const border = one(cs.borderTopColor)!;
+      const bgs = backgrounds(el.parentElement ?? el);
+      const worst = Math.min(...bgs.map((b) => ratio(over(border, b), b)));
+      if (parseFloat(cs.borderTopWidth) > 0 && worst < 3 - 0.005) fails.push(`border of ${describe(el)}: ${worst.toFixed(2)} < 3`);
+    }
+    return fails;
+  });
+}

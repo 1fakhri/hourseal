@@ -1,0 +1,74 @@
+// Test-only: opens real cases through the /start UI (real anonymous Supabase session + cases row) and removes
+// the rows and the anonymous users afterwards with the service role. Never imported by app code.
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { createClient } from "@supabase/supabase-js";
+import { expect, type Page } from "@playwright/test";
+
+const envFile = resolve(__dirname, "../../.env.local");
+if (existsSync(envFile)) process.loadEnvFile(envFile);
+
+export const hasSupabaseEnv = Boolean(
+  process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY && process.env.SUPABASE_SERVICE_ROLE_KEY,
+);
+
+export const admin = () =>
+  createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+    auth: { persistSession: false },
+  });
+
+const opened = new Set<string>();
+
+export const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
+
+/** Fills /start and opens a case. Returns the case id from the URL. */
+export async function openCase(
+  page: Page,
+  country: "India" | "Indonesia" = "India",
+  role: "I'm the victim" | "I'm helping someone" = "I'm the victim",
+): Promise<string> {
+  await page.goto("/start");
+  const submit = page.getByRole("button", { name: "Open my case" });
+  await expect(submit).toBeEnabled({ timeout: 20_000 });
+  // the radios are visually hidden inside their tiles: pick the tile, then check the radio state
+  await page.locator("label").filter({ has: page.getByText(country, { exact: true }) }).click();
+  await expect(page.getByRole("radio", { name: country, exact: true })).toBeChecked();
+  await page.locator("label").filter({ has: page.getByText(role, { exact: true }) }).click();
+  await expect(page.getByRole("radio", { name: role, exact: true })).toBeChecked();
+  await submit.click();
+  await page.waitForURL(/\/case\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+  const id = page.url().match(UUID_RE)![0];
+  opened.add(id);
+  return id;
+}
+
+/** The LocalCase as stored in IndexedDB on this page's origin. */
+export async function localCase(page: Page, id: string): Promise<Record<string, unknown> | null> {
+  return page.evaluate(
+    (caseId) =>
+      new Promise<Record<string, unknown> | null>((res, rej) => {
+        const req = indexedDB.open("goldenhour");
+        req.onerror = () => rej(req.error);
+        req.onsuccess = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains("cases")) return res(null);
+          const get = db.transaction("cases").objectStore("cases").get(caseId);
+          get.onsuccess = () => res((get.result as Record<string, unknown>) ?? null);
+          get.onerror = () => rej(get.error);
+        };
+      }),
+    id,
+  );
+}
+
+/** Deletes every case row opened in this worker and its anonymous owner. */
+export async function cleanupCases() {
+  if (!opened.size) return;
+  const a = admin();
+  const { data } = await a.from("cases").select("id, owner").in("id", [...opened]);
+  for (const row of data ?? []) {
+    await a.from("cases").delete().eq("id", row.id);
+    await a.auth.admin.deleteUser(row.owner as string);
+  }
+  opened.clear();
+}
