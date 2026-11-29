@@ -70,7 +70,8 @@ function isSuspectAcc(text: string, token: string): boolean {
 
 function oneLine(text: string, max = 200): string {
   const s = text.replace(/\s+/g, " ").trim();
-  return s.length > max ? s.slice(0, max - 1) + "…" : s || "(empty message)";
+  // toWellFormed: the cut may fall inside a surrogate pair
+  return s.length > max ? (s.slice(0, max - 1) + "…").toWellFormed() : s || "(empty message)";
 }
 
 const sameAmount = (a: string, b: string) => Number(a) === Number(b);

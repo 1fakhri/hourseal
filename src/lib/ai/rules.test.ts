@@ -56,6 +56,13 @@ describe("rules extraction", () => {
     expect(checkReferences(out, referenceContext({ country: "in", chat, receipt }))).toBeNull();
   });
 
+  it("keeps summaries well-formed when cutting a long message", () => {
+    const chat = `m1 | 2026-11-20 21:41 +05:30 | [NAME-1]: ${"a".repeat(198)}😀😀 tail`;
+    const out = rulesExtract({ country: "in", chat, receipt: {} });
+    expect(out.timeline[0].summary.isWellFormed()).toBe(true);
+    expect(out.timeline[0].summary.length).toBeLessThanOrEqual(200);
+  });
+
   it("works on a receipt alone", () => {
     const out = rulesExtract({ country: "id", chat: "", receipt: { amount: "2500000.00", payee: "[ACC-1]" } });
     expect(out.payments).toEqual([
