@@ -1,0 +1,133 @@
+// What the core-loop screens keep on the device for one case (IndexedDB slots), and the helpers that read
+// it. Nothing here is sent anywhere: the server only ever sees the tokenized request and the manifest.
+import type { ExtractionResult } from "@/lib/ai/schema";
+import type { ChatMessage } from "@/lib/chat/parse";
+import type { ReceiptFields } from "@/lib/ocr/receipt";
+import type { Manifest } from "@/lib/pack/manifest";
+import type { CaseMeta, RenderedPlaybook } from "@/lib/playbooks/types";
+import { detokenize, type TokenMap } from "@/lib/privacy/tokenize";
+import type { ReviewField } from "@/lib/review/buildFields";
+import { emptyReviewState, type ReviewState } from "@/lib/review/model";
+import { getJson, listFiles, type LocalCase, type LocalFile } from "@/lib/store/db";
+
+export type ChatSlot = {
+  fileId: string;
+  messages: ChatMessage[];
+  senders: string[];
+  dateOrder: "dmy" | "mdy";
+  /** the export's dates read either way: the user picks the order */
+  ambiguous: boolean;
+  orderChosen: boolean;
+  /** the real name of the sender the user marked as the victim; "" = they chose not to say */
+  victim?: string;
+  mediaCount: number;
+};
+
+export type ReceiptSlot = {
+  fileId: string;
+  fields: ReceiptFields;
+  /** the size of the image OCR read (bounding boxes are in these pixels) */
+  width: number;
+  height: number;
+  /** OCR could not read it: the file stays as evidence, with no fields */
+  failed?: true;
+};
+
+export type ExtractionSlot = {
+  result: ExtractionResult;
+  at: string;
+  ms: number;
+  windowed: boolean;
+  kept: number;
+  total: number;
+  /** the files this extraction used: adding or removing one asks for a new extraction */
+  fileIds: string[];
+};
+
+export type PackRecord = {
+  version: number;
+  packId: string;
+  slug: string;
+  tsa: string;
+  tsaTime: string;
+  tsr: string;
+  sha256: string;
+  manifest: Manifest;
+  fieldsSalt: string; // device only: recomputes fieldsSha256 with the fields below (printed in the PDF)
+  fileIds: string[];
+  fields: ReviewField[];
+  rendered: RenderedPlaybook;
+  sealedAt: string; // device clock
+};
+
+export type CaseData = {
+  files: LocalFile[];
+  chat?: ChatSlot;
+  receipts: ReceiptSlot[];
+  extraction?: ExtractionSlot;
+  map: TokenMap;
+  review: ReviewState;
+  fields?: ReviewField[];
+  packs: PackRecord[];
+};
+
+export async function loadCaseData(caseId: string): Promise<CaseData> {
+  const [files, chat, receipts, extraction, map, review, fields, packs] = await Promise.all([
+    listFiles(caseId),
+    getJson<ChatSlot>(caseId, "chat"),
+    getJson<ReceiptSlot[]>(caseId, "receipts"),
+    getJson<ExtractionSlot>(caseId, "extraction"),
+    getJson<TokenMap>(caseId, "tokenMap"),
+    getJson<ReviewState>(caseId, "review"),
+    getJson<ReviewField[]>(caseId, "fields"),
+    getJson<PackRecord[]>(caseId, "packs"),
+  ]);
+  return {
+    files,
+    chat,
+    receipts: receipts ?? [],
+    extraction,
+    map: map ?? new Map(),
+    review: { ...emptyReviewState(), ...review },
+    fields,
+    packs: packs ?? [],
+  };
+}
+
+/** The receipts in the order their files were added (the first is the one sent with the AI request). */
+export function orderedReceipts(d: Pick<CaseData, "files" | "receipts">): ReceiptSlot[] {
+  const at = new Map(d.files.map((f) => [f.id, f.addedAt]));
+  return d.receipts.filter((r) => at.has(r.fileId)).sort((a, b) => at.get(a.fileId)!.localeCompare(at.get(b.fileId)!));
+}
+
+/** The extraction still matches the files on the device (none added or removed since). */
+export function extractionCurrent(d: Pick<CaseData, "files" | "extraction">): boolean {
+  if (!d.extraction) return false;
+  const now = d.files.map((f) => f.id).sort().join(",");
+  return [...d.extraction.fileIds].sort().join(",") === now;
+}
+
+/** The latest sealed pack, when it covers exactly the files on the device now. */
+export function currentPack(d: Pick<CaseData, "files" | "packs">): PackRecord | undefined {
+  const last = d.packs.at(-1);
+  if (!last) return undefined;
+  const now = d.files.map((f) => f.id).sort().join(",");
+  return [...last.fileIds].sort().join(",") === now ? last : undefined;
+}
+
+export function caseMetaOf(c: LocalCase, extraction: ExtractionSlot | undefined, map: TokenMap): CaseMeta {
+  return {
+    country: c.country,
+    role: c.role,
+    tz: c.tz,
+    openedAt: c.openedAt,
+    ...(c.scamAt ? { scamAt: c.scamAt } : {}),
+    ...(c.calledAt ? { calledAt: c.calledAt } : {}),
+    ...(extraction
+      ? { timeline: extraction.result.timeline.map((e) => ({ at: e.at, actor: e.actor, summary: detokenize(e.summary, map) })) }
+      : {}),
+  };
+}
+
+export const verifyUrlOf = (slug: string) =>
+  `${typeof window === "undefined" ? "https://goldenhour-help.vercel.app" : window.location.origin}/verify/${slug}`;

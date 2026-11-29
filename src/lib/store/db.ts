@@ -24,7 +24,9 @@ export type LocalFile = {
   addedAt: string;
 };
 
-export type SlotKey = "fields" | "extraction" | "tokenMap" | "receipts" | "rendered" | "packs";
+// "chat" (the parsed export and who the victim is) and "review" (the user's edits and confirmations) were
+// added for the core-loop screens (Task 10b); both stay on the device like every other slot.
+export type SlotKey = "fields" | "extraction" | "tokenMap" | "receipts" | "rendered" | "packs" | "chat" | "review";
 
 type Slot = { caseId: string; key: SlotKey; value: unknown; isMap: boolean };
 
@@ -58,6 +60,10 @@ export async function listCases(): Promise<LocalCase[]> {
 }
 export async function addFile(f: LocalFile): Promise<void> {
   await (await db()).put("files", f);
+}
+/** Removes one file (a wrong drop, before it was sealed). */
+export async function deleteFile(id: string): Promise<void> {
+  await (await db()).delete("files", id);
 }
 export async function listFiles(caseId: string): Promise<LocalFile[]> {
   const all = await (await db()).getAllFromIndex("files", "caseId", caseId);

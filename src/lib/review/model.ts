@@ -1,0 +1,378 @@
+// The review screen's model, on top of buildReviewFields (which it never changes):
+//  - mergeSameRefPayments: a receipt-only payment that carries the same UTR token as a chat payment is
+//    the same transaction seen twice; it is folded into the chat payment so a differing amount shows as a
+//    mismatch on one payment instead of two unrelated payments.
+//  - buildFieldsForReceipts: buildReviewFields takes one receipt; with several (Indonesia: one per transfer)
+//    it runs once per receipt and keeps, for each payment and each suspect, the run whose receipt belongs to it.
+//  - groundPayments: a chat payment's amount is what its own source messages say. When the model blended
+//    sources (e.g. copied the receipt's ₹49,999 while citing the chat's "₹50,000" message), the chat's figure
+//    is used, so the receipt-vs-chat cross-check can flag the difference instead of hiding it.
+//  - anchorReceipts: a receipt whose UTR the chat states next to an amount gets that chat message as its chat
+//    side even when the AI reported no payment for it, so the cross-check never depends on the model's output.
+//  - applyReview: the user's edits (as overrides of the inputs, so every deterministic check re-runs),
+//    removed suspects, kept suspects and confirmations (by keys that survive a rebuild) -> the fields.
+// Pure: nothing here touches storage or the network.
+import { SCAM_TYPES, type ExtractionResult, type ScamType } from "@/lib/ai/schema";
+import { zoneOffsetMs, type CountryCode } from "@/lib/checks/crossChecks";
+import { parseAmounts, type ReceiptFields } from "@/lib/ocr/receipt";
+import type { ChatMessage } from "@/lib/chat/parse";
+import { digitsOf } from "@/lib/privacy/detect";
+import type { TokenMap } from "@/lib/privacy/tokenize";
+import { buildReviewFields, type BuildOptions, type FieldKey, type ReviewField } from "./buildFields";
+
+export type ReceiptInput = { fileId: string; fields: ReceiptFields };
+export type ReviewInputs = {
+  x: ExtractionResult;
+  receipts: ReceiptInput[];
+  map: TokenMap;
+  opts: Omit<BuildOptions, "receiptFileId">;
+};
+
+type ReceiptKey = keyof ReceiptFields;
+export type Override =
+  | { t: "receipt"; fileId: string; key: ReceiptKey; value: string }
+  | { t: "payment"; idx: number; key: "amount" | "at"; value: string }
+  | { t: "token"; token: string; value: string }
+  | { t: "scamType"; value: ScamType }
+  | { t: "field"; id: string; value: string };
+
+export type ReviewState = {
+  overrides: Override[];
+  confirmed: string[]; // stable keys (see stableKey)
+  removed: string[]; // suspect tokens the user said are not the scammer's
+  kept: string[]; // suspect tokens the user said are the scammer's
+};
+export const emptyReviewState = (): ReviewState => ({ overrides: [], confirmed: [], removed: [], kept: [] });
+
+export type ReviewView = {
+  fields: ReviewField[];
+  /** field id -> the token behind it (suspects, chat references) */
+  tokens: Map<string, string>;
+  /** numbers the user must confirm against the screenshot */
+  needsConfirm: Set<string>;
+  /** suspects the AI was unsure of: the user keeps or removes them */
+  needsReview: Set<string>;
+  /** fields whose value the user changed */
+  edited: Set<string>;
+};
+
+const SUSPECT_LOOP = new Set<FieldKey>(["suspect.upi", "suspect.account", "suspect.phone", "suspect.name"]);
+const isMsg = (id: string) => /^m\d+$/.test(id);
+const onlyReceipt = (ids: string[]) => ids.length > 0 && ids.every((i) => i.startsWith("receipt."));
+
+export function mergeSameRefPayments(x: ExtractionResult): ExtractionResult {
+  const payments = x.payments.map((p) => ({ ...p, sourceIds: [...p.sourceIds] }));
+  const out: typeof payments = [];
+  for (const p of payments) {
+    const twin =
+      p.refToken && onlyReceipt(p.sourceIds)
+        ? payments.find((q) => q !== p && q.refToken === p.refToken && q.sourceIds.some(isMsg))
+        : undefined;
+    if (!twin) {
+      out.push(p);
+      continue;
+    }
+    for (const id of p.sourceIds) if (!twin.sourceIds.includes(id) && twin.sourceIds.length < 20) twin.sourceIds.push(id);
+    twin.toToken ??= p.toToken;
+    twin.at ??= p.at;
+  }
+  return { ...x, payments: out };
+}
+
+const cents = (v: string) => Math.round(Number(v) * 100);
+
+/**
+ * A payment that cites no chat message but carries a reference the chat states (the UTR the victim pasted) is
+ * tied to that message too; then its amount is the figure its own chat messages state.
+ */
+export function groundPayments(x: ExtractionResult, messages: ChatMessage[], country: CountryCode, map?: TokenMap): ExtractionResult {
+  if (!messages.length) return x;
+  const byId = new Map(messages.map((m) => [m.id, m]));
+  const c = country === "id" ? "ID" : "IN";
+  return {
+    ...x,
+    payments: x.payments.map((p0) => {
+      let p = p0;
+      const ref = p.refToken ? map?.get(p.refToken)?.value : undefined;
+      const refDigits = ref ? digitsOf(ref) : "";
+      if (!p.sourceIds.some(isMsg) && refDigits.length >= 6) {
+        const m = messages.find((y) => !y.system && digitsOf(y.text).includes(refDigits) && parseAmounts(y.text, c).length > 0);
+        if (m && p.sourceIds.length < 20) p = { ...p, sourceIds: [...p.sourceIds, m.id] };
+      }
+      // only a payment that blends the receipt with chat messages is re-grounded (a chat-only one is the AI's reading)
+      if (!p.sourceIds.some((i) => i.startsWith("receipt."))) return p;
+      const stated = p.sourceIds
+        .filter(isMsg)
+        .flatMap((id) => parseAmounts(byId.get(id)?.text ?? "", c))
+        .filter((a) => a.currency === p.currency);
+      if (!stated.length || stated.some((a) => cents(a.value) === cents(p.amount))) return p;
+      const target = cents(p.amount);
+      const best = stated.reduce((a, b) => (Math.abs(cents(b.value) - target) < Math.abs(cents(a.value) - target) ? b : a));
+      return { ...p, amount: best.value };
+    }),
+  };
+}
+
+/**
+ * A receipt whose reference (UTR) the chat states next to an amount, but which no payment carries: the chat
+ * message is the chat side of that payment (the AI may have left it out). Adds the reference to the payment
+ * that cites the message, or adds the payment, so the receipt is cross-checked against what the chat says.
+ */
+export function anchorReceipts(
+  x: ExtractionResult,
+  receipts: ReceiptInput[],
+  messages: ChatMessage[],
+  map: TokenMap,
+  country: CountryCode,
+): ExtractionResult {
+  if (!messages.length || !receipts.length) return x;
+  const c = country === "id" ? "ID" : "IN";
+  const cur = country === "id" ? "IDR" : "INR";
+  const payments = x.payments.map((p) => ({ ...p, sourceIds: [...p.sourceIds] }));
+  const tokenOf = (digits: string) => [...map].find(([, v]) => (v.kind === "UTR" || v.kind === "ACC") && digitsOf(v.value) === digits)?.[0];
+  for (const r of receipts) {
+    const ref = r.fields.ref?.value ? digitsOf(r.fields.ref.value) : "";
+    if (ref.length < 6) continue;
+    const token = tokenOf(ref);
+    if (!token || payments.some((p) => p.refToken && digitsOf(map.get(p.refToken)?.value ?? "") === ref)) continue;
+    const m = messages.find((y) => !y.system && digitsOf(y.text).includes(ref) && parseAmounts(y.text, c).some((a) => a.currency === cur));
+    if (!m) continue;
+    const citing = payments.find((p) => p.sourceIds.includes(m.id) && !p.refToken);
+    if (citing) {
+      citing.refToken = token;
+      continue;
+    }
+    const amount = parseAmounts(m.text, c).find((a) => a.currency === cur)!;
+    payments.push({ amount: amount.value, currency: cur, at: m.at, refToken: token, sourceIds: [m.id] });
+  }
+  return { ...x, payments };
+}
+
+const reId = (fields: ReviewField[]): ReviewField[] => {
+  const total = new Map<string, number>();
+  for (const f of fields) total.set(f.key, (total.get(f.key) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return fields.map((f) => {
+    const n = (seen.get(f.key) ?? 0) + 1;
+    seen.set(f.key, n);
+    return { ...f, id: total.get(f.key)! > 1 ? `${f.key}:${n}` : f.key };
+  });
+};
+
+const fromReceipt = (f: ReviewField, fileId: string) => f.source.kind === "receipt" && f.source.fileId === fileId;
+
+export function buildFieldsForReceipts(
+  x: ExtractionResult,
+  receipts: ReceiptInput[],
+  map: TokenMap,
+  opts: ReviewInputs["opts"],
+): ReviewField[] {
+  if (receipts.length <= 1) {
+    return buildReviewFields(x, receipts[0]?.fields ?? null, map, { ...opts, ...(receipts[0] ? { receiptFileId: receipts[0].fileId } : {}) });
+  }
+  const runs = receipts.map((r) => buildReviewFields(x, r.fields, map, { ...opts, receiptFileId: r.fileId }));
+  const n = x.payments.length;
+
+  // which payment each receipt belongs to (first claim wins; a second claim becomes its own payment)
+  const owner = new Map<number, number>();
+  const extra: ReviewField[][] = [];
+  runs.forEach((fs, ri) => {
+    const mine = fs.filter((f) => f.key.startsWith("payment.") && fromReceipt(f, receipts[ri].fileId));
+    const idx = mine[0]?.payIdx;
+    if (idx === undefined) return;
+    if (idx >= n) extra.push(fs.filter((f) => f.payIdx === idx));
+    else if (!owner.has(idx)) owner.set(idx, ri);
+    else {
+      const note = "This receipt seems to be for the same payment as another receipt. Check it is not a duplicate.";
+      extra.push(
+        fs
+          .filter((f) => f.payIdx === idx && fromReceipt(f, receipts[ri].fileId))
+          .map((f) => ({ ...f, status: f.status === "mismatch" ? f.status : "needs-check", reason: f.reason ?? note, notes: [...(f.notes ?? []), note] })),
+      );
+    }
+  });
+
+  const payments: ReviewField[] = [];
+  for (let p = 0; p < n; p++) payments.push(...runs[owner.get(p) ?? 0].filter((f) => f.key.startsWith("payment.") && f.payIdx === p));
+  extra.forEach((group, k) => payments.push(...group.map((f) => ({ ...f, payIdx: n + k }))));
+
+  // suspects: the run whose receipt paid that suspect cross-checked it (and used that receipt's bank)
+  const runOfToken = (token: string) => {
+    for (const [p, ri] of owner) if (x.payments[p]?.toToken === token) return ri;
+    return -1;
+  };
+  const suspects: ReviewField[] = [];
+  const loop = (fs: ReviewField[]) => fs.filter((f) => SUSPECT_LOOP.has(f.key));
+  const accountOrder = new Map<number, number>(); // run -> position of its account among the suspects
+  x.suspects.forEach((s, j) => {
+    const ri = runOfToken(s.token);
+    suspects.push(loop(runs[ri >= 0 ? ri : 0])[j]);
+    if (ri >= 0 && s.kind === "ACC" && !accountOrder.has(ri)) accountOrder.set(ri, j);
+  });
+
+  // one bank per receipt, ordered like the accounts they paid
+  const banks = runs
+    .map((fs, ri) => ({ f: fs.find((f) => f.key === "suspect.bank" && fromReceipt(f, receipts[ri].fileId)), order: accountOrder.get(ri) ?? 1e6 + ri }))
+    .filter((b): b is { f: ReviewField; order: number } => !!b.f)
+    .sort((a, b) => a.order - b.order)
+    .map((b) => b.f);
+
+  const uniqueBy = (fs: ReviewField[], key: (f: ReviewField) => string) => {
+    const seen = new Set<string>();
+    return fs.filter((f) => (seen.has(key(f)) ? false : (seen.add(key(f)), true)));
+  };
+  const victimAccounts = uniqueBy(
+    runs.flatMap((fs) => fs.filter((f) => f.key === "victim.account")),
+    (f) => digitsOf(f.value) || f.value.trim().toLowerCase(),
+  );
+  let victimBanks = runs.flatMap((fs) => fs.filter((f) => f.key === "victim.bank"));
+  if (victimBanks.some((f) => f.value.trim())) victimBanks = victimBanks.filter((f) => f.value.trim());
+  victimBanks = uniqueBy(victimBanks, (f) => f.value.trim().toLowerCase());
+
+  const rest = runs[0].filter((f) => ["scam.type", "scam.narrative", "receipt.dropped"].includes(f.key));
+  return reId([...payments, ...suspects, ...banks, ...victimAccounts, ...victimBanks, ...rest]);
+}
+
+const RECEIPT_KEY: Partial<Record<FieldKey, ReceiptKey>> = {
+  "payment.amount": "amount",
+  "payment.time": "time",
+  "payment.ref": "ref",
+  "suspect.bank": "bank",
+  "victim.account": "payer",
+};
+
+function clone<T>(v: T): T {
+  return structuredClone(v);
+}
+
+export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewView {
+  const messages = inputs.opts.messages ?? [];
+  const anchored = anchorReceipts(inputs.x, inputs.receipts, messages, inputs.map, inputs.opts.country);
+  const x = clone(groundPayments(mergeSameRefPayments(anchored), messages, inputs.opts.country, inputs.map));
+  const map: TokenMap = new Map([...inputs.map].map(([k, v]) => [k, { ...v }]));
+  const receipts = clone(inputs.receipts);
+
+  for (const o of state.overrides) {
+    if (o.t === "payment" && x.payments[o.idx]) x.payments[o.idx][o.key] = o.value;
+    else if (o.t === "scamType" && (SCAM_TYPES as readonly string[]).includes(o.value)) x.scamType = o.value;
+    else if (o.t === "token" && map.has(o.token)) map.set(o.token, { ...map.get(o.token)!, value: o.value });
+    else if (o.t === "receipt") {
+      const r = receipts.find((y) => y.fileId === o.fileId);
+      const f = r?.fields[o.key];
+      if (r && f) r.fields[o.key] = { value: o.value, ...(f.bbox ? { bbox: f.bbox } : {}), conf: 100 };
+    }
+  }
+  x.suspects = x.suspects.filter((s) => !state.removed.includes(s.token));
+
+  const built = buildFieldsForReceipts(x, receipts, map, inputs.opts);
+
+  const tokens = new Map<string, string>();
+  const needsReview = new Set<string>();
+  let j = 0;
+  for (const f of built) {
+    if (SUSPECT_LOOP.has(f.key)) {
+      const s = x.suspects[j++];
+      if (s) {
+        // a suspect the AI found on the receipt (sent with the request: the first receipt) points at it
+        const rk = s.sourceIds.find((i) => i.startsWith("receipt."))?.slice(8) as ReceiptKey | undefined;
+        const r0 = receipts[0];
+        if (f.source.kind === "user" && rk && r0?.fields[rk]) {
+          const bbox = r0.fields[rk]!.bbox;
+          f.source = { kind: "receipt", fileId: r0.fileId, ...(bbox ? { bbox } : {}) };
+        }
+        tokens.set(f.id, s.token);
+        if (s.needsReview && !state.kept.includes(s.token)) needsReview.add(f.id);
+      }
+    } else if (f.key === "payment.ref" && f.source.kind !== "receipt" && f.payIdx !== undefined) {
+      const t = x.payments[f.payIdx]?.refToken;
+      if (t) tokens.set(f.id, t);
+    }
+  }
+  const needsConfirm = new Set(built.filter((f) => !f.confirmed && f.key !== "victim.bank").map((f) => f.id));
+  const view: ReviewView = { fields: built, tokens, needsConfirm, needsReview, edited: new Set() };
+
+  const fields = built.map((f) => {
+    const o = state.overrides.find((y) => y.t === "field" && y.id === f.id) as Extract<Override, { t: "field" }> | undefined;
+    const target = overrideFor(f, "", view);
+    const edited = !!o || (!!target && state.overrides.some((y) => sameTarget(y, target)));
+    if (edited) view.edited.add(f.id);
+    if (o) return { ...f, value: o.value, source: { kind: "user" as const }, status: "ok" as const, reason: undefined, notes: undefined, confirmed: true };
+    if (needsConfirm.has(f.id)) return { ...f, confirmed: state.confirmed.includes(stableKey(f, view)) };
+    return f;
+  });
+  view.fields = fields.map((f) => {
+    const { reason, notes, ...rest } = f;
+    return { ...rest, ...(reason ? { reason } : {}), ...(notes?.length ? { notes } : {}) };
+  });
+  return view;
+}
+
+/** A key for a field that survives rebuilds (ids shift when a suspect is removed). */
+export function stableKey(f: ReviewField, view: Pick<ReviewView, "tokens">): string {
+  const token = view.tokens.get(f.id);
+  if (SUSPECT_LOOP.has(f.key) && token) return `${f.key}@${token}`;
+  if (f.key.startsWith("payment.") && f.payIdx !== undefined) return `${f.key}#${f.payIdx}@${f.source.kind === "receipt" ? f.source.fileId : "chat"}`;
+  if (f.source.kind === "receipt") return `${f.key}@${f.source.fileId}`;
+  return f.id;
+}
+
+/** Which input a new value for this field changes (so the checks re-run on it). null: not editable. */
+export function overrideFor(f: ReviewField, value: string, view: Pick<ReviewView, "tokens">): Override | null {
+  if (f.key === "receipt.dropped") return null;
+  if (f.key === "victim.bank" || f.key === "scam.narrative") return { t: "field", id: f.id, value };
+  if (f.key === "scam.type") return (SCAM_TYPES as readonly string[]).includes(value) || value === "" ? { t: "scamType", value: value as ScamType } : null;
+  const rk = RECEIPT_KEY[f.key];
+  if (f.source.kind === "receipt" && rk) return { t: "receipt", fileId: f.source.fileId, key: rk, value };
+  if (f.payIdx !== undefined && f.key === "payment.amount") return { t: "payment", idx: f.payIdx, key: "amount", value };
+  if (f.payIdx !== undefined && f.key === "payment.time") return { t: "payment", idx: f.payIdx, key: "at", value };
+  const token = view.tokens.get(f.id);
+  if (token) return { t: "token", token, value };
+  return { t: "field", id: f.id, value };
+}
+
+export function sameTarget(a: Override, b: Override): boolean {
+  if (a.t !== b.t) return false;
+  switch (a.t) {
+    case "receipt":
+      return a.fileId === (b as typeof a).fileId && a.key === (b as typeof a).key;
+    case "payment":
+      return a.idx === (b as typeof a).idx && a.key === (b as typeof a).key;
+    case "token":
+      return a.token === (b as typeof a).token;
+    case "scamType":
+      return true;
+    case "field":
+      return a.id === (b as typeof a).id;
+  }
+}
+
+/** The report unlocks once every number is confirmed and every unsure suspect is decided. */
+export function reportGate(view: ReviewView): { ready: boolean; left: number; unconfirmed: number; undecided: number } {
+  const unconfirmed = view.fields.filter((f) => view.needsConfirm.has(f.id) && !f.confirmed).length;
+  const undecided = view.needsReview.size;
+  return { ready: unconfirmed + undecided === 0, left: unconfirmed + undecided, unconfirmed, undecided };
+}
+
+/** A typed amount as digits with an optional 2-digit decimal part; null when it is not an amount. */
+export function normalizeAmountInput(s: string, country: CountryCode): string | null {
+  const v = s.replace(/(?:rp|idr|rs\.?|inr|₹)/gi, "").replace(/\s+/g, "");
+  if (!/^\d[\d.,]*$/.test(v)) return null;
+  const dec = country === "id" ? /,(\d{1,2})$/ : /\.(\d{1,2})$/;
+  const m = dec.exec(v);
+  const int = (m ? v.slice(0, m.index) : v).replace(/[.,]/g, "");
+  const out = m ? `${String(Number(int))}.${m[1]}` : String(Number(int));
+  return /^\d{1,13}(?:\.\d{1,2})?$/.test(out) ? out : null;
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+/** An instant as ISO 8601 with the zone's offset ("2026-11-20T21:41:00+05:30"). */
+export function isoInZone(ms: number, tz: string): string {
+  const off = zoneOffsetMs(ms, tz);
+  const d = new Date(Math.floor(ms / 1000) * 1000 + off);
+  const sign = off < 0 ? "-" : "+";
+  const abs = Math.abs(off) / 60000;
+  return (
+    `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}` +
+    `${sign}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`
+  );
+}

@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { describe, it, expect } from "vitest";
 import { sha256Hex } from "../evidence/hash";
 import {
-  saveCase, getCase, listCases, addFile, listFiles, saveJson, getJson, deleteCase,
+  saveCase, getCase, listCases, addFile, listFiles, saveJson, getJson, deleteCase, deleteFile,
   type LocalCase, type LocalFile,
 } from "./db";
 
@@ -27,6 +27,13 @@ describe("sha256Hex", () => {
 });
 
 describe("store", () => {
+  it("deletes one file and keeps the others", async () => {
+    await addFile(mkFile("df1", "cdel", "2026-11-20T10:00:00Z"));
+    await addFile(mkFile("df2", "cdel", "2026-11-20T10:01:00Z"));
+    await deleteFile("df1");
+    expect((await listFiles("cdel")).map((f) => f.id)).toEqual(["df2"]);
+  });
+
   it("round-trips a case and its files (sorted by addedAt)", async () => {
     await saveCase(mk("c1", "2026-01-01T00:00:00Z"));
     await addFile(mkFile("f2", "c1", "2026-01-02T00:00:00Z"));
