@@ -1,3 +1,4 @@
+import "server-only";
 // The caller's Supabase session (anonymous sessions allowed) and case ownership, server-side.
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";

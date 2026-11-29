@@ -13,7 +13,7 @@ describe("guarded", () => {
       expect(await guarded("sess-1", `10.0.0.${i}`, "extract", ok)).toEqual({ result: "ran" });
     }
     expect(LIMITS.extract.session).toBe(20);
-    expect(await guarded("sess-1", "10.0.1.1", "extract", ok)).toEqual({ error: "SLOW_DOWN" });
+    expect(await guarded("sess-1", "10.0.1.1", "extract", ok)).toMatchObject({ error: "SLOW_DOWN" });
     // another session is unaffected
     expect(await guarded("sess-2", "10.0.1.1", "extract", ok)).toEqual({ result: "ran" });
   });
@@ -21,7 +21,7 @@ describe("guarded", () => {
   it("limits each IP across sessions (60 an hour for extract)", async () => {
     const guarded = memory();
     for (let i = 0; i < 60; i++) expect(await guarded(`s${i}`, "1.2.3.4", "extract", ok)).toEqual({ result: "ran" });
-    expect(await guarded("fresh", "1.2.3.4", "extract", ok)).toEqual({ error: "SLOW_DOWN" });
+    expect(await guarded("fresh", "1.2.3.4", "extract", ok)).toMatchObject({ error: "SLOW_DOWN" });
   });
 
   it("checks the narrow per-session limit before the wide per-IP one", async () => {
@@ -43,7 +43,7 @@ describe("guarded", () => {
     }
     // all refunded: the full budget is still there
     for (let i = 0; i < 20; i++) expect(await guarded("s", "9.9.9.9", "extract", ok)).toEqual({ result: "ran" });
-    expect(await guarded("s", "9.9.9.9", "extract", ok)).toEqual({ error: "SLOW_DOWN" });
+    expect(await guarded("s", "9.9.9.9", "extract", ok)).toMatchObject({ error: "SLOW_DOWN" });
   });
 
   it("does not run the action when refused", async () => {
@@ -56,7 +56,7 @@ describe("guarded", () => {
   it("seal has its own, smaller budget", async () => {
     const guarded = memory();
     for (let i = 0; i < 10; i++) expect(await guarded("s", "2.2.2.2", "seal", ok)).toEqual({ result: "ran" });
-    expect(await guarded("s", "2.2.2.2", "seal", ok)).toEqual({ error: "SLOW_DOWN" });
+    expect(await guarded("s", "2.2.2.2", "seal", ok)).toMatchObject({ error: "SLOW_DOWN" });
     expect(await guarded("s", "2.2.2.2", "extract", ok)).toEqual({ result: "ran" });
   });
 
@@ -84,7 +84,7 @@ describe("guarded", () => {
       const ip = `2001:db8:abcd:12:${(i + 1).toString(16)}::${(i * 7 + 3).toString(16)}`;
       expect(await guarded(`s${i}`, ip, "extract", ok)).toEqual({ result: "ran" });
     }
-    expect(await guarded("fresh", "2001:db8:abcd:12:ffff:ffff:ffff:ffff", "extract", ok)).toEqual({ error: "SLOW_DOWN" });
+    expect(await guarded("fresh", "2001:db8:abcd:12:ffff:ffff:ffff:ffff", "extract", ok)).toMatchObject({ error: "SLOW_DOWN" });
     // another /64 is a different bucket
     expect(await guarded("fresh2", "2001:db8:abcd:13::1", "extract", ok)).toEqual({ result: "ran" });
   });
@@ -101,5 +101,32 @@ describe("guarded", () => {
 
   it("uses one generic message", () => {
     expect(SLOW_DOWN_MESSAGE).toBe("Too many tries, wait a moment");
+  });
+});
+
+describe("guarded.pre (cheapest check, before the session lookup)", () => {
+  it("allows 300 an hour per IP bucket, then refuses; another IP is unaffected", async () => {
+    const guarded = memory();
+    for (let i = 0; i < 300; i++) expect(await guarded.pre("7.7.7.7")).toEqual({ ok: true });
+    expect(await guarded.pre("7.7.7.7")).toMatchObject({ error: "SLOW_DOWN", retryAfter: expect.any(Number) });
+    expect(await guarded.pre("7.7.7.8")).toEqual({ ok: true });
+  });
+
+  it("buckets IPv6 by its /64", async () => {
+    const guarded = memory();
+    for (let i = 0; i < 300; i++) await guarded.pre(`2001:db8:1:2:${i}::1`);
+    expect(await guarded.pre("2001:db8:1:2:ffff::9")).toMatchObject({ error: "SLOW_DOWN" });
+  });
+});
+
+describe("SLOW_DOWN carries retryAfter", () => {
+  it("seconds until the window resets", async () => {
+    const guarded = memory();
+    for (let i = 0; i < LIMITS.seal.session; i++) await guarded("rs", `3.3.3.${i}`, "seal", ok);
+    const r = await guarded("rs", "3.3.3.99", "seal", ok);
+    expect(r).toMatchObject({ error: "SLOW_DOWN" });
+    const ra = (r as { retryAfter: number }).retryAfter;
+    expect(ra).toBeGreaterThan(0);
+    expect(ra).toBeLessThanOrEqual(3600);
   });
 });

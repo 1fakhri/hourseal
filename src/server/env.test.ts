@@ -48,6 +48,68 @@ describe("loadEnv", () => {
   });
 });
 
+describe("placeholder detection (L5)", () => {
+  it("rejects a value that equals, starts with, or contains the .env.example text, even trimmed or quoted", () => {
+    const ph = ENV_PLACEHOLDERS.GEMINI_API_KEY;
+    for (const bad of [`${ph} `, `"${ph}"`, `'${ph}'`, `${ph}-2`, `abc${ph}def`, ph.toUpperCase()]) {
+      expect(() => loadEnv({ ...valid, GEMINI_API_KEY: bad }), bad).toThrow(/GEMINI_API_KEY/);
+    }
+  });
+
+  it("rejects the .env.example DB URL with only the password filled in", () => {
+    const url = ENV_PLACEHOLDERS.SUPABASE_DB_URL.replace("your-db-password", "s3cretPw");
+    expect(() => loadEnv({ ...valid, SUPABASE_DB_URL: url })).toThrow(/SUPABASE_DB_URL/);
+  });
+
+  it("rejects common defaults anywhere in a value", () => {
+    for (const bad of ["changeme", "ChangeMe123", "your-key-here", "xxxxxxxx", "my-example-key", "placeholder-value", "test-key-1"]) {
+      expect(() => loadEnv({ ...valid, GEMINI_API_KEY: bad }), bad).toThrow(/GEMINI_API_KEY/);
+    }
+  });
+
+  it("applies to optional keys and CRON_SECRET too", () => {
+    expect(() => loadEnv({ ...valid, GROQ_API_KEY: "changeme" })).toThrow(/GROQ_API_KEY/);
+    expect(() => loadEnv({ ...valid, CRON_SECRET: "changeme".padEnd(40, "q") })).toThrow(/CRON_SECRET/);
+  });
+
+  it("refuses a service role key equal to the anon key", () => {
+    expect(() => loadEnv({ ...valid, SUPABASE_SERVICE_ROLE_KEY: valid.NEXT_PUBLIC_SUPABASE_ANON_KEY })).toThrow(
+      /SUPABASE_SERVICE_ROLE_KEY/,
+    );
+  });
+
+  it("still accepts realistic values", () => {
+    expect(() => loadEnv({ ...valid, GEMINI_API_KEY: "AIzaSyB9-kQ2mZpX7aLw0Rt4VcEoNfHj3YdUgIs" })).not.toThrow();
+  });
+});
+
+describe("CRON_SECRET (L4)", () => {
+  const good = "k3Jx9Qm2Vb7Lw5Zp8Rt1Yc4Nf6Hd0UgAe3Si";
+  it("is required in production: missing, short or placeholder refuses to start", () => {
+    const prod = { ...valid, NODE_ENV: "production" };
+    expect(() => loadEnv(prod)).toThrow(/CRON_SECRET/);
+    expect(() => loadEnv({ ...prod, CRON_SECRET: "" })).toThrow(/CRON_SECRET/);
+    expect(() => loadEnv({ ...prod, CRON_SECRET: "x".repeat(31) })).toThrow(/CRON_SECRET/);
+    expect(() => loadEnv({ ...prod, CRON_SECRET: ENV_PLACEHOLDERS.CRON_SECRET })).toThrow(/CRON_SECRET/);
+    expect(loadEnv({ ...prod, CRON_SECRET: good }).CRON_SECRET).toBe(good);
+  });
+
+  it("a Vercel preview deployment (no crons) does not need it", () => {
+    expect(loadEnv({ ...valid, NODE_ENV: "production", VERCEL_ENV: "preview" }).CRON_SECRET).toBeUndefined();
+    expect(() => loadEnv({ ...valid, NODE_ENV: "production", VERCEL_ENV: "production" })).toThrow(/CRON_SECRET/);
+  });
+
+  it("outside production it may be unset, but a set value must still be valid", () => {
+    expect(loadEnv({ ...valid, NODE_ENV: "development" }).CRON_SECRET).toBeUndefined();
+    expect(() => loadEnv({ ...valid, NODE_ENV: "development", CRON_SECRET: "short" })).toThrow(/CRON_SECRET/);
+  });
+
+  it("is listed in .env.example", () => {
+    const text = readFileSync(new URL("../../.env.example", import.meta.url), "utf8");
+    expect(text).toContain("CRON_SECRET=");
+  });
+});
+
 describe("instrumentation register()", () => {
   it("throws at boot on a bad env and passes on a good one", async () => {
     const { register } = await import("../instrumentation");

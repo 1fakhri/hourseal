@@ -93,3 +93,15 @@ describe("POST /api/demo-case", () => {
     expect(text).not.toContain(USER);
   });
 });
+
+describe("L8: per-IP charge before the session lookup", () => {
+  it("an IP over the pre-auth budget is refused (429) without any session lookup", async () => {
+    const lookup = vi.fn(async () => null);
+    const { POST } = make({ getCaseOwnerForSession: lookup });
+    for (let i = 0; i < 300; i++) await POST(post({ country: "in" }));
+    lookup.mockClear();
+    const res = await POST(post({ country: "in" }));
+    expect(res.status).toBe(429);
+    expect(lookup).not.toHaveBeenCalled();
+  });
+});

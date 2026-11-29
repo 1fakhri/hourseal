@@ -1,5 +1,6 @@
+import "server-only";
 // POST /api/seal: a manifest (hashes only) in, an RFC 3161 time-stamp and a public verify slug out.
-// Order: session (401) -> reserve limiter points (429) -> capped body read, 16 KB (413) -> parse
+// Order: per-IP pre-auth charge (429) -> session (401) -> reserve limiter points (429) -> capped body read, 16 KB (413) -> parse
 // and validate the manifest strictly (400) -> recompute the canonical SHA-256 and compare (400)
 // -> manifest.caseId must equal caseId (400) -> ownership (403) -> playbook must match the case
 // country (400) -> version must be the server's next version and prevPackId the latest pack (409,
@@ -12,7 +13,8 @@ import { z } from "zod";
 import { ManifestSchema, manifestSha256, type Manifest } from "@/lib/pack/manifest";
 import { bytesToBase64 } from "@/lib/tsa/bytes";
 import { clientIp } from "./clientIp";
-import { SLOW_DOWN_MESSAGE, type Guarded } from "./limits";
+import type { Guarded, SlowDown } from "./limits";
+import { tooMany } from "./tooMany";
 import { BodyTooLargeError, readBodyCapped } from "./readBody";
 import type { SessionContext } from "./session";
 import type { Stamp, Timestamper } from "./timestamp";
@@ -67,7 +69,6 @@ const MESSAGES: Record<number, string> = {
   403: "Not allowed",
   409: "This case has a newer sealed version: refresh and seal again",
   413: "Request too large",
-  429: SLOW_DOWN_MESSAGE,
   500: "Something went wrong, try again",
   503: "Service busy, try again",
 };
@@ -85,6 +86,13 @@ export function createSealHandler(deps: SealDeps) {
       return res;
     };
 
+    try {
+      const pre = await deps.guarded.pre(clientIp(req));
+      if ("error" in pre) return done(tooMany(pre.retryAfter));
+    } catch {
+      return done(fail(503));
+    }
+
     let session: SessionContext | null;
     try {
       session = await deps.getCaseOwnerForSession();
@@ -93,7 +101,7 @@ export function createSealHandler(deps: SealDeps) {
     }
     if (!session) return done(fail(401));
 
-    let out: { error: "SLOW_DOWN" } | { result: Response };
+    let out: SlowDown | { result: Response };
     try {
       out = await deps.guarded(session.userId, clientIp(req), "seal", async ({ refund }) => {
         const refuse = async (status: number, extra?: Record<string, unknown>) => {
@@ -184,7 +192,7 @@ export function createSealHandler(deps: SealDeps) {
       return done(fail(503));
     }
 
-    if ("error" in out) return done(fail(429));
+    if ("error" in out) return done(tooMany(out.retryAfter));
     return done(out.result);
   };
 }

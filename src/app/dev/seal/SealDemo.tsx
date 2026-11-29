@@ -38,10 +38,16 @@ export default function SealDemo() {
       const { error: aErr } = await sb.auth.signInAnonymously();
       add({ step: "anonymous session", status: aErr ? `error ${aErr.status}` : "ok", ms: Math.round(performance.now() - t) });
       if (aErr) return;
-      const { data: c, error: cErr } = await sb.from("cases").insert({ country: "in" }).select("id").single();
-      add({ step: "case row", status: cErr ? `error ${cErr.code}` : "ok" });
-      if (cErr || !c) return;
-      const caseId = c.id as string;
+      const cRes = await fetch("/api/case", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ country: "in" }),
+        credentials: "same-origin",
+      });
+      const c = (await cRes.json().catch(() => ({}))) as { id?: string };
+      add({ step: "case row", status: cRes.ok ? "ok" : `error ${cRes.status}` });
+      if (!cRes.ok || !c.id) return;
+      const caseId = c.id;
 
       const png = await (await fetch("/demo/in-receipt.png")).blob();
       const chat = new Blob(["20/11/2026, 21:41 - Demo: demo chat"], { type: "text/plain" });

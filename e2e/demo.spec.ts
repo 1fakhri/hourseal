@@ -81,25 +81,27 @@ test.describe("Indonesia", () => {
   });
 });
 
-test("is_demo is set server-side (a client insert with is_demo true is refused or ignored)", async ({ baseURL }) => {
+test("clients cannot insert into cases at all (M1); is_demo stays server-side", async ({ baseURL }) => {
   test.setTimeout(60_000);
   const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
   const { data: s, error: se } = await anon.auth.signInAnonymously();
   expect(se).toBeNull();
   const owner = s.session!.user.id;
   try {
-    const refused = await anon.from("cases").insert({ country: "in", is_demo: true }).select("id").single();
-    expect(refused.error).not.toBeNull();
-    expect(refused.data).toBeNull();
-    // the plain client insert still works and is never a demo
-    const ok = await anon.from("cases").insert({ country: "in" }).select("id, is_demo").single();
-    expect(ok.error).toBeNull();
-    expect(ok.data!.is_demo).toBe(false);
-    // the route answers 401 without a session
-    const bare = await fetch(`${baseURL}/api/demo-case`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ country: "in" }) });
-    expect(bare.status).toBe(401);
-    const { data: rows } = await admin().from("cases").select("is_demo").eq("owner", owner);
-    expect(rows!.every((r) => r.is_demo === false)).toBe(true);
+    // an anonymous session has no INSERT privilege on cases: plain, demo-flagged and bulk inserts all fail
+    for (const row of [{ country: "in" }, { country: "in", is_demo: true }, [{ country: "in" }, { country: "id" }]]) {
+      const refused = await anon.from("cases").insert(row).select("id");
+      expect(refused.error).not.toBeNull();
+      expect(refused.data).toBeNull();
+      expect([401, 403]).toContain(refused.status);
+    }
+    // the routes answer 401 without a session
+    for (const path of ["/api/demo-case", "/api/case"]) {
+      const bare = await fetch(`${baseURL}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ country: "in" }) });
+      expect(bare.status).toBe(401);
+    }
+    const { data: rows } = await admin().from("cases").select("id").eq("owner", owner);
+    expect(rows).toEqual([]);
   } finally {
     await admin().from("cases").delete().eq("owner", owner);
     await admin().auth.admin.deleteUser(owner);

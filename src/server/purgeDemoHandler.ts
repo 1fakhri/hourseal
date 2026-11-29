@@ -1,3 +1,4 @@
+import "server-only";
 // GET /api/cron/purge-demo (Vercel Cron, daily): deletes demo cases older than 7 days with their packs, then the
 // anonymous users left with no case. Protected by `Authorization: Bearer ${CRON_SECRET}` (Vercel sends it); with no
 // secret configured every call is refused. Nothing about the rows is logged: only counts.

@@ -1,5 +1,6 @@
 // Opens the server side of a case from the browser: an anonymous session (created if there is none) and a
-// `cases` row holding only the country (owner defaults to auth.uid() under RLS). No personal data.
+// `cases` row holding only the country, created by POST /api/case (owner = the session's uid). No personal data.
+import { OfflineError, postApi } from "./api";
 import { supabaseBrowser } from "./client";
 
 export class OpenCaseError extends Error {
@@ -28,19 +29,16 @@ export async function openServerCase(country: "in" | "id"): Promise<string> {
       const { error } = await sb.auth.signInAnonymously();
       if (error) fail(error);
     }
-    const insert = () => sb.from("cases").insert({ country }).select("id").single();
-    let r = await insert();
-    // a stale or revoked session on this browser: start a fresh anonymous one and try once more
-    if (r.error && data.session && (r.status === 401 || /jwt/i.test(r.error.message))) {
-      await sb.auth.signOut({ scope: "local" });
-      const { error } = await sb.auth.signInAnonymously();
-      if (error) fail(error);
-      r = await insert();
-    }
-    if (r.error || !r.data) fail(r.error);
-    return r.data!.id as string;
+    // The server creates the row (clients have no INSERT on cases). postApi renews a stale or revoked
+    // session and retries once on a 401.
+    const res = await postApi("/api/case", { country });
+    if (!res.ok) fail(res.status === 429 ? { status: 429, message: "rate limited" } : { status: res.status });
+    const body = (await res.json().catch(() => null)) as { id?: unknown } | null;
+    if (typeof body?.id !== "string") fail(null);
+    return body!.id as string;
   } catch (e) {
     if (e instanceof OpenCaseError) throw e;
+    if (e instanceof OfflineError) throw new OpenCaseError("offline", e);
     return fail(e);
   }
 }

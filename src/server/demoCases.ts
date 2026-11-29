@@ -1,3 +1,4 @@
+import "server-only";
 // Demo cases are written only by the server with the service role: the `is_demo` flag is never the
 // client's to set (migration 0004). Server-only module.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";

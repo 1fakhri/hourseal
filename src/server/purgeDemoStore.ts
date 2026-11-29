@@ -1,3 +1,4 @@
+import "server-only";
 // The service-role side of the demo purge. Server-only module.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { env } from "./env";

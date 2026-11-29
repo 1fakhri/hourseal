@@ -1,3 +1,4 @@
+import "server-only";
 // Groq provider (JSON mode). Only constructed when GROQ_API_KEY is set; skipped otherwise.
 import Groq from "groq-sdk";
 import type { Provider } from "./extract";

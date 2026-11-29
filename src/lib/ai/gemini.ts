@@ -1,3 +1,4 @@
+import "server-only";
 // Gemini providers (one per model in GEMINI_MODELS, tried in order) with structured JSON output.
 // The SDK's own retries are off: a 429 or 503 should move on to the next model, not wait.
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";

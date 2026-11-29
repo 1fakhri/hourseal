@@ -1,3 +1,4 @@
+import "server-only";
 // Request bodies are capped while reading (security-recipes §3): Content-Length is checked first,
 // then the stream is read with a running byte count and cancelled as soon as it passes the cap,
 // before anything is parsed.

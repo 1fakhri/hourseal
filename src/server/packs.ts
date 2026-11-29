@@ -1,3 +1,4 @@
+import "server-only";
 // Packs are written only by the server, with the service role, after the TSA reply passed every
 // check (RLS denies inserts to authenticated users: migration 0002). Server-only module.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";

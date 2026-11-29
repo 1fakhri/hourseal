@@ -29,7 +29,15 @@ async function run(connectionString) {
   await client.connect();
   try {
     for (const f of files) {
-      await client.query(readFileSync(resolve(dir, f), "utf8"));
+      // one transaction per file: a failing statement leaves nothing half applied
+      await client.query("begin");
+      try {
+        await client.query(readFileSync(resolve(dir, f), "utf8"));
+        await client.query("commit");
+      } catch (e) {
+        await client.query("rollback").catch(() => {});
+        throw e;
+      }
       console.log(`applied ${f}`);
     }
     const { rows } = await client.query(

@@ -1,3 +1,4 @@
+import "server-only";
 // Time-stamping for /api/seal: try each TSA in order (FreeTSA, then DigiCert); a reply counts only
 // when it passes every check BEFORE anything is stored: granted, imprint = our hash (SHA-256),
 // nonce = ours, a full offline signature + chain check against the bundled certificates, and a

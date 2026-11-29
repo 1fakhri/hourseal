@@ -1,5 +1,6 @@
+import "server-only";
 // POST /api/extract: tokenized chat + receipt fields in, structured extraction out.
-// Order: session (401) -> reserve limiter points (429) -> capped body read (413) -> parse and
+// Order: per-IP pre-auth charge (429) -> session (401) -> reserve limiter points (429) -> capped body read (413) -> parse and
 // validate (400) -> raw-identifier guard on every string (400) -> chat senders must be tokens (400)
 // -> receipt identifier fields that are not tokens are dropped (listed in droppedFields) ->
 // ownership (403) -> providers.
@@ -10,7 +11,8 @@ import { runExtraction, type AttemptLog, type Provider } from "@/lib/ai/extract"
 import { parseChatLines } from "@/lib/ai/prompt";
 import { ExtractionRequest, RECEIPT_KEYS, TOKEN_SRC, type ExtractionInput, type ReceiptKey } from "@/lib/ai/schema";
 import { clientIp } from "./clientIp";
-import { SLOW_DOWN_MESSAGE, type Guarded } from "./limits";
+import type { Guarded, SlowDown } from "./limits";
+import { tooMany } from "./tooMany";
 import { BodyTooLargeError, MAX_BODY_BYTES, readBodyCapped } from "./readBody";
 import type { SessionContext } from "./session";
 
@@ -32,7 +34,6 @@ const MESSAGES: Record<number, string> = {
   401: "Session required",
   403: "Not allowed",
   413: "Request too large",
-  429: SLOW_DOWN_MESSAGE,
   500: "Something went wrong, try again",
   503: "Service busy, try again",
 };
@@ -91,6 +92,13 @@ export function createExtractHandler(deps: ExtractDeps) {
       return res;
     };
 
+    try {
+      const pre = await deps.guarded.pre(clientIp(req));
+      if ("error" in pre) return done(tooMany(pre.retryAfter));
+    } catch {
+      return done(fail(503));
+    }
+
     let session: SessionContext | null;
     try {
       session = await deps.getCaseOwnerForSession();
@@ -99,7 +107,7 @@ export function createExtractHandler(deps: ExtractDeps) {
     }
     if (!session) return done(fail(401));
 
-    let out: { error: "SLOW_DOWN" } | { result: Response };
+    let out: SlowDown | { result: Response };
     try {
       out = await deps.guarded(session.userId, clientIp(req), "extract", async ({ refund }) => {
         const refuse = async (status: number) => {
@@ -170,7 +178,7 @@ export function createExtractHandler(deps: ExtractDeps) {
       return done(fail(503));
     }
 
-    if ("error" in out) return done(fail(429));
+    if ("error" in out) return done(tooMany(out.retryAfter));
     return done(out.result);
   };
 }

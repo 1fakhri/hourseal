@@ -8,6 +8,7 @@
 // - one generic refusal.
 // The per-session limit is a hard limit (not the recipe's per-account growing delay): a session is
 // an anonymous Supabase session only its holder can use, so nobody can lock someone else out.
+import "server-only";
 import { createHmac } from "node:crypto";
 import { isIP } from "node:net";
 import { Pool } from "pg";
@@ -24,19 +25,30 @@ export const LIMITS = {
   extract: { session: 20, ip: 60, duration: 3600 },
   seal: { session: 10, ip: 30, duration: 3600 },
   demo: { session: 20, ip: 60, duration: 3600 },
+  case: { session: 10, ip: 30, duration: 3600 },
 } as const;
+/** Pre-auth per-IP budget, charged before the session lookup (every costly route, one shared bucket). Never refunded. */
+export const PRE_AUTH = { ip: 300, duration: 3600 } as const;
 export type LimitKind = keyof typeof LIMITS;
 
 export const SLOW_DOWN_MESSAGE = "Too many tries, wait a moment";
 
 export type LimiterFactory = (o: { keyPrefix: string; points: number; duration: number }) => RateLimiterAbstract;
 export type RunContext = { refund(): Promise<void> };
-export type Guarded = <T>(
-  sessionId: string,
-  ip: string,
-  kind: LimitKind,
-  run: (ctx: RunContext) => Promise<T>,
-) => Promise<{ error: "SLOW_DOWN" } | { result: T }>;
+export type SlowDown = { error: "SLOW_DOWN"; /** whole seconds until the refused window resets */ retryAfter: number };
+export type Guarded = {
+  <T>(
+    sessionId: string,
+    ip: string,
+    kind: LimitKind,
+    run: (ctx: RunContext) => Promise<T>,
+  ): Promise<SlowDown | { result: T }>;
+  /**
+   * The cheapest check, charged BEFORE the session lookup (a lookup is a call to the Auth server): a per-IP
+   * bucket (IPv6 by /64). false = over budget, answer 429 without looking the session up. Not refunded.
+   */
+  pre(ip: string): Promise<{ ok: true } | SlowDown>;
+};
 
 /**
  * The per-IP limiter key. IPv4 as-is; IPv6 by its /64 prefix, because one subscriber usually gets a
@@ -77,7 +89,17 @@ export function createGuard(factory: LimiterFactory, opts: { hashKey?: (k: strin
     return l;
   };
 
-  return async function guarded(sessionId, ip, kind, run) {
+  const preL = () => {
+    let l = made.get("pre_ip");
+    if (!l) {
+      l = factory({ keyPrefix: "pre_ip", points: PRE_AUTH.ip, duration: PRE_AUTH.duration });
+      made.set("pre_ip", l);
+    }
+    return l;
+  };
+  const retryAfterOf = (r: RateLimiterRes) => Math.max(1, Math.ceil(r.msBeforeNext / 1000));
+
+  const guarded = async function guarded(sessionId, ip, kind, run) {
     const sessionL = limiter(kind, "session");
     const ipL = limiter(kind, "ip");
     const sKey = hash(`s:${sessionId}`);
@@ -90,7 +112,7 @@ export function createGuard(factory: LimiterFactory, opts: { hashKey?: (k: strin
       ri = await ipL.consume(iKey);
     } catch (e) {
       if (rs) await refundOne(sessionL, sKey, rs);
-      if (e instanceof RateLimiterRes) return { error: "SLOW_DOWN" as const };
+      if (e instanceof RateLimiterRes) return { error: "SLOW_DOWN" as const, retryAfter: retryAfterOf(e) };
       throw e; // store failure without insurance: the caller answers with a generic error
     }
 
@@ -104,7 +126,18 @@ export function createGuard(factory: LimiterFactory, opts: { hashKey?: (k: strin
       },
     };
     return { result: await run(ctx) };
+  } as Guarded;
+
+  guarded.pre = async (ip) => {
+    try {
+      await preL().consume(hash(`pre:${ipBucket(ip)}`));
+      return { ok: true as const };
+    } catch (e) {
+      if (e instanceof RateLimiterRes) return { error: "SLOW_DOWN" as const, retryAfter: retryAfterOf(e) };
+      throw e;
+    }
   };
+  return guarded;
 }
 
 // ---- production: Postgres store (Supabase) ----
@@ -163,7 +196,8 @@ export function freeTsaPaceLimiter(): RateLimiterAbstract {
 let prod: Guarded | undefined;
 
 /** The production guard (Postgres-backed). */
-export const guarded: Guarded = (sessionId, ip, kind, run) => {
-  prod ??= createGuard(postgresFactory, { hashKey: hmacKey });
-  return prod(sessionId, ip, kind, run);
-};
+const prodGuard = () => (prod ??= createGuard(postgresFactory, { hashKey: hmacKey }));
+export const guarded: Guarded = Object.assign(
+  ((sessionId, ip, kind, run) => prodGuard()(sessionId, ip, kind, run)) as Guarded,
+  { pre: (ip: string) => prodGuard().pre(ip) },
+);

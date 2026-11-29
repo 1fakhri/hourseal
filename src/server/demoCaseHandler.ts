@@ -1,10 +1,12 @@
+import "server-only";
 // POST /api/demo-case: a demo case row whose is_demo flag the server sets (a client insert cannot: migration
-// 0004). Order: session (401) -> reserve limiter points (429) -> capped body read (413) -> strict zod body
+// 0004). Order: per-IP pre-auth charge (429) -> session (401) -> reserve limiter points (429) -> capped body read (413) -> strict zod body
 // (400) -> insert with the service role, owner = the caller's uid (500 generic on failure).
 // Nothing from the request is logged: only status and latency.
 import { z } from "zod";
 import { clientIp } from "./clientIp";
-import { SLOW_DOWN_MESSAGE, type Guarded } from "./limits";
+import type { Guarded } from "./limits";
+import { tooMany } from "./tooMany";
 import { BodyTooLargeError, readBodyCapped } from "./readBody";
 import type { SessionContext } from "./session";
 
@@ -26,7 +28,6 @@ const MESSAGES: Record<number, string> = {
   400: "That request could not be processed",
   401: "Session required",
   413: "Request too large",
-  429: SLOW_DOWN_MESSAGE,
   500: "Something went wrong, try again",
   503: "Service busy, try again",
 };
@@ -40,6 +41,13 @@ export function createDemoCaseHandler(deps: DemoCaseDeps) {
       log({ status: res.status, ms: Date.now() - t0 });
       return res;
     };
+
+    try {
+      const pre = await deps.guarded.pre(clientIp(req));
+      if ("error" in pre) return done(tooMany(pre.retryAfter));
+    } catch {
+      return done(fail(503));
+    }
 
     let session: SessionContext | null;
     try {
@@ -79,7 +87,7 @@ export function createDemoCaseHandler(deps: DemoCaseDeps) {
           return fail(500);
         }
       });
-      if ("error" in out) return done(fail(429));
+      if ("error" in out) return done(tooMany(out.retryAfter));
       return done(out.result);
     } catch {
       return done(fail(500));

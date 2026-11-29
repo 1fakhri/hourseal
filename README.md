@@ -18,6 +18,10 @@ npm run dev                       # http://localhost:3000
 The server refuses to start with a missing, empty or placeholder value (see `src/server/env.ts`).
 `GROQ_API_KEY` is optional (the provider is skipped when unset).
 
+In production the server also needs `CRON_SECRET` (at least 32 random characters, for the daily demo purge) and refuses to start without it. Any value that looks like an `.env.example` placeholder (contains `your-`, `example`, `changeme`, `xxx`, `placeholder` or `test`) is refused too.
+
+**Supabase project settings** (not in the migrations): turn on anonymous sign-ins and set the anonymous sign-in rate limit to 300 per hour per IP (the default of 30 is too low for a shared network). Full list and reasons: [docs/supabase-settings.md](docs/supabase-settings.md). Migration `0005` removes client inserts on `cases`: cases are created by `POST /api/case`.
+
 Tests and checks:
 
 ```bash

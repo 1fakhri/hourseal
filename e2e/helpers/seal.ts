@@ -59,7 +59,8 @@ export class Sealer {
     const { data, error } = await anon.auth.signInAnonymously();
     if (error || !data.session) throw new Error("anonymous sign-in failed");
     this.userId = data.session.user.id;
-    const { data: c, error: ce } = await anon.from("cases").insert({ country: "in" }).select("id").single();
+    // clients cannot insert into cases (migration 0005): the service role creates the row for this user
+    const { data: c, error: ce } = await this.admin.from("cases").insert({ owner: this.userId, country: "in" }).select("id").single();
     if (ce || !c) throw new Error("case insert failed");
     this.caseId = c.id;
     // @supabase/ssr cookie format: "base64-" + base64url(JSON session), chunked at 3180 characters

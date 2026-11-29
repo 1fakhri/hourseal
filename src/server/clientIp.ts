@@ -1,3 +1,4 @@
+import "server-only";
 // Client IP for rate limiting (security-recipes §2).
 //
 // On Vercel: `x-real-ip`. Vercel's edge sets this header from the TCP connection and overwrites any
