@@ -43,7 +43,7 @@ describe("readExport", () => {
     const z2 = new JSZip();
     z2.file("_chat.txt", "hi");
     z2.file("a.jpg", "x");
-    const r = await readExport(new File([await z2.generateAsync({ type: "uint8array" })], "y.zip"));
+    const r = await readExport(new File([(await z2.generateAsync({ type: "uint8array" })) as BlobPart], "y.zip"));
     expect(r.media[0].type).toBe("image/jpeg");
   });
 });
