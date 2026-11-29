@@ -1,12 +1,13 @@
-import { CheckCircle, Receipt, WarningOctagon } from "@phosphor-icons/react/dist/ssr";
+import { Check, Receipt, WarningOctagon } from "@phosphor-icons/react/dist/ssr";
 import { t } from "@/i18n";
 
 const s = t.landing.still;
 
 /**
  * A static, designed still of the check screen for the landing hero (HTML/CSS, not a screenshot):
- * a source crop from the receipt with the amount highlighted, the planted ₹49,999 vs ₹50,000 mismatch pinned
- * on top, a confirmed UTR and the scammer's UPI ID as the token the AI sees.
+ * a source crop from the receipt with the amount highlighted; the amount field holds the RECEIPT value with the
+ * chat's ₹50,000 as the other source and the checker's reason; the UTR row is confirmed by the user (the real
+ * screen's confirm action); the scammer's UPI ID is the token the AI sees. Values match public/demo fixtures.
  */
 export function ReviewStill() {
   return (
@@ -47,14 +48,22 @@ export function ReviewStill() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-col">
               <span className="text-caption text-ink-secondary">{s.fieldAmount}</span>
-              <span className="mono text-[19px] font-semibold leading-7 text-ink">{s.fieldAmountValue}</span>
+              <span className="flex items-baseline gap-2">
+                <span className="mono text-[19px] font-semibold leading-7 text-ink">{s.fieldAmountValue}</span>
+                <span className="rounded-full border border-line-strong/60 bg-surface px-2 text-caption font-medium text-ink-secondary">
+                  {s.fieldAmountSource}
+                </span>
+              </span>
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 text-caption font-semibold text-mismatch">
               <WarningOctagon size={16} aria-hidden="true" />
               {s.mismatch}
             </span>
           </div>
-          <p className="mt-1.5 text-caption text-mismatch">{s.mismatchWhy}</p>
+          <p className="mt-1 text-caption text-ink-secondary">
+            {s.otherSource}: <span className="mono font-medium text-ink">{s.otherValue}</span>
+          </p>
+          <p className="mt-1 text-caption font-medium text-mismatch">{s.mismatchWhy}</p>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
@@ -62,9 +71,9 @@ export function ReviewStill() {
             <span className="text-caption text-ink-secondary">{s.fieldUtr}</span>
             <span className="mono text-small font-medium text-ink">{s.ref}</span>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-ok-wash px-2.5 py-1 text-caption font-semibold text-ok">
-            <CheckCircle size={16} aria-hidden="true" />
-            {s.ok}
+          <span className="inline-flex items-center gap-1.5 text-caption font-semibold text-ok">
+            <Check size={16} weight="bold" aria-hidden="true" />
+            {s.confirmed}
           </span>
         </div>
 
