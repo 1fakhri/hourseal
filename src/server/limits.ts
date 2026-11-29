@@ -9,6 +9,7 @@
 // The per-session limit is a hard limit (not the recipe's per-account growing delay): a session is
 // an anonymous Supabase session only its holder can use, so nobody can lock someone else out.
 import { createHmac } from "node:crypto";
+import { isIP } from "node:net";
 import { Pool } from "pg";
 import {
   RateLimiterMemory,
@@ -36,6 +37,26 @@ export type Guarded = <T>(
   run: (ctx: RunContext) => Promise<T>,
 ) => Promise<{ error: "SLOW_DOWN" } | { result: T }>;
 
+/**
+ * The per-IP limiter key. IPv4 as-is; IPv6 by its /64 prefix, because one subscriber usually gets a
+ * whole /64 and can rotate through it freely (anonymous sessions are free, so the IP limit is the
+ * real cap on provider quota). IPv4-mapped IPv6 counts as the IPv4 address.
+ */
+export function ipBucket(ip: string): string {
+  const bare = ip.trim().replace(/%.*$/, ""); // drop a zone id (fe80::1%eth0)
+  if (isIP(bare) === 4) return bare;
+  if (isIP(bare) !== 6) return ip;
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(bare);
+  if (mapped) return mapped[1];
+  const [head, tail = ""] = bare.toLowerCase().split("::");
+  const h = head ? head.split(":") : [];
+  const t = bare.includes("::") ? (tail ? tail.split(":") : []) : [];
+  // an embedded IPv4 tail takes two groups
+  const groups = (xs: string[]) => xs.reduce((n, g) => n + (g.includes(".") ? 2 : 1), 0);
+  const full = bare.includes("::") ? [...h, ...Array(8 - groups(h) - groups(t)).fill("0"), ...t] : h;
+  return full.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":") + "::/64";
+}
+
 // Refund only the point this request took, in the same window, never below zero.
 async function refundOne(l: RateLimiterAbstract, key: string, took: RateLimiterRes) {
   const now = await l.get(key);
@@ -59,7 +80,7 @@ export function createGuard(factory: LimiterFactory, opts: { hashKey?: (k: strin
     const sessionL = limiter(kind, "session");
     const ipL = limiter(kind, "ip");
     const sKey = hash(`s:${sessionId}`);
-    const iKey = hash(`ip:${ip}`);
+    const iKey = hash(`ip:${ipBucket(ip)}`);
 
     let rs: RateLimiterRes | undefined;
     let ri: RateLimiterRes | undefined;

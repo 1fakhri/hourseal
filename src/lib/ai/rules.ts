@@ -2,6 +2,7 @@
 // Works only on the tokenized request, so it can only ever cite tokens and ids from the input.
 import { parseAmounts } from "@/lib/ocr/receipt";
 import { parseChatLines, type ChatLine } from "./prompt";
+import { identifyVictim, kindOf, PAID_RE, tokensIn, victimOwnTokens } from "./roles";
 import {
   ModelOutput,
   TOKEN_SRC,
@@ -16,11 +17,6 @@ type Suspect = ModelOutput["suspects"][number];
 
 const TOKEN_G = new RegExp(TOKEN_SRC, "g");
 const isToken = (s: string | undefined): s is string => !!s && new RegExp(`^${TOKEN_SRC}$`).test(s);
-const kindOf = (t: string) => t.slice(1, t.lastIndexOf("-"));
-
-// Money the sender says they already sent (English / Indonesian), not a request to send.
-const PAID_RE =
-  /\b(?:transferred|paid|i (?:have )?sent|have sent|sudah\s+(?:saya\s+)?(?:transfer|tf|kirim|bayar)|telah\s+(?:saya\s+)?(?:transfer|kirim|bayar))\b/i;
 const ASK_RE = /\b(?:transfer|send|pay|kirim|bayar|tf)\b/i;
 // An ACC token counts as a suspect account only next to account/bank words (an FIR or case number
 // can be tokenized as ACC too).
@@ -55,10 +51,6 @@ function scamTypeOf(text: string): ScamType {
   return "other";
 }
 
-function tokensIn(text: string): string[] {
-  return [...text.matchAll(TOKEN_G)].map((m) => m[0]);
-}
-
 function isSuspectAcc(text: string, token: string): boolean {
   for (const m of text.matchAll(TOKEN_G)) {
     if (m[0] !== token) continue;
@@ -82,11 +74,10 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
   const country = input.country === "id" ? "IDR" : "INR";
   const amountsOf = (m: ChatLine) => parseAmounts(m.text, input.country === "id" ? "ID" : "IN");
 
-  // Victim: whoever says they paid; otherwise the first sender who never shares a payment destination.
   const paidMsgs = people.filter((m) => PAID_RE.test(m.text));
-  const sharesDest = (m: ChatLine) => tokensIn(m.text).some((t) => ["UPI", "ACC"].includes(kindOf(t)));
-  const victim =
-    paidMsgs[0]?.sender ?? people.find((m) => !people.some((n) => n.sender === m.sender && sharesDest(n)))?.sender;
+  const victim = identifyVictim(msgs);
+  // the victim's own details are never a payment destination or a suspect
+  const own = victimOwnTokens(msgs, victim, input.receipt);
   const actorOf = (m: ChatLine): "victim" | "scammer" | "other" =>
     m.system || victim === undefined ? "other" : m.sender === victim ? "victim" : "scammer";
 
@@ -109,7 +100,11 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
     const before = msgs.slice(0, at).reverse();
     const dest =
       [paid, ...(source ? [source] : []), ...before.filter((m) => actorOf(m) === "scammer")]
-        .flatMap((m) => tokensIn(m.text).filter((t) => kindOf(t) === "UPI" || (kindOf(t) === "ACC" && isSuspectAcc(m.text, t))))
+        .flatMap((m) =>
+          tokensIn(m.text).filter(
+            (t) => !own.has(t) && (kindOf(t) === "UPI" || (kindOf(t) === "ACC" && isSuspectAcc(m.text, t))),
+          ),
+        )
         .at(0);
     const ref = tokensIn(paid.text).find((t) => kindOf(t) === "UTR");
     const a = amounts[0];
@@ -132,7 +127,7 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
       : parseAmounts(r.amount, input.country === "id" ? "ID" : "IN")[0]?.value;
     if (amount) {
       const currency = r.currency === "INR" || r.currency === "IDR" ? r.currency : country;
-      const to = [r.payee, r.account].find((t) => isToken(t) && ["UPI", "ACC", "PH"].includes(kindOf(t)));
+      const to = [r.payee, r.account].find((t) => isToken(t) && !own.has(t) && ["UPI", "ACC", "PH"].includes(kindOf(t)));
       const ref = isToken(r.ref) && ["UTR", "ACC"].includes(kindOf(r.ref)) ? r.ref : undefined;
       const ids = receiptIds("amount", "currency", "time", "ref", "payee", "account");
       const same = payments.find((p) => sameAmount(p.amount, amount) && p.currency === currency);
@@ -157,7 +152,7 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
   const suspects = new Map<string, Suspect>();
   const addSuspect = (token: string, id: string) => {
     const kind = kindOf(token) as Suspect["kind"];
-    if (!["UPI", "ACC", "PH", "NAME"].includes(kind) || token === r.payer) return;
+    if (!["UPI", "ACC", "PH", "NAME"].includes(kind) || own.has(token)) return;
     const s = suspects.get(token);
     if (!s) suspects.set(token, { token, kind, sourceIds: [id] });
     else if (!s.sourceIds.includes(id) && s.sourceIds.length < 20) s.sourceIds.push(id);

@@ -44,6 +44,8 @@ export const TOKEN_SRC = String.raw`\[(?:${KINDS})-\d{1,6}\]`;
 const TOKEN_RE = new RegExp(`^${TOKEN_SRC}$`);
 
 export const MAX_CHAT_CHARS = 12_000;
+/** Model timelines are cut to this many events (the prompt asks for at most this many). */
+export const MAX_MODEL_TIMELINE = 15;
 const MAX_RECEIPT_CHARS = 200;
 
 // ---- request ----
@@ -132,6 +134,7 @@ export const GEMINI_RESPONSE_SCHEMA = {
     tactic: str("One sentence: how the scammer pressured the victim."),
     timeline: {
       type: "array",
+      description: "At most 15 key events, in time order.",
       items: {
         type: "object",
         properties: {
@@ -165,12 +168,12 @@ export const GEMINI_RESPONSE_SCHEMA = {
       items: {
         type: "object",
         properties: {
-          token: str("A token from the data, e.g. [UPI-1]."),
-          kind: { type: "string", enum: [...SUSPECT_KINDS] },
+          // no "kind": the server derives it from the token prefix
+          token: str("A UPI, ACC, PH or NAME token from the data, e.g. [UPI-1]."),
           sourceIds: sourceIdsJson,
         },
-        required: ["token", "kind", "sourceIds"],
-        propertyOrdering: ["token", "kind", "sourceIds"],
+        required: ["token", "sourceIds"],
+        propertyOrdering: ["token", "sourceIds"],
       },
     },
     narrative: str("3-6 factual sentences in the victim's first person, using tokens for identifiers."),

@@ -51,3 +51,6 @@ next-env.d.ts
 /public/tessdata/
 /public/tesseract/
 test-results
+
+# keep the template tracked (the .env* rule above would ignore it again)
+!.env.example

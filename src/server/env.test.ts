@@ -30,7 +30,7 @@ describe("loadEnv", () => {
   it("accepts a full valid env and applies defaults", () => {
     const env = loadEnv(valid);
     expect(env.GEMINI_API_KEY).toBe("real-gemini-value");
-    expect(env.GEMINI_MODELS).toBe("gemini-3.5-flash-lite,gemini-4-hydrogen,gemini-3.1-flash-lite");
+    expect(env.GEMINI_MODELS).toBe("gemini-3.5-flash-lite,gemini-3.1-flash-lite");
     expect(env.TSA_PRIMARY).toBe("https://freetsa.org/tsr");
     expect(env.TSA_FALLBACK).toBe("http://timestamp.digicert.com");
     expect(env.GROQ_API_KEY).toBeUndefined();

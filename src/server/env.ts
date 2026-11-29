@@ -39,7 +39,7 @@ const schema = z.object({
   SUPABASE_DB_URL: required("SUPABASE_DB_URL"),
   GEMINI_API_KEY: required("GEMINI_API_KEY"),
   GROQ_API_KEY: optionalKey("GROQ_API_KEY"),
-  GEMINI_MODELS: withDefault("gemini-3.5-flash-lite,gemini-4-hydrogen,gemini-3.1-flash-lite"),
+  GEMINI_MODELS: withDefault("gemini-3.5-flash-lite,gemini-3.1-flash-lite"),
   TSA_PRIMARY: withDefault("https://freetsa.org/tsr"),
   TSA_FALLBACK: withDefault("http://timestamp.digicert.com"),
 });

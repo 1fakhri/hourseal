@@ -17,7 +17,7 @@ const good = JSON.stringify({
   tactic: "Posed as police.",
   timeline: [{ at: "2026-11-20T21:41+05:30", actor: "scammer", summary: "Claimed a parcel was seized.", sourceIds: ["m3"] }],
   payments: [{ amount: "50000", currency: "INR", toToken: UPI, sourceIds: ["m13"] }],
-  suspects: [{ token: UPI, kind: "UPI", sourceIds: ["m9"] }],
+  suspects: [{ token: UPI, sourceIds: ["m9"] }],
   narrative: `I paid ${UPI}.`,
 });
 
@@ -135,6 +135,25 @@ describe("POST /api/extract", () => {
     expect((await POST(post({ ...valid, receipt: { payee: "rbi.safecustody@oksbi" } }))).status).toBe(400);
     expect((await POST(post({ ...valid, receipt: { ref: "418297365012" } }))).status).toBe(400);
     expect(generate).not.toHaveBeenCalled();
+  });
+
+  it("rejects chat senders and receipt identifier fields that are not tokens", async () => {
+    const { POST, generate } = setup();
+    const rawSender = `${chat}
+m40 | 2026-11-21 09:20 +05:30 | Mumbai Cyber Cell: hello`;
+    expect((await POST(post({ ...valid, chat: rawSender }))).status).toBe(400);
+    for (const k of ["payee", "payer", "account", "ref", "payeeName"]) {
+      const res = await POST(post({ ...valid, receipt: { ...valid.receipt, [k]: "PT Verifikasi Aman" } }));
+      expect(res.status).toBe(400);
+      expect(await res.text()).not.toContain("Verifikasi");
+    }
+    // text before the first message header is not attributable to any message id
+    expect((await POST(post({ ...valid, chat: `preamble
+${chat}` }))).status).toBe(400);
+    expect(generate).not.toHaveBeenCalled();
+    // tokens, empty values and free-text fields (bank, time) are fine
+    const ok = await POST(post({ ...valid, receipt: { payee: UPI, payer: "", payeeName: "[NAME-9]", bank: "HDFC Bank", time: "2026-11-20T22:04:00+05:30" } }));
+    expect(ok.status).toBe(200);
   });
 
   it("strips lone surrogates before the provider call", async () => {

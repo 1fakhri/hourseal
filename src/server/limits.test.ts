@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RateLimiterMemory } from "rate-limiter-flexible";
-import { createGuard, LIMITS, SLOW_DOWN_MESSAGE } from "./limits";
+import { createGuard, ipBucket, LIMITS, SLOW_DOWN_MESSAGE } from "./limits";
 
 const memory = () => createGuard((o) => new RateLimiterMemory(o));
 const ok = async () => "ran";
@@ -76,6 +76,27 @@ describe("guarded", () => {
     );
     await guarded("sess", "203.0.113.7", "extract", ok);
     expect(seen.join(" ")).not.toContain("203.0.113.7");
+  });
+
+  it("keys IPv6 by its /64 prefix, so rotating addresses inside one /64 shares a budget", async () => {
+    const guarded = memory();
+    for (let i = 0; i < 60; i++) {
+      const ip = `2001:db8:abcd:12:${(i + 1).toString(16)}::${(i * 7 + 3).toString(16)}`;
+      expect(await guarded(`s${i}`, ip, "extract", ok)).toEqual({ result: "ran" });
+    }
+    expect(await guarded("fresh", "2001:db8:abcd:12:ffff:ffff:ffff:ffff", "extract", ok)).toEqual({ error: "SLOW_DOWN" });
+    // another /64 is a different bucket
+    expect(await guarded("fresh2", "2001:db8:abcd:13::1", "extract", ok)).toEqual({ result: "ran" });
+  });
+
+  it("ipBucket: IPv4 as-is, IPv6 /64 in canonical form, IPv4-mapped IPv6 as IPv4", () => {
+    expect(ipBucket("203.0.113.7")).toBe("203.0.113.7");
+    expect(ipBucket("2001:DB8:0:1::5")).toBe("2001:db8:0:1::/64");
+    expect(ipBucket("2001:db8:0000:0001:aaaa:bbbb:cccc:dddd")).toBe("2001:db8:0:1::/64");
+    expect(ipBucket("::1")).toBe("0:0:0:0::/64");
+    expect(ipBucket("fe80::1%eth0")).toBe("fe80:0:0:0::/64");
+    expect(ipBucket("::ffff:198.51.100.4")).toBe("198.51.100.4");
+    expect(ipBucket("unknown")).toBe("unknown");
   });
 
   it("uses one generic message", () => {

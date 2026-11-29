@@ -6,6 +6,10 @@ import { geminiProviders, parseModelList } from "@/lib/ai/gemini";
 import { groqProvider } from "@/lib/ai/groq";
 import type { Provider } from "@/lib/ai/extract";
 
+// Two hedged models (10 s each, the second may start at 6 s), then rules: well under 30 s. Vercel
+// Hobby with Fluid compute allows up to 300 s.
+export const maxDuration = 30;
+
 let providers: Provider[] | undefined;
 
 export const POST = createExtractHandler({

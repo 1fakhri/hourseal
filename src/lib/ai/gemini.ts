@@ -1,6 +1,6 @@
 // Gemini providers (one per model in GEMINI_MODELS, tried in order) with structured JSON output.
 // The SDK's own retries are off: a 429 or 503 should move on to the next model, not wait.
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import type { Provider } from "./extract";
 import { GEMINI_RESPONSE_SCHEMA } from "./schema";
 
@@ -26,6 +26,9 @@ export function geminiProviders(apiKey: string, models: string[], client?: Pick<
           responseJsonSchema: GEMINI_RESPONSE_SCHEMA,
           temperature: 0.1,
           maxOutputTokens: 8192,
+          // Minimum thinking: extraction needs none, and it costs latency. Both default models accept
+          // MINIMAL (checked live 2026-11-29); gemini-3.5-flash-lite rejects thinkingBudget: 0.
+          thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
           abortSignal: signal,
           httpOptions,
         },

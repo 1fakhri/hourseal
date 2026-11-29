@@ -1,11 +1,13 @@
 // POST /api/extract: tokenized chat + receipt fields in, structured extraction out.
 // Order: session (401) -> reserve limiter points (429) -> capped body read (413) -> parse and
-// validate (400) -> raw-identifier guard on every string (400) -> ownership (403) -> providers.
+// validate (400) -> raw-identifier guard on every string (400) -> senders and receipt identifier
+// fields must be tokens (400) -> ownership (403) -> providers.
 // Refusals before the provider call are refunded; once a provider ran, the attempt counts.
 // Responses never echo the input; logs carry only status, provider, model and latency.
 import { assertNoRawIdentifiers } from "@/lib/privacy/tokenize";
 import { runExtraction, type AttemptLog, type Provider } from "@/lib/ai/extract";
-import { ExtractionRequest, RECEIPT_KEYS, type ExtractionInput } from "@/lib/ai/schema";
+import { parseChatLines } from "@/lib/ai/prompt";
+import { ExtractionRequest, RECEIPT_KEYS, TOKEN_SRC, type ExtractionInput } from "@/lib/ai/schema";
 import { clientIp } from "./clientIp";
 import { SLOW_DOWN_MESSAGE, type Guarded } from "./limits";
 import { BodyTooLargeError, MAX_BODY_BYTES, readBodyCapped } from "./readBody";
@@ -43,6 +45,25 @@ function guardText(s: string): string {
   return wf;
 }
 
+const TOKEN_RE = new RegExp(`^${TOKEN_SRC}$`);
+const IDENTIFIER_FIELDS = ["payee", "payer", "account", "ref", "payeeName"] as const;
+const HEADER_START = /^m\d{1,6} \| /;
+
+/**
+ * Structured fields must hold tokens, not free text the tokenizer may have missed: every chat
+ * sender is a token, the chat starts with a message header (no text outside a message id), and
+ * the receipt's identifier fields are a token or empty.
+ */
+function structuredFieldsAreTokens(input: ExtractionInput): boolean {
+  if (input.chat.trim() !== "") {
+    if (!HEADER_START.test(input.chat)) return false;
+    for (const l of parseChatLines(input.chat)) if (!l.system && !TOKEN_RE.test(l.sender)) return false;
+  }
+  return IDENTIFIER_FIELDS.every((k) => {
+    const v = input.receipt[k]?.trim();
+    return !v || TOKEN_RE.test(v);
+  });
+}
 export function createExtractHandler(deps: ExtractDeps) {
   const log = deps.log ?? defaultLog;
 
@@ -99,6 +120,7 @@ export function createExtractHandler(deps: ExtractDeps) {
         } catch {
           return refuse(400);
         }
+        if (!structuredFieldsAreTokens(input)) return refuse(400);
 
         let owned: { country: "in" | "id" | null } | null;
         try {
