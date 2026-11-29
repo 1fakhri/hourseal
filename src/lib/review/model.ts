@@ -381,7 +381,7 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
           f.source = { kind: "receipt", fileId: r0.fileId, ...(bbox ? { bbox } : {}) };
         }
         tokens.set(f.id, s.token);
-        if ((s.needsReview || labelledNotAccount(s, map, messages)) && !state.kept.includes(s.token)) needsReview.add(f.id);
+        if ((s.needsReview || s.caseLike || labelledNotAccount(s, map, messages)) && !state.kept.includes(s.token)) needsReview.add(f.id);
       }
     } else if (f.key === "payment.ref" && f.source.kind !== "receipt" && f.payIdx !== undefined) {
       const t = x.payments[f.payIdx]?.refToken;

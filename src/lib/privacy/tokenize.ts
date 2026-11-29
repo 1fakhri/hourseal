@@ -8,6 +8,7 @@ export type TokenMap = Map<string, { kind: Kind; value: string }>;
 export type Span = { kind: Kind; token: string; start: number; end: number; raw: string };
 
 const DIGIT_KINDS = new Set<Kind>(["ACC", "UTR", "PH", "NIK", "OTP", "CASE"]);
+const MONEY_KINDS = new Set<Kind>(["ACC", "UTR", "PH"]);
 const ESC = "\u200B";
 // Group 1 is set for a literal token-shaped string that tokenize() escaped (zero-width space before "]"). Any
 // counter length, so an escaped literal with a long counter is restored too; only map entries are replaced.
@@ -56,6 +57,9 @@ export function tokenize(
   for (const d of detect(text, { names: opts.names, extra: opts.extra })) {
     const key = keyOf(d.kind, d.raw);
     let token = index.get(key);
+    // money-destination kinds win over a case number: digits first seen as "case no …" and now used as an account
+    // (a receipt tokenized after the chat) get their own account token, so they can still be a suspect
+    if (token && MONEY_KINDS.has(d.kind) && map.get(token)?.kind === "CASE") token = undefined;
     if (!token) {
       const n = (counters.get(d.kind) ?? 0) + 1;
       if (n > MAX_TOKEN_COUNTER) throw new Error("Too many identifiers to tokenize");

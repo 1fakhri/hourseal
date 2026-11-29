@@ -27,7 +27,7 @@ import {
   type ExtractionInput,
 } from "./schema";
 
-export type RefContext = { tokens: Set<string>; sourceIds: Set<string>; exclude: Set<string>; review: Set<string> };
+export type RefContext = { tokens: Set<string>; sourceIds: Set<string>; exclude: Set<string>; review: Set<string>; caseLike?: Set<string> };
 
 const TOKEN_G = new RegExp(TOKEN_SRC, "g");
 const TOKEN_RE = new RegExp(`^${TOKEN_SRC}$`);
@@ -49,8 +49,8 @@ export function referenceContext(input: ExtractionInput): RefContext {
       sourceIds.add(`receipt.${k}`);
     }
   }
-  const { exclude, review } = suspectPolicy(lines, input);
-  return { tokens, sourceIds, exclude, review };
+  const { exclude, review, caseLike } = suspectPolicy(lines, input);
+  return { tokens, sourceIds, exclude, review, caseLike };
 }
 
 function strings(v: unknown, out: string[] = []): string[] {
@@ -166,7 +166,8 @@ function salvageSuspects(raw: unknown[], ctx: RefContext): Suspect[] {
         token: p.data.token,
         kind: kind as Suspect["kind"],
         sourceIds: p.data.sourceIds,
-        ...(ctx.review.has(p.data.token) ? { needsReview: true as const } : {}),
+        ...(ctx.review.has(p.data.token) || kind === "CASE" ? { needsReview: true as const } : {}),
+        ...(kind === "CASE" || ctx.caseLike?.has(p.data.token) ? { caseLike: true as const } : {}),
       });
     if (byToken.size >= 30) break;
   }

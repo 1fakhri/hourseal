@@ -83,6 +83,8 @@ const LABELS: Record<FieldKey, string> = {
 };
 /** AI-written text that goes into the letters: read (confirmed) or edited by the user first. */
 export const AI_TEXT = new Set<FieldKey>(["scam.narrative", "scam.timeline"]);
+/** A suspect that looks like a police case or FIR number: listed, but the user decides. */
+export const CASE_LIKE_REASON = "This looks like a case number, not a bank account. Remove it?";
 export const READ_REASON = "Read this before it goes in your report. Change anything that isn't right.";
 
 /**
@@ -311,7 +313,7 @@ export function buildReviewFields(
     const key: FieldKey =
       s.kind === "UPI"
         ? "suspect.upi"
-        : s.kind === "ACC"
+        : s.kind === "ACC" || s.kind === "CASE"
           ? "suspect.account"
           : s.kind === "PH"
             ? "suspect.phone"
@@ -338,7 +340,9 @@ export function buildReviewFields(
         }
       }
     }
-    if (s.needsReview) {
+    if (s.caseLike || s.kind === "CASE") {
+      check = { status: "needs-check", reason: CASE_LIKE_REASON };
+    } else if (s.needsReview) {
       check = worse(check, { status: "needs-check", reason: "The AI was not sure about this one. Check it against the chat." });
     }
     const payIdxs = x.payments.flatMap((p, i) => (p.toToken === s.token ? [i] : []));

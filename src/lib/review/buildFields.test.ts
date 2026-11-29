@@ -274,3 +274,14 @@ describe("buildReviewFields", () => {
     });
   });
 });
+
+describe("case numbers the model listed (F3)", () => {
+  it("are shown as an account for the user to decide, with the plain case-number note", () => {
+    const m: TokenMap = new Map([...map, ["[CASE-1]", { kind: "CASE", value: "2026/11842" }]]);
+    const x = base({ suspects: [{ token: "[CASE-1]", kind: "CASE", sourceIds: ["m5"], needsReview: true, caseLike: true }] });
+    const acc = get(buildReviewFields(x, receipt(), m, opts), "suspect.account");
+    expect(acc.value).toBe("2026/11842");
+    expect(acc.status).toBe("needs-check");
+    expect(acc.reason).toBe("This looks like a case number, not a bank account. Remove it?");
+  });
+});

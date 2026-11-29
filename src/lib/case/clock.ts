@@ -1,5 +1,6 @@
 import { fmt, t } from "@/i18n";
 import { wallToUtc, zoneOffsetMs } from "@/lib/checks/crossChecks";
+import { formatClock, formatDayTime } from "./format";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -90,15 +91,7 @@ export function isValidTimeZone(tz: string): boolean {
   }
 }
 
-/** "9:41 PM" (or "Sun 29 Nov, 9:41 PM" when `withDay`) in the case's zone. */
+/** "9:41 PM" (or "Sun 29 Nov, 9:41 PM" when `withDay`) in the case's zone (the one format: lib/case/format). */
 export function formatCaseTime(iso: string, tz: string, withDay = false): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone: tz,
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-    ...(withDay ? { weekday: "short", day: "numeric", month: "short" } : {}),
-  })
-    .format(new Date(iso))
-    .replace(/\b(am|pm)\b/, (s) => s.toUpperCase());
+  return withDay ? formatDayTime(iso, tz) : formatClock(iso, tz);
 }

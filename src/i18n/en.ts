@@ -601,15 +601,15 @@ export const en = {
   },
 
   due: {
-    portal: "Register on the portal within {hours} h: {left}",
-    portalOver: "Register on the portal within {hours} h: time's up, do it now",
-    bank: "Bank letter due in {days} working days: by {day}",
-    bankOver: "Bank letter was due by {day}: send it now",
-    iasc: "Report to IASC within the hour: {left}",
-    iascOver: "Report to IASC within the hour: the hour has passed, report now anyway",
-    hoursLeft: "{n} h left",
-    minLeft: "{n} min left",
-    timesUp: "time's up",
+    portal: "Register on the portal by {when}",
+    portalPending: "Register on the portal within {hours} hours of your 1930 call",
+    portalFrom: "The {hours} hours count from your call at {time}.",
+    portalOver: "Register on the portal now: the {hours} hours have passed",
+    bank: "Send the letter to your bank by {when}",
+    bankFrom: "{days} working days from your payment. Weekends and public holidays don't count.",
+    bankOver: "The bank letter was due by {day}: send it now",
+    iasc: "Report to IASC by {when}",
+    iascOver: "The first hour has passed. Report to IASC now anyway: it still helps.",
   },
 } as const;
 

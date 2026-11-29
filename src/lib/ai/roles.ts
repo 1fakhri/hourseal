@@ -83,7 +83,7 @@ function claimedAsMine(text: string): string[] {
 /**
  * ACC tokens the chat only ever introduces as a case, FIR, complaint or acknowledgement number ("FIR No. MCC/[ACC-7]"):
  * the detector names these CASE, but a token from an older tokenization (or a missed keyword form) may still be ACC.
- * Never a suspect account, whatever the model says.
+ * Kept for the user to decide (review, with a "looks like a case number" note), never dropped and never a plain suspect.
  */
 export function caseNumberTokens(lines: ChatLine[]): Set<string> {
   const seen = new Map<string, boolean>();
@@ -98,7 +98,7 @@ export function caseNumberTokens(lines: ChatLine[]): Set<string> {
   return new Set([...seen].filter(([, c]) => c).map(([t]) => t));
 }
 
-export type SuspectPolicy = { victim: string | undefined; exclude: Set<string>; review: Set<string> };
+export type SuspectPolicy = { victim: string | undefined; exclude: Set<string>; review: Set<string>; caseLike: Set<string> };
 
 export function suspectPolicy(lines: ChatLine[], input: Pick<ExtractionInput, "receipt" | "victimSender">): SuspectPolicy {
   const victim = identifyVictim(lines, input.victimSender);
@@ -106,7 +106,6 @@ export function suspectPolicy(lines: ChatLine[], input: Pick<ExtractionInput, "r
   // the payer side of the receipt is the victim's own: never a suspect
   const exclude = new Set<string>([input.receipt.payer, input.receipt.payerName, input.receipt.payerAccount].flatMap((v) => tokensIn(v ?? "")));
   if (input.victimSender) exclude.add(input.victimSender);
-  for (const t of caseNumberTokens(lines)) exclude.add(t);
 
   const review = new Set<string>();
   const seen = new Set<string>();
@@ -124,5 +123,10 @@ export function suspectPolicy(lines: ChatLine[], input: Pick<ExtractionInput, "r
   for (const t of exclude) review.delete(t);
   // the receipt confirms where the money went: a payee-side token needs no extra review
   for (const k of ["payee", "account", "payeeName"] as const) for (const t of tokensIn(input.receipt[k] ?? "")) review.delete(t);
-  return { victim, exclude, review };
+  // a case or FIR number (a CASE token, or an ACC token only ever introduced as one) is never dropped: the scammer
+  // writes the chat, so the user decides, with a plain note
+  const caseLike = caseNumberTokens(lines);
+  for (const m of lines) for (const t of tokensIn(m.text)) if (kindOf(t) === "CASE") caseLike.add(t);
+  for (const t of caseLike) if (!exclude.has(t)) review.add(t);
+  return { victim, exclude, review, caseLike };
 }
