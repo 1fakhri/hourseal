@@ -42,7 +42,7 @@ const sourceRef = (f: ReviewField, ctx: BeatCtx): SourceRef => ({ id: f.id, labe
 export function BeatSteps({ steps, open }: { steps: Beats["steps"]; open: BeatId | null }) {
   const done = steps.filter((s) => s.done).length;
   return (
-    <nav aria-label={r.stepsLabel} className="flex flex-col gap-2">
+    <nav aria-label={r.stepsLabel} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
       <ol className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-x-2">
         {steps.map((s, i) => {
           const st = s.done ? "done" : s.id === open ? "current" : "upcoming";
@@ -85,6 +85,7 @@ export function BeatShell({
   aside,
   state,
   summary,
+  keepSummary = true,
   onOpen,
   tone = "neutral",
   children,
@@ -95,6 +96,8 @@ export function BeatShell({
   aside?: ReactNode;
   state: ShellState;
   summary?: ReactNode;
+  /** phones: the summary line stays under a folded beat (else only the title and Change show while another beat is open) */
+  keepSummary?: boolean;
   onOpen: () => void;
   tone?: "neutral" | "hero";
   children: ReactNode;
@@ -108,7 +111,7 @@ export function BeatShell({
       data-state={state}
       className={cn(
         "gh-fill scroll-mt-28 rounded-panel border bg-surface",
-        state === "open" ? (tone === "hero" ? "border-mismatch/35 p-4 md:p-6" : "border-line p-4 md:p-6") : "border-line px-4 py-3 md:px-6",
+        state === "open" ? (tone === "hero" ? "border-mismatch/35 p-4 md:p-6" : "border-line p-4 md:p-6") : "border-line px-4 py-2.5 md:px-6",
       )}
     >
       <div className={cn("flex items-center justify-between gap-3", state === "open" && "mb-4")}>
@@ -140,7 +143,7 @@ export function BeatShell({
           </Button>
         )}
       </div>
-      {state === "done" && summary && <div className="mt-1 pb-1 sm:pl-11 md:hidden">{summary}</div>}
+      {state === "done" && summary && <div className={cn("mt-1 pb-1 sm:pl-11 md:hidden", !keepSummary && "hidden")}>{summary}</div>}
       {state === "open" && children}
     </section>
   );
@@ -541,12 +544,12 @@ export function SuspectsBody({
           ) : (
             // the rows nobody was unsure about: a short read-only list behind one answer
             <div className="overflow-hidden rounded-panel border border-line bg-surface">
-              <ul className="flex flex-col divide-y divide-line">
+              <ul className="grid md:grid-cols-2">
                 {rest.map((row) => (
                   <CompactLine key={row.key} row={row} ctx={ctx} />
                 ))}
               </ul>
-              <div className="flex flex-col gap-2 border-t border-line bg-subtle/40 p-3 sm:flex-row sm:items-center md:px-4">
+              <div className="-mt-px flex flex-col gap-2 border-t border-line bg-subtle/40 p-3 sm:flex-row sm:items-center md:px-4">
                 {restOpen > 0 ? (
                   <Button variant="secondary" size="lg" className="w-full border-accent-ink/40 sm:w-auto" onClick={onConfirmRest}>
                     <CheckCircle size={20} aria-hidden="true" />
@@ -572,17 +575,16 @@ function CompactLine({ row, ctx }: { row: SuspectRow; ctx: BeatCtx }) {
   const f = row.field;
   const not = row.choice === "not";
   return (
-    <li data-suspect={row.key} data-choice={row.choice ?? "none"} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-4 py-2">
-      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
+    <li data-suspect={row.key} data-choice={row.choice ?? "none"} className="flex min-w-0 flex-col border-b border-line px-4 py-2 md:odd:border-r">
+      <span className="flex items-center justify-between gap-2">
         <span className={cn("min-w-0 text-[17px] font-semibold leading-7", not ? "text-ink-secondary line-through decoration-1" : "text-ink", MONO.has(f.key) && (f.value.includes("@") ? "font-mono tabular-nums [overflow-wrap:anywhere]" : "mono"))}>
           {displayValue(f, ctx.country, ctx.tz)}
         </span>
-        <span className="text-small text-ink-secondary">{labelOf(f, ctx.country)}</span>
+        {row.choice === "scammer" && <Check size={16} weight="bold" aria-label={r.suspects.scammer} className="shrink-0 text-ok" />}
       </span>
-      <span className="flex items-center gap-1.5 text-caption text-ink-secondary">
-        {seenText(f, ctx)}
-        {row.choice === "scammer" && <Check size={16} weight="bold" aria-label={r.suspects.scammer} className="text-ok" />}
-        {not && <span className="font-medium text-ink-secondary">· {r.suspects.not}</span>}
+      <span className="text-caption text-ink-secondary">
+        {labelOf(f, ctx.country)} · {seenText(f, ctx)}
+        {not && <span className="font-medium"> · {r.suspects.not}</span>}
       </span>
     </li>
   );
@@ -640,11 +642,11 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
         </div>
         <div className="flex items-center gap-1">
           <div className="hidden shrink-0 md:flex">
-            <Button variant="ghost" className="px-3" aria-label={fmt(r.seeSourceLabel, { label: labelOf(f, ctx.country) })} onClick={() => ctx.see(sourceRef(f, ctx))}>
-              {r.seeSource}
-            </Button>
+            <IconAction label={fmt(r.seeSourceLabel, { label: labelOf(f, ctx.country) })} onClick={() => ctx.see(sourceRef(f, ctx))}>
+              <Eye size={20} aria-hidden="true" />
+            </IconAction>
             {!not && !fixing && (
-              <IconAction label={fmt(r.numbers.fixLabel, { label: labelOf(f, ctx.country) })} text={r.numbers.fix} onClick={() => setFixing(true)}>
+              <IconAction label={fmt(r.numbers.fixLabel, { label: labelOf(f, ctx.country) })} onClick={() => setFixing(true)}>
                 <PencilSimple size={20} aria-hidden="true" />
               </IconAction>
             )}

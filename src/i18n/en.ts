@@ -459,7 +459,7 @@ export const en = {
     },
     suspects: {
       title: "Who did you pay?",
-      lead: "The scammer's details from your chat. Only the ones you mark as the scammer's go in your report.",
+      lead: "Only the details you mark as the scammer's go in your report.",
       checkTitle: "Check these first",
       restTitle: "Found in your chat",
       check: "Check this",

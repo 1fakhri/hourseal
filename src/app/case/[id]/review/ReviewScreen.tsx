@@ -142,7 +142,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   const no = beats.suspects.filter((s) => s.choice === "not").length;
 
   return (
-    <div className="flex flex-col gap-5 pb-4 md:gap-6">
+    <div className="flex flex-col gap-4 pb-4 md:gap-5">
       {stale && (
         <Notice
           tone="check"
@@ -202,6 +202,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           title={beats.allFromReceipt ? r.numbers.title : r.numbers.titleMixed}
           state={stateOf("numbers")}
           onOpen={() => setManual("numbers")}
+          keepSummary={!open}
           summary={<DoneLine>{fmt(r.numbers.summary, { n: beats.numbers.filter((x) => x.field.value.trim()).length })}</DoneLine>}
         >
           <NumbersBody
@@ -227,6 +228,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           title={r.suspects.title}
           state={stateOf("suspects")}
           onOpen={() => setManual("suspects")}
+          keepSummary={!open}
           summary={<DoneLine>{no ? fmt(r.suspects.summary, { yes, no }) : fmt(r.suspects.summaryAll, { yes })}</DoneLine>}
         >
           <SuspectsBody rows={beats.suspects} ctx={ctx} onChoose={(row, choice) => act(chooseSuspect(state, row, choice))} onConfirmRest={() => act(confirmSuggested(state, beats))} />

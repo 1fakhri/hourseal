@@ -82,6 +82,9 @@ test("India demo: every Check state and the report's story card", async ({ page 
     await expect(page.locator(`[data-suspect="${key}"]`)).not.toHaveAttribute("data-choice", "none");
   }
   await shot(page, "suspects-answered");
+  await beat(page, "suspects").getByRole("button", { name: "Change one" }).click();
+  await shot(page, "suspects-change-one");
+  await beat(page, "suspects").getByRole("button", { name: "Done" }).click();
   await beat(page, "suspects").getByRole("button", { name: "Yes, these are the scammer's" }).click();
   await expect(page.getByRole("button", { name: "Everything's right: make my report" })).toBeEnabled();
   await shot(page, "all-done");
@@ -138,4 +141,59 @@ test("India demo: the rules fallback (AI unavailable)", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(400);
   await card.screenshot({ path: `${OUT}/f4-report-rules-story-390.png` });
+  // the story is never required: leave it out, and sealing is open
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByRole("button", { name: "Seal my evidence pack" })).toBeEnabled();
+  await card.getByRole("button", { name: "Leave the story out for now" }).click();
+  const read = card.getByRole("button", { name: "I've read the chronology" });
+  if (await read.count()) await read.click();
+  await expect(card.getByText("Needs you")).toHaveCount(0);
+  await card.screenshot({ path: `${OUT}/f4-report-rules-leftout-1440.png` });
+  await expect(page.getByRole("button", { name: "Copy letter" })).toBeEnabled();
+  const letter = (await page.getByRole("region", { name: /Complaint letter/ }).textContent()) ?? "";
+  expect(letter).not.toContain("What happened:");
+});
+
+test("India demo: two mismatches, one at a time (1 of 2)", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const id = await startDemo(page, "India");
+  await demoFilesReady(page, 2);
+  // staged: the AI dates the payment 45 minutes after the receipt's time, so the time disagrees too
+  await page.route("**/api/extract", async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    for (const p of body.payments as Array<{ at?: string }>) p.at = new Date(Date.now() + 45 * 60_000).toISOString();
+    await route.fulfill({ response: res, json: body });
+  });
+  await extract(page, id);
+  await page.unroute("**/api/extract");
+  await expect(beat(page, "mismatch").getByText("1 of 2")).toBeVisible();
+  await shot(page, "mismatch-multi");
+  await beat(page, "mismatch").getByRole("button", { name: /^Use .+ \(receipt\)$/ }).click();
+  await expect(beat(page, "mismatch").getByText("2 of 2")).toBeVisible();
+  await shot(page, "mismatch-multi-2");
+});
+
+test.describe("Indonesia", () => {
+  test.use({ timezoneId: "Asia/Jakarta" });
+  test("Indonesia demo: every Check state", async ({ page }) => {
+    test.setTimeout(300_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const id = await startDemo(page, "Indonesia");
+    await demoFilesReady(page, 3);
+    await extract(page, id);
+    while (await page.locator("[data-mismatch]").count()) {
+      const n = await page.locator("[data-mismatch]").count();
+      await shot(page, `id-mismatch-${n}`);
+      await beat(page, "mismatch").getByRole("button", { name: /^Use .+ \(receipt\)$/ }).click();
+      await expect(page.locator("[data-mismatch]")).toHaveCount(n - 1);
+    }
+    await shot(page, "id-numbers");
+    await beat(page, "numbers").getByRole("button", { name: /^Yes, these (?:match my receipt|are right)$/ }).click();
+    await expect(beat(page, "suspects")).toHaveAttribute("data-state", "open");
+    await shot(page, "id-suspects");
+    await answerCheck(page);
+    await shot(page, "id-all-done");
+  });
 });

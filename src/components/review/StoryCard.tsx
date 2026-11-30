@@ -110,7 +110,7 @@ export function StoryCard({
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             {needs && (!writeStory || timelinePending) && (
               <Button variant="secondary" size="lg" className="w-full border-accent-ink/40 sm:w-auto" onClick={onRead}>
-                {writeStory ? s.readChronology : s.read}
+                {writeStory || story?.confirmed ? s.readChronology : s.read}
               </Button>
             )}
             {/* the story is never required: the letters can go without it */}
