@@ -477,6 +477,8 @@ export const en = {
     },
     beat: { change: "Change", next: "Next" },
     transfer: "Transfer {n}",
+    paidTo: "Who you paid, from your receipts",
+    refId: "Reference number (Nomor referensi)",
     seeSource: "See source",
     seeSourceLabel: "See source for {label}",
     close: "Close",

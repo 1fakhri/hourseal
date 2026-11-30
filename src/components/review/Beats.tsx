@@ -33,7 +33,10 @@ export type BeatCtx = {
   edit: (f: ReviewField, raw: string) => string | null;
 };
 
-const sourceRef = (f: ReviewField, ctx: BeatCtx): SourceRef => ({ id: f.id, label: f.label, source: f.source, value: f.value, display: displayValue(f, ctx.country, ctx.tz) });
+/** A field's label in the case's country's terms (Indonesia has no UTR). */
+export const labelOf = (f: Pick<ReviewField, "key" | "label">, country: CountryCode) => (country === "id" && f.key === "payment.ref" ? r.refId : f.label);
+
+const sourceRef = (f: ReviewField, ctx: BeatCtx): SourceRef => ({ id: f.id, label: labelOf(f, ctx.country), source: f.source, value: f.value, display: displayValue(f, ctx.country, ctx.tz) });
 
 /** The step indicator inside Check: "1 Mismatch · 2 Numbers · 3 Who you paid" (not interactive). */
 export function BeatSteps({ steps, open }: { steps: Beats["steps"]; open: BeatId | null }) {
@@ -345,7 +348,7 @@ export function NumbersBody({
   const groups: Array<{ title?: string; rows: NumberRow[] }> = [];
   if (pays.length > 1) {
     pays.forEach((p, i) => groups.push({ title: fmt(r.transfer, { n: i + 1 }), rows: rows.filter((x) => x.field.payIdx === p) }));
-    groups.push({ rows: rows.filter((x) => x.field.payIdx === undefined) });
+    groups.push({ title: r.paidTo, rows: rows.filter((x) => x.field.payIdx === undefined) });
   } else groups.push({ rows });
   const sel = rows.find((x) => x.field.id === selected) ?? rows.find((x) => x.field.source.kind === "receipt");
   const selSrc = sel?.field.source.kind === "receipt" ? sel.field.source : undefined;
@@ -381,7 +384,7 @@ export function NumbersBody({
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex min-w-0 flex-col">
                             <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-ink-secondary">
-                              {f.label}
+                              {labelOf(f, ctx.country)}
                               {!empty && (confirmed || row.edited || row.filled || !allFromReceipt) && originChip(row, confirmed)}
                             </span>
                             {!empty && (
@@ -393,16 +396,16 @@ export function NumbersBody({
                           {!empty && fixing !== f.id && (
                             <div className="-mr-3 flex shrink-0 sm:-mr-2">
                               <span className="hidden lg:contents">
-                                <Button variant="ghost" className="px-3" aria-pressed={sel?.field.id === f.id} aria-label={fmt(r.seeSourceLabel, { label: f.label })} onClick={() => onSelect(f.id)}>
+                                <Button variant="ghost" className="px-3" aria-pressed={sel?.field.id === f.id} aria-label={fmt(r.seeSourceLabel, { label: labelOf(f, ctx.country) })} onClick={() => onSelect(f.id)}>
                                   {r.seeSource}
                                 </Button>
                               </span>
                               <span className="contents lg:hidden">
-                                <IconAction label={fmt(r.seeSourceLabel, { label: f.label })} onClick={() => ctx.see(sourceRef(f, ctx))}>
+                                <IconAction label={fmt(r.seeSourceLabel, { label: labelOf(f, ctx.country) })} onClick={() => ctx.see(sourceRef(f, ctx))}>
                                   <Eye size={20} aria-hidden="true" />
                                 </IconAction>
                               </span>
-                              <IconAction label={fmt(r.numbers.fixLabel, { label: f.label })} text={r.numbers.fix} onClick={() => setFixing(f.id)}>
+                              <IconAction label={fmt(r.numbers.fixLabel, { label: labelOf(f, ctx.country) })} text={r.numbers.fix} onClick={() => setFixing(f.id)}>
                                 <PencilSimple size={20} aria-hidden="true" />
                               </IconAction>
                             </div>
@@ -562,7 +565,7 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
       <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-4">
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="flex flex-wrap items-center gap-x-2 text-small text-ink-secondary">
-            {f.label}
+            {labelOf(f, ctx.country)}
             <span aria-hidden="true">·</span>
             <span>{seenText(f, ctx)}</span>
           </span>
@@ -570,11 +573,11 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
             <span className={cn("min-w-0 text-[17px] font-semibold leading-7", not ? "text-ink-secondary line-through decoration-1" : "text-ink", MONO.has(f.key) && (f.value.includes("@") ? "font-mono tabular-nums [overflow-wrap:anywhere]" : "mono"))}>{value}</span>
             {/* phone: the two quiet actions as icons beside the value (48 px each) */}
             <span className="-mr-3 flex shrink-0 md:hidden">
-              <IconAction label={fmt(r.seeSourceLabel, { label: f.label })} onClick={() => ctx.see(sourceRef(f, ctx))}>
+              <IconAction label={fmt(r.seeSourceLabel, { label: labelOf(f, ctx.country) })} onClick={() => ctx.see(sourceRef(f, ctx))}>
                 <Eye size={20} aria-hidden="true" />
               </IconAction>
               {!not && !fixing && (
-                <IconAction label={fmt(r.numbers.fixLabel, { label: f.label })} onClick={() => setFixing(true)}>
+                <IconAction label={fmt(r.numbers.fixLabel, { label: labelOf(f, ctx.country) })} onClick={() => setFixing(true)}>
                   <PencilSimple size={20} aria-hidden="true" />
                 </IconAction>
               )}
@@ -590,11 +593,11 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
         </div>
         <div className="flex items-center gap-1">
           <div className="hidden shrink-0 md:flex">
-            <Button variant="ghost" className="px-3" aria-label={fmt(r.seeSourceLabel, { label: f.label })} onClick={() => ctx.see(sourceRef(f, ctx))}>
+            <Button variant="ghost" className="px-3" aria-label={fmt(r.seeSourceLabel, { label: labelOf(f, ctx.country) })} onClick={() => ctx.see(sourceRef(f, ctx))}>
               {r.seeSource}
             </Button>
             {!not && !fixing && (
-              <IconAction label={fmt(r.numbers.fixLabel, { label: f.label })} text={r.numbers.fix} onClick={() => setFixing(true)}>
+              <IconAction label={fmt(r.numbers.fixLabel, { label: labelOf(f, ctx.country) })} text={r.numbers.fix} onClick={() => setFixing(true)}>
                 <PencilSimple size={20} aria-hidden="true" />
               </IconAction>
             )}
