@@ -228,5 +228,6 @@ describe("fuzz (p2 alphabet, seeded): guard(tokenize(x)) never throws", () => {
       expect(() => assertNoRawIdentifiers(r.text), JSON.stringify(s)).not.toThrow();
       expect(detokenize(r.text, r.map)).toBe(s);
     }
-  });
+    // about 1.3 s alone; a full parallel run can take it past vitest's 5 s default, so it gets its own budget
+  }, 30_000);
 });

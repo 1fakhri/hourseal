@@ -5,12 +5,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { assertNoRawIdentifiers } from "../src/lib/privacy/detect";
-import { hasSupabaseEnv } from "./helpers/cases";
+import { hasSupabaseEnv, ownSession } from "./helpers/cases";
 import { contrastFailures } from "./helpers/contrast";
-import { addEvidence, checkAiSees, cleanupCoreCases, confirmAll, demo, extract, seal, startFromLanding } from "./helpers/coreLoop";
+import { addEvidence, answerCheck, checkAiSees, cleanupCoreCases, confirmAll, demo, extract, readStory, seal, startFromLanding } from "./helpers/coreLoop";
 
 test.skip(!hasSupabaseEnv, "needs the dev Supabase env (.env.local)");
 test.describe.configure({ mode: "serial" });
+ownSession(); // a full run opens more cases than one session may in an hour
 test.afterAll(cleanupCoreCases);
 // each case in its own country's zone (pinned, so a test machine's zone never shifts the chat times)
 test.use({ timezoneId: "Asia/Kolkata" });
@@ -22,10 +23,28 @@ test("core loop India", async ({ page }) => {
   await checkAiSees(page, ["418297365012", "rbi.safecustody@oksbi", "50100482916375", "secure.helpdesk.mh@okaxis"]);
   await extract(page, id);
 
-  // the planted mismatch: the receipt says ₹49,999, the chat ₹50,000
-  const attention = page.getByRole("region", { name: "Needs your attention" });
-  await expect(attention.getByText("The receipt says ₹49,999; the chat says ₹50,000")).toBeVisible();
-  await confirmAll(page, id);
+  // the planted mismatch, first and open: the receipt says ₹49,999, the chat ₹50,000, side by side, two choices
+  const beat = page.locator('section[data-beat="mismatch"]');
+  await expect(beat).toHaveAttribute("data-state", "open");
+  await expect(beat.getByRole("heading", { level: 2 })).toHaveText(/doesn't match|don't match/);
+  const amount = beat.locator('[data-mismatch="amount"]');
+  await expect(amount.getByText("Your receipt says ₹49,999. In the chat, you said you sent ₹50,000.")).toBeVisible();
+  await expect(amount.getByRole("img", { name: /receipt screenshot/ })).toBeVisible(); // the receipt crop
+  await expect(amount.locator("mark")).toHaveText(/50,000/); // the chat bubble, the amount ringed
+  await expect(page.getByRole("button", { name: /Matches the screenshot/ })).toHaveCount(0);
+  await expect(amount.getByRole("button", { name: "Use ₹50,000 (chat)" })).toBeVisible();
+  await amount.getByRole("button", { name: "Use ₹49,999 (receipt)" }).click();
+  // resolved: one line, and the report will mention it
+  await expect(page.getByText("Using ₹49,999 from your receipt. The chat said ₹50,000; we'll mention it in your report.").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Everything's right: make my report" })).toBeDisabled();
+  await answerCheck(page);
+  await page.getByRole("button", { name: "Everything's right: make my report" }).click();
+  await page.waitForURL(new RegExp(`/case/${id}/report$`));
+  await expect(page.getByText("You used ₹49,999 from your receipt. The chat said ₹50,000.")).toBeVisible();
+  // the bank letter carries the story: it can't be copied until the story is read, and sealing waits too
+  await expect(page.getByRole("button", { name: "Copy letter" })).toBeDisabled();
+  await readStory(page);
+  await expect(page.getByRole("button", { name: "Copy letter" })).toBeEnabled();
 
   const card = page.getByRole("region", { name: "Say this first" });
   await expect(card).toBeVisible();
@@ -47,6 +66,7 @@ test("core loop India", async ({ page }) => {
 
 test.describe("Indonesia", () => {
   test.use({ timezoneId: "Asia/Jakarta" });
+  ownSession();
   test("core loop Indonesia", async ({ page }) => {
     test.setTimeout(300_000);
     const id = await startFromLanding(page, "Indonesia");
@@ -180,6 +200,18 @@ test("a11y: axe 0 + contrast sweep on evidence, review, report, pack at 1440 and
   await extract(page, id);
   await auditBoth(page, "review");
   await page.setViewportSize({ width: 1440, height: 900 });
+  // each beat open in turn: the numbers (with the folded mismatch line), then who you paid
+  while (await page.locator("[data-mismatch]").count()) {
+    const n = await page.locator("[data-mismatch]").count();
+    await page.locator('section[data-beat="mismatch"]').getByRole("button", { name: /\(receipt\)$/ }).click();
+    await expect(page.locator("[data-mismatch]")).toHaveCount(n - 1);
+  }
+  await auditBoth(page, "review numbers");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator('section[data-beat="numbers"]').getByRole("button", { name: /^Yes, these (?:match my receipt|are right)$/ }).click();
+  await expect(page.locator('section[data-beat="suspects"]')).toHaveAttribute("data-state", "open");
+  await auditBoth(page, "review suspects");
+  await page.setViewportSize({ width: 1440, height: 900 });
   await confirmAll(page, id);
   await auditBoth(page, "report");
   await seal(page, id);
@@ -188,6 +220,7 @@ test("a11y: axe 0 + contrast sweep on evidence, review, report, pack at 1440 and
 
 test.describe("mobile", () => {
   test.use({ viewport: { width: 390, height: 844 } });
+  ownSession();
   test("mobile 390px no horizontal scroll", async ({ page }) => {
     test.setTimeout(300_000);
     const noScroll = async (label: string) => {
@@ -211,11 +244,15 @@ test.describe("mobile", () => {
     await checkAiSees(page, []);
     await noScroll("evidence");
     await extract(page, id);
-    // mobile review: each field has its own "Show source" expander
-    const show = page.getByRole("button", { name: "Show source" }).first();
-    await show.click();
-    await expect(page.getByRole("button", { name: "Hide source" }).first()).toBeVisible();
+    // mobile review: "See source" opens the source in a sheet
     await noScroll("review");
+    await page.locator('section[data-beat="mismatch"] [data-mismatch]').first().getByRole("button", { name: /\(receipt\)$/ }).click();
+    await page.locator('section[data-beat="numbers"]').getByRole("button", { name: /^See source for/ }).first().click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet).toBeVisible();
+    await noScroll("review source sheet");
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await expect(sheet).toHaveCount(0);
     await confirmAll(page, id);
     await noScroll("report");
     await seal(page, id);

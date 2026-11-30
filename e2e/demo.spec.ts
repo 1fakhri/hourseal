@@ -2,11 +2,12 @@
 // the real /api/seal. Run with --workers=1 (extract and seal are rate limited per session).
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
-import { admin, hasSupabaseEnv, localCase } from "./helpers/cases";
+import { admin, hasSupabaseEnv, localCase, ownSession } from "./helpers/cases";
 import { cleanupCoreCases, confirmAll, demoFilesReady, extract, localFile, seal, slot, startDemo } from "./helpers/coreLoop";
 
 test.skip(!hasSupabaseEnv, "needs the dev Supabase env (.env.local)");
 test.describe.configure({ mode: "serial" });
+ownSession();
 test.afterAll(cleanupCoreCases);
 test.use({ timezoneId: "Asia/Kolkata" });
 
@@ -73,6 +74,7 @@ test("demo runs the real extraction", async ({ page }) => {
 
 test.describe("Indonesia", () => {
   test.use({ timezoneId: "Asia/Jakarta" });
+  ownSession();
   test("demo ribbon visible on every step", async ({ page }) => {
     test.setTimeout(300_000);
     const id = await startDemo(page, "Indonesia");

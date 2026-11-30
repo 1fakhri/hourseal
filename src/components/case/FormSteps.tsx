@@ -30,7 +30,23 @@ export function MonoNumbers({ text }: { text: string }) {
   );
 }
 
-export function CopyButton({ value, label, children, copiedText, className }: { value: string; label: string; children?: ReactNode; copiedText?: string; className?: string }) {
+export function CopyButton({
+  value,
+  label,
+  children,
+  copiedText,
+  className,
+  disabled,
+  describedBy,
+}: {
+  value: string;
+  label: string;
+  children?: ReactNode;
+  copiedText?: string;
+  className?: string;
+  disabled?: boolean;
+  describedBy?: string;
+}) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -38,6 +54,8 @@ export function CopyButton({ value, label, children, copiedText, className }: { 
     <button
       type="button"
       aria-label={label}
+      disabled={disabled}
+      aria-describedby={describedBy}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(value);
@@ -49,7 +67,7 @@ export function CopyButton({ value, label, children, copiedText, className }: { 
         timer.current = setTimeout(() => setCopied(false), 2000);
       }}
       className={cn(
-        "inline-flex min-h-12 shrink-0 items-center gap-2 rounded-control border border-line bg-surface px-4 text-small font-medium text-accent-ink transition-[background-color,transform] duration-150 hover:bg-accent-wash active:scale-[0.98]",
+        "inline-flex min-h-12 shrink-0 items-center gap-2 rounded-control border border-line bg-surface px-4 text-small font-medium text-accent-ink transition-[background-color,transform] duration-150 hover:bg-accent-wash active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55 disabled:active:scale-100",
         className,
       )}
     >
@@ -113,7 +131,18 @@ function FieldLine({ f }: { f: RenderedField }) {
         ) : f.missing ? (
           <span className="flex items-start gap-2 font-medium text-check">
             <Question size={20} aria-hidden="true" className="mt-[3px] shrink-0" />
-            {f.value ? <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{f.value}</span> : p.missingValue}
+            {f.value ? (
+              <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{f.value}</span>
+            ) : f.unread ? (
+              <span>
+                {p.story.unread}{" "}
+                <a href="#story" className="text-accent-ink underline underline-offset-2">
+                  {p.story.goRead}
+                </a>
+              </span>
+            ) : (
+              p.missingValue
+            )}
           </span>
         ) : f.sameAs ? (
           <span className="text-ink-secondary">{fmt(p.sameAs, { form: f.sameAs })}</span>
@@ -186,6 +215,7 @@ export function Letter({
   needs,
   file,
   lang,
+  blocked,
 }: {
   id: string;
   title: string;
@@ -194,6 +224,8 @@ export function Letter({
   needs: string[];
   file: string;
   lang: "en" | "id";
+  /** why the letter can't be copied or downloaded yet (it carries text the user has not read) */
+  blocked?: string;
 }) {
   const [pdf, setPdf] = useState<"idle" | "building" | "error">("idle");
   async function download() {
@@ -232,14 +264,23 @@ export function Letter({
       >
         {text}
       </div>
+      {blocked && (
+        <p id={`${id}-blocked`} className="flex flex-wrap items-center gap-x-2 text-small font-medium text-check">
+          {blocked}
+          <a href="#story" className="inline-flex min-h-12 items-center rounded-control px-2 text-accent-ink underline-offset-2 hover:underline">
+            {p.story.goRead}
+          </a>
+        </p>
+      )}
       <div className="flex flex-col gap-2 sm:flex-row">
-        <CopyButton value={text} label={p.letter.copy} copiedText={p.letter.copied}>
+        <CopyButton value={text} label={p.letter.copy} copiedText={p.letter.copied} disabled={!!blocked} describedBy={blocked ? `${id}-blocked` : undefined}>
           {p.letter.copy}
         </CopyButton>
         <button
           type="button"
           onClick={download}
-          disabled={pdf === "building"}
+          aria-describedby={blocked ? `${id}-blocked` : undefined}
+          disabled={pdf === "building" || !!blocked}
           aria-label={fmt(p.letter.downloadLabel, { title })}
           className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control border border-line bg-surface px-4 text-small font-medium text-accent-ink transition-colors duration-150 hover:bg-accent-wash active:scale-[0.98] disabled:opacity-60"
         >

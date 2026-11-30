@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { deadline } from "../src/lib/playbooks/deadlines";
 import { formatDayTime } from "../src/lib/case/format";
 import { wallTimeNow } from "../src/lib/case/clock";
-import { admin, awaitOpenedCase, cleanupCases, hasSupabaseEnv, localCase, openCase, shareSession } from "./helpers/cases";
+import { admin, awaitOpenedCase, cleanupCases, hasSupabaseEnv, localCase, openCase, ownSession, shareSession } from "./helpers/cases";
 import { contrastFailures } from "./helpers/contrast";
 
 test.afterAll(async () => {
@@ -30,7 +30,7 @@ test.describe("landing still", () => {
     await page.goto("/");
     const still = page.getByRole("img", { name: /Example of the check screen/ });
     await expect(still).toBeVisible();
-    await expect(still.getByText("The receipt says ₹49,999; the chat says ₹50,000")).toBeVisible();
+    await expect(still.getByText("Your receipt says ₹49,999. In the chat, you were asked for ₹50,000.")).toBeVisible(); // the Check screen's own words
     await expect(still.getByText("₹49,999.00")).toHaveCount(2); // the receipt crop and the field value
     await expect(still.getByText("₹50,000", { exact: true })).toBeVisible(); // the chat, as the other source
     await expect(still.getByText("Confirmed by you")).toBeVisible();
@@ -44,6 +44,7 @@ test.describe("landing still", () => {
 test.describe("with Supabase", () => {
   test.use({ timezoneId: "Asia/Kolkata" }); // India cases in India time (a phone elsewhere switches the zone)
   test.skip(!hasSupabaseEnv, "needs the dev Supabase env (.env.local)");
+  ownSession();
 
   test("start → open my case creates an anonymous session, a cases row and a local case, and lands on /case/[id]", async ({ page }) => {
     const id = await openCase(page, "India", "I'm helping someone", { fresh: true }); // the real sign-in path
@@ -224,6 +225,7 @@ for (const [w, h] of [
 ] as const) {
   test.describe(`a11y ${w}`, () => {
     test.use({ viewport: { width: w, height: h } });
+    ownSession();
 
     test(`a11y: axe 0 violations + contrast sweep on landing, start, my cases (empty) at ${w}`, async ({ page }) => {
       await page.goto("/");
@@ -264,6 +266,7 @@ for (const [w, h] of [
 
 test.describe("dark theme", () => {
   test.use({ viewport: { width: 390, height: 844 }, colorScheme: "dark" });
+  ownSession();
   test("a11y: axe 0 violations + contrast sweep in the dark theme", async ({ page }) => {
     await page.goto("/");
     await audit(page, "landing-dark");
@@ -283,6 +286,7 @@ test.describe("dark theme", () => {
 
 test.describe("320 px", () => {
   test.use({ viewport: { width: 320, height: 640 } });
+  ownSession();
   test("no horizontal scroll at 320px", async ({ page }) => {
     const noScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
     for (const path of ["/", "/start", "/cases", "/case/00000000-0000-4000-8000-000000000000"]) {

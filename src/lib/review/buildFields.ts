@@ -53,7 +53,12 @@ export type ReviewField = {
   reason?: string;
   notes?: string[]; // extra cautions that do not change the status (e.g. OCR doubts next to a mismatch)
   confirmed: boolean;
+  /** a mismatch: what each source says (as built, never swapped), so the user can pick one */
+  sides?: { receipt: Side; chat: Side };
+  /** the side the user chose for a mismatch; `value` is that side's value */
+  chose?: "receipt" | "chat";
 };
+export type Side = { value: string; source: ReviewSource };
 
 export type BuildOptions = {
   tz: string;
@@ -122,7 +127,7 @@ const worse = (a: CheckResult, b: CheckResult): CheckResult => {
     ...(b.notes ?? []),
     ...(lose.status !== "ok" && lose.reason && lose.reason !== win.reason ? [lose.reason] : []),
   ]);
-  return { status: win.status, ...(win.reason ? { reason: win.reason } : {}), ...(notes.length ? { notes } : {}) };
+  return { status: win.status, ...(win.reason ? { reason: win.reason } : {}), ...(notes.length ? { notes } : {}), ...(win.other ? { other: win.other } : {}) };
 };
 
 const SCAM_LABELS: Record<ScamType, string> = {
@@ -172,7 +177,7 @@ export function buildReviewFields(
     value: string,
     source: ReviewSource,
     check: CheckResult = { status: "ok" },
-    extra: { code?: string; payIdx?: number; payIdxs?: number[] } = {},
+    extra: { code?: string; payIdx?: number; payIdxs?: number[]; sides?: ReviewField["sides"] } = {},
   ) => {
     if (unresolved(value) && !AI_TEXT.has(key)) {
       check = worse(check, {
@@ -180,12 +185,15 @@ export function buildReviewFields(
         reason: "This value could not be restored on your device. Enter it yourself.",
       });
     }
+    const { sides, ...rest } = extra;
     out.push({
       id: key,
       key,
       label: LABELS[key],
       value,
-      ...extra,
+      ...rest,
+      // the two sides only while the sources disagree (a value that could not be restored is not a choice)
+      ...(sides && check.status === "mismatch" ? { sides } : {}),
       source,
       status: check.status,
       ...(check.reason ? { reason: check.reason } : {}),
@@ -223,6 +231,14 @@ export function buildReviewFields(
     const id = msgId(p.sourceIds);
     return id ? { kind: "chat", messageId: id } : { kind: "user" };
   };
+  // the chat message that states the chat's side of a mismatch (else the payment's first message)
+  const msgOf = (p: Pay, has: (m: ChatMessage) => boolean): ReviewSource => {
+    const m = p.sourceIds.map((i) => byId.get(i)).find((y): y is ChatMessage => !!y && has(y));
+    return m ? { kind: "chat", messageId: m.id } : chatSrc(p);
+  };
+  const amountSrc = (p: Pay, v: string) =>
+    msgOf(p, (m) => parseAmounts(m.text, opts.country === "id" ? "ID" : "IN").some((a) => a.currency === p.currency && cents(a.value) === cents(v)));
+  const timeSrc = (p: Pay, v: string) => msgOf(p, (m) => m.at === v);
   const cur = r?.currency?.value;
   const sameCur = (p: Pay) => !cur || !/^(INR|IDR)$/.test(cur) || p.currency === cur;
   const hasReceiptPay = !!(r?.amount || r?.time || r?.ref);
@@ -262,7 +278,8 @@ export function buildReviewFields(
       const check: CheckResult = ra
         ? note(withOcr(p ? crossCheckAmount(ra.value, chatAmountsOf(p), opts.country) : { status: "ok" }, ra))
         : { status: "needs-check", reason: "Only the chat states this amount; no receipt backs it." };
-      add("payment.amount", ra?.value ?? p!.amount, ra ? recSrc(ra) : src, check, { payIdx: idx });
+      const sides = ra && p && check.other ? { receipt: { value: ra.value, source: recSrc(ra) }, chat: { value: check.other, source: amountSrc(p, check.other) } } : undefined;
+      add("payment.amount", ra?.value ?? p!.amount, ra ? recSrc(ra) : src, check, { payIdx: idx, ...(sides ? { sides } : {}) });
     }
     // time
     const rt = rec ? r!.time : null;
@@ -270,7 +287,8 @@ export function buildReviewFields(
       const check: CheckResult = rt
         ? note(withOcr(p ? crossCheckTime(rt.value, times, 10, opts.tz) : { status: "ok" }, rt))
         : { status: "needs-check", reason: "Only the chat gives the time; no receipt backs it." };
-      add("payment.time", rt?.value ?? times[0], rt ? recSrc(rt) : src, check, { payIdx: idx });
+      const sides = rt && p && check.other ? { receipt: { value: rt.value, source: recSrc(rt) }, chat: { value: check.other, source: timeSrc(p, check.other) } } : undefined;
+      add("payment.time", rt?.value ?? times[0], rt ? recSrc(rt) : src, check, { payIdx: idx, ...(sides ? { sides } : {}) });
     }
     // reference
     const chatRef = p ? refOf(p) : null;
@@ -287,7 +305,8 @@ export function buildReviewFields(
       } else if (check.status === "ok") {
         check = { status: "needs-check", reason: "Only the chat gives this reference; no receipt backs it." };
       }
-      add("payment.ref", val, rr ? recSrc(rr) : src, check, { payIdx: idx });
+      const sides = rr && chatRef && !unresolved(chatRef) ? { receipt: { value: rr.value, source: recSrc(rr) }, chat: { value: chatRef, source: src } } : undefined;
+      add("payment.ref", val, rr ? recSrc(rr) : src, check, { payIdx: idx, ...(sides ? { sides } : {}) });
     }
   };
 
@@ -319,6 +338,7 @@ export function buildReviewFields(
             ? "suspect.phone"
             : "suspect.name";
     let check: CheckResult = { status: "ok" };
+    let sides: ReviewField["sides"];
     if (s.kind === "UPI") check = checkUpi(value);
     else if (s.kind === "ACC") {
       const n = digitsOf(value).length;
@@ -336,6 +356,7 @@ export function buildReviewFields(
             status: "mismatch",
             reason: `The receipt shows the money went to ${f.value}; the chat names ${value}.`,
           });
+          sides = { receipt: { value: f.value, source: recSrc(f) }, chat: { value, source } };
           break;
         }
       }
@@ -350,7 +371,7 @@ export function buildReviewFields(
       check = worse(check, { status: "needs-check", reason: "The AI was not sure about this one. Check it against the chat." });
     }
     const payIdxs = x.payments.flatMap((p, i) => (p.toToken === s.token ? [i] : []));
-    add(key, value, source, check, payIdxs.length ? { payIdxs } : {});
+    add(key, value, source, check, { ...(payIdxs.length ? { payIdxs } : {}), ...(sides ? { sides } : {}) });
   }
 
   // bank

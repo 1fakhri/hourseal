@@ -7,7 +7,7 @@ import type { Manifest } from "@/lib/pack/manifest";
 import type { CaseMeta, RenderedPlaybook } from "@/lib/playbooks/types";
 import type { TokenMap } from "@/lib/privacy/tokenize";
 import { displayTimeline, type ReviewField } from "@/lib/review/buildFields";
-import { emptyReviewState, type ReviewState } from "@/lib/review/model";
+import { normalizeReviewState, type ReviewState } from "@/lib/review/model";
 import { getJson, listFiles, type LocalCase, type LocalFile } from "@/lib/store/db";
 
 export type ChatSlot = {
@@ -88,7 +88,7 @@ export async function loadCaseData(caseId: string): Promise<CaseData> {
     receipts: receipts ?? [],
     extraction,
     map: map ?? new Map(),
-    review: { ...emptyReviewState(), ...review },
+    review: normalizeReviewState(review),
     fields,
     packs: packs ?? [],
   };

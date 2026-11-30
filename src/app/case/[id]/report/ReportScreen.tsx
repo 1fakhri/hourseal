@@ -13,6 +13,13 @@ import { indonesiaPlaybook } from "@/lib/playbooks/id";
 import { fillSeal as fillSealText, renderPlaybook } from "@/lib/playbooks/render";
 import type { RenderedPlaybook } from "@/lib/playbooks/types";
 import type { ReviewField } from "@/lib/review/buildFields";
+import { applyEdit, readStory, storyGate } from "@/lib/review/beats";
+import { applyReview, overrideFor, stableKey } from "@/lib/review/model";
+import type { ScamType } from "@/lib/ai/schema";
+import { parseInput } from "@/components/review/FieldEdit";
+import { StoryCard } from "@/components/review/StoryCard";
+import { useReviewInputs, useReviewState } from "@/components/review/useReview";
+import { formatClock, formatWhen } from "@/lib/case/format";
 import type { LocalCase, LocalFile } from "@/lib/store/db";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { CallCard } from "@/components/case/CallCard";
@@ -52,17 +59,53 @@ export function fillSeal(text: string, pack: PackRecord | undefined, tz: string)
   return fillSealText(text, pack ? { verifyUrl: verifyUrlOf(pack.slug), tsaTime: pack.tsaTime, tsa: pack.tsa } : undefined, tz);
 }
 
+/** "You used 49,999 from your receipt. The chat said 50,000." for each mismatch the user settled on the Check step. */
+function choiceLines(fields: ReviewField[], c: LocalCase): string[] {
+  const show = (f: ReviewField, v: string) =>
+    f.key === "payment.amount" ? formatAmount(v, c.country) : f.key === "payment.time" ? `${formatClock(v, c.tz)} (${formatWhen(v, c.tz).split(",")[0]})` : v;
+  return fields
+    .filter((f) => f.chose && f.sides && f.key.startsWith("payment."))
+    .map((f) => {
+      const use = f.chose!;
+      const other = use === "receipt" ? "chat" : "receipt";
+      return fmt(use === "receipt" ? p.choiceReceipt : p.choiceChat, { used: show(f, f.sides![use].value), other: show(f, f.sides![other].value) });
+    });
+}
+
 function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: CaseData }) {
   const router = useRouter();
-  const fields = data.fields!;
+  const inputs = useReviewInputs(c, data);
+  const review = useReviewState(c.id, data.review, inputs);
+  const [fields, setFields] = useState<ReviewField[]>(data.fields!);
+  // the story card writes the same review answers the Check step does, and the fields the report reads
+  const commitStory = (next: typeof review.state) => {
+    if (!inputs) return;
+    setFields(applyReview(inputs, next).fields);
+    void review.commit(next);
+  };
+  const editText = (f: ReviewField, raw: string): string | null => {
+    if (!inputs) return null;
+    const [value, err] = parseInput(f, raw, c.country, c.tz);
+    if (err !== null) return err;
+    const view = applyReview(inputs, review.state);
+    const o = overrideFor(f, value, view);
+    if (!o) return null;
+    if (o.t === "scamType") o.value = value as ScamType;
+    commitStory(applyEdit(review.state, o, stableKey(f, view)));
+    return null;
+  };
   const meta = useMemo(() => caseMetaOf(c, data.extraction, data.map, data.chat), [c, data.extraction, data.map, data.chat]);
   const rendered = useMemo(() => renderPlaybook(c.country === "in" ? indiaPlaybook : indonesiaPlaybook, fields, meta), [c.country, fields, meta]);
+  const story = storyGate(c.country === "in" ? indiaPlaybook : indonesiaPlaybook, fields);
+  const choices = choiceLines(fields, c);
   const pack = currentPack(data);
   const sealedCurrent = c.status === "sealed" && !!pack;
   const callPending = c.country === "in" && !c.calledAt;
-  // the story and the timeline come from the chat: when the receipt's amount differs, say so next to them
-  const differing = fields.find((f) => f.key === "payment.amount" && f.status === "mismatch" && f.source.kind === "receipt");
-  const amountNote = differing ? fmt(t.review.amountNoteReport, { amount: formatAmount(differing.value, c.country) }) : null;
+  // the story and the timeline come from the chat: when the user kept the receipt's differing amount, say so next to them
+  const differing = fields.find((f) => f.key === "payment.amount" && f.chose === "receipt" && f.sides);
+  const amountNote = differing
+    ? fmt(p.story.amountNote, { chat: formatAmount(differing.sides!.chat.value, c.country), used: formatAmount(differing.sides!.receipt.value, c.country) })
+    : null;
 
   // "Paid at" follows the confirmed receipt time when the user did not give one (not sure, or left the default "now")
   useEffect(() => {
@@ -73,6 +116,33 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   return (
     <>
       {rendered.callCard && <CallCard card={rendered.callCard} c={c} update={update} />}
+
+      {inputs && (
+        <StoryCard
+          fields={fields}
+          rules={inputs.x.provider === "rules"}
+          pending={story.pending}
+          amountNote={amountNote}
+          onRead={() => commitStory(readStory(review.state, applyReview(inputs, review.state), { rules: inputs.x.provider === "rules" }))}
+          onEdit={editText}
+        />
+      )}
+      {review.saveError && (
+        <Notice tone="mismatch" alert>
+          {t.step.saveError}
+        </Notice>
+      )}
+
+      {choices.length > 0 && (
+        <Notice tone="info">
+          <p className="font-medium">{p.choices}</p>
+          <ul className="mt-1 flex flex-col gap-0.5">
+            {choices.map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+          </ul>
+        </Notice>
+      )}
 
       {c.country === "in" ? (
         <IndiaForms rendered={rendered} amountNote={amountNote} />
@@ -92,6 +162,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           needs={pack ? l.needs : [...l.needs, p.letter.needsSeal]}
           lang={l.lang}
           file={l.id}
+          blocked={story.blockedLetters.has(l.id) ? p.story.blocked : undefined}
         />
       ))}
 
@@ -107,10 +178,27 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
             <ArrowRight size={20} aria-hidden="true" />
           </ButtonLink>
         ) : (
-          <Button size="lg" variant={callPending ? "secondary" : "primary"} className="w-full sm:w-auto sm:self-start" onClick={() => router.push(`/case/${c.id}/pack`)}>
-            {p.primary}
-            <ArrowRight size={20} aria-hidden="true" />
-          </Button>
+          <>
+            <Button
+              size="lg"
+              variant={callPending ? "secondary" : "primary"}
+              disabled={story.blocksSeal}
+              aria-describedby={story.blocksSeal ? "seal-why" : undefined}
+              className="w-full sm:w-auto sm:self-start"
+              onClick={() => router.push(`/case/${c.id}/pack`)}
+            >
+              {p.primary}
+              <ArrowRight size={20} aria-hidden="true" />
+            </Button>
+            {story.blocksSeal && (
+              <p id="seal-why" className="flex flex-wrap items-center gap-x-2 text-small text-ink-secondary">
+                {p.story.sealBlocked}
+                <a href="#story" className="inline-flex min-h-12 items-center rounded-control px-2 font-medium text-accent-ink underline-offset-2 hover:underline">
+                  {p.story.goRead}
+                </a>
+              </p>
+            )}
+          </>
         )}
       </section>
     </>

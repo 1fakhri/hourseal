@@ -78,6 +78,8 @@ export type RenderedField = {
   optional?: boolean;
   kind?: "do";
   sameAs?: string;
+  /** empty because the user has not read the AI's story or chronology yet (the screen says so) */
+  unread?: boolean;
 };
 export type RenderedForm = {
   id: string;

@@ -113,20 +113,68 @@ export async function extract(page: Page, id: string) {
   console.log(`extraction: provider ${x?.result.provider}, ${x?.ms} ms, payments ${JSON.stringify(x?.result.payments)}, suspects ${JSON.stringify(x?.result.suspects)}`);
 }
 
-/** Confirms every number, reads the story and chronology, keeps every suspect the AI was unsure of, then makes the report. */
-export async function confirmAll(page: Page, id: string) {
+/**
+ * Answers the Check step the way a careful user would: the receipt's side of each mismatch, the receipt's numbers
+ * as a group, a possible case number as not the scammer's and every other unsure detail as the scammer's, the rest
+ * as a group. Each answer is waited on (the beat it finishes folds and the next one opens).
+ */
+export async function answerCheck(page: Page) {
   const primary = page.getByRole("button", { name: "Everything's right: make my report" });
   await expect(primary).toBeDisabled();
-  for (let i = 0; i < 40 && !(await primary.isEnabled()); i++) {
-    const keep = page.getByRole("button", { name: "Yes, it's the scammer's" });
-    if (await keep.count()) await keep.first().click();
-    // numbers: "matches the screenshot"; the AI's story and chronology: "I've read it"
-    else await page.getByRole("button", { name: /(?:matches the screenshot|I've read it)$/ }).first().click();
+  for (let i = 0; i < 60 && !(await primary.isEnabled()); i++) {
+    const open = page.locator('section[data-state="open"]');
+    await expect(open).toHaveCount(1);
+    const beat = await open.getAttribute("data-beat");
+    if (beat === "mismatch") {
+      const n = await page.locator("[data-mismatch]").count();
+      const use = open.getByRole("button", { name: /^Use .+ \(receipt\)$/ });
+      await use.click();
+      await expect(page.locator("[data-mismatch]")).toHaveCount(Math.max(0, n - 1));
+    } else if (beat === "numbers") {
+      await open.getByRole("button", { name: /^Yes, these (?:match my receipt|are right)$/ }).click();
+      await expect(page.locator('section[data-beat="numbers"]')).toHaveAttribute("data-state", "done");
+    } else if (beat === "suspects") {
+      const ask = open.locator('[data-suspect][data-choice="none"]').filter({ hasText: "Check this" });
+      if (await ask.count()) {
+        const row = ask.first();
+        const key = await row.getAttribute("data-suspect");
+        const caseLike = (await row.getByText("This may be a case number").count()) > 0;
+        await row.getByRole("button", { name: caseLike ? "Not the scammer's" : "Scammer's", exact: true }).click();
+        await expect(page.locator(`[data-suspect="${key}"]`)).not.toHaveAttribute("data-choice", "none");
+      } else {
+        await open.getByRole("button", { name: "Yes, these are the scammer's" }).click();
+        await expect(page.locator('[data-suspect][data-choice="none"]')).toHaveCount(0);
+      }
+    } else break;
   }
   await expect(primary).toBeEnabled();
-  await primary.click();
+}
+
+/** The report step's story card: read the story and the chronology (or, without the AI, write the story first). */
+export async function readStory(page: Page) {
+  const card = page.getByRole("region", { name: "Read this before it goes in your report" });
+  await expect(card).toBeVisible();
+  const seal = page.getByRole("button", { name: "Seal my evidence pack" });
+  if (!(await card.getByText("Needs you").count())) return;
+  await expect(seal).toBeDisabled(); // the sealed answers include the story: it waits for the user
+  const write = card.getByRole("button", { name: "Save my story" });
+  if (await write.count()) {
+    await card.getByLabel("What happened").fill("It started when a man called me saying he was from the CBI. He said I was under digital arrest and made me pay.");
+    await write.click();
+  }
+  const read = card.getByRole("button", { name: /^I've read (?:it|the chronology)$/ });
+  if (await read.count()) await read.click();
+  await expect(card.getByText("Needs you")).toHaveCount(0);
+  await expect(seal).toBeEnabled();
+}
+
+/** Answers the Check step, makes the report, then reads the story there. */
+export async function confirmAll(page: Page, id: string) {
+  await answerCheck(page);
+  await page.getByRole("button", { name: "Everything's right: make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   await expect(page.getByRole("heading", { level: 1, name: "Your report" })).toBeVisible();
+  await readStory(page);
 }
 
 export async function seal(page: Page, id: string) {

@@ -41,8 +41,26 @@ export type ReviewState = {
   confirmed: string[]; // stable keys (see stableKey)
   removed: string[]; // suspect tokens the user said are not the scammer's
   kept: string[]; // suspect tokens the user said are the scammer's
+  /** a mismatch's stable key -> the side the user chose (saved before F4: absent; a confirmed mismatch then means the receipt) */
+  choices: Record<string, "receipt" | "chat">;
 };
-export const emptyReviewState = (): ReviewState => ({ overrides: [], confirmed: [], removed: [], kept: [] });
+export const emptyReviewState = (): ReviewState => ({ overrides: [], confirmed: [], removed: [], kept: [], choices: {} });
+
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+/** A stored review state of any age (or none, or damaged) as the current shape: missing parts default to empty. */
+export function normalizeReviewState(raw: unknown): ReviewState {
+  const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const choices: ReviewState["choices"] = {};
+  if (o.choices && typeof o.choices === "object" && !Array.isArray(o.choices))
+    for (const [k, v] of Object.entries(o.choices as Record<string, unknown>)) if (v === "receipt" || v === "chat") choices[k] = v;
+  return {
+    overrides: Array.isArray(o.overrides) ? (o.overrides as Override[]).filter((x) => !!x && typeof x === "object" && "t" in x) : [],
+    confirmed: strings(o.confirmed),
+    removed: strings(o.removed),
+    kept: strings(o.kept),
+    choices,
+  };
+}
 
 export type ReviewView = {
   fields: ReviewField[];
@@ -395,7 +413,8 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
   }
   // suspects with no token (a receipt's holder name) are removed by their stable key
   const kept = built.filter((f) => !(f.key.startsWith("suspect.") && !tokens.has(f.id) && state.removed.includes(stableKey(f, { tokens }))));
-  const needsConfirm = new Set(kept.filter((f) => !f.confirmed && f.key !== "victim.bank").map((f) => f.id));
+  // a mismatch always waits for the user's choice of side (a time is otherwise not asked about)
+  const needsConfirm = new Set(kept.filter((f) => (!f.confirmed || !!f.sides) && f.key !== "victim.bank").map((f) => f.id));
   const view: ReviewView = { fields: kept, tokens, needsConfirm, needsReview, edited: new Set() };
 
   const fields = kept.map((f) => {
@@ -403,13 +422,21 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
     const target = overrideFor(f, "", view);
     const edited = !!o || (!!target && state.overrides.some((y) => sameTarget(y, target)));
     if (edited) view.edited.add(f.id);
-    if (o) return { ...f, value: o.value, source: { kind: "user" as const }, status: "ok" as const, reason: undefined, notes: undefined, confirmed: true };
+    if (o) return { ...f, value: o.value, source: { kind: "user" as const }, status: "ok" as const, reason: undefined, notes: undefined, sides: undefined, confirmed: true };
+    if (f.sides) {
+      // a mismatch is settled by the user's choice of side; a mismatch confirmed before choices existed kept its own side
+      const key = stableKey(f, view);
+      const own = f.source.kind === "receipt" ? "receipt" : "chat";
+      const chose = state.choices[key] ?? (state.confirmed.includes(key) ? own : undefined);
+      if (chose) return { ...f, value: f.sides[chose].value, chose, confirmed: true };
+      return { ...f, confirmed: false };
+    }
     if (needsConfirm.has(f.id)) return { ...f, confirmed: state.confirmed.includes(stableKey(f, view)) };
     return f;
   });
   view.fields = fields.map((f) => {
-    const { reason, notes, ...rest } = f;
-    return { ...rest, ...(reason ? { reason } : {}), ...(notes?.length ? { notes } : {}) };
+    const { reason, notes, sides, ...rest } = f;
+    return { ...rest, ...(reason ? { reason } : {}), ...(notes?.length ? { notes } : {}), ...(sides ? { sides } : {}) };
   });
   return view;
 }

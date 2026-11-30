@@ -1,0 +1,215 @@
+// The Check screen as three beats (F4), on top of applyReview (which stays the one source of field state):
+//  1. "One thing doesn't match": each payment number the receipt and the chat disagree on, with both sides. The
+//     user picks a side; the other side is kept on the field (`sides`) so the report can mention it.
+//  2. "These match your receipt": the numbers read from the receipt (and the payee it names), confirmed as a group.
+//  3. "Who did you pay?": the scammer's identifiers from the chat, each marked the scammer's or not by the user.
+//     Nothing here ever marks a suspect "not the scammer's" by itself: only the user's choice removes one.
+// The story and the chronology are read at the report step (storyGate), where they are used.
+// Pure: state in, state out; nothing here touches storage.
+import type { Playbook } from "@/lib/playbooks/types";
+import { AI_TEXT, CASE_LIKE_REASON, type FieldKey, type ReviewField, type Side } from "./buildFields";
+import { applyReview, removalKey, sameTarget, stableKey, type Override, type ReviewInputs, type ReviewState, type ReviewView } from "./model";
+
+export type Use = "receipt" | "chat";
+export type MismatchItem = { field: ReviewField; key: string; kind: "amount" | "time" | "ref"; receipt: Side; chat: Side; chosen: Use | null };
+export type NumberRow = {
+  field: ReviewField;
+  key: string;
+  /** by the user: the group confirm (or a value they typed themselves) */
+  confirmed: boolean;
+  edited: boolean;
+  /** a check that wants a second look (shown highlighted, with its reason) */
+  flagged: boolean;
+  /** the AI was unavailable: the rules read this from the receipt */
+  filled: boolean;
+};
+export type SuspectChoice = "scammer" | "not";
+export type SuspectRow = {
+  field: ReviewField;
+  key: string;
+  removalKey: string;
+  token?: string;
+  choice: SuspectChoice | null;
+  /** pre-marked "Check this": the AI or the rules were unsure, it may be a case number, or the receipt names another payee */
+  check: boolean;
+  caseLike: boolean;
+  /** the one question shown for a Check this row */
+  question?: string;
+  /** what the screen points at before the user answers (a hint, never an answer) */
+  suggest: SuspectChoice | null;
+};
+export type BeatId = "mismatch" | "numbers" | "suspects";
+export type Beats = {
+  rules: boolean;
+  mismatches: MismatchItem[];
+  numbers: NumberRow[];
+  allFromReceipt: boolean;
+  suspects: SuspectRow[];
+  done: Record<BeatId, boolean>;
+  steps: Array<{ id: BeatId; done: boolean }>;
+  ready: boolean;
+  /** the first beat still open and how many answers it needs */
+  gate: { kind: BeatId | null; n: number };
+  view: ReviewView;
+};
+
+const SUSPECT = new Set<FieldKey>(["suspect.upi", "suspect.account", "suspect.phone", "suspect.name"]);
+const NUMBER = new Set<FieldKey>(["payment.amount", "payment.time", "payment.ref", "victim.account", "victim.bank", "suspect.bank"]);
+const KIND = { "payment.amount": "amount", "payment.time": "time", "payment.ref": "ref" } as const;
+
+export const payeeQuestion = (receiptValue: string) => `Your receipt shows the money went to ${receiptValue}. Is this one the scammer's too?`;
+
+const inBeat2 = (f: ReviewField, view: ReviewView) =>
+  !f.sides && (NUMBER.has(f.key) || (SUSPECT.has(f.key) && f.source.kind === "receipt" && !view.needsReview.has(f.id)));
+
+export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
+  const view = applyReview(inputs, state);
+  const rules = inputs.x.provider === "rules";
+  const keyOf = (f: ReviewField) => stableKey(f, view);
+
+  const mismatches: MismatchItem[] = view.fields
+    .filter((f): f is ReviewField & { sides: NonNullable<ReviewField["sides"]> } => !!f.sides && f.key in KIND)
+    .map((f) => {
+      const key = keyOf(f);
+      return { field: f, key, kind: KIND[f.key as keyof typeof KIND], receipt: f.sides.receipt, chat: f.sides.chat, chosen: f.chose ?? null };
+    });
+
+  const numbers: NumberRow[] = view.fields
+    .filter((f) => inBeat2(f, view))
+    .map((f) => {
+      const key = keyOf(f);
+      const edited = view.edited.has(f.id);
+      return {
+        field: f,
+        key,
+        confirmed: state.confirmed.includes(key) || (edited && f.source.kind === "user"),
+        edited,
+        flagged: f.status !== "ok",
+        filled: rules && f.source.kind === "receipt",
+      };
+    });
+
+  // suspects, the removed ones too (listed as "Not the scammer's" so the user can change their mind), and each
+  // one's question as first asked (an answered question leaves needsReview; the view without answers still has it)
+  const full = state.removed.length || state.kept.length ? applyReview(inputs, { ...state, removed: [], kept: [] }) : view;
+  const suspects: SuspectRow[] = full.fields
+    .filter((f) => SUSPECT.has(f.key) && !inBeat2(f, full))
+    .map((g) => {
+      const key = stableKey(g, full);
+      const rk = removalKey(g, full);
+      const removed = state.removed.includes(rk);
+      const f = removed ? g : (view.fields.find((x) => SUSPECT.has(x.key) && keyOf(x) === key) ?? g);
+      const token = full.tokens.get(g.id);
+      const asked = full.needsReview.has(g.id);
+      const caseLike = asked && g.reason === CASE_LIKE_REASON;
+      const check = asked || !!g.sides;
+      const question = g.sides ? payeeQuestion(g.sides.receipt.value) : asked ? g.reason : undefined;
+      const said = (token !== undefined && state.kept.includes(token)) || (!asked && state.confirmed.includes(key));
+      return {
+        field: f,
+        key,
+        removalKey: rk,
+        ...(token ? { token } : {}),
+        choice: removed ? "not" : said ? "scammer" : null,
+        check,
+        caseLike,
+        ...(check && question ? { question } : {}),
+        suggest: caseLike ? "not" : check ? null : "scammer",
+      };
+    });
+
+  const filled = numbers.filter((r) => r.field.value.trim());
+  const done: Record<BeatId, boolean> = {
+    mismatch: mismatches.every((m) => m.chosen),
+    numbers: filled.every((r) => r.confirmed),
+    suspects: suspects.every((r) => r.choice !== null),
+  };
+  const steps = (["mismatch", "numbers", "suspects"] as const)
+    .filter((id) => (id === "mismatch" ? mismatches.length : id === "numbers" ? numbers.length : suspects.length) > 0)
+    .map((id) => ({ id, done: done[id] }));
+  const open = steps.find((s) => !s.done)?.id ?? null;
+  const n =
+    open === "mismatch"
+      ? mismatches.filter((m) => !m.chosen).length
+      : open === "numbers"
+        ? filled.filter((r) => !r.confirmed).length
+        : open === "suspects"
+          ? suspects.filter((r) => r.choice === null).length
+          : 0;
+  // the field-level gate agrees: every number confirmed (or chosen) and no unsure suspect left; only the texts wait
+  const fieldsDone =
+    view.fields.every((f) => !view.needsConfirm.has(f.id) || f.confirmed || AI_TEXT.has(f.key)) && view.needsReview.size === 0;
+  return {
+    rules,
+    mismatches,
+    numbers,
+    allFromReceipt: numbers.every((r) => r.field.source.kind === "receipt" || !r.field.value.trim() || r.field.source.kind === "user"),
+    suspects,
+    done,
+    steps,
+    ready: !open && fieldsDone,
+    gate: { kind: open, n },
+    view,
+  };
+}
+
+const add = (xs: string[], ...ys: string[]) => [...new Set([...xs, ...ys])];
+const drop = (xs: string[], ...ys: string[]) => xs.filter((x) => !ys.includes(x));
+
+export function chooseMismatch(s: ReviewState, m: Pick<MismatchItem, "key">, use: Use): ReviewState {
+  return { ...s, choices: { ...s.choices, [m.key]: use }, confirmed: add(s.confirmed, m.key) };
+}
+
+export function clearMismatch(s: ReviewState, m: Pick<MismatchItem, "key">): ReviewState {
+  const { [m.key]: _gone, ...choices } = s.choices;
+  void _gone;
+  return { ...s, choices, confirmed: drop(s.confirmed, m.key) };
+}
+
+/** A typed value: replaces any earlier edit of the same input; the field must be checked (or chosen) again. */
+export function applyEdit(s: ReviewState, o: Override, key: string): ReviewState {
+  const { [key]: _gone, ...choices } = s.choices;
+  void _gone;
+  return { ...s, overrides: [...s.overrides.filter((y) => !sameTarget(y, o)), o], confirmed: drop(s.confirmed, key), choices };
+}
+
+/** "Yes, these match my receipt": every number in the group is confirmed by the user. */
+export function confirmNumbers(s: ReviewState, b: Pick<Beats, "numbers">): ReviewState {
+  return { ...s, confirmed: add(s.confirmed, ...b.numbers.filter((r) => r.field.value.trim()).map((r) => r.key)) };
+}
+
+export function undoNumbers(s: ReviewState, b: Pick<Beats, "numbers">): ReviewState {
+  return { ...s, confirmed: drop(s.confirmed, ...b.numbers.map((r) => r.key)) };
+}
+
+export function chooseSuspect(s: ReviewState, r: Pick<SuspectRow, "key" | "removalKey" | "token">, choice: SuspectChoice): ReviewState {
+  const tokens = r.token ? [r.token] : [];
+  return choice === "scammer"
+    ? { ...s, removed: drop(s.removed, r.removalKey), kept: add(s.kept, ...tokens), confirmed: add(s.confirmed, r.key) }
+    : { ...s, removed: add(s.removed, r.removalKey), kept: drop(s.kept, ...tokens), confirmed: drop(s.confirmed, r.key) };
+}
+
+/** The group answer for the rows nobody was unsure about; a Check this row always waits for its own answer. */
+export function confirmSuggested(s: ReviewState, b: Pick<Beats, "suspects">): ReviewState {
+  return b.suspects.filter((r) => !r.check && r.choice === null).reduce((acc, r) => chooseSuspect(acc, r, "scammer"), s);
+}
+
+/**
+ * "I've read it" at the report: the story and the chronology in one tap. In the rules fallback the story is the
+ * user's own words: reading the rules' quotes does not stand in for it, so only the chronology is marked read.
+ */
+export function readStory(s: ReviewState, view: ReviewView, { rules }: { rules: boolean }): ReviewState {
+  const keys = view.fields.filter((f) => f.key === "scam.timeline" || (f.key === "scam.narrative" && !rules)).map((f) => stableKey(f, view));
+  return { ...s, confirmed: add(s.confirmed, ...keys) };
+}
+
+const USES: Record<string, RegExp> = { "scam.narrative": /\{scam\.narrative\b/, "scam.timeline": /\{meta\.timeline\b/ };
+/**
+ * What the report still needs before the story goes out: the unread texts, the letters that carry them (copy and
+ * download wait), and whether sealing waits (the sealed answers include the letters).
+ */
+export function storyGate(pb: Pick<Playbook, "letters">, fields: ReviewField[]): { pending: ReviewField[]; blockedLetters: Set<string>; blocksSeal: boolean } {
+  const pending = fields.filter((f) => AI_TEXT.has(f.key) && !f.confirmed);
+  const blockedLetters = new Set(pb.letters.filter((l) => pending.some((f) => USES[f.key]?.test(l.body))).map((l) => l.id));
+  return { pending, blockedLetters, blocksSeal: pending.length > 0 };
+}

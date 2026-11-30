@@ -37,6 +37,7 @@ export function crossCheckAmount(receipt: string | null, chat: string[], country
   return {
     status: "mismatch",
     reason: `The receipt says ${formatMoney(receipt!, country)}; the chat says ${formatMoney(best.raw, country)}`,
+    other: best.raw,
   };
 }
 
@@ -105,13 +106,14 @@ export function crossCheckTime(
 ): CheckResult {
   const r = receiptAt ? parseTime(receiptAt, tz) : null;
   if (r === null) return { status: "needs-check", reason: "There is no readable receipt time to compare with the chat." };
-  const times = chatTimes.map((t) => parseTime(t, tz)).filter((t): t is number => t !== null);
+  const times = chatTimes.map((raw) => ({ raw, ms: parseTime(raw, tz) })).filter((t): t is { raw: string; ms: number } => t.ms !== null);
   if (!times.length) return { status: "needs-check", reason: "The chat does not give a time for this payment." };
   const gap = (t: number) => Math.abs(t - r);
-  const best = times.reduce((a, b) => (gap(b) < gap(a) ? b : a));
-  if (gap(best) <= toleranceMin * 60_000) return { status: "ok" };
+  const best = times.reduce((a, b) => (gap(b.ms) < gap(a.ms) ? b : a));
+  if (gap(best.ms) <= toleranceMin * 60_000) return { status: "ok" };
   return {
     status: "mismatch",
-    reason: `The receipt time is ${words(gap(best))} ${r > best ? "after" : "before"} the chat message about this payment.`,
+    reason: `The receipt time is ${words(gap(best.ms))} ${r > best.ms ? "after" : "before"} the chat message about this payment.`,
+    other: best.raw,
   };
 }

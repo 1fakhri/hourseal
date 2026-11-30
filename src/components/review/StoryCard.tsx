@@ -1,0 +1,166 @@
+"use client";
+// The report step's story card (F4): the AI's story, the chronology and the scam type, collapsed, read in one tap
+// ("I've read it") or edited. Letters use the story only once it is read (render.ts filters unread AI text).
+// In the AI fallback the story is the user's own words, started from a sentence starter.
+import { useState } from "react";
+import { BookOpenText, PencilSimple } from "@phosphor-icons/react/dist/ssr";
+import { t } from "@/i18n";
+import { REMOVED_NOTE } from "@/lib/ai/sanitize";
+import type { ReviewField } from "@/lib/review/buildFields";
+import { Notice } from "@/components/case/step";
+import { Button } from "@/ui/Button";
+import { cn } from "@/ui/cn";
+import { InlineEdit } from "./FieldEdit";
+import { DoneLine } from "./Beats";
+
+const s = t.report.story;
+
+export function StoryCard({
+  fields,
+  rules,
+  pending,
+  amountNote,
+  onRead,
+  onEdit,
+}: {
+  fields: ReviewField[];
+  rules: boolean;
+  pending: ReviewField[];
+  amountNote: string | null;
+  onRead: () => void;
+  onEdit: (f: ReviewField, raw: string) => string | null;
+}) {
+  const type = fields.find((f) => f.key === "scam.type");
+  const story = fields.find((f) => f.key === "scam.narrative");
+  const timeline = fields.find((f) => f.key === "scam.timeline");
+  const [expanded, setExpanded] = useState(false);
+  const needs = pending.length > 0;
+  const writeStory = rules && !!story && !story.confirmed;
+  if (!story && !timeline) return null;
+  const removed = [story, timeline].some((f) => f?.notes?.includes(REMOVED_NOTE));
+  const timelinePending = !!timeline && !timeline.confirmed;
+  return (
+    <section
+      id="story"
+      aria-labelledby="story-title"
+      className={cn("flex scroll-mt-28 flex-col gap-4 rounded-panel border bg-surface p-4 md:p-6", needs ? "border-check/40" : "border-line")}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <h2 id="story-title" className="flex items-center gap-2">
+          <BookOpenText size={24} aria-hidden="true" className="shrink-0 text-accent-ink" />
+          {s.title}
+        </h2>
+        {needs && <span className="rounded-full bg-check-wash px-3 py-1 text-small font-semibold text-check">{s.needs}</span>}
+      </div>
+
+      {!needs && !expanded ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <DoneLine>{s.done}</DoneLine>
+          <Button variant="ghost" className="-mr-2 px-3" onClick={() => setExpanded(true)}>
+            <PencilSimple size={20} aria-hidden="true" />
+            {s.edit}
+          </Button>
+        </div>
+      ) : (
+        <>
+          <p className="text-small text-ink-secondary">{writeStory ? s.leadRules : s.lead}</p>
+          {type && <TextBlock f={type} title={s.type} help={s.typeHelp} editValue={type.code ?? "other"} onEdit={onEdit} />}
+          {story &&
+            (writeStory ? (
+              <div className="flex flex-col gap-2 border-t border-line pt-4">
+                <InlineEdit f={story} initial={s.starter} label={s.story} help={s.storyHelp} saveText={s.saveStory} focus={false} rows={5} onSave={(raw) => (raw.trim().length <= s.starter.trim().length + 10 ? s.writeMore : onEdit(story, raw))} />
+              </div>
+            ) : (
+              <TextBlock f={story} title={s.story} help={s.storyHelp} onEdit={onEdit} long />
+            ))}
+          {timeline && <TextBlock f={timeline} title={s.chronology} help={s.chronologyHelp} onEdit={onEdit} long lines />}
+          {removed && <p className="text-small text-ink-secondary">{s.removed}</p>}
+          {amountNote && <Notice tone="check">{amountNote}</Notice>}
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            {needs && (!writeStory || timelinePending) && (
+              <Button variant="secondary" size="lg" className="w-full border-accent-ink/40 sm:w-auto" onClick={onRead}>
+                {writeStory ? s.readChronology : s.read}
+              </Button>
+            )}
+            {!needs && (
+              <Button variant="ghost" className="-ml-3 self-start px-3" onClick={() => setExpanded(false)}>
+                {s.showLess}
+              </Button>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** One text, collapsed to a few lines, with Show all and Edit. */
+function TextBlock({
+  f,
+  title,
+  help,
+  editValue,
+  onEdit,
+  long = false,
+  lines = false,
+}: {
+  f: ReviewField;
+  title: string;
+  help: string;
+  editValue?: string;
+  onEdit: (f: ReviewField, raw: string) => string | null;
+  long?: boolean;
+  lines?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const rows = lines ? f.value.split("\n").filter(Boolean) : [];
+  const cut = long && (lines ? rows.length > 3 : f.value.length > 260);
+  return (
+    <div className="flex flex-col gap-2 border-t border-line pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <h3 className="text-small font-semibold text-ink-secondary">{title}</h3>
+        {!editing && (
+          <Button variant="ghost" className="-mr-2 px-3" aria-label={`${s.edit}: ${title}`} onClick={() => setEditing(true)}>
+            <PencilSimple size={20} aria-hidden="true" />
+            {s.edit}
+          </Button>
+        )}
+      </div>
+      {editing ? (
+        <InlineEdit
+          f={f}
+          initial={editValue ?? f.value}
+          label={title}
+          help={help}
+          rows={lines ? 8 : 6}
+          onSave={(raw) => {
+            const err = onEdit(f, raw);
+            if (!err) setEditing(false);
+            return err;
+          }}
+          onCancel={() => setEditing(false)}
+        />
+      ) : lines ? (
+        <ol className="flex flex-col gap-2">
+          {(open || !cut ? rows : rows.slice(0, 3)).map((l, i) => {
+            const at = l.indexOf(": ");
+            return (
+              <li key={i} className="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
+                {at > 0 && <span className="mono shrink-0 text-caption text-ink-secondary sm:w-44 sm:pt-0.5">{l.slice(0, at)}</span>}
+                <span className="text-small text-ink">{at > 0 ? l.slice(at + 2) : l}</span>
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <p className={cn("whitespace-pre-line text-ink", long ? "text-small" : "font-medium", cut && !open && "line-clamp-4")}>{f.value || s.empty}</p>
+      )}
+      {cut && !editing && (
+        <Button variant="ghost" className="-ml-3 self-start px-3" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          {open ? s.showLess : s.showAll}
+        </Button>
+      )}
+    </div>
+  );
+}

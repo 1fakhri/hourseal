@@ -80,6 +80,7 @@ type Ctx = {
   acct?: { f: ReviewField; i: number }; // account-scoped form
   pay?: Pay; // payment-scoped rendering
   inline?: boolean; // documents: what needs checking goes to `needs`, never into the text
+  unread?: Set<string>; // AI texts present but not read by the user yet
 };
 type Acc = { notes: string[]; missing: boolean; needs: string[] };
 
@@ -335,7 +336,9 @@ function renderFields(f: FormField, ctx: Ctx): RenderedField[] {
   // a field that is one value and has none is left empty: the screen says what to do, the form gets nothing
   const single = /^\{[^{}]+\}$/.test(tpl);
   const value = o.missing && single ? "" : o.text;
-  return [{ label: f.label, value, missing: o.missing, ...base, ...(o.notes.length ? { note: o.notes.join(" ") } : {}) }];
+  const reads = from === "scam.narrative" ? "scam.narrative" : from.includes("{meta.timeline") ? "scam.timeline" : null;
+  const unread = o.missing && !!reads && !!ctx.unread?.has(reads);
+  return [{ label: f.label, value, missing: o.missing, ...base, ...(o.notes.length ? { note: o.notes.join(" ") } : {}), ...(unread ? { unread: true } : {}) }];
 }
 
 function renderSteps(steps: FormStep[], ctx: Ctx): RenderedForm["steps"] {
@@ -381,7 +384,8 @@ export function renderPlaybook(pb: Playbook, all: ReviewField[], meta: CaseMeta)
   const suspects = fields.filter((f) => f.key === "suspect.upi" || f.key === "suspect.account");
   const accounts = by.get("suspect.account") ?? [];
   const exact = pays.length > 0 && pays.every((p) => suspects.some((s) => s.payIdxs?.includes(p.idx)));
-  const ctx: Ctx = { by, meta, pays, suspects, accounts, exact };
+  const unread = new Set(all.filter((f) => AI_TEXT.has(f.key) && !f.confirmed).map((f) => f.key));
+  const ctx: Ctx = { by, meta, pays, suspects, accounts, exact, unread };
 
   const callCard = pb.callCard ? { number: pb.callCard.number, lines: renderCallCard(pb.callCard.lines, ctx) } : undefined;
 

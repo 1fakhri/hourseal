@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createClient } from "@supabase/supabase-js";
-import { expect, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { SESSION_FILE, type SharedSession } from "../global-setup";
 
 const envFile = resolve(__dirname, "../../.env.local");
@@ -34,11 +34,58 @@ const shared: SharedSession | null = existsSync(SESSION_FILE)
   ? (JSON.parse(readFileSync(SESSION_FILE, "utf8")) as SharedSession)
   : null;
 
+/**
+ * The session a describe opened for itself (see ownSession), innermost first. A full run opens more cases than one
+ * session may in an hour (F2: 10 per session), so each describe that opens cases signs in once on its own.
+ */
+const own: SharedSession[] = [];
+
+/** @supabase/ssr cookie format: "base64-" + base64url(JSON session), chunked at 3180 characters. */
+export function sessionCookies(session: object): Array<{ name: string; value: string }> {
+  const key = `sb-${new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname.split(".")[0]}-auth-token`;
+  const value = "base64-" + Buffer.from(JSON.stringify(session)).toString("base64url");
+  const chunks = value.match(/.{1,3180}/g)!;
+  return chunks.length === 1 ? [{ name: key, value }] : chunks.map((c, i) => ({ name: `${key}.${i}`, value: c }));
+}
+
+/**
+ * Gives the enclosing describe (or file) its own anonymous session: signed in once before its tests, used by
+ * shareSession, and removed with its cases and packs afterwards. Falls back to the shared session when the
+ * sign-in is refused (Supabase limits anonymous sign-ups per IP).
+ */
+export function ownSession() {
+  let mine: SharedSession | null = null;
+  test.beforeAll(async () => {
+    if (!hasSupabaseEnv) return;
+    const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+    const { data, error } = await anon.auth.signInAnonymously();
+    if (error || !data.session) {
+      console.warn(`own anonymous session not created (${error?.message}); using the shared one`);
+      return;
+    }
+    mine = { userId: data.session.user.id, cookies: sessionCookies(data.session) };
+    own.unshift(mine);
+  });
+  test.afterAll(async () => {
+    if (!mine) return;
+    const m = mine;
+    own.splice(own.indexOf(m), 1);
+    mine = null;
+    const a = admin();
+    const { data } = await a.from("cases").select("id").eq("owner", m.userId);
+    const ids = (data ?? []).map((r) => r.id as string);
+    if (ids.length) await a.from("packs").delete().in("case_id", ids);
+    await a.from("cases").delete().eq("owner", m.userId);
+    await a.auth.admin.deleteUser(m.userId);
+  });
+}
+
 /** Call before the first /start visit in a test. `fresh` keeps the real "no session yet" sign-in path. */
 export async function shareSession(page: Page, fresh = false) {
-  if (!shared || fresh) return;
+  const s = own[0] ?? shared;
+  if (!s || fresh) return;
   // cookies are per host, not per port: this covers both local servers (:3000 and :3001)
-  await page.context().addCookies(shared.cookies.map((c) => ({ ...c, domain: "localhost", path: "/" })));
+  await page.context().addCookies(s.cookies.map((c) => ({ ...c, domain: "localhost", path: "/" })));
 }
 
 /** Waits for /case/[id] after "Open my case" (fails fast with the page's own error), tracks it for cleanup. */
@@ -100,8 +147,8 @@ export async function cleanupCases() {
   const a = admin();
   const { data } = await a.from("cases").select("id, owner").in("id", [...opened]);
   for (const row of data ?? []) await a.from("cases").delete().eq("id", row.id);
-  // the shared session's user is removed once, in the global teardown
+  // the shared session's user is removed once, in the global teardown; a describe's own one by ownSession
   for (const owner of new Set((data ?? []).map((r) => r.owner as string)))
-    if (owner !== shared?.userId) await a.auth.admin.deleteUser(owner);
+    if (owner !== shared?.userId && !own.some((o) => o.userId === owner)) await a.auth.admin.deleteUser(owner);
   opened.clear();
 }

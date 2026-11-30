@@ -6,11 +6,12 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { hasSupabaseEnv } from "./helpers/cases";
+import { hasSupabaseEnv, ownSession } from "./helpers/cases";
 import { addEvidence, checkAiSees, cleanupCoreCases, confirmAll, demo, extract, seal, startFromLanding } from "./helpers/coreLoop";
 
 test.skip(!hasSupabaseEnv || !process.env.SHOTS, "set SHOTS=1 (needs .env.local)");
 test.describe.configure({ mode: "serial" });
+ownSession();
 
 const OUT = resolve(__dirname, "../../pitch/screenshots/dev");
 test.beforeAll(() => mkdirSync(OUT, { recursive: true }));
@@ -65,16 +66,13 @@ test("India: evidence, review, report, pack", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Check what we found" })).toBeVisible();
   await shot(page, "review-mismatch");
 
-  // mobile: a field's source, expanded
+  // mobile: the mismatch, the receipt and the chat side by side (stacked)
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("region", { name: "Needs your attention" }).getByRole("button", { name: "Show source" }).first().click();
   await page.waitForTimeout(600);
-  await page.getByRole("region", { name: "Needs your attention" }).screenshot({ path: `${OUT}/10b-review-source-mobile.png` });
+  await page.locator('section[data-beat="mismatch"]').screenshot({ path: `${OUT}/10b-review-source-mobile.png` });
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  // an FIR number the AI listed as an account is flagged for the user: say it is not the scammer's
-  const fir = page.locator("article").filter({ hasText: "11842" }).getByRole("button", { name: "No, remove it" });
-  if (await fir.count()) await fir.first().click();
+  // the FIR number is asked about as a possible case number: the helper says it is not the scammer's
   await confirmAll(page, id);
   await shot(page, "report-in");
   await page.goBack();

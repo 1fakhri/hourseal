@@ -40,10 +40,14 @@ function findIn(text: string, value?: string): [number, number] | null {
     ? new RegExp(digits.split("").map(esc).join(String.raw`[ .,\-]?`))
     : new RegExp(esc(v).replace(/\s+/g, String.raw`\s+`), "i");
   const m = re.exec(text);
-  return m ? [m.index, m.index + m[0].length] : null;
+  if (!m) return null;
+  // an amount is ringed with its currency sign ("₹50,000", "Rp 2.500.000")
+  const sign = numeric ? /(?:₹|Rs\.?\s?|INR\s?|Rp\.?\s?|IDR\s?)$/i.exec(text.slice(Math.max(0, m.index - 4), m.index)) : null;
+  return [m.index - (sign ? sign[0].length : 0), m.index + m[0].length];
 }
 
-function Highlighted({ text, value }: { text: string; value?: string }) {
+/** The message text with the value ringed (digits may be grouped differently: "50000" in "₹50,000"). */
+export function Highlighted({ text, value }: { text: string; value?: string }) {
   const at = findIn(text, value);
   if (!at) return <>{text}</>;
   return (
