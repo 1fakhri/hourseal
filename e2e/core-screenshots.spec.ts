@@ -27,7 +27,7 @@ async function shot(page: Page, name: string, both = true) {
     await page.evaluate(() => window.scrollTo(0, 0));
     const unstick = await page.addStyleTag({ content: "[data-sticky-bar],header.sticky,.sticky{position:static!important}" });
     await page.screenshot({ path: `${OUT}/10b-${name}-${tag}.png`, fullPage: true });
-    await unstick.evaluate((el) => el.remove());
+    await unstick.evaluate((el) => (el as Element).remove());
   }
   await page.setViewportSize({ width: 1440, height: 900 });
 }
@@ -76,7 +76,7 @@ test("India: evidence, review, report, pack", async ({ page }) => {
   // an element capture: the sticky action bar must not sit on top of it
   const unstick = await page.addStyleTag({ content: "[data-sticky-bar]{position:static!important}" });
   await page.locator('section[data-beat="mismatch"]').screenshot({ path: `${OUT}/10b-review-source-mobile.png` });
-  await unstick.evaluate((el) => el.remove());
+  await unstick.evaluate((el) => (el as Element).remove());
   await page.setViewportSize({ width: 1440, height: 900 });
 
   // the FIR number is asked about as a possible case number: the helper says it is not the scammer's
