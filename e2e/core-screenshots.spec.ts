@@ -23,7 +23,11 @@ async function shot(page: Page, name: string, both = true) {
   for (const [w, h, tag] of both ? ([[1440, 900, "desktop"], [390, 844, "mobile"]] as const) : ([[1440, 900, "desktop"]] as const)) {
     await page.setViewportSize({ width: w, height: h });
     await page.waitForTimeout(900);
+    // a full-page capture: from the top, with the sticky header and action bar in their place
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const unstick = await page.addStyleTag({ content: "[data-sticky-bar],header.sticky,.sticky{position:static!important}" });
     await page.screenshot({ path: `${OUT}/10b-${name}-${tag}.png`, fullPage: true });
+    await unstick.evaluate((el) => el.remove());
   }
   await page.setViewportSize({ width: 1440, height: 900 });
 }
@@ -69,7 +73,10 @@ test("India: evidence, review, report, pack", async ({ page }) => {
   // mobile: the mismatch, the receipt and the chat side by side (stacked)
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(600);
+  // an element capture: the sticky action bar must not sit on top of it
+  const unstick = await page.addStyleTag({ content: "[data-sticky-bar]{position:static!important}" });
   await page.locator('section[data-beat="mismatch"]').screenshot({ path: `${OUT}/10b-review-source-mobile.png` });
+  await unstick.evaluate((el) => el.remove());
   await page.setViewportSize({ width: 1440, height: 900 });
 
   // the FIR number is asked about as a possible case number: the helper says it is not the scammer's
