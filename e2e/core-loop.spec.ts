@@ -41,7 +41,7 @@ test("core loop India", async ({ page }) => {
   await page.getByRole("button", { name: "Everything's right: make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   await expect(page.getByText("You used ₹49,999 from your receipt. The chat said ₹50,000.")).toBeVisible();
-  // the bank letter carries the story: it can't be copied until the story is read, and sealing waits too
+  // the bank letter carries the story: it can't be copied until the story is read (sealing never waits on it)
   await expect(page.getByRole("button", { name: "Copy letter" })).toBeDisabled();
   await readStory(page);
   await expect(page.getByRole("button", { name: "Copy letter" })).toBeEnabled();

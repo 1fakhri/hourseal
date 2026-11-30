@@ -74,8 +74,13 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
       return { field: f, key, kind: KIND[f.key as keyof typeof KIND], receipt: f.sides.receipt, chat: f.sides.chat, chosen: f.chose ?? null };
     });
 
+  // which beat a suspect belongs to is decided once, from the view without the user's answers (kept and removed
+  // cleared): an answered question leaves needsReview, and the row must not then move into beat 2 as well
+  const full = applyReview(inputs, { ...state, removed: [], kept: [] });
+  const beat3 = new Set(full.fields.filter((f) => SUSPECT.has(f.key) && !inBeat2(f, full)).map((f) => stableKey(f, full)));
+
   const numbers: NumberRow[] = view.fields
-    .filter((f) => inBeat2(f, view))
+    .filter((f) => !f.sides && (NUMBER.has(f.key) || (SUSPECT.has(f.key) && f.source.kind === "receipt" && !beat3.has(keyOf(f)))))
     .map((f) => {
       const key = keyOf(f);
       const edited = view.edited.has(f.id);
@@ -90,10 +95,9 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
     });
 
   // suspects, the removed ones too (listed as "Not the scammer's" so the user can change their mind), and each
-  // one's question as first asked (an answered question leaves needsReview; the view without answers still has it)
-  const full = state.removed.length || state.kept.length ? applyReview(inputs, { ...state, removed: [], kept: [] }) : view;
+  // one's question as first asked
   const suspects: SuspectRow[] = full.fields
-    .filter((f) => SUSPECT.has(f.key) && !inBeat2(f, full))
+    .filter((f) => SUSPECT.has(f.key) && beat3.has(stableKey(f, full)))
     .map((g) => {
       const key = stableKey(g, full);
       const rk = removalKey(g, full);
@@ -203,13 +207,24 @@ export function readStory(s: ReviewState, view: ReviewView, { rules }: { rules: 
   return { ...s, confirmed: add(s.confirmed, ...keys) };
 }
 
+/**
+ * "Leave the story out for now": the story becomes the user's own empty text (confirmed), so nothing waits on it and
+ * the letters leave the section out. Writing it later (Edit) replaces it.
+ */
+export function leaveStoryOut(s: ReviewState, view: ReviewView): ReviewState {
+  const story = view.fields.find((f) => f.key === "scam.narrative");
+  if (!story) return s;
+  const o: Override = { t: "field", id: story.id, value: "" };
+  return applyEdit(s, o, stableKey(story, view));
+}
+
 const USES: Record<string, RegExp> = { "scam.narrative": /\{scam\.narrative\b/, "scam.timeline": /\{meta\.timeline\b/ };
 /**
- * What the report still needs before the story goes out: the unread texts, the letters that carry them (copy and
- * download wait), and whether sealing waits (the sealed answers include the letters).
+ * What the report still needs before the story goes out: the unread texts and the letters that carry them (their
+ * copy and download wait). Sealing never waits on the story: the seal covers the files, not the prose.
  */
-export function storyGate(pb: Pick<Playbook, "letters">, fields: ReviewField[]): { pending: ReviewField[]; blockedLetters: Set<string>; blocksSeal: boolean } {
+export function storyGate(pb: Pick<Playbook, "letters">, fields: ReviewField[]): { pending: ReviewField[]; blockedLetters: Set<string> } {
   const pending = fields.filter((f) => AI_TEXT.has(f.key) && !f.confirmed);
   const blockedLetters = new Set(pb.letters.filter((l) => pending.some((f) => USES[f.key]?.test(l.body))).map((l) => l.id));
-  return { pending, blockedLetters, blocksSeal: pending.length > 0 };
+  return { pending, blockedLetters };
 }

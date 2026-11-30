@@ -10,6 +10,7 @@ import type { TokenMap } from "@/lib/privacy/tokenize";
 import { renderPlaybook } from "@/lib/playbooks/render";
 import { indiaPlaybook } from "@/lib/playbooks/in";
 import { indonesiaPlaybook } from "@/lib/playbooks/id";
+import { BLANK } from "@/lib/playbooks/render";
 import { CASE_LIKE_REASON } from "./buildFields";
 import { applyReview, emptyReviewState, normalizeReviewState, overrideFor, reportGate, stableKey, type ReviewInputs, type ReviewState } from "./model";
 import {
@@ -20,6 +21,7 @@ import {
   clearMismatch,
   confirmNumbers,
   confirmSuggested,
+  leaveStoryOut,
   readStory,
   storyGate,
   undoNumbers,
@@ -217,6 +219,35 @@ describe("the group confirm", () => {
   });
 });
 
+describe("beat membership", () => {
+  it("is decided once: a receipt payee the AI was unsure about stays in beat 3 after it is answered, never in both", () => {
+    const base = india();
+    const payee = [...base.map].find(([, v]) => v.value === "secure.helpdesk.mh@okaxis")![0];
+    const inputs = { ...base, x: { ...base.x, suspects: base.x.suspects.map((s) => (s.token === payee ? { ...s, needsReview: true as const } : s)) } };
+    const where = (b: ReturnType<typeof buildBeats>) => ({
+      numbers: b.numbers.filter((r) => r.field.value === "secure.helpdesk.mh@okaxis").length,
+      suspects: b.suspects.filter((r) => r.field.value === "secure.helpdesk.mh@okaxis").length,
+    });
+    let s = emptyReviewState();
+    let b = buildBeats(inputs, s);
+    expect(where(b)).toEqual({ numbers: 0, suspects: 1 });
+    const count = b.numbers.length;
+    s = chooseSuspect(s, b.suspects.find((r) => r.field.value === "secure.helpdesk.mh@okaxis")!, "scammer");
+    b = buildBeats(inputs, s);
+    expect(where(b)).toEqual({ numbers: 0, suspects: 1 });
+    expect(b.numbers.length).toBe(count);
+    // undoing the numbers never touches a suspect's answer
+    s = finish(inputs, s);
+    const key = buildBeats(inputs, s).suspects.find((r) => r.field.value === "secure.helpdesk.mh@okaxis")!.key;
+    s = undoNumbers(s, buildBeats(inputs, s));
+    expect(s.confirmed).toContain(key);
+    expect(buildBeats(inputs, s).suspects.find((r) => r.field.value === "secure.helpdesk.mh@okaxis")!.choice).toBe("scammer");
+    // and a removed one stays in beat 3 as "not", not in beat 2
+    s = chooseSuspect(s, buildBeats(inputs, s).suspects.find((r) => r.field.value === "secure.helpdesk.mh@okaxis")!, "not");
+    expect(where(buildBeats(inputs, s))).toEqual({ numbers: 0, suspects: 1 });
+  });
+});
+
 describe("suspect choices", () => {
   it("nobody but the user excludes a suspect; Not the scammer's removes it from the report and stays listed to undo", () => {
     const inputs = india();
@@ -272,7 +303,7 @@ describe("case-like numbers", () => {
 });
 
 describe("rules fallback (AI unavailable)", () => {
-  it("is flagged, tags the receipt numbers as filled from the receipt, and the story must be written, not just read", () => {
+  it("is flagged, tags the receipt numbers as filled from the receipt, and asks for the user's words, not a read of the rules' quotes", () => {
     const inputs = india("rules");
     const b = buildBeats(inputs, emptyReviewState());
     expect(b.rules).toBe(true);
@@ -281,10 +312,31 @@ describe("rules fallback (AI unavailable)", () => {
     s = readStory(s, applyReview(inputs, s), { rules: true });
     const g = storyGate(indiaPlaybook, applyReview(inputs, s).fields);
     expect(g.pending.map((f) => f.key)).toEqual(["scam.narrative"]); // the chronology was read; the story waits for the user's words
-    expect(g.blocksSeal).toBe(true);
+    expect(g.blockedLetters.has("bank-letter")).toBe(true); // only the letter that carries it waits
     const story = applyReview(inputs, s).fields.find((f) => f.key === "scam.narrative")!;
     s = applyEdit(s, overrideFor(story, "It started when a man said he was from the CBI.", applyReview(inputs, s))!, "scam.narrative");
-    expect(storyGate(indiaPlaybook, applyReview(inputs, s).fields)).toMatchObject({ pending: [], blocksSeal: false });
+    expect(storyGate(indiaPlaybook, applyReview(inputs, s).fields)).toMatchObject({ pending: [], blockedLetters: new Set() });
+  });
+
+  it("the story can be left out for now: nothing waits on it, and the letter leaves the section out (no blank, no need)", () => {
+    const inputs = india("rules");
+    let s = finish(inputs);
+    s = readStory(s, applyReview(inputs, s), { rules: true });
+    s = leaveStoryOut(s, applyReview(inputs, s));
+    const fields = applyReview(inputs, s).fields;
+    expect(fields.find((f) => f.key === "scam.narrative")).toMatchObject({ value: "", confirmed: true });
+    expect(storyGate(indiaPlaybook, fields)).toMatchObject({ pending: [], blockedLetters: new Set() });
+    const pb = renderPlaybook(indiaPlaybook, fields, meta("in", "Asia/Kolkata"));
+    const letter = pb.letters[0];
+    expect(letter.text).not.toContain("What happened");
+    expect(letter.text).toContain("Sequence of events:"); // the read chronology stays
+    expect(letter.text).not.toMatch(/\n\n\n/); // no hole where the section was
+    expect(letter.needs).not.toContain("what happened");
+    expect(letter.text.split("\n").filter((l) => l.trim() === BLANK)).toEqual([]);
+    // the portal's Description says the user left it out (not "we didn't find this", not "read it first")
+    const desc = pb.forms[0].steps.flatMap((x) => x.fields).find((f) => f.label === "Description")!;
+    expect(desc).toMatchObject({ missing: true, value: "", leftOut: true });
+    expect(desc.unread).toBeUndefined();
   });
 
   it("with the AI, a fully worded story is offered for reading", () => {
@@ -302,10 +354,9 @@ describe("story at the report", () => {
     // the portal's Description says why it is empty: the story is waiting to be read, not missing
     const unreadDesc = renderPlaybook(indiaPlaybook, applyReview(inputs, s).fields, meta("in", "Asia/Kolkata")).forms[0].steps.flatMap((x) => x.fields).find((f) => f.label === "Description")!;
     expect(unreadDesc).toMatchObject({ missing: true, value: "", unread: true });
-    expect(g.blocksSeal).toBe(true);
     s = readStory(s, applyReview(inputs, s), { rules: false });
     g = storyGate(indiaPlaybook, applyReview(inputs, s).fields);
-    expect(g).toMatchObject({ pending: [], blocksSeal: false });
+    expect(g.pending).toEqual([]);
     expect(g.blockedLetters.size).toBe(0);
     const letter = renderPlaybook(indiaPlaybook, applyReview(inputs, s).fields, meta("in", "Asia/Kolkata")).letters[0].text;
     const description = renderPlaybook(indiaPlaybook, applyReview(inputs, s).fields, meta("in", "Asia/Kolkata")).forms[0].steps.flatMap((x) => x.fields).find((f) => f.label === "Description")!;
@@ -314,12 +365,12 @@ describe("story at the report", () => {
     expect(letter).toContain(applyReview(inputs, s).fields.find((f) => f.key === "scam.narrative")!.value.slice(0, 30));
   });
 
-  it("Indonesia: the police chronology carries facts only, so it is never blocked; the IASC answers and the seal wait", () => {
+  it("Indonesia: the police chronology carries facts only, so it is never blocked; the IASC answers wait", () => {
     const inputs = indonesia("Dewi Lestari");
     const fields = applyReview(inputs, finish(inputs)).fields;
     const g = storyGate(indonesiaPlaybook, fields);
     expect(g.blockedLetters.size).toBe(0);
-    expect(g.blocksSeal).toBe(true);
+    expect(g.pending.length).toBe(2);
     // the IASC chronology and summary are left empty (no copy) until the story is read
     const form = renderPlaybook(indonesiaPlaybook, fields, meta("id", "Asia/Jakarta")).forms[0];
     const shared = form.steps.flatMap((st) => st.fields).filter((f) => /Kronologi|Ringkasan/.test(f.label));

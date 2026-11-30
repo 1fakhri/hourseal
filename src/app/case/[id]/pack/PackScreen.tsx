@@ -8,7 +8,6 @@ import { buildManifest, ManifestError, type Manifest } from "@/lib/pack/manifest
 import { indiaPlaybook } from "@/lib/playbooks/in";
 import { indonesiaPlaybook } from "@/lib/playbooks/id";
 import { renderPlaybook } from "@/lib/playbooks/render";
-import { AI_TEXT } from "@/lib/review/buildFields";
 import { saveJson, type LocalCase } from "@/lib/store/db";
 import { OfflineError, postApi } from "@/lib/supabase/api";
 import { formatUtc } from "@/lib/verify/match";
@@ -116,9 +115,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
     caseRef.current = c;
   }, [c]);
   const pack = currentPack(data);
-  // the story and the chronology go in the sealed answers only once the user has read them (report step)
-  const storyUnread = !!data.fields?.some((f) => AI_TEXT.has(f.key) && !f.confirmed);
-  const canSeal = (c.status === "report" || c.status === "sealed") && !!data.fields && !pack && !storyUnread;
+  const canSeal = (c.status === "report" || c.status === "sealed") && !!data.fields && !pack;
 
   const run = useCallback(async () => {
     setError(null);
@@ -149,10 +146,6 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
 
   if (!data.fields || (c.status !== "report" && c.status !== "sealed" && !data.packs.length)) {
     return <StepEmpty icon={<FileText size={24} aria-hidden="true" />} title={k.empty.title} body={k.empty.body} href={`/case/${c.id}/report`} cta={k.empty.cta} />;
-  }
-
-  if (!pack && storyUnread) {
-    return <StepEmpty icon={<FileText size={24} aria-hidden="true" />} title={k.storyFirst.title} body={k.storyFirst.body} href={`/case/${c.id}/report#story`} cta={k.storyFirst.cta} />;
   }
 
   if (pack && step === null) return <Certificate c={c} data={data} pack={pack} />;

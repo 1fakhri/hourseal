@@ -21,6 +21,8 @@ import type {
 /** The blank a generated document leaves for anything we could not find. */
 export const BLANK = "____________";
 const OMIT = "\u0000omit\u0000";
+// the user left this text out (an empty story they chose): its line, and a heading line just above it, go
+const LEFT_OUT = "\u0000leftout\u0000";
 
 const KEYS = new Set<string>([
   "payment.amount", "payment.time", "payment.ref", "suspect.upi", "suspect.account", "suspect.bank",
@@ -248,6 +250,11 @@ function rowText(ctx: Ctx, pay: Pay, k: number, style: string | undefined, acc: 
 }
 
 function token(name: string, star: boolean, fmt: string | undefined, ctx: Ctx, acc: Acc): string | null {
+  const text = name === "meta.timeline" ? "scam.timeline" : name === "scam.narrative" ? "scam.narrative" : null;
+  if (text) {
+    const f = ctx.by.get(text)?.[0];
+    if (f?.confirmed && !f.value.trim()) return LEFT_OUT;
+  }
   if (name === "meta.today") {
     const ms = parseTime(ctx.meta.openedAt, ctx.meta.tz);
     if (ms === null) return null;
@@ -310,8 +317,23 @@ function renderTemplate(t: Template, ctx: Ctx): Out {
     return v;
   });
   // a line whose optional detail is unknown is left out of a document entirely ("Beneficiary bank: …")
-  const kept = text.includes(OMIT) ? text.split("\n").filter((l) => !l.includes(OMIT)).join("\n") : text;
+  let kept = text.includes(OMIT) ? text.split("\n").filter((l) => !l.includes(OMIT)).join("\n") : text;
+  if (kept.includes(LEFT_OUT) && kept.trim() !== LEFT_OUT) kept = dropSections(kept);
   return { text: kept, missing: acc.missing, notes: [...new Set(acc.notes)], needs: [...new Set(acc.needs)] };
+}
+
+/** Removes each left-out line, the heading line just above it ("What happened:"), and the blank line it leaves. */
+function dropSections(text: string): string {
+  const out: string[] = [];
+  for (const l of text.split("\n")) {
+    if (!l.includes(LEFT_OUT)) {
+      out.push(l);
+      continue;
+    }
+    if (out.length && /:\s*$/.test(out[out.length - 1])) out.pop();
+    if (out.length && out[out.length - 1].trim() === "") out.pop();
+  }
+  return out.join("\n");
 }
 
 const toLine = (o: Out): RenderedLine => ({ text: o.text, missing: o.missing, ...(o.notes.length ? { note: o.notes.join(" ") } : {}) });
@@ -337,6 +359,8 @@ function renderFields(f: FormField, ctx: Ctx): RenderedField[] {
   const single = /^\{[^{}]+\}$/.test(tpl);
   const value = o.missing && single ? "" : o.text;
   const reads = from === "scam.narrative" ? "scam.narrative" : from.includes("{meta.timeline") ? "scam.timeline" : null;
+  // the user left the story out: the field is empty, and the screen says so
+  if (o.text.includes(LEFT_OUT)) return [{ label: f.label, value: "", missing: true, ...base, leftOut: true }];
   const unread = o.missing && !!reads && !!ctx.unread?.has(reads);
   return [{ label: f.label, value, missing: o.missing, ...base, ...(o.notes.length ? { note: o.notes.join(" ") } : {}), ...(unread ? { unread: true } : {}) }];
 }

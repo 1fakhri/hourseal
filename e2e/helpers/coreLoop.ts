@@ -156,7 +156,7 @@ export async function readStory(page: Page) {
   await expect(card).toBeVisible();
   const seal = page.getByRole("button", { name: "Seal my evidence pack" });
   if (!(await card.getByText("Needs you").count())) return;
-  await expect(seal).toBeDisabled(); // the sealed answers include the story: it waits for the user
+  await expect(seal).toBeEnabled(); // sealing never waits on the story: the seal covers the files, not the prose
   const write = card.getByRole("button", { name: "Save my story" });
   if (await write.count()) {
     await card.getByLabel("What happened").fill("It started when a man called me saying he was from the CBI. He said I was under digital arrest and made me pay.");

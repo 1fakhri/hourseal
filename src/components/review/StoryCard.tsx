@@ -21,6 +21,7 @@ export function StoryCard({
   pending,
   amountNote,
   onRead,
+  onLeaveOut,
   onEdit,
 }: {
   fields: ReviewField[];
@@ -28,6 +29,8 @@ export function StoryCard({
   pending: ReviewField[];
   amountNote: string | null;
   onRead: () => void;
+  /** "Leave the story out for now": the letters go without it; nothing else waits on it */
+  onLeaveOut: () => void;
   onEdit: (f: ReviewField, raw: string) => string | null;
 }) {
   const type = fields.find((f) => f.key === "scam.type");
@@ -36,6 +39,9 @@ export function StoryCard({
   const [expanded, setExpanded] = useState(false);
   const needs = pending.length > 0;
   const writeStory = rules && !!story && !story.confirmed;
+  const leftOut = !!story && story.confirmed && !story.value.trim();
+  const [writing, setWriting] = useState(false);
+  const minLength = (raw: string) => raw.trim().length <= s.starter.trim().length + 10;
   if (!story && !timeline) return null;
   const removed = [story, timeline].some((f) => f?.notes?.includes(REMOVED_NOTE));
   const timelinePending = !!timeline && !timeline.confirmed;
@@ -55,7 +61,7 @@ export function StoryCard({
 
       {!needs && !expanded ? (
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <DoneLine>{s.done}</DoneLine>
+          <DoneLine>{leftOut ? s.doneLeftOut : s.done}</DoneLine>
           <Button variant="ghost" className="-mr-2 px-3" onClick={() => setExpanded(true)}>
             <PencilSimple size={20} aria-hidden="true" />
             {s.edit}
@@ -66,9 +72,34 @@ export function StoryCard({
           <p className="text-small text-ink-secondary">{writeStory ? s.leadRules : s.lead}</p>
           {type && <TextBlock f={type} title={s.type} help={s.typeHelp} editValue={type.code ?? "other"} onEdit={onEdit} />}
           {story &&
-            (writeStory ? (
+            (writeStory || writing ? (
               <div className="flex flex-col gap-2 border-t border-line pt-4">
-                <InlineEdit f={story} initial={s.starter} label={s.story} help={s.storyHelp} saveText={s.saveStory} focus={false} rows={5} onSave={(raw) => (raw.trim().length <= s.starter.trim().length + 10 ? s.writeMore : onEdit(story, raw))} />
+                <InlineEdit
+                  f={story}
+                  initial={s.starter}
+                  label={s.story}
+                  help={s.storyHelp}
+                  saveText={s.saveStory}
+                  focus={writing}
+                  rows={5}
+                  onSave={(raw) => {
+                    const err = minLength(raw) ? s.writeMore : onEdit(story, raw);
+                    if (!err) setWriting(false);
+                    return err;
+                  }}
+                  onCancel={writing ? () => setWriting(false) : undefined}
+                />
+              </div>
+            ) : leftOut ? (
+              <div className="flex flex-col gap-2 border-t border-line pt-4">
+                <h3 className="text-small font-semibold text-ink-secondary">{s.story}</h3>
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <p className="text-small text-ink-secondary">{s.leftOut}</p>
+                  <Button variant="ghost" className="-mr-2 px-3" onClick={() => setWriting(true)}>
+                    <PencilSimple size={20} aria-hidden="true" />
+                    {s.write}
+                  </Button>
+                </div>
               </div>
             ) : (
               <TextBlock f={story} title={s.story} help={s.storyHelp} onEdit={onEdit} long />
@@ -80,6 +111,12 @@ export function StoryCard({
             {needs && (!writeStory || timelinePending) && (
               <Button variant="secondary" size="lg" className="w-full border-accent-ink/40 sm:w-auto" onClick={onRead}>
                 {writeStory ? s.readChronology : s.read}
+              </Button>
+            )}
+            {/* the story is never required: the letters can go without it */}
+            {story && !story.confirmed && (
+              <Button variant="ghost" className="w-full sm:w-auto" onClick={onLeaveOut}>
+                {s.leaveOut}
               </Button>
             )}
             {!needs && (

@@ -13,7 +13,7 @@ import { indonesiaPlaybook } from "@/lib/playbooks/id";
 import { fillSeal as fillSealText, renderPlaybook } from "@/lib/playbooks/render";
 import type { RenderedPlaybook } from "@/lib/playbooks/types";
 import type { ReviewField } from "@/lib/review/buildFields";
-import { applyEdit, readStory, storyGate } from "@/lib/review/beats";
+import { applyEdit, leaveStoryOut, readStory, storyGate } from "@/lib/review/beats";
 import { applyReview, overrideFor, stableKey } from "@/lib/review/model";
 import type { ScamType } from "@/lib/ai/schema";
 import { parseInput } from "@/components/review/FieldEdit";
@@ -124,6 +124,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           pending={story.pending}
           amountNote={amountNote}
           onRead={() => commitStory(readStory(review.state, applyReview(inputs, review.state), { rules: inputs.x.provider === "rules" }))}
+          onLeaveOut={() => commitStory(leaveStoryOut(review.state, applyReview(inputs, review.state)))}
           onEdit={editText}
         />
       )}
@@ -178,27 +179,11 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
             <ArrowRight size={20} aria-hidden="true" />
           </ButtonLink>
         ) : (
-          <>
-            <Button
-              size="lg"
-              variant={callPending ? "secondary" : "primary"}
-              disabled={story.blocksSeal}
-              aria-describedby={story.blocksSeal ? "seal-why" : undefined}
-              className="w-full sm:w-auto sm:self-start"
-              onClick={() => router.push(`/case/${c.id}/pack`)}
-            >
-              {p.primary}
-              <ArrowRight size={20} aria-hidden="true" />
-            </Button>
-            {story.blocksSeal && (
-              <p id="seal-why" className="flex flex-wrap items-center gap-x-2 text-small text-ink-secondary">
-                {p.story.sealBlocked}
-                <a href="#story" className="inline-flex min-h-12 items-center rounded-control px-2 font-medium text-accent-ink underline-offset-2 hover:underline">
-                  {p.story.goRead}
-                </a>
-              </p>
-            )}
-          </>
+          // sealing never waits on the story: the seal covers the files, not the prose
+          <Button size="lg" variant={callPending ? "secondary" : "primary"} className="w-full sm:w-auto sm:self-start" onClick={() => router.push(`/case/${c.id}/pack`)}>
+            {p.primary}
+            <ArrowRight size={20} aria-hidden="true" />
+          </Button>
         )}
       </section>
     </>
