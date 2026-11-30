@@ -57,4 +57,26 @@ describe("Who did you pay?", () => {
     fireEvent.click(no);
     expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ caseLike: true }), "not");
   });
+
+  it("only Check this rows get toggles; the rest is a short list behind one answer, and Change one opens each row", () => {
+    const { beats, ctx } = setup();
+    const onChoose = vi.fn();
+    const onConfirmRest = vi.fn();
+    render(<SuspectsBody rows={beats.suspects} ctx={ctx} onChoose={onChoose} onConfirmRest={onConfirmRest} />);
+    const asked = beats.suspects.filter((x) => x.check).length;
+    const rest = beats.suspects.filter((x) => !x.check);
+    expect(rest.length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("group", { name: /the scammer's\?$/ })).toHaveLength(asked);
+    const first = rest[0].field.value;
+    const upi = screen.getByText(first).closest("li")!;
+    expect(within(upi).queryAllByRole("button")).toHaveLength(0); // read-only until Change one
+    fireEvent.click(screen.getByRole("button", { name: "Yes, these are the scammer's" }));
+    expect(onConfirmRest).toHaveBeenCalledOnce();
+    // the user can still say any of them is not the scammer's
+    fireEvent.click(screen.getByRole("button", { name: "Change one" }));
+    expect(screen.getAllByRole("group", { name: /the scammer's\?$/ })).toHaveLength(asked + rest.length);
+    const row = screen.getByText(first).closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Not the scammer's" }));
+    expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ key: rest[0].key }), "not");
+  });
 });

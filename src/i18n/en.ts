@@ -472,6 +472,8 @@ export const en = {
       seenUser: "You entered this",
       notNote: "Won't go in your report.",
       confirmRest: "Yes, these are the scammer's",
+      changeOne: "Change one",
+      doneChanging: "Done",
       summary: "{yes} marked as the scammer's, {no} not",
       summaryAll: "{yes} marked as the scammer's",
     },

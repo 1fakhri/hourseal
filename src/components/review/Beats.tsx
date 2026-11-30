@@ -505,9 +505,11 @@ export function SuspectsBody({
   onChoose: (row: SuspectRow, c: SuspectChoice) => void;
   onConfirmRest: () => void;
 }) {
+  const [changing, setChanging] = useState(false);
   const check = rows.filter((x) => x.check);
   const rest = rows.filter((x) => !x.check);
   const restOpen = rest.filter((x) => x.choice === null).length;
+  const restNo = rest.filter((x) => x.choice === "not").length;
   return (
     <div className="flex flex-col gap-5">
       <p className="text-small text-ink-secondary">{r.suspects.lead}</p>
@@ -524,20 +526,65 @@ export function SuspectsBody({
       {rest.length > 0 && (
         <div className="flex flex-col gap-2">
           {check.length > 0 && <h3 className="text-small font-semibold text-ink-secondary">{r.suspects.restTitle}</h3>}
-          <ul className="flex flex-col gap-2">
-            {rest.map((row) => (
-              <SuspectLine key={row.key} row={row} ctx={ctx} onChoose={onChoose} />
-            ))}
-          </ul>
-          {restOpen > 0 && (
-            <Button variant="secondary" size="lg" className="mt-1 w-full border-accent-ink/40 sm:w-auto sm:self-start" onClick={onConfirmRest}>
-              <CheckCircle size={20} aria-hidden="true" />
-              {r.suspects.confirmRest}
-            </Button>
+          {changing ? (
+            // "Change one": every row with its own choice, so the user can say any of them is not the scammer's
+            <>
+              <ul className="flex flex-col gap-2">
+                {rest.map((row) => (
+                  <SuspectLine key={row.key} row={row} ctx={ctx} onChoose={onChoose} />
+                ))}
+              </ul>
+              <Button variant="ghost" className="-ml-3 self-start px-3" aria-expanded onClick={() => setChanging(false)}>
+                {r.suspects.doneChanging}
+              </Button>
+            </>
+          ) : (
+            // the rows nobody was unsure about: a short read-only list behind one answer
+            <div className="overflow-hidden rounded-panel border border-line bg-surface">
+              <ul className="flex flex-col divide-y divide-line">
+                {rest.map((row) => (
+                  <CompactLine key={row.key} row={row} ctx={ctx} />
+                ))}
+              </ul>
+              <div className="flex flex-col gap-2 border-t border-line bg-subtle/40 p-3 sm:flex-row sm:items-center md:px-4">
+                {restOpen > 0 ? (
+                  <Button variant="secondary" size="lg" className="w-full border-accent-ink/40 sm:w-auto" onClick={onConfirmRest}>
+                    <CheckCircle size={20} aria-hidden="true" />
+                    {r.suspects.confirmRest}
+                  </Button>
+                ) : (
+                  <DoneLine>{restNo ? fmt(r.suspects.summary, { yes: rest.length - restNo, no: restNo }) : fmt(r.suspects.summaryAll, { yes: rest.length })}</DoneLine>
+                )}
+                <Button variant="ghost" className="w-full sm:ml-auto sm:w-auto" aria-expanded={false} onClick={() => setChanging(true)}>
+                  {r.suspects.changeOne}
+                </Button>
+              </div>
+            </div>
           )}
         </div>
       )}
     </div>
+  );
+}
+
+/** A suggested row in the short list: the value, what it is and where it was seen; the user's answer once given. */
+function CompactLine({ row, ctx }: { row: SuspectRow; ctx: BeatCtx }) {
+  const f = row.field;
+  const not = row.choice === "not";
+  return (
+    <li data-suspect={row.key} data-choice={row.choice ?? "none"} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-4 py-2">
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
+        <span className={cn("min-w-0 text-[17px] font-semibold leading-7", not ? "text-ink-secondary line-through decoration-1" : "text-ink", MONO.has(f.key) && (f.value.includes("@") ? "font-mono tabular-nums [overflow-wrap:anywhere]" : "mono"))}>
+          {displayValue(f, ctx.country, ctx.tz)}
+        </span>
+        <span className="text-small text-ink-secondary">{labelOf(f, ctx.country)}</span>
+      </span>
+      <span className="flex items-center gap-1.5 text-caption text-ink-secondary">
+        {seenText(f, ctx)}
+        {row.choice === "scammer" && <Check size={16} weight="bold" aria-label={r.suspects.scammer} className="text-ok" />}
+        {not && <span className="font-medium text-ink-secondary">· {r.suspects.not}</span>}
+      </span>
+    </li>
   );
 }
 
