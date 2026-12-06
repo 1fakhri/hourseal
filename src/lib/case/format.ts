@@ -48,6 +48,14 @@ export function formatWhen(value: string, tz: string): string {
   return `${p.day} ${p.month} ${p.year}, ${clockOf(p)}`;
 }
 
+/** "20 Nov, 9:41 PM" in the case's zone (chat bubbles). */
+export function formatShortWhen(value: string, tz: string): string {
+  const ms = msOf(value, tz);
+  if (ms === null) return value;
+  const p = partsOf(ms, tz);
+  return `${p.day} ${p.month}, ${clockOf(p)}`;
+}
+
 /** "9:41 PM" in the case's zone. */
 export function formatClock(value: string, tz: string): string {
   const ms = msOf(value, tz);

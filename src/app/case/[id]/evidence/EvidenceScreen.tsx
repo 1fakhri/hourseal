@@ -392,6 +392,10 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
           map={preview.map}
           windowed={preview.chat.windowed ? { kept: preview.chat.kept, total: preview.chat.total } : undefined}
           receiptCount={receipts.length}
+          country={c.country}
+          tz={c.tz}
+          victim={data.chat?.victim || undefined}
+          dateAmbiguous={needsOrder}
         />
       )}
 

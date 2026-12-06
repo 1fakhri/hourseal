@@ -49,17 +49,29 @@ export async function addEvidence(page: Page, id: string, files: string[], me: s
   await page.getByRole("radio", { name: me }).check();
 }
 
-/** The "What the AI sees" panel after the token morph: labels, never a raw identifier. */
+/**
+ * The "What the AI sees" panel after the token morph: the "Sent to the AI" pane has labels, never a raw identifier,
+ * and its counter equals the distinct labels in it. The "On your phone" pane is the before: it shows the real values
+ * (on this device only). Desktop width: both panes are on screen.
+ */
 export async function checkAiSees(page: Page, raw: string[], token = "[UPI-1]") {
   const panel = page.getByRole("region", { name: "What the AI sees" });
   await panel.scrollIntoViewIfNeeded(); // the morph starts when the panel comes into view
   await expect(panel).toHaveAttribute("data-state", "done", { timeout: 15_000 });
-  await expect(panel.getByText(token, { exact: true }).first()).toBeVisible();
-  const text = (await panel.textContent()) ?? "";
+  const sent = panel.getByTestId("ai-sent");
+  await expect(sent.getByText(token, { exact: true }).first()).toBeVisible();
+  const text = (await sent.textContent()) ?? "";
   expect(text).not.toMatch(/\d{9,}/);
   for (const r of raw) expect(text).not.toContain(r);
   const chat = (await panel.getByTestId("ai-chat").textContent()) ?? "";
   expect(() => assertNoRawIdentifiers(chat)).not.toThrow();
+  // the counter matches what is visibly hidden
+  const distinct = new Set(text.match(/\[[A-Z]+-\d+\]/g) ?? []).size;
+  await expect(panel.getByTestId("ai-hidden-count")).toHaveText(distinct === 1 ? "1 detail hidden" : `${distinct} details hidden`);
+  // the before: the phone pane keeps the real values (a value from a second receipt, which is not sent, is in neither)
+  const phone = (await panel.getByTestId("ai-phone").textContent()) ?? "";
+  if (raw.length) expect(raw.some((r) => phone.includes(r))).toBe(true);
+  expect(phone).not.toContain(token);
 }
 
 /** A device slot (IndexedDB) of this case, for diagnostics. */
