@@ -172,6 +172,83 @@ test("privacy: one-time codes, Aadhaar, PAN and titled names never reach /api/ex
   void id;
 });
 
+test("evidence minors: how-to open with tabs, fingerprint on expand, consent folds once seen, no button under the progress", async ({ page }) => {
+  test.setTimeout(120_000);
+  // the AI step answers slowly and then fails: the progress state can be looked at, and nothing is extracted
+  await page.route("**/api/extract", async (route) => {
+    await new Promise((r) => setTimeout(r, 2500));
+    await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Service busy, try again" }) });
+  });
+  await page.goto("/");
+  await page.evaluate(() => localStorage.removeItem("gh-consent-seen"));
+  const id = await startFromLanding(page, "India");
+  await page.goto(`/case/${id}/evidence`);
+  await expect(page.getByRole("button", { name: "Choose files", exact: true })).toBeEnabled({ timeout: 20_000 });
+  // the first time: the data note in full; how to export is open on an empty case, one phone at a time
+  await expect(page.locator('[data-consent="full"]')).toBeVisible();
+  const how = page.locator("details", { hasText: "How to export a WhatsApp chat" });
+  await expect(how).toHaveAttribute("open", "");
+  const tabs = how.getByRole("tablist", { name: "Your phone" });
+  await expect(tabs.getByRole("tab")).toHaveText(["iPhone", "Android"]);
+  await expect(tabs.getByRole("tab", { name: "iPhone" })).toHaveAttribute("aria-selected", "true");
+  await expect(how.getByRole("tabpanel")).toContainText("Scroll down, tap Export Chat, then Without Media.");
+  await tabs.getByRole("tab", { name: "Android" }).click();
+  await expect(how.getByRole("tabpanel")).toContainText("Tap the three dots at the top right, then More, then Export chat.");
+  await expect(how.getByRole("tabpanel")).not.toContainText("Scroll down, tap Export Chat");
+
+  const name = "WhatsApp Chat with Vikram Das and the Fake Bank Desk.txt";
+  const chat = ["20/11/2026, 21:38 - Asha Rao: Sir, is this the bank?", "20/11/2026, 21:40 - Bank Desk: Send me the OTP now."].join("\n");
+  await page.getByLabel("Choose your chat export and screenshots").setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from(chat) });
+  await page.getByRole("radio", { name: "Asha Rao" }).check();
+  const row = page.getByRole("list", { name: "Your files" }).getByRole("listitem").first();
+  // one line, shortened in the middle: the extension stays, the full name is the tooltip
+  await expect(row.locator(`[title="${name}"]`)).toHaveText(name);
+  const nameBox = await row.locator(`[title="${name}"]`).boundingBox();
+  expect(nameBox!.height).toBeLessThan(30);
+  // "Fingerprint saved"; the hash only on expand
+  await expect(row.getByText(/[0-9a-f]{8}…/)).toHaveCount(0);
+  const fp = row.getByRole("button", { name: `Show the fingerprint of ${name}` });
+  await expect(fp).toHaveText("Fingerprint saved");
+  await fp.click();
+  await expect(fp).toHaveAttribute("aria-expanded", "true");
+  await expect(row.locator("code")).toHaveText(/^[0-9a-f]{64}$/);
+  // how to export folds away once there are files
+  await expect(page.locator('[data-consent="short"]')).toBeVisible();
+
+  // extracting: the steps are the progress, with the time it takes; no disabled button under them
+  await page.getByRole("button", { name: "Extract the details" }).click();
+  await expect(page.getByRole("list", { name: "Extraction progress" })).toBeVisible();
+  await expect(page.getByText("This takes about 10 seconds.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Extract the details" })).toHaveCount(0);
+  // it failed: the button is back to try again
+  await expect(page.getByRole("button", { name: "Extract the details" })).toBeEnabled({ timeout: 20_000 });
+
+  // seen once: on the next visit the note is one line that opens to the full text
+  await page.reload();
+  const short = page.locator('[data-consent="short"]');
+  await expect(short).toBeVisible();
+  await expect(short.locator(":scope > summary")).toHaveText(/^Your files stay on this phone\. Numbers and names are hidden before the AI step\./);
+  await short.locator(":scope > summary").click();
+  await expect(short.getByText("Your chat and screenshots stay on this phone. We never upload them.")).toBeVisible();
+});
+
+test("evidence on a phone: the touch wording and a sticky Extract", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, timezoneId: "Asia/Kolkata" });
+  const page = await ctx.newPage();
+  const id = await startFromLanding(page, "India");
+  await page.goto(`/case/${id}/evidence`);
+  await expect(page.getByRole("heading", { name: "Choose your chat export and screenshots" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "Drop your chat export and payment screenshots" })).toHaveCount(0);
+  // the one primary action stays on screen at the bottom
+  const bar = page.locator("[data-sticky-bar]").filter({ has: page.getByRole("button", { name: "Extract the details" }) });
+  await expect(bar).toHaveCSS("position", "sticky");
+  const box = (await bar.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(844 + 1);
+  expect(box.y + box.height).toBeGreaterThan(844 - 4);
+  await ctx.close();
+});
+
 async function audit(page: Page, label: string) {
   await page.waitForTimeout(900); // let transitions and the field fill (group by group) settle
   const axe = await new AxeBuilder({ page }).analyze();
@@ -255,6 +332,14 @@ test.describe("mobile", () => {
     await expect(sheet).toHaveCount(0);
     await confirmAll(page, id);
     await noScroll("report");
+    // Seal: the one filled action, in a bar that stays at the bottom of the screen while the report scrolls
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const sealBtn = page.getByRole("button", { name: "Seal my evidence pack" });
+    await expect(sealBtn).toHaveCount(1);
+    await expect(sealBtn).toHaveClass(/(^|\s)bg-accent(\s|$)/);
+    const bar = (await page.locator("[data-sticky-bar]").filter({ has: sealBtn }).boundingBox())!;
+    expect(bar.y + bar.height).toBeLessThanOrEqual(845);
+    expect(bar.y + bar.height).toBeGreaterThan(840);
     await seal(page, id);
     await noScroll("pack");
   });

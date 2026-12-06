@@ -63,8 +63,11 @@ export async function checkAiSees(page: Page, raw: string[], token = "[UPI-1]") 
   const text = (await sent.textContent()) ?? "";
   expect(text).not.toMatch(/\d{9,}/);
   for (const r of raw) expect(text).not.toContain(r);
-  const chat = (await panel.getByTestId("ai-chat").textContent()) ?? "";
-  expect(() => assertNoRawIdentifiers(chat)).not.toThrow();
+  // every message as the AI gets it, one bubble at a time (the pane's whole textContent glues one bubble's time to
+  // the next bubble's words, "attached)20 Nov, 10:06 PM[NAME-2]Verification", into shapes that are in no message)
+  const bubbles = await panel.getByTestId("ai-chat").locator("[data-bubble]").allInnerTexts();
+  expect(bubbles.length).toBeGreaterThan(0);
+  for (const b of bubbles) expect(() => assertNoRawIdentifiers(b), b).not.toThrow();
   // the counter matches what is visibly hidden
   const distinct = new Set(text.match(/\[[A-Z]+-\d+\]/g) ?? []).size;
   await expect(panel.getByTestId("ai-hidden-count")).toHaveText(distinct === 1 ? "1 detail hidden" : `${distinct} details hidden`);

@@ -166,11 +166,11 @@ export function AiSeesPanel({
           >
             {bubbles.map((b) =>
               b.system ? (
-                <p key={b.id} className="mx-auto max-w-[90%] rounded-full bg-subtle px-3 py-1 text-center text-caption text-ink-secondary">
+                <p key={b.id} data-bubble className="mx-auto max-w-[90%] rounded-full bg-subtle px-3 py-1 text-center text-caption text-ink-secondary">
                   {b.segs.map((x, k) => value(x, k))}
                 </p>
               ) : (
-                <div
+                <div data-bubble
                   key={b.id}
                   className={cn(
                     "flex max-w-[88%] flex-col gap-0.5 rounded-[14px] border px-3 py-2",

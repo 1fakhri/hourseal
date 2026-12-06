@@ -297,6 +297,8 @@ export const en = {
         "When you seal your evidence, only fingerprints of your files are stored, so anyone can check them later.",
       ],
       more: "Read the full privacy note",
+      short: "Your files stay on this phone. Numbers and names are hidden before the AI step.",
+      shortMore: "Show what we do with your data",
       note: [
         "On this phone: your chat, your screenshots, the text we read from them and the details you confirm. They are stored in this browser and removed when you delete the case.",
         "Sent for the AI step: the chat with account and card numbers, UPI IDs, phone numbers, email addresses, ID numbers (Aadhaar, PAN, NIK), one-time codes, bank and reference codes, and the names of the people in the chat (and names after a title such as Mr, Inspector or Ibu) replaced by labels, and the receipt details as labels. The AI provider never gets those values. Still sent as written: the wording of each message, amounts, dates, and any other name we can't recognise as one. Our server does not keep the text.",
@@ -306,6 +308,7 @@ export const en = {
     },
     drop: {
       title: "Drop your chat export and payment screenshots",
+      titleTouch: "Choose your chat export and screenshots",
       body: "The WhatsApp export (.zip or .txt) and screenshots (PNG, JPEG or WebP, up to 10 MB each).",
       choose: "Choose files",
       chooseLabel: "Choose your chat export and screenshots",
@@ -319,6 +322,7 @@ export const en = {
       title: "How to export a WhatsApp chat",
       android: "Android",
       ios: "iPhone",
+      tabs: "Your phone",
       androidSteps: [
         "Open the chat with the scammer.",
         "Tap the three dots at the top right, then More, then Export chat.",
@@ -334,7 +338,9 @@ export const en = {
     },
     files: {
       title: "Your files",
-      fingerprint: "Fingerprint",
+      fingerprint: "Fingerprint saved",
+      fingerprintShow: "Show the fingerprint of {name}",
+      fingerprintWhat: "A code made from this file's exact bytes. If the file changes, the code changes too.",
       kind: { chat_export: "WhatsApp chat", receipt: "Payment screenshot", screenshot: "Screenshot" },
       reading: "Reading on this phone…",
       readingReceipt: "Reading the receipt on this phone…",
@@ -404,6 +410,7 @@ export const en = {
       current: "in progress",
       upcoming: "not started",
       progressLabel: "Extraction progress",
+      takes: "This takes about 10 seconds.",
       ready: "Details found. Check them next.",
       readyCta: "Check what we found",
       stale: "Your files changed since the last extraction. Extract again to update the details.",

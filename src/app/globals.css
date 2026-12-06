@@ -208,6 +208,10 @@
     transform: translateX(250%);
   }
 }
+/* the track is visible, so the moving segment never reads as a stray dot */
+.gh-progress {
+  background: color-mix(in oklab, currentColor 22%, transparent);
+}
 .gh-progress::after {
   content: "";
   display: block;

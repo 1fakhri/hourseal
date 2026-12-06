@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   CaretDown,
+  CaretUp,
   ChatsCircle,
   FileArrowUp,
   Flask,
@@ -44,6 +45,16 @@ import { Panel } from "@/ui/Panel";
 import { cn } from "@/ui/cn";
 
 const e = t.evidence;
+
+const noop = () => () => {};
+/** A phone or tablet: there is nothing to drop from, so the zone says "Choose". */
+const useTouch = () =>
+  useSyncExternalStore(
+    noop,
+    () => window.matchMedia("(pointer: coarse)").matches,
+    () => false,
+  );
+const CONSENT_SEEN = "gh-consent-seen";
 
 export function EvidenceScreen({ id }: { id: string }) {
   return <CaseFrame id={id}>{(c, update) => <Evidence c={c} update={update} />}</CaseFrame>;
@@ -333,7 +344,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
 
   return (
     <>
-      <Consent />
+      <Consent hasFiles={data.files.length > 0} />
 
       {errors.length > 0 && (
         <ul className="flex flex-col gap-2" aria-label="Problems with your files">
@@ -399,12 +410,14 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
         />
       )}
 
-      <section aria-labelledby="extract-title" className="flex flex-col gap-4">
+      {/* on phones the section dissolves into the page column, so its sticky bar can stay on screen while you scroll */}
+      <section aria-labelledby="extract-title" className="flex flex-col gap-4 max-md:contents">
         <h2 id="extract-title" className="sr-only">
           {e.extract.cta}
         </h2>
         {progress && (
-          <Panel>
+          <Panel className="flex flex-col gap-3">
+            {!progress.failed && <p className="text-small text-ink-secondary">{e.extract.takes}</p>}
             <StepList
               label={e.extract.progressLabel}
               steps={e.extract.steps}
@@ -422,33 +435,37 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
         {current && !progress ? (
           <>
             <Notice tone="info">{e.extract.ready}</Notice>
-            <ButtonLink href={`/case/${c.id}/review`} size="lg" className="w-full sm:w-auto sm:self-start">
-              {e.extract.readyCta}
-              <ArrowRight size={20} aria-hidden="true" />
-            </ButtonLink>
+            <div data-sticky-bar className={STICKY}>
+              <ButtonLink href={`/case/${c.id}/review`} size="lg" className="w-full sm:w-auto sm:self-start">
+                {e.extract.readyCta}
+                <ArrowRight size={20} aria-hidden="true" />
+              </ButtonLink>
+            </div>
           </>
-        ) : (
+        ) : progress && !progress.failed ? null : (
+          // while extracting, the step list above is the progress: no disabled button under it
           <>
             {stale && !progress && <Notice tone="check">{e.extract.stale}</Notice>}
-            <Button
-              size="lg"
-              className="w-full sm:w-auto sm:self-start"
-              disabled={!!blocked || (!!progress && !progress.failed)}
-              loading={!!progress && !progress.failed}
-              aria-describedby={blocked ? "extract-why" : undefined}
-              onClick={() => {
-                setProgress(null);
-                void extract();
-              }}
-            >
-              {e.extract.cta}
-              <ArrowRight size={20} aria-hidden="true" />
-            </Button>
-            {blocked && (
-              <p id="extract-why" className="text-small text-ink-secondary">
-                {blocked}
-              </p>
-            )}
+            <div data-sticky-bar className={cn(STICKY, "flex flex-col gap-2")}>
+              <Button
+                size="lg"
+                className="w-full sm:w-auto sm:self-start"
+                disabled={!!blocked}
+                aria-describedby={blocked ? "extract-why" : undefined}
+                onClick={() => {
+                  setProgress(null);
+                  void extract();
+                }}
+              >
+                {e.extract.cta}
+                <ArrowRight size={20} aria-hidden="true" />
+              </Button>
+              {blocked && (
+                <p id="extract-why" className="text-small text-ink-secondary">
+                  {blocked}
+                </p>
+              )}
+            </div>
           </>
         )}
       </section>
@@ -456,17 +473,36 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
   );
 }
 
+/** The one primary action of the screen: in the flow on desktop, a sticky bar at the bottom on phones. */
+const STICKY =
+  "max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-5 max-md:border-t max-md:border-line max-md:bg-paper/95 max-md:px-5 max-md:py-3 max-md:backdrop-blur";
+
 class ApiFail extends Error {}
 const clock = Object.assign(() => performance.now(), { wall: () => Date.now() });
 
-function Consent() {
+/**
+ * What happens to the user's data. In full the first time; once seen (on this device, or when the case already has
+ * files) it folds to one line that opens to the full note.
+ */
+function Consent({ hasFiles }: { hasFiles: boolean }) {
   const c = e.consent;
-  return (
-    <section aria-labelledby="consent-title" className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-5 md:p-6">
-      <h2 id="consent-title" className="flex items-center gap-2 text-[17px] leading-[26px]">
-        <ShieldCheck size={24} aria-hidden="true" className="shrink-0 text-accent-ink" />
-        {c.title}
-      </h2>
+  // read once when the screen mounts (this component only renders in the browser, after the case data loads)
+  const [seen] = useState(() => {
+    try {
+      return localStorage.getItem(CONSENT_SEEN) === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(CONSENT_SEEN, "1");
+    } catch {
+      /* private window: show it in full again next time */
+    }
+  }, []);
+  const full = (
+    <>
       <ul className="flex flex-col gap-2 text-small text-ink">
         {c.lines.map((l) => (
           <li key={l} className="flex items-start gap-2.5">
@@ -486,6 +522,32 @@ function Consent() {
           ))}
         </div>
       </details>
+    </>
+  );
+
+  if (seen || hasFiles)
+    return (
+      <details data-consent="short" className="group/consent rounded-panel border border-line bg-surface">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-panel px-4 py-2.5 text-small text-ink hover:bg-subtle/60 md:px-5 [&::-webkit-details-marker]:hidden">
+          <ShieldCheck size={20} aria-hidden="true" className="text-accent-ink" />
+          <span className="min-w-0 flex-1">{c.short}</span>
+          <span className="sr-only">{c.shortMore}</span>
+          <CaretDown size={20} aria-hidden="true" className="text-ink-secondary transition-transform duration-150 group-open/consent:rotate-180" />
+        </summary>
+        <div className="flex flex-col gap-3 border-t border-line px-4 py-4 md:px-5">
+          <h2 className="sr-only">{c.title}</h2>
+          {full}
+        </div>
+      </details>
+    );
+
+  return (
+    <section data-consent="full" aria-labelledby="consent-title" className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-5 md:p-6">
+      <h2 id="consent-title" className="flex items-center gap-2 text-[17px] leading-[26px]">
+        <ShieldCheck size={24} aria-hidden="true" className="text-accent-ink" />
+        {c.title}
+      </h2>
+      {full}
     </section>
   );
 }
@@ -494,6 +556,7 @@ function DropZone({ onFiles, compact, demo }: { onFiles: (f: FileList | File[]) 
   const [over, setOver] = useState(false);
   const [loadingDemo, setLoadingDemo] = useState(false);
   const hydrated = useHydrated();
+  const touch = useTouch();
   const input = useRef<HTMLInputElement>(null);
 
   // a file dropped outside the zone must never make the browser open it and leave the case
@@ -549,7 +612,7 @@ function DropZone({ onFiles, compact, demo }: { onFiles: (f: FileList | File[]) 
         )}
         <div className="flex flex-col gap-1">
           <h2 id="drop-title" className={cn(compact && "text-[17px] leading-[26px]")}>
-            {over ? e.drop.over : e.drop.title}
+            {over ? e.drop.over : touch ? e.drop.titleTouch : e.drop.title}
           </h2>
           <p className="mx-auto text-small text-ink-secondary">{e.drop.body}</p>
         </div>
@@ -583,45 +646,86 @@ function DropZone({ onFiles, compact, demo }: { onFiles: (f: FileList | File[]) 
           <span>{e.drop.privacy}</span>
         </p>
       </div>
-      <HowTo />
+      <HowTo empty={!compact} />
     </section>
   );
 }
 
-function HowTo() {
+/** How to export the chat: open on an empty case (the hardest step for most people), with iPhone and Android tabs. */
+function HowTo({ empty }: { empty: boolean }) {
   const h = e.howto;
+  const uid = useId();
+  const [open, setOpen] = useState(empty);
+  // the phone's own system first (this component renders in the browser only)
+  const [tab, setTab] = useState<"ios" | "android">(() => (typeof navigator !== "undefined" && /android/i.test(navigator.userAgent) ? "android" : "ios"));
+  const tabs = [
+    { key: "ios", name: h.ios, steps: h.iosSteps },
+    { key: "android", name: h.android, steps: h.androidSteps },
+  ] as const;
+  const active = tabs.find((x) => x.key === tab)!;
+  const onKey = (ev: KeyboardEvent<HTMLDivElement>) => {
+    if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight" && ev.key !== "Home" && ev.key !== "End") return;
+    ev.preventDefault();
+    const next = tab === "ios" ? "android" : "ios";
+    setTab(next);
+    document.getElementById(`${uid}-${next}`)?.focus();
+  };
   return (
-    <details className="group rounded-panel border border-line bg-surface">
+    <details open={open} onToggle={(ev) => setOpen(ev.currentTarget.open)} className="group rounded-panel border border-line bg-surface">
       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-panel px-4 py-3 font-medium text-ink hover:bg-subtle/60 md:px-5 [&::-webkit-details-marker]:hidden">
         <span className="flex items-center gap-2">
           <ChatsCircle size={20} aria-hidden="true" className="text-accent-ink" />
           {h.title}
         </span>
-        <CaretDown size={20} aria-hidden="true" className="shrink-0 text-ink-secondary transition-transform duration-150 group-open:rotate-180" />
+        <CaretDown size={20} aria-hidden="true" className="text-ink-secondary transition-transform duration-150 group-open:rotate-180" />
       </summary>
-      <div className="grid gap-5 border-t border-line px-4 py-4 md:grid-cols-2 md:px-5">
-        {(
-          [
-            [h.android, h.androidSteps],
-            [h.ios, h.iosSteps],
-          ] as const
-        ).map(([name, steps]) => (
-          <div key={name} className="flex flex-col gap-2">
-            <h3 className="text-small font-semibold text-ink">{name}</h3>
-            <ol className="flex flex-col gap-2 text-small text-ink">
-              {steps.map((s, i) => (
-                <li key={s} className="flex items-start gap-2.5">
-                  <span aria-hidden="true" className="mono grid size-6 shrink-0 place-items-center rounded-full bg-subtle text-caption font-semibold text-ink-secondary">
-                    {i + 1}
-                  </span>
-                  <span>{s}</span>
-                </li>
-              ))}
-            </ol>
-          </div>
-        ))}
+      <div className="flex flex-col gap-4 border-t border-line px-4 py-4 md:px-5">
+        <div role="tablist" aria-label={h.tabs} onKeyDown={onKey} className="inline-flex self-start rounded-control border border-line bg-subtle p-1">
+          {tabs.map((x) => (
+            <button
+              key={x.key}
+              id={`${uid}-${x.key}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === x.key}
+              aria-controls={`${uid}-panel`}
+              tabIndex={tab === x.key ? 0 : -1}
+              onClick={() => setTab(x.key)}
+              className={cn(
+                "min-h-12 min-w-28 rounded-[calc(var(--radius-control)-4px)] px-4 text-small font-medium transition-colors duration-150",
+                tab === x.key ? "bg-surface text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "text-ink-secondary hover:text-ink",
+              )}
+            >
+              {x.name}
+            </button>
+          ))}
+        </div>
+        <ol id={`${uid}-panel`} role="tabpanel" aria-labelledby={`${uid}-${tab}`} className="flex flex-col gap-2 text-small text-ink">
+          {active.steps.map((step, i) => (
+            <li key={step} className="flex items-start gap-2.5">
+              <span aria-hidden="true" className="mono grid size-6 shrink-0 place-items-center rounded-full bg-subtle text-caption font-semibold text-ink-secondary">
+                {i + 1}
+              </span>
+              <span>{step}</span>
+            </li>
+          ))}
+        </ol>
       </div>
     </details>
+  );
+}
+
+/**
+ * A file name on one line, shortened in the middle so the start and the extension stay readable
+ * ("WhatsApp Chat with Vik…Das.txt"); never broken mid-word. The full name is in the text and the tooltip.
+ */
+function MiddleName({ name, className }: { name: string; className?: string }) {
+  const cut = Math.max(0, name.length - 12);
+  return (
+    <span title={name} className={cn("flex min-w-0 whitespace-pre", className)}>
+      <span className="truncate">{name.slice(0, cut)}</span>
+      <span className="shrink-0">{name.slice(cut)}</span>
+    </span>
   );
 }
 
@@ -643,6 +747,8 @@ function FileRow({
   onRemove: () => void;
 }) {
   const Icon = f.kind === "chat_export" ? ChatsCircle : Receipt;
+  const [print, setPrint] = useState(false);
+  const printId = useId();
   let status: ReactNode = null;
   if (reading) {
     status = (
@@ -675,15 +781,35 @@ function FileRow({
         <Icon size={20} aria-hidden="true" />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="break-all font-medium text-ink">{f.name}</span>
+        <MiddleName name={f.name} className="font-medium text-ink" />
         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-caption text-ink-secondary">
           <span>{e.files.kind[f.kind]}</span>
           <span aria-hidden="true">·</span>
           <span>{humanSize(f.size)}</span>
           <span aria-hidden="true">·</span>
-          <span>
-            {e.files.fingerprint} <span className="mono">{f.sha256.slice(0, 8)}…{f.sha256.slice(-6)}</span>
-          </span>
+          {/* 48 px tall, overlapping the plain text above and below so the line keeps its height */}
+          <button
+            type="button"
+            aria-expanded={print}
+            aria-controls={printId}
+            aria-label={fmt(e.files.fingerprintShow, { name: f.name })}
+            onClick={() => setPrint((v) => !v)}
+            className="relative z-[1] -mx-1.5 -my-3.5 inline-flex min-h-12 items-center gap-1 rounded-control px-1.5 text-caption text-ink-secondary underline decoration-ink-secondary/40 underline-offset-4 hover:text-ink"
+          >
+            <ShieldCheck size={16} aria-hidden="true" />
+            {e.files.fingerprint}
+            {print ? <CaretUp size={14} aria-hidden="true" /> : <CaretDown size={14} aria-hidden="true" />}
+          </button>
+        </span>
+        <span id={printId} hidden={!print} className="flex flex-col gap-1 pt-1">
+          {print && (
+            <>
+              <code className="select-all rounded-control bg-subtle px-2.5 py-1.5 font-mono text-[13px] leading-5 text-ink" style={{ wordBreak: "break-all" }}>
+                {f.sha256}
+              </code>
+              <span className="text-caption text-ink-secondary">{e.files.fingerprintWhat}</span>
+            </>
+          )}
         </span>
         {status && <span className="text-small">{status}</span>}
       </div>
