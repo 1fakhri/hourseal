@@ -23,7 +23,7 @@ export function SiteHeader({
   publicLabel?: string;
   sticky?: boolean;
   transparent?: boolean;
-  /** case pages on small phones: the wordmark and "My cases" text give way to the clock */
+  /** case pages on phones: the wordmark gives way to the clock ("My cases" keeps its label everywhere) */
   compact?: boolean;
   children?: ReactNode;
   below?: ReactNode;
@@ -48,7 +48,7 @@ export function SiteHeader({
           className="-ml-2 inline-flex min-h-12 items-center gap-2.5 rounded-control px-2 font-semibold tracking-tight text-ink"
         >
           <LogoMark />
-          <span className={cn(compact && "max-[379px]:sr-only")}>{t.app.name}</span>
+          <span className={cn(compact && "max-sm:sr-only")}>{t.app.name}</span>
         </Link>
         <div className="flex items-center gap-1 sm:gap-3">
           {children}
@@ -60,7 +60,7 @@ export function SiteHeader({
             className="-mr-2 inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-control px-3 text-small font-medium text-accent-ink transition-colors duration-150 hover:bg-accent-wash"
           >
             <FolderOpen size={20} aria-hidden="true" />
-            <span className={cn(compact && "max-sm:sr-only")}>{t.app.myCases}</span>
+            <span>{t.app.myCases}</span>
           </Link>
           )}
         </div>

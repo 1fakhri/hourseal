@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowCircleRight, Check, Copy, DownloadSimple, Info, NotePencil, Question } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import type { RenderedField, RenderedForm } from "@/lib/playbooks/types";
+import { buttonClass } from "@/ui/Button";
 import { cn } from "@/ui/cn";
 
 const p = t.report;
@@ -67,7 +68,8 @@ export function CopyButton({
         timer.current = setTimeout(() => setCopied(false), 2000);
       }}
       className={cn(
-        "inline-flex min-h-12 shrink-0 items-center gap-2 rounded-control border border-line bg-surface px-4 text-small font-medium text-accent-ink transition-[background-color,transform] duration-150 hover:bg-accent-wash active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-55 disabled:active:scale-100",
+        buttonClass({ variant: "secondary", size: "sm" }),
+        "shrink-0 disabled:cursor-not-allowed disabled:opacity-55 disabled:active:scale-100",
         className,
       )}
     >
@@ -284,7 +286,7 @@ export function Letter({
           aria-describedby={blocked ? `${id}-blocked` : undefined}
           disabled={pdf === "building" || !!blocked}
           aria-label={fmt(p.letter.downloadLabel, { title })}
-          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control border border-line bg-surface px-4 text-small font-medium text-accent-ink transition-colors duration-150 hover:bg-accent-wash active:scale-[0.98] disabled:opacity-60"
+          className={cn(buttonClass({ variant: "secondary", size: "sm" }), "disabled:cursor-not-allowed disabled:opacity-55 disabled:active:scale-100")}
         >
           <DownloadSimple size={20} aria-hidden="true" />
           {pdf === "building" ? p.letter.building : p.letter.download}

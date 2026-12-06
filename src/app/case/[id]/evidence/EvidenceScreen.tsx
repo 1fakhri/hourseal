@@ -26,6 +26,7 @@ import {
   type ExtractionSlot,
   type ReceiptSlot,
 } from "@/lib/case/data";
+import { humanSize } from "@/lib/case/format";
 import { asFile, checkImage, classify, foundKeys, mimeOf, readChat, readReceipt } from "@/lib/case/evidence";
 import { applyReview, emptyReviewState } from "@/lib/review/model";
 import { saveFields } from "@/lib/review/store";
@@ -63,7 +64,6 @@ function Evidence({ c, update }: { c: LocalCase; update: CaseUpdate }) {
 type Err = { id: number; text: string };
 type Progress = { step: number; failed?: boolean };
 
-const human = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 const why = (x: unknown) => (x instanceof Error && x.message ? x.message : "unknown error");
 
 function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; initial: CaseData }) {
@@ -476,7 +476,7 @@ function Consent() {
         ))}
       </ul>
       <details className="group">
-        <summary className="-ml-2 inline-flex min-h-12 cursor-pointer list-none items-center gap-1.5 rounded-control px-2 text-small font-medium text-accent-ink hover:bg-accent-wash [&::-webkit-details-marker]:hidden">
+        <summary className="-ml-2 inline-flex min-h-12 cursor-pointer list-none items-center gap-1.5 rounded-control px-2 text-small font-medium text-ink hover:bg-subtle [&::-webkit-details-marker]:hidden">
           <CaretDown size={20} aria-hidden="true" className="transition-transform duration-150 group-open:rotate-180" />
           {c.more}
         </summary>
@@ -679,7 +679,7 @@ function FileRow({
         <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-caption text-ink-secondary">
           <span>{e.files.kind[f.kind]}</span>
           <span aria-hidden="true">·</span>
-          <span>{human(f.size)}</span>
+          <span>{humanSize(f.size)}</span>
           <span aria-hidden="true">·</span>
           <span>
             {e.files.fingerprint} <span className="mono">{f.sha256.slice(0, 8)}…{f.sha256.slice(-6)}</span>

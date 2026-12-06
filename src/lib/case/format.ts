@@ -105,6 +105,21 @@ export function formatLeft(ms: number): string {
   return `${h} h${m ? ` ${m} m` : ""} left`;
 }
 
+/** "29 Nov 2026, 14:03:07 UTC": a certificate's secondary detail; the same text on the server and in the browser. */
+export function formatUtc(iso: string | Date): string {
+  const s = new Date(iso).toLocaleString("en-GB", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+  return `${s} UTC`;
+}
+
 export const formatAmount = (value: string, country: CountryCode) => formatMoney(value, country);
 
 export const humanSize = (n: number) =>

@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import { cn } from "./cn";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
-export type ButtonSize = "md" | "lg";
+export type ButtonSize = "sm" | "md" | "lg";
 export type ButtonProps = ComponentProps<"button"> & {
   variant?: ButtonVariant;
   size?: ButtonSize;
@@ -12,12 +12,15 @@ export type ButtonProps = ComponentProps<"button"> & {
 const variants = {
   primary: "bg-accent text-accent-on border border-transparent hover:brightness-95",
   secondary: "bg-surface text-ink border border-line hover:bg-subtle",
-  ghost: "bg-transparent text-accent-ink border border-transparent hover:bg-accent-wash",
+  // the quiet action: the same dark text as secondary, no border (accent-ink is for links only)
+  ghost: "bg-transparent text-ink border border-transparent hover:bg-subtle",
   // destructive confirm only (inside a dialog): white on red-700 is 6.5:1 in both themes
   danger: "bg-[#b91c1c] text-white border border-transparent hover:brightness-110",
 } as const;
 
 const sizes = {
+  // compact rows (Copy, Download beside a value): still a 48 px target, small text
+  sm: "min-h-12 px-4 text-small",
   md: "min-h-12 px-5 text-[17px]",
   lg: "min-h-14 px-6 text-[17px]",
 } as const;

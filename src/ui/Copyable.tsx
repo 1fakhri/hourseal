@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy } from "@phosphor-icons/react/dist/ssr";
+import { buttonClass } from "./Button";
 import { cn } from "./cn";
 
 export function Copyable({ value, mono = false, label }: { value: string; mono?: boolean; label?: string }) {
@@ -26,7 +27,7 @@ export function Copyable({ value, mono = false, label }: { value: string; mono?:
         type="button"
         onClick={copy}
         aria-label={label ? `Copy ${label}` : "Copy"}
-        className="inline-flex min-h-12 items-center gap-2 rounded-control border border-line bg-surface px-4 text-small font-medium text-accent-ink transition-colors duration-150 hover:bg-accent-wash"
+        className={buttonClass({ variant: "secondary", size: "sm" })}
       >
         {copied ? <Check size={20} aria-hidden="true" /> : <Copy size={20} aria-hidden="true" />}
         <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>

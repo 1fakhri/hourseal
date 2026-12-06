@@ -150,6 +150,10 @@
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
+  /* icons keep their size when the text beside them wraps */
+  svg {
+    flex-shrink: 0;
+  }
   :focus-visible {
     outline: 2px solid var(--accent-ink);
     outline-offset: 2px;

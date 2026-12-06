@@ -678,7 +678,7 @@ function IconAction({ label, onClick, children, text }: { label: string; onClick
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-control px-3 text-[17px] font-medium text-accent-ink transition-colors duration-150 hover:bg-accent-wash active:scale-[0.98]"
+      className="inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-control px-3 text-[17px] font-medium text-ink transition-colors duration-150 hover:bg-subtle active:scale-[0.98]"
     >
       {children}
       {text && <span className="hidden lg:inline">{text}</span>}

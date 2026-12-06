@@ -27,7 +27,7 @@ import { DueRow } from "@/components/case/DueRow";
 import { FormSteps, Letter } from "@/components/case/FormSteps";
 import { useNow } from "@/components/case/hooks";
 import { DataError, Notice, Skeleton, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
-import { Button } from "@/ui/Button";
+import { Button, buttonClass } from "@/ui/Button";
 import { ButtonAnchor, ButtonLink } from "@/ui/ButtonLink";
 
 const p = t.report;
@@ -100,7 +100,6 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   const choices = choiceLines(fields, c);
   const pack = currentPack(data);
   const sealedCurrent = c.status === "sealed" && !!pack;
-  const callPending = c.country === "in" && !c.calledAt;
   // the story and the timeline come from the chat: when the user kept the receipt's differing amount, say so next to them
   const differing = fields.find((f) => f.key === "payment.amount" && f.chose === "receipt" && f.sides);
   const amountNote = differing
@@ -179,13 +178,23 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
             <ArrowRight size={20} aria-hidden="true" />
           </ButtonLink>
         ) : (
-          // sealing never waits on the story: the seal covers the files, not the prose
-          <Button size="lg" variant={callPending ? "secondary" : "primary"} className="w-full sm:w-auto sm:self-start" onClick={() => router.push(`/case/${c.id}/pack`)}>
+          // sealing never waits on the story: the seal covers the files, not the prose. Filled for both countries; on
+          // phones it lives in the sticky bar below instead
+          <Button size="lg" className="w-full max-md:hidden sm:w-auto sm:self-start" onClick={() => router.push(`/case/${c.id}/pack`)}>
             {p.primary}
             <ArrowRight size={20} aria-hidden="true" />
           </Button>
         )}
       </section>
+
+      {!sealedCurrent && (
+        <div data-sticky-bar className="sticky bottom-0 z-10 -mx-5 border-t border-line bg-paper/95 px-5 py-3 backdrop-blur md:hidden">
+          <Button size="lg" className="w-full" onClick={() => router.push(`/case/${c.id}/pack`)}>
+            {p.primary}
+            <ArrowRight size={20} aria-hidden="true" />
+          </Button>
+        </div>
+      )}
     </>
   );
 }
@@ -354,7 +363,7 @@ function Proof({ f, n, limit, limitText }: { f: LocalFile; n: number; limit: num
         <a
           href={s.url}
           download={`bukti-transfer-${n}.jpg`}
-          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control border border-line bg-surface px-4 text-small font-medium text-accent-ink transition-colors duration-150 hover:bg-accent-wash active:scale-[0.98]"
+          className={buttonClass({ variant: "secondary", size: "sm" })}
         >
           <DownloadSimple size={20} aria-hidden="true" />
           {p.proof.download}

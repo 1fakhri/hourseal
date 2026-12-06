@@ -5,7 +5,7 @@ import { ArrowClockwise, ArrowRight, Flask, WarningOctagon, WifiSlash } from "@p
 import { t } from "@/i18n";
 import { DemoStartError, startDemoCase, type DemoFail } from "@/lib/demo/start";
 import { useHydrated } from "@/components/case/hooks";
-import { Button } from "@/ui/Button";
+import { Button, buttonClass } from "@/ui/Button";
 import { cn } from "@/ui/cn";
 
 const d = t.demo;
@@ -61,7 +61,8 @@ export function DemoChooser() {
                 <span className="text-[19px] font-semibold leading-[28px] text-ink">{tile.title}</span>
                 <span className="text-small text-ink-secondary">{tile.desc}</span>
               </span>
-              <span className="mt-auto inline-flex min-h-12 items-center gap-2 font-medium text-accent-ink">
+              {/* the whole tile is the button; this is its visible button (the app's secondary look: two choices) */}
+              <span className={cn(buttonClass({ variant: "secondary" }), "mt-auto w-full group-hover:bg-subtle sm:w-auto")}>
                 {busy === tile.country ? d.starting : d.go}
                 <ArrowRight size={20} aria-hidden="true" className="transition-transform duration-150 group-hover:translate-x-0.5" />
               </span>

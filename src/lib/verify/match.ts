@@ -16,20 +16,8 @@ export function judgeFile(file: { sha256: string; size: number; type: string }, 
   return byType ? { status: "different", closest: byType, why: "same type" } : { status: "different", closest: null, why: null };
 }
 
-/** "29 Nov 2026, 14:03:07 UTC": the same text on the server and in the browser. */
-export function formatUtc(iso: string | Date): string {
-  const s = new Date(iso).toLocaleString("en-GB", {
-    timeZone: "UTC",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
-  return `${s} UTC`;
-}
+// the one time format (lib/case/format): kept importable from here for the verify page and its tests
+export { formatUtc } from "@/lib/case/format";
 
 export function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
