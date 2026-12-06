@@ -16,11 +16,11 @@ export function StatusBadge({ status, label }: { status: Status; label: string }
     <span
       data-status={status}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-small font-medium",
+        "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-small font-medium select-none",
         cls,
       )}
     >
-      <Icon size={20} weight="regular" aria-hidden="true" />
+      <Icon size={20} weight="regular" aria-hidden="true" className="shrink-0" />
       <span>{label}</span>
     </span>
   );

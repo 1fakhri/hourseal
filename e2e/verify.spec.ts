@@ -47,10 +47,18 @@ test.afterAll(async () => {
 test('original files show "Unchanged since sealing"', async ({ page }) => {
   await page.goto(`/verify/${v1.slug}`);
   await upload(page, file("my-receipt.txt", f.receipt), file("whatsapp.txt", f.chat));
-  await expect(page.getByText("Unchanged since sealing")).toHaveCount(2, { timeout: 20_000 });
+  await expect(page.getByText("Unchanged since sealing", { exact: true })).toHaveCount(2, { timeout: 20_000 });
   await expect(page.getByText("Different from the sealed file")).toHaveCount(0);
   await expect(page.getByText("receipt-1.txt").first()).toBeVisible();
-  await expect(page.getByText("Every sealed file has been checked")).toBeVisible();
+  // one green verdict at the top: both counted, every sealed file matched; the drop zone is a "Check more files" button
+  const verdict = page.getByTestId("verdict");
+  await expect(verdict).toHaveAttribute("data-verdict", "unchanged");
+  await expect(verdict.getByRole("heading")).toHaveText("2 files unchanged since sealing");
+  await expect(verdict.getByText("Every sealed file matches.")).toBeVisible();
+  await expect(verdict.getByRole("button", { name: "Check more files" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Choose files", exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("proves-heading")).toHaveClass(/text-ok/);
+  await expect(page.getByTestId("proves-body")).toHaveText(/^The 2 files you checked are, byte for byte, the files sealed at /);
 });
 
 test('an edited copy shows "Different from the sealed file" with both hashes on expand', async ({ page }) => {
@@ -62,6 +70,26 @@ test('an edited copy shows "Different from the sealed file" with both hashes on 
   await expect(page.getByText(sha256(f.edited))).toBeVisible();
   await expect(page.getByText(sha256(f.receipt))).toBeVisible();
   await expect(page.getByText("Not checked yet").first()).toBeVisible();
+  // a red verdict that names the file; "It proves" is not green next to a red row
+  const verdict = page.getByTestId("verdict");
+  await expect(verdict).toHaveAttribute("data-verdict", "different");
+  await expect(verdict.getByRole("heading")).toHaveText("1 file is different");
+  await expect(verdict).toContainText("edited-receipt.txt is not the file that was sealed");
+  await expect(page.getByTestId("proves-heading")).not.toHaveClass(/text-ok/);
+  await expect(page.getByText("Every sealed file matches.")).toHaveCount(0);
+  // the disclosure inside the red card is a neutral text button
+  await expect(page.getByRole("button", { name: /hide fingerprints/i })).toHaveClass(/text-ink/);
+  await expect(page.getByRole("button", { name: /hide fingerprints/i })).not.toHaveClass(/accent/);
+});
+
+test('one unchanged and one edited file: "1 file unchanged since sealing · 1 file is different"', async ({ page }) => {
+  await page.goto(`/verify/${v1.slug}`);
+  await expect(page.getByText("Timestamp confirmed")).toBeVisible({ timeout: 15_000 });
+  await upload(page, file("receipt.txt", f.receipt), file("edited.txt", f.edited));
+  const verdict = page.getByTestId("verdict");
+  await expect(verdict).toHaveAttribute("data-verdict", "different");
+  await expect(verdict.getByRole("heading")).toHaveText("1 file unchanged since sealing · 1 file is different");
+  await expect(page.getByTestId("proves-body")).toHaveText(/^The 1 unchanged file is, byte for byte, the file sealed at .*The different file is not/);
 });
 
 test('shows the TSA time and name and the "What this proves / what it doesn\'t" box', async ({ page }) => {
@@ -84,7 +112,7 @@ test("old file verifies against its version", async ({ page }) => {
   // the chat export exists only in v1: green on v1, red on v2
   await page.goto(`/verify/${v1.slug}`);
   await upload(page, file("chat.txt", f.chat));
-  await expect(page.getByText("Unchanged since sealing")).toBeVisible();
+  await expect(page.getByText("Unchanged since sealing", { exact: true })).toBeVisible();
   await page.goto(`/verify/${v2.slug}`);
   await expect(page.getByText("This replaces an earlier sealed version")).toBeVisible();
   await upload(page, file("chat.txt", f.chat));
@@ -94,6 +122,10 @@ test("old file verifies against its version", async ({ page }) => {
 test("unknown slug shows a not-found state", async ({ page }) => {
   await page.goto("/verify/aaaaaaaaaaaaaaaaaaaaaa");
   await expect(page.getByRole("heading", { name: "We can't find that sealed pack" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to GoldenHour" })).toHaveAttribute("href", "/");
+  // the app's own header (public variant) and footer
+  await expect(page.getByRole("banner").getByText("Sealed evidence check")).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toBeVisible();
   await page.goto("/verify/x");
   await expect(page.getByRole("heading", { name: "We can't find that sealed pack" })).toBeVisible();
 });
@@ -103,9 +135,13 @@ test("a record whose timestamp does not verify shows no green rows and no unveri
   await expect(page.getByText("Timestamp not confirmed")).toBeVisible({ timeout: 20_000 });
   await upload(page, file("receipt.txt", f.receipt));
   await expect(page.getByText("but the seal itself is not confirmed")).toBeVisible();
-  await expect(page.getByText("Unchanged since sealing")).toHaveCount(0);
-  await expect(page.getByRole("alert").filter({ hasText: "seal on this record" })).toBeVisible();
-  await expect(page.getByText("Not confirmed: the timestamp could not be verified")).toBeVisible();
+  await expect(page.getByText("Unchanged since sealing", { exact: true })).toHaveCount(0);
+  // plain words, no green or red verdict: the results prove nothing
+  await expect(page.getByRole("alert").filter({ hasText: "This pack's seal could not be confirmed" })).toBeVisible();
+  await expect(page.getByTestId("verdict")).toHaveAttribute("data-verdict", "unconfirmed");
+  await expect(page.getByTestId("proves-heading")).toHaveText("What this means");
+  await expect(page.getByTestId("proves-body")).toHaveText("This pack's seal could not be confirmed, so this page proves nothing about these files.");
+  await expect(page.getByText(/Reason:/)).toHaveCount(0);
   await expect(page.getByText(utcText(v3.tsaTime))).toHaveCount(0);
   await expect(page.getByTestId("tsa-name")).toHaveCount(0);
   await expect(page.getByTestId("proves-heading")).not.toHaveClass(/text-ok/);

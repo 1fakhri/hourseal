@@ -48,7 +48,7 @@ async function states(page: Page, tag: string) {
   const axe = await new AxeBuilder({ page }).analyze();
   expect(axe.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
   await page.getByLabel("Choose files to check").setInputFiles([file("chat.txt", f.chat)]);
-  await expect(page.getByText("Every sealed file has been checked")).toBeVisible();
+  await expect(page.getByTestId("verdict")).toHaveAttribute("data-verdict", "different"); // the edited file is still listed
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${OUT}/verify-${tag}-3-all-checked.png`, fullPage: true });
   await page.goto(`/verify/${bad.slug}`);

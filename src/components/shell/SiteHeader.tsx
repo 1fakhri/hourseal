@@ -15,9 +15,12 @@ export function SiteHeader({
   sticky = false,
   transparent = false,
   compact = false,
+  publicLabel,
   children,
   below,
 }: {
+  /** the public verify page: no "My cases" (the viewer may not be the case's owner), this label instead */
+  publicLabel?: string;
   sticky?: boolean;
   transparent?: boolean;
   /** case pages on small phones: the wordmark and "My cases" text give way to the clock */
@@ -49,6 +52,9 @@ export function SiteHeader({
         </Link>
         <div className="flex items-center gap-1 sm:gap-3">
           {children}
+          {publicLabel ? (
+            <span className="text-small font-medium text-ink-secondary">{publicLabel}</span>
+          ) : (
           <Link
             href="/cases"
             className="-mr-2 inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-control px-3 text-small font-medium text-accent-ink transition-colors duration-150 hover:bg-accent-wash"
@@ -56,6 +62,7 @@ export function SiteHeader({
             <FolderOpen size={20} aria-hidden="true" />
             <span className={cn(compact && "max-sm:sr-only")}>{t.app.myCases}</span>
           </Link>
+          )}
         </div>
       </Container>
       {below}

@@ -1,15 +1,22 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { createClient } from "@supabase/supabase-js";
-import { SealCheck, ShieldCheck } from "@phosphor-icons/react/dist/ssr";
+import { House, LinkBreak } from "@phosphor-icons/react/dist/ssr";
+import { t } from "@/i18n";
+import { Container } from "@/components/shell/Container";
+import { SiteFooter } from "@/components/shell/SiteFooter";
+import { SiteHeader } from "@/components/shell/SiteHeader";
+import { ButtonLink } from "@/ui/ButtonLink";
 import { Panel } from "@/ui/Panel";
 import { SLUG_RE } from "@/lib/verify/match";
 import { toPublicPack, type PublicPack } from "@/lib/verify/pack";
 import { VerifyDrop } from "./VerifyDrop";
 
+const k = t.verify;
+
 // A public page reached by an unguessable link: keep it out of search and do not leak the link as a referrer.
 export const metadata: Metadata = {
-  title: "Check sealed evidence",
+  title: k.metaTitle,
   description: "Drop the original files to check they are unchanged since they were sealed with an independent timestamp.",
   robots: { index: false, follow: false },
   referrer: "no-referrer",
@@ -17,11 +24,17 @@ export const metadata: Metadata = {
 
 export default function VerifyPage({ params }: PageProps<"/verify/[slug]">) {
   return (
-    <Shell>
-      <Suspense fallback={<Skeleton />}>
-        <Loaded params={params} />
-      </Suspense>
-    </Shell>
+    <>
+      <SiteHeader publicLabel={k.headerLabel} />
+      <main id="main" tabIndex={-1} className="flex-1 outline-none">
+        <Container width="task" className="flex flex-col gap-6 pb-16 pt-6 md:gap-8 md:pt-10">
+          <Suspense fallback={<Skeleton />}>
+            <Loaded params={params} />
+          </Suspense>
+        </Container>
+      </main>
+      <SiteFooter />
+    </>
   );
 }
 
@@ -44,27 +57,10 @@ async function loadPack(slug: string): Promise<PublicPack | null> {
   return toPublicPack(row);
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex flex-1 flex-col">
-      <header className="border-b border-line">
-        <div className="mx-auto flex w-full max-w-[720px] items-center gap-2 px-5 py-4 md:px-8">
-          <ShieldCheck size={24} weight="regular" aria-hidden="true" className="text-accent-ink" />
-          <span className="font-semibold tracking-tight">GoldenHour</span>
-          <span className="text-small text-ink-muted">/ Sealed evidence check</span>
-        </div>
-      </header>
-      <main className="mx-auto flex w-full max-w-[720px] flex-1 flex-col gap-6 px-5 pb-16 pt-8 md:px-8 md:pt-12">
-        {children}
-      </main>
-    </div>
-  );
-}
-
 function Skeleton() {
   return (
-    <div aria-busy="true" aria-label="Loading the sealed record" className="flex flex-col gap-6">
-      <div className="h-10 w-3/4 rounded-control bg-subtle" />
+    <div aria-busy="true" aria-label={k.loading} className="flex flex-col gap-6">
+      <div className="gh-skeleton h-10 w-3/4 rounded-control" />
       <div className="h-44 rounded-panel border border-line bg-surface" />
       <div className="h-48 rounded-panel border border-dashed border-line bg-subtle" />
     </div>
@@ -74,15 +70,15 @@ function Skeleton() {
 function NotFoundState() {
   return (
     <Panel className="flex flex-col items-start gap-4">
-      <span className="grid size-12 place-items-center rounded-full bg-check-wash text-check">
-        <SealCheck size={24} aria-hidden="true" />
+      <span className="grid size-12 place-items-center rounded-full bg-subtle text-ink-secondary">
+        <LinkBreak size={24} aria-hidden="true" />
       </span>
-      <h1>We can&apos;t find that sealed pack</h1>
-      <p className="text-ink-secondary">
-        The link may be incomplete or mistyped. Open it again from the message or the PDF you were sent, and make
-        sure the whole address is copied. If it still doesn&apos;t work, ask the person who sent it to share the link
-        again.
-      </p>
+      <h1>{k.notFound.title}</h1>
+      <p className="text-ink-secondary">{k.notFound.body}</p>
+      <ButtonLink href="/" className="w-full sm:w-auto">
+        <House size={20} aria-hidden="true" className="shrink-0" />
+        {k.notFound.cta}
+      </ButtonLink>
     </Panel>
   );
 }

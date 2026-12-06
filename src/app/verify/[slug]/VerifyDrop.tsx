@@ -5,11 +5,15 @@ import {
   CaretUp,
   CheckCircle,
   FileArrowUp,
+  Info,
   Lock,
+  Plus,
+  Question,
   SealCheck,
   WarningOctagon,
   XCircle,
 } from "@phosphor-icons/react/dist/ssr";
+import { fmt, t } from "@/i18n";
 import { Button } from "@/ui/Button";
 import { Panel } from "@/ui/Panel";
 import { StatusBadge } from "@/ui/StatusBadge";
@@ -17,7 +21,10 @@ import { cn } from "@/ui/cn";
 import { sha256Hex } from "@/lib/evidence/hash";
 import { manifestSha256 } from "@/lib/pack/manifest";
 import type { PublicPack } from "@/lib/verify/pack";
-import { formatSize, formatUtc, judgeFile, type Verdict } from "@/lib/verify/match";
+import { formatSize, formatUtc, judgeFile, type Verdict as FileVerdict } from "@/lib/verify/match";
+import { proves, verdict, type Verdict, type VerdictKind } from "@/lib/verify/verdict";
+
+const k = t.verify;
 
 type Stamp =
   | { state: "checking" }
@@ -29,7 +36,7 @@ type Row = {
   name: string;
   size: number;
   sha256?: string;
-  verdict?: Verdict;
+  verdict?: FileVerdict;
   /** The file could not be read or hashed: no claim either way. */
   unreadable?: boolean;
 };
@@ -37,18 +44,25 @@ type Row = {
 const noop = () => () => {};
 /** false while the server HTML is on screen, true once React has hydrated (the zone is inert until then). */
 const useHydrated = () => useSyncExternalStore(noop, () => true, () => false);
+/** A phone or tablet: there is nothing to drop from, so the zone says "Choose". */
+const useTouch = () =>
+  useSyncExternalStore(
+    noop,
+    () => window.matchMedia("(pointer: coarse)").matches,
+    () => false,
+  );
 
 const FRIENDLY_AUTHORITY: Record<string, string> = { FreeTSA: "FreeTSA", DigiCert: "DigiCert" };
-
-const KIND_WORD = { chat_export: "Chat export", receipt: "Receipt", screenshot: "Screenshot" } as const;
 
 export function VerifyDrop({ pack }: { pack: PublicPack }) {
   const [stamp, setStamp] = useState<Stamp>({ state: "checking" });
   const [rows, setRows] = useState<Row[]>([]);
   const [over, setOver] = useState(false);
   const hydrated = useHydrated();
+  const touch = useTouch();
   const nextId = useRef(1);
   const input = useRef<HTMLInputElement>(null);
+  const verdictRef = useRef<HTMLDivElement>(null);
   const uid = useId();
   const sealed = pack.manifest.files;
 
@@ -63,7 +77,8 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
         const { verifyTimestamp } = await import("@/lib/tsa/verify");
         const r = await verifyTimestamp(pack.tsr, pack.manifestSha256);
         if (!live) return;
-        if (r.ok && r.tsaTime) setStamp({
+        if (r.ok && r.tsaTime)
+          setStamp({
             state: "ok",
             tsaTime: r.tsaTime.toISOString(),
             tsa: r.tsa ?? pack.tsa,
@@ -96,6 +111,8 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
       if (!files.length) return;
       const fresh: Row[] = files.map((f) => ({ id: nextId.current++, name: f.name, size: f.size }));
       setRows((r) => [...r, ...fresh]);
+      // the verdict sits at the top: bring it into view (results are right under it)
+      requestAnimationFrame(() => verdictRef.current?.scrollIntoView({ block: "nearest" }));
       await Promise.all(
         files.map(async (f, i) => {
           let patch: Partial<Row>;
@@ -119,174 +136,190 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
   const different = done.filter((r) => r.verdict?.status === "different");
   const matched = new Set(unchanged.map((r) => (r.verdict as { label: string }).label));
   const unchecked = sealed.filter((f) => !matched.has(f.name));
+  const v = verdict({
+    unchanged: unchanged.length,
+    different: different.length,
+    unreadable: unreadable.length,
+    pending: rows.length - done.length,
+    seal: stamp.state,
+    sealed: sealed.length,
+    matched: matched.size,
+    names: different.map((r) => r.name),
+  });
+  const p = proves({
+    seal: stamp.state,
+    kind: v.kind,
+    unchanged: unchanged.length,
+    time: ok ? formatUtc(stamp.tsaTime) : undefined,
+    authority: ok ? stamp.authority : undefined,
+  });
 
   const summary = !done.length
     ? ""
-    : `${done.length} ${done.length === 1 ? "file" : "files"} checked: ${unchanged.length} ${ok ? "unchanged" : "matching"}, ${different.length} different${unreadable.length ? `, ${unreadable.length} unreadable` : ""}.`;
+    : fmt(k.summary, {
+        n: done.length === 1 ? k.verdict.file : fmt(k.verdict.files, { n: done.length }),
+        unchanged: unchanged.length,
+        word: ok ? "unchanged" : "matching",
+        different: different.length,
+        unreadable: unreadable.length ? `, ${unreadable.length} unreadable` : "",
+      });
+
+  const choose = (
+    <input
+      ref={input}
+      type="file"
+      multiple
+      aria-label={k.drop.chooseLabel}
+      className="sr-only"
+      tabIndex={-1}
+      disabled={!hydrated}
+      onChange={(e) => {
+        if (e.target.files) void check(e.target.files);
+        e.target.value = "";
+      }}
+    />
+  );
 
   return (
     <>
       <div className="flex flex-col gap-3">
-        <h1>Check sealed evidence</h1>
-        <p className="text-ink-secondary">
-          Someone sealed a set of files so that anyone can later prove they haven&apos;t been changed. Drop the original
-          files below to compare them with what was sealed.
-        </p>
+        <h1>{k.title}</h1>
+        <p className="text-ink-secondary">{k.lead}</p>
       </div>
 
-      <TimestampPanel pack={pack} stamp={stamp} />
+      {choose}
+      <p role="status" aria-live="polite" className="sr-only">
+        {summary}
+      </p>
 
-      <section aria-labelledby={`${uid}-drop`} className="flex flex-col gap-4">
-        <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            if (hydrated) setOver(true);
-          }}
-          onDragLeave={() => setOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setOver(false);
-            if (hydrated) void check(e.dataTransfer.files);
-          }}
-          aria-disabled={!hydrated || undefined}
-          className={cn(
-            "flex flex-col items-center gap-4 rounded-panel border-2 border-dashed px-5 py-10 text-center transition-colors duration-150",
-            over ? "border-accent-ink bg-accent-wash" : "border-line bg-subtle",
-          )}
-        >
-          <span className="grid size-12 place-items-center rounded-full bg-surface text-accent-ink">
-            <FileArrowUp size={24} aria-hidden="true" />
-          </span>
-          <div className="flex flex-col gap-1">
-            <h2 id={`${uid}-drop`}>Drop the original files to check them</h2>
-            <p className="mx-auto text-small text-ink-secondary">Photos, screenshots or the chat export, as you received them.</p>
-          </div>
-          <input
-            ref={input}
-            type="file"
-            multiple
-            aria-label="Choose files to check"
-            className="sr-only"
-            tabIndex={-1}
-            disabled={!hydrated}
-            onChange={(e) => {
-              if (e.target.files) void check(e.target.files);
-              e.target.value = "";
-            }}
-          />
-          <Button disabled={!hydrated} onClick={() => input.current?.click()}>
-            {hydrated ? "Choose files" : "Loading…"}
-          </Button>
-          <p className="flex items-center gap-2 text-small text-ink-secondary">
-            <Lock size={20} aria-hidden="true" className="shrink-0" />
-            <span>Your files stay on this device; we only compare fingerprints.</span>
-          </p>
-        </div>
-
-        <p role="status" aria-live="polite" className="sr-only">
-          {summary}
-        </p>
-
-        {rows.length > 0 && stamp.state === "failed" && (
-          <div role="alert" className="flex items-start gap-2 rounded-panel bg-mismatch-wash p-4 text-small text-mismatch">
-            <WarningOctagon size={20} aria-hidden="true" className="mt-0.5 shrink-0" />
-            <span>
-              The seal on this record could not be confirmed, so these results prove nothing. Ask whoever sent you the link
-              for a fresh one.
-            </span>
-          </div>
-        )}
-
-        {rows.length > 0 && (
-          <ul className="flex flex-col gap-3" aria-label="Files you checked">
+      {rows.length > 0 ? (
+        <section aria-label={k.resultsLabel} className="flex flex-col gap-3">
+          <VerdictBanner ref={verdictRef} v={v} onMore={() => input.current?.click()} disabled={!hydrated} />
+          <ul className="flex flex-col gap-3" aria-label={k.resultsLabel}>
             {rows.map((r) => (
               <ResultRow key={r.id} row={r} stamp={stamp} />
             ))}
           </ul>
-        )}
-
-        {rows.length > 0 && done.length === rows.length && different.length > 0 && (
-          <p className="text-small text-ink-secondary">
-            A file marked different is not the one that was sealed: it may be an edited copy, a re-saved image or another
-            file entirely.
-          </p>
-        )}
-      </section>
-
-      <section aria-labelledby={`${uid}-sealed`} className="flex flex-col gap-3">
-        <h2 id={`${uid}-sealed`}>Sealed files</h2>
-        {unchecked.length === 0 ? (
-          <div>
-            {ok ? (
-              <StatusBadge status="ok" label="Every sealed file has been checked" />
-            ) : (
-              <StatusBadge status="needs-check" label="Every sealed file matched a fingerprint, but the seal is not confirmed" />
+        </section>
+      ) : (
+        <section aria-labelledby={`${uid}-drop`}>
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              if (hydrated) setOver(true);
+            }}
+            onDragLeave={() => setOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setOver(false);
+              if (hydrated) void check(e.dataTransfer.files);
+            }}
+            aria-disabled={!hydrated || undefined}
+            className={cn(
+              "flex flex-col items-center gap-4 rounded-panel border-2 border-dashed px-5 py-8 text-center transition-colors duration-150 md:py-10",
+              over ? "border-accent-ink bg-accent-wash" : "border-line-strong/60 bg-subtle",
             )}
-          </div>
-        ) : (
-          <>
-            <p className="text-small text-ink-secondary">
-              {matched.size} of {sealed.length} sealed files checked. Names are neutral labels; the originals&apos; names
-              are not stored.
+          >
+            <span className="grid size-12 place-items-center rounded-full bg-surface text-accent-ink">
+              <FileArrowUp size={24} aria-hidden="true" />
+            </span>
+            <div className="flex flex-col gap-1">
+              <h2 id={`${uid}-drop`}>{touch ? k.drop.titleTouch : k.drop.title}</h2>
+              <p className="mx-auto text-small text-ink-secondary">{k.drop.body}</p>
+            </div>
+            <Button disabled={!hydrated} onClick={() => input.current?.click()} className="w-full sm:w-auto">
+              {hydrated ? k.drop.choose : k.drop.loading}
+            </Button>
+            <p className="flex items-center gap-2 text-small text-ink-secondary">
+              <Lock size={20} aria-hidden="true" className="shrink-0" />
+              <span>{k.drop.privacy}</span>
             </p>
-            <ul className="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
-              {unchecked.map((f) => (
-                <li key={f.name} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-                  <span className="flex flex-col">
-                    <span className="mono text-[16px]">{f.name}</span>
-                    <span className="text-caption text-ink-muted">
-                      {KIND_WORD[f.kind]} · {formatSize(f.size)}
-                    </span>
+          </div>
+        </section>
+      )}
+
+      <TimestampPanel pack={pack} stamp={stamp} />
+
+      {rows.length > 0 && unchecked.length > 0 && (
+        <section aria-labelledby={`${uid}-sealed`} className="flex flex-col gap-3">
+          <h2 id={`${uid}-sealed`}>{k.sealedFiles}</h2>
+          <p className="text-small text-ink-secondary">{fmt(k.sealedNotChecked, { matched: matched.size, total: sealed.length })}</p>
+          <ul className="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
+            {unchecked.map((f) => (
+              <li key={f.name} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                <span className="flex flex-col">
+                  <span className="mono text-[16px]">{f.name}</span>
+                  <span className="text-caption text-ink-secondary">
+                    {k.kind[f.kind]} · {formatSize(f.size)}
                   </span>
-                  <StatusBadge status="needs-check" label="Not checked yet" />
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </section>
+                </span>
+                <StatusBadge status="needs-check" label={k.notCheckedYet} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <Panel className="flex flex-col gap-4">
-        <h2>What this proves, and what it doesn&apos;t</h2>
+        <h2>{k.provesTitle}</h2>
         <div className="grid gap-5 md:grid-cols-2">
           <div className="flex flex-col gap-2">
-            <p
-              data-testid="proves-heading"
-              className={cn("flex items-center gap-2 font-medium", stamp.state === "ok" ? "text-ok" : "text-ink-muted")}
-            >
-              {stamp.state === "ok" ? (
-                <CheckCircle size={20} aria-hidden="true" />
+            <p data-testid="proves-heading" className={cn("flex items-center gap-2 font-medium", p.tone === "ok" ? "text-ok" : "text-ink")}>
+              {p.tone === "ok" ? (
+                <CheckCircle size={20} aria-hidden="true" className="shrink-0" />
               ) : (
-                <WarningOctagon size={20} aria-hidden="true" />
-              )}{" "}
-              It proves
+                <Info size={20} aria-hidden="true" className="shrink-0 text-ink-secondary" />
+              )}
+              {p.title}
             </p>
-            {stamp.state === "ok" ? (
-              <p className="text-small">
-                The files you dropped are, byte for byte, the files sealed at{" "}
-                <span className="whitespace-nowrap font-medium">{formatUtc(stamp.tsaTime)}</span> by {stamp.authority}, an
-                independent timestamp authority.
-              </p>
-            ) : (
-              <p className="text-small">
-                {stamp.state === "checking"
-                  ? "Waiting for the timestamp check to finish."
-                  : "Not confirmed: the timestamp could not be verified."}
-              </p>
-            )}
+            <p data-testid="proves-body" className="text-small">
+              {p.body}
+            </p>
           </div>
           <div className="flex flex-col gap-2">
             <p className="flex items-center gap-2 font-medium text-check">
-              <XCircle size={20} aria-hidden="true" /> It doesn&apos;t prove
+              <XCircle size={20} aria-hidden="true" className="shrink-0" /> {k.notProvesTitle}
             </p>
-            <p className="text-small">
-              That the conversation itself is genuine, who wrote it, or that the payment happened. It only shows the
-              files haven&apos;t changed since they were sealed.
-            </p>
+            <p className="text-small">{k.notProves}</p>
           </div>
         </div>
       </Panel>
     </>
+  );
+}
+
+const TONE: Record<Exclude<VerdictKind, "none">, { Icon: typeof CheckCircle; cls: string; ink: string; alert?: true }> = {
+  unchanged: { Icon: CheckCircle, cls: "border-ok/40 bg-ok-wash", ink: "text-ok" },
+  different: { Icon: WarningOctagon, cls: "border-mismatch/40 bg-mismatch-wash", ink: "text-mismatch" },
+  unconfirmed: { Icon: WarningOctagon, cls: "border-mismatch/40 bg-mismatch-wash", ink: "text-mismatch", alert: true },
+  unreadable: { Icon: Question, cls: "border-check/40 bg-check-wash", ink: "text-check" },
+  checking: { Icon: SealCheck, cls: "border-line bg-surface", ink: "text-ink-secondary" },
+};
+
+/** The overall verdict at the top of the results, with the collapsed drop zone ("Check more files"). */
+function VerdictBanner({ v, onMore, disabled, ref }: { v: Verdict; onMore: () => void; disabled: boolean; ref: React.Ref<HTMLDivElement> }) {
+  if (v.kind === "none") return null;
+  const { Icon, cls, ink, alert } = TONE[v.kind];
+  return (
+    <div
+      ref={ref}
+      data-testid="verdict"
+      data-verdict={v.kind}
+      role={alert ? "alert" : undefined}
+      className={cn("gh-fade flex scroll-mt-24 flex-col gap-4 rounded-panel border-2 p-5 sm:flex-row sm:items-start md:p-6", cls)}
+    >
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <Icon size={32} weight="duotone" aria-hidden="true" className={cn("mt-0.5 shrink-0", ink)} />
+        <div className="flex min-w-0 flex-col gap-1">
+          <h2 className={cn("text-[20px] leading-7 md:text-[22px] md:leading-8", ink)}>{v.headline}</h2>
+          {v.detail && <p className="text-small text-ink">{v.detail}</p>}
+        </div>
+      </div>
+      <Button variant="secondary" disabled={disabled} onClick={onMore} className="w-full shrink-0 sm:w-auto">
+        <Plus size={20} aria-hidden="true" className="shrink-0" />
+        {k.drop.more}
+      </Button>
+    </div>
   );
 }
 
@@ -296,44 +329,42 @@ function TimestampPanel({ pack, stamp }: { pack: PublicPack; stamp: Stamp }) {
     <Panel className="flex flex-col gap-4" role="region" aria-labelledby="stamp-h">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="stamp-h" className="flex items-center gap-2">
-          <SealCheck size={24} aria-hidden="true" className="text-accent-ink" /> Sealed record
+          <SealCheck size={24} aria-hidden="true" className="shrink-0 text-accent-ink" /> {k.record}
         </h2>
         <span role="status">
-          {stamp.state === "checking" && <StatusBadge status="info" label="Checking the timestamp" />}
-          {stamp.state === "ok" && <StatusBadge status="ok" label="Timestamp confirmed" />}
-          {stamp.state === "failed" && <StatusBadge status="mismatch" label="Timestamp not confirmed" />}
+          {stamp.state === "checking" && <StatusBadge status="info" label={k.stamp.checking} />}
+          {stamp.state === "ok" && <StatusBadge status="ok" label={k.stamp.ok} />}
+          {stamp.state === "failed" && <StatusBadge status="mismatch" label={k.stamp.failed} />}
         </span>
       </div>
 
       {stamp.state === "failed" ? (
-        <div className="flex flex-col gap-2 rounded-control bg-mismatch-wash p-4 text-mismatch">
-          <p className="flex items-center gap-2 font-medium">
-            <WarningOctagon size={20} aria-hidden="true" /> We couldn&apos;t confirm the timestamp on this record
+        <div className="flex flex-col gap-1 rounded-control border border-mismatch/30 bg-mismatch-wash p-4">
+          <p className="flex items-center gap-2 font-medium text-mismatch">
+            <WarningOctagon size={20} aria-hidden="true" className="shrink-0" /> {k.failedTitle}
           </p>
-          <p className="text-small">
-            Don&apos;t rely on this page. Ask whoever sent you the link for a fresh one. Reason: {stamp.why}
-          </p>
+          <p className="text-small text-ink">{k.failedBody}</p>
         </div>
       ) : (
         <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
           <div>
-            <dt className="text-caption text-ink-muted">Sealed at</dt>
-            <dd data-testid="tsa-time" className="font-medium">
-              {stamp.state === "ok" ? formatUtc(stamp.tsaTime) : <span className="text-ink-muted">Checking…</span>}
+            <dt className="text-caption text-ink-secondary">{k.sealedAt}</dt>
+            <dd data-testid="tsa-time" className="mono font-medium">
+              {stamp.state === "ok" ? formatUtc(stamp.tsaTime) : <span className="text-ink-secondary">{k.checking}</span>}
             </dd>
           </div>
           <div>
-            <dt className="text-caption text-ink-muted">Timestamp authority</dt>
+            <dt className="text-caption text-ink-secondary">{k.authority}</dt>
             <dd className="font-medium">
               {stamp.state === "ok" ? (
                 <>
-                  <span data-testid="tsa-name">{stamp.authority}, an independent timestamp authority</span>
-                  <span data-testid="tsa-cn" className="block text-caption font-normal text-ink-muted">
+                  <span data-testid="tsa-name">{fmt(k.authorityValue, { name: stamp.authority })}</span>
+                  <span data-testid="tsa-cn" className="block text-caption font-normal text-ink-secondary">
                     {stamp.tsa}
                   </span>
                 </>
               ) : (
-                <span className="text-ink-muted">Checking…</span>
+                <span className="text-ink-secondary">{k.checking}</span>
               )}
             </dd>
           </div>
@@ -341,16 +372,11 @@ function TimestampPanel({ pack, stamp }: { pack: PublicPack; stamp: Stamp }) {
       )}
 
       <p className="text-small text-ink-secondary">
-        A timestamp authority is an independent service that signs the exact time it received a fingerprint.{" "}
-        {stamp.state === "ok"
-          ? "The signature was checked in your browser."
-          : stamp.state === "failed"
-            ? "We checked the signature in your browser and it did not verify."
-            : "Checking the signature in your browser…"}
+        {k.explainer} {stamp.state === "ok" ? k.sigOk : stamp.state === "failed" ? k.sigFailed : k.sigChecking}
       </p>
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-ink-muted">
-        <span>Version {pack.version}</span>
-        {replaces && <span>This replaces an earlier sealed version</span>}
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-ink-secondary">
+        <span>{fmt(k.version, { v: pack.version })}</span>
+        {replaces && <span>{k.replaces}</span>}
       </p>
     </Panel>
   );
@@ -361,6 +387,7 @@ function ResultRow({ row, stamp }: { row: Row; stamp: Stamp }) {
   const v = row.verdict;
   const sealOk = stamp.state === "ok";
   const panelId = useId();
+  const r = k.row;
   return (
     <li
       className={cn(
@@ -372,48 +399,42 @@ function ResultRow({ row, stamp }: { row: Row; stamp: Stamp }) {
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <span className="flex min-w-0 flex-col">
-          <span className="break-all font-medium">{row.name}</span>
+          <span className="font-medium [overflow-wrap:anywhere]">{row.name}</span>
           <span className="text-caption text-ink-secondary">
             {formatSize(row.size)}
-            {v?.status === "unchanged" && <> · matches {v.label}</>}
+            {v?.status === "unchanged" && <> · {fmt(r.matches, { label: v.label })}</>}
           </span>
         </span>
-        {!v && !row.unreadable && <StatusBadge status="info" label="Checking" />}
-        {row.unreadable && <StatusBadge status="needs-check" label="Couldn't read this file. Try again." />}
-        {v?.status === "unchanged" && sealOk && <StatusBadge status="ok" label="Unchanged since sealing" />}
+        {!v && !row.unreadable && <StatusBadge status="info" label={r.checking} />}
+        {row.unreadable && <StatusBadge status="needs-check" label={r.unreadable} />}
+        {v?.status === "unchanged" && sealOk && <StatusBadge status="ok" label={r.unchanged} />}
         {v?.status === "unchanged" && !sealOk && (
-          <StatusBadge
-            status="needs-check"
-            label={
-              stamp.state === "failed"
-                ? "Matches the listed fingerprint, but the seal itself is not confirmed"
-                : "Matches the listed fingerprint. Still checking the seal."
-            }
-          />
+          <StatusBadge status="needs-check" label={stamp.state === "failed" ? r.matchesSealFailed : r.matchesSealChecking} />
         )}
-        {v?.status === "different" && <StatusBadge status="mismatch" label="Different from the sealed file" />}
+        {v?.status === "different" && <StatusBadge status="mismatch" label={r.different} />}
       </div>
 
       {v?.status === "different" && (
         <>
-          <Button
-            variant="ghost"
-            className="self-start"
+          {/* a disclosure inside a status card: a neutral text button, never a second semantic colour */}
+          <button
+            type="button"
+            className="-ml-2 inline-flex min-h-12 items-center gap-1.5 self-start rounded-control px-2 text-small font-medium text-ink underline decoration-ink-secondary/50 underline-offset-4 transition-colors duration-150 hover:decoration-ink"
             aria-expanded={open}
             aria-controls={panelId}
             onClick={() => setOpen((o) => !o)}
           >
-            {open ? "Hide fingerprints" : "Show fingerprints"}
-            {open ? <CaretUp size={20} aria-hidden="true" /> : <CaretDown size={20} aria-hidden="true" />}
-          </Button>
+            {open ? r.hide : r.show}
+            {open ? <CaretUp size={20} aria-hidden="true" className="shrink-0" /> : <CaretDown size={20} aria-hidden="true" className="shrink-0" />}
+          </button>
           <div id={panelId} hidden={!open} className="flex flex-col gap-3 text-small">
             {open && (
               <>
-                <Fingerprint label="Fingerprint of your file" value={row.sha256 ?? "could not be read"} />
+                <Fingerprint label={r.yours} value={row.sha256 ?? r.unreadableHash} />
                 {v.closest ? (
-                  <Fingerprint label={`Closest sealed file: ${v.closest.name} (${v.why})`} value={v.closest.sha256} />
+                  <Fingerprint label={fmt(r.closest, { name: v.closest.name, why: v.why ?? "" })} value={v.closest.sha256} />
                 ) : (
-                  <p className="text-ink-secondary">No file with this fingerprint was sealed.</p>
+                  <p className="text-ink-secondary">{r.none}</p>
                 )}
               </>
             )}
@@ -428,7 +449,7 @@ function Fingerprint({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-1">
       <span className="text-caption text-ink-secondary">{label}</span>
-      <code className="select-all rounded-control bg-surface px-3 py-2 text-[14px] leading-5" style={{ wordBreak: "break-all" }}>
+      <code className="select-all rounded-control bg-surface px-3 py-2 font-mono text-[14px] leading-5" style={{ wordBreak: "break-all" }}>
         {value}
       </code>
     </div>
