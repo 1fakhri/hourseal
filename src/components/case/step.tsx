@@ -43,10 +43,10 @@ export function useCaseData(caseId: string) {
 }
 
 /** The progress rail, the step title and its one-line lead. */
-export function StepHeader({ c, title, lead, children }: { c: LocalCase; title: string; lead: string; children?: ReactNode }) {
+export function StepHeader({ c, title, lead, sealing, children }: { c: LocalCase; title: string; lead: string; sealing?: boolean; children?: ReactNode }) {
   return (
     <>
-      <ProgressRail caseId={c.id} status={c.status} />
+      <ProgressRail caseId={c.id} status={c.status} sealing={sealing} />
       <div className="flex flex-col gap-2">
         <Link
           href={`/case/${c.id}`}

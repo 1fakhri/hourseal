@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowClockwise, ArrowSquareOut, CheckCircle, DownloadSimple, FileText, Plus, SealCheck, XCircle } from "@phosphor-icons/react/dist/ssr";
+import { ArrowClockwise, ArrowSquareOut, CheckCircle, DownloadSimple, FileText, Plus, SealCheck, ShareNetwork, XCircle } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { caseMetaOf, currentPack, shortVerifyUrl, verifyUrlOf, type CaseData, type PackRecord } from "@/lib/case/data";
 import { formatWhen, humanSize } from "@/lib/case/format";
@@ -14,9 +14,10 @@ import { formatUtc } from "@/lib/verify/match";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { CopyButton } from "@/components/case/FormSteps";
 import { SealProgress } from "@/components/case/SealProgress";
+import { useHydrated } from "@/components/case/hooks";
 import { DataError, Notice, Skeleton, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
 import { Button } from "@/ui/Button";
-import { ButtonLink } from "@/ui/ButtonLink";
+import { ButtonAnchor, ButtonLink } from "@/ui/ButtonLink";
 import { Panel } from "@/ui/Panel";
 
 const k = t.pack;
@@ -30,7 +31,7 @@ function Pack({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const d = useCaseData(c.id);
   return (
     <>
-      <StepHeader c={c} title={k.title} lead={k.lead} />
+      <StepHeader c={c} title={k.title} lead={k.lead} sealing />
       {d.state === "loading" && <Skeleton label={k.loading} blocks={["h-72", "h-40"]} />}
       {d.state === "error" && <DataError onRetry={d.retry} />}
       {d.state === "ready" && <Loaded key={d.version} c={c} update={update} initial={d.data} />}
@@ -200,6 +201,8 @@ function Certificate({ c, data, pack, justSealed = false }: { c: LocalCase; data
   const [authority, setAuthority] = useState<string | null>(null);
   const [pdf, setPdf] = useState<{ state: "idle" | "building" | "error" } | { state: "ready"; url: string }>({ state: "idle" });
   const heading = useRef<HTMLHeadingElement>(null);
+  const hydrated = useHydrated();
+  const canShare = hydrated && typeof navigator.share === "function";
   const url = verifyUrlOf(pack.slug);
   const files = pack.fileIds.map((id) => data.files.find((f) => f.id === id)).filter((f) => !!f);
   const earlier = data.packs.filter((p) => p.version < pack.version).reverse();
@@ -251,94 +254,131 @@ function Certificate({ c, data, pack, justSealed = false }: { c: LocalCase; data
     a.remove();
   }
 
+  const zone = t.start.tz.short[c.tz] ?? c.tz;
   return (
     <>
-      <section aria-labelledby="cert-title" className="relative flex flex-col overflow-hidden rounded-panel border border-line bg-surface">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-accent-wash px-5 py-4 md:px-6">
-          <h2 id="cert-title" ref={heading} tabIndex={-1} className="flex items-center gap-2 outline-none">
-            <SealCheck size={28} weight="regular" aria-hidden="true" className="text-accent-ink" />
-            {k.sealed}
-          </h2>
-          <span className="flex flex-wrap items-center gap-2 text-small">
-            <span className="rounded-full bg-surface px-3 py-1 font-medium text-ink">{fmt(k.version, { v: pack.version })}</span>
-            {pack.manifest.prevPackId && <span className="text-ink-secondary">{fmt(k.replaces, { v: pack.version - 1 })}</span>}
+      <section
+        aria-labelledby="cert-title"
+        data-testid="certificate"
+        className="relative flex flex-col overflow-hidden rounded-panel border-2 border-ok/35 bg-surface"
+      >
+        {/* the stamp: an ok seal with its label, the local time as the headline */}
+        <div className="flex flex-row items-center gap-4 bg-ok-wash px-5 py-6 md:gap-5 md:px-7">
+          <span aria-hidden="true" className="grid size-16 shrink-0 place-items-center rounded-full border-2 border-dashed border-ok/50 bg-surface text-ok md:size-20">
+            <SealCheck weight="duotone" className="size-10 md:size-12" />
           </span>
+          <div className="flex min-w-0 flex-col gap-1">
+            <h2 id="cert-title" ref={heading} tabIndex={-1} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-ok outline-none">
+              <span className="text-[28px] leading-9 md:text-[32px] md:leading-10">{k.sealed}</span>
+              <span className="rounded-full border border-ok/40 bg-surface px-3 py-0.5 text-small font-medium text-ink">{fmt(k.version, { v: pack.version })}</span>
+            </h2>
+            <p data-testid="pack-local-time" className="text-[20px] font-semibold leading-7 text-ink md:text-[22px]">
+              {formatWhen(pack.tsaTime, c.tz)}
+            </p>
+            <p className="text-small text-ink-secondary">{fmt(k.zoneTime, { zone })}</p>
+            {pack.manifest.prevPackId && <p className="text-small text-ink-secondary">{fmt(k.replaces, { v: pack.version - 1 })}</p>}
+          </div>
         </div>
-        <dl className="grid gap-x-8 gap-y-5 px-5 py-5 md:grid-cols-2 md:px-6">
-          <div className="flex flex-col gap-1">
-            <dt className="text-caption font-medium text-ink-secondary">{k.sealedAt}</dt>
-            <dd data-testid="pack-tsa-time" className="mono text-[17px] font-semibold text-ink">
+
+        {/* the certificate's fine print: UTC and the timestamp authority */}
+        <div className="flex flex-col gap-4 border-t border-ok/25 px-5 py-5 md:px-7">
+        <dl className="grid gap-x-8 gap-y-4 text-small md:grid-cols-2">
+          <div className="flex flex-col gap-0.5">
+            <dt className="text-caption font-medium text-ink-secondary">{k.utc}</dt>
+            <dd data-testid="pack-tsa-time" className="mono text-ink">
               {formatUtc(pack.tsaTime)}
             </dd>
-            <dd className="text-small text-ink-secondary">{fmt(k.localTime, { time: formatWhen(pack.tsaTime, c.tz) })}</dd>
           </div>
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-0.5">
             <dt className="text-caption font-medium text-ink-secondary">{k.authority}</dt>
-            <dd className="font-medium text-ink">{authority ? fmt(k.authorityValue, { name: authority }) : <span className="gh-skeleton inline-block h-5 w-40 rounded-full" />}</dd>
+            <dd className="text-ink">{authority ? fmt(k.authorityValue, { name: authority }) : <span className="gh-skeleton inline-block h-5 w-40 rounded-full" />}</dd>
             <dd className="text-caption text-ink-secondary">{pack.tsa}</dd>
           </div>
           <div className="flex flex-col gap-2 md:col-span-2">
             <dt className="text-caption font-medium text-ink-secondary">{k.fingerprint}</dt>
             <dd className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <span className="font-mono text-[15px] leading-6 text-ink [overflow-wrap:anywhere] select-all">{pack.sha256}</span>
+              <span className="font-mono text-[15px] leading-6 tabular-nums text-ink [overflow-wrap:anywhere] select-all">{pack.sha256}</span>
               <CopyButton value={pack.sha256} label={k.copyFingerprint} />
             </dd>
           </div>
         </dl>
-        <div className="flex flex-col gap-3 border-t border-line px-5 py-5 md:px-6">
-          <h3 className="text-small font-semibold text-ink">{fmt(k.files, { n: files.length })}</h3>
+        <p className="text-caption text-ink-secondary">{k.explainer}</p>
+        </div>
+
+        <div className="flex flex-col gap-3 border-t border-line px-5 py-5 md:px-7">
+          <div className="flex flex-col gap-0.5">
+            <h3 className="text-[17px] font-semibold text-ink">{fmt(k.files, { n: files.length })}</h3>
+            <p className="text-small text-ink-secondary">{k.neutralNames}</p>
+          </div>
           <ul className="flex flex-col gap-2">
             {files.map((f) => {
               const m = pack.manifest.files.find((x) => x.sha256 === f.sha256 && x.kind === f.kind);
               return (
-                <li key={f.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 text-small">
-                  <span className="min-w-0 break-all text-ink">{f.name}</span>
-                  <span className="text-caption text-ink-secondary">
-                    {m ? fmt(k.fileLabel, { label: m.name }) : ""} · {humanSize(f.size)} · <span className="mono">{f.sha256.slice(0, 8)}…</span>
+                <li key={f.id} className="flex items-start gap-2.5 text-small">
+                  <CheckCircle size={20} aria-hidden="true" className="mt-0.5 shrink-0 text-ok" />
+                  <span className="flex min-w-0 flex-col">
+                    <span className="text-ink [overflow-wrap:anywhere]">{f.name}</span>
+                    <span className="text-caption text-ink-secondary">
+                      {m ? <>{k.storedAs} <span className="mono">{m.name}</span> · </> : null}
+                      {humanSize(f.size)}
+                    </span>
                   </span>
                 </li>
               );
             })}
           </ul>
         </div>
-        <div className="flex flex-col gap-3 border-t border-line px-5 py-5 md:px-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-            <Button size="lg" onClick={download} loading={pdf.state === "building"} className="w-full sm:w-auto">
-              <DownloadSimple size={20} aria-hidden="true" />
-              {pdf.state === "building" ? k.building : k.download}
-            </Button>
-            <a
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-14 items-center justify-center gap-2 rounded-control border border-line bg-surface px-5 text-[17px] font-medium text-ink transition-colors duration-150 hover:bg-subtle active:scale-[0.98]"
-            >
-              {k.openVerify}
-              <ArrowSquareOut size={20} aria-hidden="true" />
-              <span className="sr-only">({t.step.external})</span>
-            </a>
-          </div>
+
+        <div className="flex flex-col gap-3 border-t border-line px-5 py-5 md:px-7">
+          <Button size="lg" onClick={download} loading={pdf.state === "building"} className="w-full sm:w-auto sm:self-start">
+            <DownloadSimple size={20} aria-hidden="true" />
+            {pdf.state === "building" ? k.building : k.download}
+          </Button>
           {pdf.state === "error" && (
             <p role="alert" className="text-small font-medium text-mismatch">
               {k.errors.pdf}
             </p>
           )}
-          <div className="flex flex-col gap-2 rounded-control border border-line bg-subtle/60 p-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 rounded-control border border-line bg-subtle/60 p-3">
             <p className="flex min-w-0 flex-col text-small">
               <span className="text-ink-secondary">{k.linkLabel}</span>
-              <span data-testid="pack-verify-link" title={url} className="font-mono text-ink [overflow-wrap:anywhere]">
+              <span data-testid="pack-verify-link" title={url} className="mono text-ink [overflow-wrap:anywhere]">
                 {shortVerifyUrl(url)}
               </span>
             </p>
-            <CopyButton value={url} label={k.copyLink} copiedText={k.linkCopied} className="justify-center">
-              {k.copyLink}
-            </CopyButton>
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <CopyButton value={url} label={k.copyLink} copiedText={k.linkCopied} className="justify-center">
+                {k.copyLink}
+              </CopyButton>
+              {canShare ? (
+                <Button variant="secondary" onClick={() => navigator.share({ title: k.shareTitle, text: k.shareText, url }).catch(() => {})}>
+                  <ShareNetwork size={20} aria-hidden="true" className="shrink-0" />
+                  {k.share}
+                </Button>
+              ) : (
+                <ButtonAnchor href={`https://wa.me/?text=${encodeURIComponent(`${k.shareText} ${url}`)}`} target="_blank" rel="noopener noreferrer" variant="secondary">
+                  <ShareNetwork size={20} aria-hidden="true" className="shrink-0" />
+                  {k.shareWhatsApp}
+                  <span className="sr-only">({t.step.external})</span>
+                </ButtonAnchor>
+              )}
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control px-4 text-small font-medium text-accent-ink transition-colors duration-150 hover:bg-accent-wash"
+              >
+                {k.openVerify}
+                <ArrowSquareOut size={20} aria-hidden="true" className="shrink-0" />
+                <span className="sr-only">({t.step.external})</span>
+              </a>
+            </div>
           </div>
         </div>
       </section>
 
       <p role="status" className="sr-only">
-        {justSealed ? `${k.sealed}. ${formatUtc(pack.tsaTime)}` : ""}
+        {justSealed ? `${k.sealed}. ${formatWhen(pack.tsaTime, c.tz)}` : ""}
       </p>
 
       <Panel className="grid gap-5 md:grid-cols-2">

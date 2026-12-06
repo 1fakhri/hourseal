@@ -20,8 +20,9 @@ export function stepIndex(status: LocalCase["status"]) {
  * Evidence → Check → Report → Seal. Done steps show a tick and link back; the current step links forward;
  * later steps are plain text. The fill grows with transform: scaleX.
  */
-export function ProgressRail({ caseId, status }: { caseId: string; status: LocalCase["status"] }) {
-  const current = stepIndex(status);
+export function ProgressRail({ caseId, status, sealing = false }: { caseId: string; status: LocalCase["status"]; sealing?: boolean }) {
+  // on the pack screen the seal is under way: Seal is the current step, not Report
+  const current = sealing && status === "report" ? STEPS.length - 1 : stepIndex(status);
   const allDone = status === "sealed";
   const fill = allDone ? 1 : current / (STEPS.length - 1);
   const labels = t.caseHome.rail;
