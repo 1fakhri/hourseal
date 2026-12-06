@@ -99,7 +99,11 @@ test.describe("with Supabase", () => {
     expect(local.scamAt).toBe("2026-11-20T16:11:00.000Z");
     expect(local.scamAtSource).toBe("user");
     // long ago: the case home says so, and what still works
-    await expect(page.getByText(/^\d+ days since you paid\. The first hour has passed; here is what still works\.$/)).toBeVisible();
+    const hero = page.locator('[data-clock="hero"]');
+    await expect(hero).toHaveAttribute("data-phase", "after");
+    await expect(hero.getByRole("timer")).toHaveText(/^\d+ d \d+ h$/);
+    await expect(hero.getByText("since you paid", { exact: true })).toBeVisible();
+    await expect(hero.getByText(/^The first hour has passed\. What still works: 1930 can still ask your bank/)).toBeVisible();
   });
 
   test("a rounded-up scam time (a little ahead of now) is today, not yesterday", async ({ page }) => {
@@ -118,7 +122,9 @@ test.describe("with Supabase", () => {
     const local = (await localCase(page, id))!;
     // clamped to the moment the case was opened: the clock starts near zero, not at ~24 h
     expect(Math.abs(Date.parse(local.scamAt as string) - Date.parse(local.openedAt as string))).toBeLessThan(5_000);
-    await expect(page.getByRole("timer")).toHaveText(/^00:\d{2}$/);
+    // the golden hour counts down from the full hour
+    await expect(page.getByRole("timer")).toHaveText(/^(60:00|59:\d{2})$/);
+    await expect(page.getByText("left in the golden hour", { exact: true })).toBeVisible();
   });
 
   test('case home shows the clock and the India 1930 panel; "I\'ve called 1930" hides it and persists calledAt', async ({ page }) => {

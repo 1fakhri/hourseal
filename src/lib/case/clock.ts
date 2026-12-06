@@ -5,16 +5,43 @@ import { formatClock, formatDayTime } from "./format";
 const pad = (n: number) => String(n).padStart(2, "0");
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** The golden-hour clock: mm:ss under an hour, then h:mm (hours keep counting past 24). */
-export function formatElapsed(ms: number): { text: string; unit: "min" | "h"; spoken: string } {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  if (s < 3600) {
+export type GoldenHour = {
+  /** "first": the hour after paying is still running (counts down); "after": it has passed (counts up). */
+  phase: "first" | "after";
+  /** "41:12" (first) or "1 h 23 m" / "2 d 3 h" (after). */
+  text: string;
+  /** For screen readers: "41 minutes 12 seconds left in the golden hour", "1 hour 23 minutes". */
+  spoken: string;
+  /** ms left in the first hour (0 after it). */
+  left: number;
+  /** Share of the first hour still left, 1 → 0 (for the bar). */
+  fraction: number;
+};
+
+const HOUR = 3600_000;
+
+/**
+ * The golden-hour clock, one wording for every country: during the first hour after paying it counts down
+ * ("41:12 left in the golden hour", ticking seconds); after it, the time since paying ("1 h 23 m", "2 d 3 h").
+ */
+export function goldenHour(elapsedMs: number): GoldenHour {
+  const elapsed = Math.max(0, elapsedMs);
+  if (elapsed < HOUR) {
+    const left = HOUR - elapsed;
+    const s = Math.ceil(left / 1000);
     const m = Math.floor(s / 60);
-    return { text: `${pad(m)}:${pad(s % 60)}`, unit: "min", spoken: `${plural(m, "minute")} ${plural(s % 60, "second")}` };
+    const spokenLeft = m ? `${plural(m, "minute")}${s % 60 ? ` ${plural(s % 60, "second")}` : ""}` : plural(s % 60, "second");
+    return { phase: "first", text: `${pad(m)}:${pad(s % 60)}`, spoken: `${spokenLeft} left in the golden hour`, left, fraction: left / HOUR };
   }
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  return { text: `${h}:${pad(m)}`, unit: "h", spoken: `${plural(h, "hour")} ${plural(m, "minute")}` };
+  const min = Math.floor(elapsed / 60_000);
+  const h = Math.floor(min / 60);
+  if (h < 24) {
+    const m = min % 60;
+    return { phase: "after", text: `${h} h ${m} m`, spoken: `${plural(h, "hour")}${m ? ` ${plural(m, "minute")}` : ""}`, left: 0, fraction: 0 };
+  }
+  const d = Math.floor(h / 24);
+  const rh = h % 24;
+  return { phase: "after", text: `${d} d ${rh} h`, spoken: `${plural(d, "day")}${rh ? ` ${plural(rh, "hour")}` : ""}`, left: 0, fraction: 0 };
 }
 
 /** "HH:MM" (24-hour) for the wall clock in `tz` at `now`. */

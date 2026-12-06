@@ -1,6 +1,6 @@
 // F3: one date and time format for every screen and document (the case's local time first; UTC only as detail).
 import { describe, expect, it } from "vitest";
-import { formatClock, formatDay, formatDayTime, formatLeft, formatRelative, formatWhen, sincePaid } from "./format";
+import { formatClock, formatDay, formatDayTime, formatLeft, formatRelative, formatWhen } from "./format";
 
 const IST = "Asia/Kolkata";
 const at = "2026-11-29T13:35:00.000Z"; // Sun 29 Nov 2026, 7:05 PM IST
@@ -31,11 +31,4 @@ describe("one format", () => {
     expect(formatLeft(0)).toBe("time's up");
   });
 
-  it("since you paid: nothing in the first hour, then hours, then days", () => {
-    const paid = "2026-11-20T16:11:00.000Z";
-    expect(sincePaid(paid, new Date(Date.parse(paid) + 50 * 60_000))).toBeNull();
-    expect(sincePaid(paid, new Date(Date.parse(paid) + 3 * 3600_000))).toBe("3 hours since you paid");
-    expect(sincePaid(paid, new Date(Date.parse(paid) + 9 * 86_400_000 + 3600_000))).toBe("9 days since you paid");
-    expect(sincePaid(paid, new Date(Date.parse(paid) + 26 * 3600_000))).toBe("1 day since you paid");
-  });
 });

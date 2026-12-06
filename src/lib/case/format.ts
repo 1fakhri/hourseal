@@ -97,16 +97,6 @@ export function formatLeft(ms: number): string {
   return `${h} h${m ? ` ${m} m` : ""} left`;
 }
 
-/** "3 hours since you paid" / "9 days since you paid" once the first hour has passed; null before. */
-export function sincePaid(paidAt: string, now: Date = new Date()): string | null {
-  const ms = now.getTime() - Date.parse(paidAt);
-  if (!(ms >= 3600_000)) return null;
-  const h = Math.floor(ms / 3600_000);
-  if (h < 24) return `${h} hour${h === 1 ? "" : "s"} since you paid`;
-  const d = Math.floor(h / 24);
-  return `${d} day${d === 1 ? "" : "s"} since you paid`;
-}
-
 export const formatAmount = (value: string, country: CountryCode) => formatMoney(value, country);
 
 export const humanSize = (n: number) =>

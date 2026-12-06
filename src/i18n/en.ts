@@ -173,10 +173,23 @@ export const en = {
   },
 
   clock: {
-    sincePaid: "Since you paid",
-    sinceOpened: "Since you opened this case",
-    unitMin: "min",
-    unitH: "h",
+    name: "Golden hour",
+    left: "left in the golden hour",
+    leftShort: "left",
+    sincePaid: "since you paid",
+    sinceOpened: "since you opened this case",
+    headerSincePaid: "Since you paid",
+    headerSinceOpened: "Since you opened",
+    paidAt: "Paid {time}",
+    unsure: "Counted from when you opened this case",
+    first: {
+      in: "This is when your bank can still hold the money. Call 1930 first.",
+      id: "This is when banks can still block the scammer's account. Report to IASC first.",
+    },
+    after: {
+      in: "The first hour has passed. What still works: 1930 can still ask your bank to hold money that hasn't been withdrawn, and the portal report keeps your claim open.",
+      id: "The first hour has passed. What still works: IASC can still ask banks to block the scammer's account, and the police report keeps your claim open.",
+    },
   },
 
   caseHome: {
@@ -203,6 +216,7 @@ export const en = {
     },
     iasc: {
       title: "Report to IASC within the hour",
+      titleAfter: "Report to IASC now: it still helps",
       body: "IASC, the Anti-Scam Centre run by OJK, works with banks to block the scammer's account. The sooner you report, the better the chance. We'll prepare every answer the form asks for.",
       cta: "Open the IASC website",
       external: "opens in a new tab",
@@ -238,9 +252,6 @@ export const en = {
       },
     },
     saveError: "We couldn't save that on this phone. Please try again.",
-    iascLeft: "{left} in the first hour",
-    iascOver: "The first hour has passed. Report anyway: it still helps.",
-    sincePaid: "{since}. The first hour has passed; here is what still works.",
     due: { title: "What's due" },
     details: {
       title: "Case details",

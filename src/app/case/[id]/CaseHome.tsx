@@ -5,19 +5,18 @@ import {
   ArrowSquareOut,
   Check,
   CheckCircle,
-  Hourglass,
   Phone,
   ShieldCheck,
 } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
-import { formatCaseTime } from "@/lib/case/clock";
-import { caseDeadlines, timeLeft } from "@/lib/case/due";
-import { sincePaid } from "@/lib/case/format";
+import { formatCaseTime, goldenHour } from "@/lib/case/clock";
+import { caseDeadlines } from "@/lib/case/due";
 import { caseTitle } from "@/lib/case/title";
 import type { LocalCase } from "@/lib/store/db";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { ProgressRail, STEPS, stepIndex } from "@/components/case/ProgressRail";
 import { DueRow } from "@/components/case/DueRow";
+import { GoldenHourClock } from "@/components/case/GoldenHourClock";
 import { useNow } from "@/components/case/hooks";
 import { useCaseData } from "@/components/case/step";
 import { Button } from "@/ui/Button";
@@ -27,7 +26,7 @@ import { Panel } from "@/ui/Panel";
 const h = t.caseHome;
 
 export function CaseHome({ id }: { id: string }) {
-  return <CaseFrame id={id}>{(c, update) => <Home c={c} update={update} />}</CaseFrame>;
+  return <CaseFrame id={id} heroClock>{(c, update) => <Home c={c} update={update} />}</CaseFrame>;
 }
 
 function Home({ c, update }: { c: LocalCase; update: CaseUpdate }) {
@@ -35,16 +34,15 @@ function Home({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const d = useCaseData(c.id);
   // what's at stake once the details are extracted ("₹49,999 sent by UPI")
   const title = d.state === "ready" ? caseTitle(d.data.fields, c.country) : null;
-  const now = useNow(60_000);
-  const since = c.scamAt && now ? sincePaid(c.scamAt, new Date(now)) : null;
   return (
     <>
       <div className="flex flex-col gap-1">
         <p className="text-small font-medium text-accent-ink">{h.country[c.country]}</p>
         <h1>{title ?? h.title}</h1>
         <p className="text-small text-ink-secondary">{fmt(h.opened, { time: formatCaseTime(c.openedAt, c.tz, true) })}</p>
-        {since && <p className="mt-2 font-medium text-ink">{fmt(h.sincePaid, { since })}</p>}
       </div>
+
+      <GoldenHourClock c={c} variant="hero" />
 
       {c.country === "in" ? <CallPanel c={c} update={update} /> : <IascPanel c={c} />}
 
@@ -156,8 +154,7 @@ function CallPanel({ c, update }: { c: LocalCase; update: CaseUpdate }) {
 
 function IascPanel({ c }: { c: LocalCase }) {
   const now = useNow(60_000);
-  const [item] = caseDeadlines(c, new Date(now || Date.parse(c.openedAt)));
-  const left = Date.parse(item.due) - (now || Date.parse(c.openedAt));
+  const after = now > 0 && goldenHour(now - Date.parse(c.scamAt ?? c.openedAt)).phase === "after";
   return (
     <section aria-labelledby="iasc-title" className="flex flex-col gap-5 rounded-panel border border-accent bg-accent-wash p-5 md:p-6">
       <div className="flex items-start gap-4">
@@ -165,16 +162,10 @@ function IascPanel({ c }: { c: LocalCase }) {
           <ShieldCheck size={24} aria-hidden="true" />
         </span>
         <div className="flex flex-col gap-1">
-          <h2 id="iasc-title">{h.iasc.title}</h2>
+          <h2 id="iasc-title">{after ? h.iasc.titleAfter : h.iasc.title}</h2>
           <p className="text-ink-secondary">{h.iasc.body}</p>
         </div>
       </div>
-      {now > 0 && (
-        <p className="inline-flex items-center gap-2 self-start rounded-full bg-surface px-3 py-1.5 text-small font-medium text-ink">
-          <Hourglass size={20} aria-hidden="true" className="text-accent-ink" />
-          {left > 0 ? fmt(h.iascLeft, { left: timeLeft(left) }) : h.iascOver}
-        </p>
-      )}
       <ButtonAnchor
         href="https://iasc.ojk.go.id"
         target="_blank"

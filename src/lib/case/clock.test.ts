@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatElapsed, resolvePaidAt, resolveScamTime, scamAtFromWallTime, wallTimeNow, zoneForCountry } from "./clock";
+import { goldenHour, resolvePaidAt, resolveScamTime, scamAtFromWallTime, wallTimeNow, zoneForCountry } from "./clock";
 
 describe("zoneForCountry", () => {
   it("keeps the phone's zone when it is the country's; otherwise uses the country's zone", () => {
@@ -12,23 +12,36 @@ describe("zoneForCountry", () => {
   });
 });
 
-describe("formatElapsed", () => {
-  it("mm:ss under an hour", () => {
-    expect(formatElapsed(0)).toMatchObject({ text: "00:00", unit: "min" });
-    expect(formatElapsed(65_400)).toMatchObject({ text: "01:05", unit: "min" });
-    expect(formatElapsed(59 * 60_000 + 59_999)).toMatchObject({ text: "59:59", unit: "min" });
+describe("goldenHour", () => {
+  it("counts DOWN the first hour as mm:ss (ticking seconds)", () => {
+    expect(goldenHour(0)).toMatchObject({ phase: "first", text: "60:00", left: 3600_000 });
+    expect(goldenHour(18 * 60_000 + 48_000)).toMatchObject({ phase: "first", text: "41:12" });
+    expect(goldenHour(59 * 60_000 + 59_000)).toMatchObject({ phase: "first", text: "00:01" });
+    // a part second still left shows as the full second (never "00:00" while time is left)
+    expect(goldenHour(59 * 60_000 + 59_400).text).toBe("00:01");
   });
-  it("h:mm from an hour on (hours are not capped at 24)", () => {
-    expect(formatElapsed(3600_000)).toMatchObject({ text: "1:00", unit: "h" });
-    expect(formatElapsed(2 * 3600_000 + 7 * 60_000 + 30_000)).toMatchObject({ text: "2:07", unit: "h" });
-    expect(formatElapsed(26 * 3600_000 + 5 * 60_000)).toMatchObject({ text: "26:05", unit: "h" });
+  it("after the first hour: hours and minutes since paying, with units", () => {
+    expect(goldenHour(3600_000)).toMatchObject({ phase: "after", text: "1 h 0 m" });
+    expect(goldenHour(3600_000 + 23 * 60_000 + 40_000)).toMatchObject({ phase: "after", text: "1 h 23 m" });
+    expect(goldenHour(23 * 3600_000 + 59 * 60_000)).toMatchObject({ phase: "after", text: "23 h 59 m" });
   });
-  it("never negative (a scam time a little in the future reads 00:00)", () => {
-    expect(formatElapsed(-5_000).text).toBe("00:00");
+  it("from a day on: days and hours", () => {
+    expect(goldenHour(26 * 3600_000 + 5 * 60_000)).toMatchObject({ phase: "after", text: "1 d 2 h" });
+    expect(goldenHour(9 * 86_400_000 + 3600_000)).toMatchObject({ phase: "after", text: "9 d 1 h" });
+  });
+  it("a time a little in the future is the full hour (never negative)", () => {
+    expect(goldenHour(-5_000)).toMatchObject({ phase: "first", text: "60:00" });
   });
   it("has a spoken form for screen readers", () => {
-    expect(formatElapsed(65_000).spoken).toBe("1 minute 5 seconds");
-    expect(formatElapsed(2 * 3600_000 + 60_000).spoken).toBe("2 hours 1 minute");
+    expect(goldenHour(18 * 60_000 + 48_000).spoken).toBe("41 minutes 12 seconds left in the golden hour");
+    expect(goldenHour(59 * 60_000 + 59_000).spoken).toBe("1 second left in the golden hour");
+    expect(goldenHour(2 * 3600_000 + 60_000).spoken).toBe("2 hours 1 minute");
+    expect(goldenHour(49 * 3600_000).spoken).toBe("2 days 1 hour");
+  });
+  it("the fraction of the hour left, for the bar", () => {
+    expect(goldenHour(0).fraction).toBe(1);
+    expect(goldenHour(30 * 60_000).fraction).toBe(0.5);
+    expect(goldenHour(2 * 3600_000).fraction).toBe(0);
   });
 });
 

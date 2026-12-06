@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { t } from "@/i18n";
-import { CaseLayout, CaseSkeleton, ClockSkeleton } from "@/components/case/CaseChrome";
+import { CaseLayout, CaseSkeleton } from "@/components/case/CaseChrome";
 import { CaseHome } from "./CaseHome";
 
 export const metadata: Metadata = { title: t.caseHome.title, robots: { index: false, follow: false } };
@@ -11,7 +11,7 @@ export default function CasePage({ params }: PageProps<"/case/[id]">) {
   return (
     <Suspense
       fallback={
-        <CaseLayout clock={<ClockSkeleton />}>
+        <CaseLayout>
           <CaseSkeleton />
         </CaseLayout>
       }
