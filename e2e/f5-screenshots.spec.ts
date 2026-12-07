@@ -17,14 +17,16 @@ test.describe.configure({ mode: "serial" });
 ownSession();
 
 const OUT = resolve(__dirname, "../../pitch/screenshots/dev");
+// F5_PREFIX=f5-prod for the production run (baseURL set to the deployment), so the local frames stay
+const PFX = process.env.F5_PREFIX ?? "f5";
 // next to the frames: Playwright empties test-results at the start of every run
-const HEIGHTS = resolve(OUT, "f5-heights.json");
+const HEIGHTS = resolve(OUT, `${PFX}-heights.json`);
 test.beforeAll(() => mkdirSync(OUT, { recursive: true }));
 test.afterAll(cleanupCoreCases);
 test.use({ timezoneId: "Asia/Kolkata" });
 
 const heights: Record<string, number> = existsSync(HEIGHTS) ? JSON.parse(readFileSync(HEIGHTS, "utf8")) : {};
-const SWEEP = resolve(OUT, "f5-sweep.json");
+const SWEEP = resolve(OUT, `${PFX}-sweep.json`);
 const sweep: Record<string, { contrast: string[]; targets: string[] }> = existsSync(SWEEP) ? JSON.parse(readFileSync(SWEEP, "utf8")) : {};
 
 /** Actions whose hit area is under 48 px high (or wide), except links inside a sentence. */
@@ -60,7 +62,7 @@ async function shot(page: Page, name: string, { dark = false, full = false, widt
       await at(page);
       await page.waitForTimeout(300);
     }
-    await page.screenshot({ path: `${OUT}/f5-${name}-${w}${dark ? "-dark" : ""}.png`, fullPage: full });
+    await page.screenshot({ path: `${OUT}/${PFX}-${name}-${w}${dark ? "-dark" : ""}.png`, fullPage: full });
     sweep[`${name}-${w}${dark ? "-dark" : ""}`] = { contrast: await contrastFailures(page), targets: await smallTargets(page) };
     if (full) {
       await page.reload(); // the sticky header comes back
@@ -102,7 +104,7 @@ async function walk(page: Page, tile: "India" | "Indonesia", tag: string) {
     await panel.getByRole("button", { name: "On your phone" }).click();
     await under('[aria-labelledby="ai-sees-title"]')(page);
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `${OUT}/f5-in-ai-sees-phone-390.png` });
+    await page.screenshot({ path: `${OUT}/${PFX}-in-ai-sees-phone-390.png` });
     await panel.getByRole("button", { name: "Sent to the AI" }).click();
     // the morph caught mid-way: reload and capture as the labels arrive
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -111,7 +113,7 @@ async function walk(page: Page, tile: "India" | "Indonesia", tag: string) {
     await panel.waitFor();
     await under('[aria-labelledby="ai-sees-title"]')(page);
     await page.waitForTimeout(250);
-    await page.screenshot({ path: `${OUT}/f5-in-ai-sees-morph-1440.png` });
+    await page.screenshot({ path: `${OUT}/${PFX}-in-ai-sees-morph-1440.png` });
     await expect(panel).toHaveAttribute("data-state", "done", { timeout: 20_000 });
     // the date order answered: real dates in both panes
     const order = page.getByRole("button", { name: /^Day first/ });
@@ -149,7 +151,7 @@ async function walk(page: Page, tile: "India" | "Indonesia", tag: string) {
   await page.waitForURL(new RegExp(`/case/${id}/pack$`));
   await expect(page.getByRole("list", { name: "Sealing progress" })).toBeVisible();
   await page.addStyleTag({ content: HIDE_DEV });
-  await page.screenshot({ path: `${OUT}/f5-${tag}-sealing-1440.png` });
+  await page.screenshot({ path: `${OUT}/${PFX}-${tag}-sealing-1440.png` });
   await expect(page.getByTestId("certificate")).toBeVisible({ timeout: 60_000 });
   await both(page, `${tag}-sealed`, { at: under('[data-testid="certificate"]') });
   await shot(page, `${tag}-pack`, { full: true });
@@ -185,7 +187,7 @@ test("landing, demo chooser and my cases", async ({ page }) => {
   await page.getByRole("article").first().getByRole("button", { name: /Delete/ }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.waitForTimeout(400);
-  await page.screenshot({ path: `${OUT}/f5-cases-delete-390.png` });
+  await page.screenshot({ path: `${OUT}/${PFX}-cases-delete-390.png` });
 });
 
 test.describe("verify", () => {

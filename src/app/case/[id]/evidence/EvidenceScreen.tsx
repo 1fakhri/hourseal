@@ -875,7 +875,9 @@ function DropZone({
 function HowTo({ empty }: { empty: boolean }) {
   const h = e.howto;
   const uid = useId();
-  const [open, setOpen] = useState(empty);
+  // open while the case is empty; folds when files arrive (the demo adds its own), unless the user chose
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const open = chosen ?? empty;
   // the phone's own system first (this component renders in the browser only)
   const [tab, setTab] = useState<"ios" | "android">(() =>
     typeof navigator !== "undefined" && /android/i.test(navigator.userAgent)
@@ -903,7 +905,9 @@ function HowTo({ empty }: { empty: boolean }) {
   return (
     <details
       open={open}
-      onToggle={(ev) => setOpen(ev.currentTarget.open)}
+      onToggle={(ev) => {
+        if (ev.currentTarget.open !== open) setChosen(ev.currentTarget.open);
+      }}
       className="group rounded-panel border border-line bg-surface"
     >
       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-panel px-4 py-3 font-medium text-ink hover:bg-subtle/60 md:px-5 [&::-webkit-details-marker]:hidden">

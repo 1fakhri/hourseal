@@ -212,7 +212,8 @@ test("evidence minors: how-to open with tabs, fingerprint on expand, consent fol
   await fp.click();
   await expect(fp).toHaveAttribute("aria-expanded", "true");
   await expect(row.locator("code")).toHaveText(/^[0-9a-f]{64}$/);
-  // how to export folds away once there are files
+  // with files: how to export folds away, and so does the data note
+  await expect(how).not.toHaveAttribute("open", "");
   await expect(page.locator('[data-consent="short"]')).toBeVisible();
 
   // extracting: the steps are the progress, with the time it takes; no disabled button under them
