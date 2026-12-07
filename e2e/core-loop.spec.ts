@@ -252,6 +252,19 @@ test("evidence on a phone: the touch wording and a sticky Extract", async ({ bro
   await ctx.close();
 });
 
+/** Answers every mismatch with the receipt's side. Several show one at a time ("1 of 2"), so each answer waits for
+ * its card to go, not for the count to drop. */
+async function useReceiptForEveryMismatch(page: Page) {
+  while (await page.locator("[data-mismatch]").count()) {
+    const card = page.locator("[data-mismatch]").first();
+    const before = await card.innerText();
+    await page.locator('section[data-beat="mismatch"]').getByRole("button", { name: /\(receipt\)$/ }).first().click();
+    await expect
+      .poll(async () => (await page.locator("[data-mismatch]").count()) === 0 || (await card.innerText()) !== before)
+      .toBe(true);
+  }
+}
+
 async function audit(page: Page, label: string) {
   await page.waitForTimeout(900); // let transitions and the field fill (group by group) settle
   const axe = await new AxeBuilder({ page }).analyze();
@@ -281,15 +294,7 @@ test("a11y: axe 0 + contrast sweep on evidence, review, report, pack at 1440 and
   await auditBoth(page, "review");
   await page.setViewportSize({ width: 1440, height: 900 });
   // each beat open in turn: the numbers (with the folded mismatch line), then who you paid
-  // several mismatches show one at a time ("1 of 2"): wait for the answered one to go, not for the count to drop
-  while (await page.locator("[data-mismatch]").count()) {
-    const card = page.locator("[data-mismatch]").first();
-    const before = await card.innerText();
-    await page.locator('section[data-beat="mismatch"]').getByRole("button", { name: /\(receipt\)$/ }).first().click();
-    await expect
-      .poll(async () => (await page.locator("[data-mismatch]").count()) === 0 || (await card.innerText()) !== before)
-      .toBe(true);
-  }
+  await useReceiptForEveryMismatch(page);
   await auditBoth(page, "review numbers");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator('section[data-beat="numbers"]').getByRole("button", { name: /^Yes, these (?:match my receipt|are right)$/ }).click();
@@ -330,7 +335,7 @@ test.describe("mobile", () => {
     await extract(page, id);
     // mobile review: "See source" opens the source in a sheet
     await noScroll("review");
-    await page.locator('section[data-beat="mismatch"] [data-mismatch]').first().getByRole("button", { name: /\(receipt\)$/ }).click();
+    await useReceiptForEveryMismatch(page);
     await page.locator('section[data-beat="numbers"]').getByRole("button", { name: /^See source for/ }).first().click();
     const sheet = page.getByRole("dialog");
     await expect(sheet).toBeVisible();
