@@ -45,7 +45,7 @@ export function SiteHeader({
         <Link
           href="/"
           aria-label={compact ? t.app.homeLink : undefined}
-          className="-ml-2 inline-flex min-h-12 items-center gap-2.5 rounded-control px-2 font-semibold tracking-tight text-ink"
+          className="-ml-2 inline-flex min-h-12 min-w-12 items-center gap-2.5 rounded-control px-2 font-semibold tracking-tight text-ink"
         >
           <LogoMark />
           <span className={cn(compact && "max-sm:sr-only")}>{t.app.name}</span>

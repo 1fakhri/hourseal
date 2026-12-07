@@ -17,13 +17,14 @@ test.describe.configure({ mode: "serial" });
 ownSession();
 
 const OUT = resolve(__dirname, "../../pitch/screenshots/dev");
-const HEIGHTS = resolve(__dirname, "../test-results/f5-heights.json");
+// next to the frames: Playwright empties test-results at the start of every run
+const HEIGHTS = resolve(OUT, "f5-heights.json");
 test.beforeAll(() => mkdirSync(OUT, { recursive: true }));
 test.afterAll(cleanupCoreCases);
 test.use({ timezoneId: "Asia/Kolkata" });
 
 const heights: Record<string, number> = existsSync(HEIGHTS) ? JSON.parse(readFileSync(HEIGHTS, "utf8")) : {};
-const SWEEP = resolve(__dirname, "../test-results/f5-sweep.json");
+const SWEEP = resolve(OUT, "f5-sweep.json");
 const sweep: Record<string, { contrast: string[]; targets: string[] }> = existsSync(SWEEP) ? JSON.parse(readFileSync(SWEEP, "utf8")) : {};
 
 /** Actions whose hit area is under 48 px high (or wide), except links inside a sentence. */
@@ -47,8 +48,8 @@ type ShotOpts = { dark?: boolean; full?: boolean; widths?: number[]; at?: (page:
 /** One frame per width (and theme). `at` positions the frame (scrolls to the subject) after each resize. */
 async function shot(page: Page, name: string, { dark = false, full = false, widths = [1440, 390], at }: ShotOpts = {}) {
   await page.emulateMedia({ colorScheme: dark ? "dark" : "light" });
-  await page.addStyleTag({ content: HIDE_DEV });
   for (const w of widths) {
+    await page.addStyleTag({ content: HIDE_DEV }); // again after each reload
     await page.setViewportSize({ width: w, height: w > 500 ? 900 : 844 });
     await page.waitForTimeout(600);
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -61,7 +62,10 @@ async function shot(page: Page, name: string, { dark = false, full = false, widt
     }
     await page.screenshot({ path: `${OUT}/f5-${name}-${w}${dark ? "-dark" : ""}.png`, fullPage: full });
     sweep[`${name}-${w}${dark ? "-dark" : ""}`] = { contrast: await contrastFailures(page), targets: await smallTargets(page) };
-    if (full) await page.reload(); // the sticky header comes back
+    if (full) {
+      await page.reload(); // the sticky header comes back
+      await page.waitForTimeout(3000); // and any entrance (the AI-sees morph) finishes before the next frame
+    }
   }
   await page.emulateMedia({ colorScheme: "light" });
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -117,6 +121,13 @@ async function walk(page: Page, tile: "India" | "Indonesia", tag: string) {
       await page.waitForTimeout(500);
       await shot(page, `${tag}-ai-sees-dated`, { widths: [1440], at: under('[aria-labelledby="ai-sees-title"]') });
     }
+  }
+
+  // the demo chat is dated today: on days 1 to 12 the date order is asked first (India answered it above)
+  const order = page.getByRole("button", { name: /^Day first/ });
+  if (tag !== "in" && (await order.count())) {
+    await order.click();
+    await expect(order).toHaveCount(0);
   }
 
   // case home: the clock as the hero
