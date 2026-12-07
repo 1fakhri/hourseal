@@ -56,7 +56,7 @@ test("before any drop, the page lists what was sealed: neutral name, kind, size,
     ["Receipt", f.receipt.length],
     ["Chat export", f.chat.length],
   ] as const) {
-    const row = items.filter({ hasText: new RegExp(`^\S+\.txt${kind} · `) });
+    const row = items.filter({ hasText: new RegExp(String.raw`^(receipt|chat-export)-\d+\.txt${kind} · `) }); // a neutral label, never the dropped name
     await expect(row, `${kind} row`).toHaveCount(1);
     await expect(row.getByText("Not checked yet")).toBeVisible();
     await expect(row).toContainText(`${kind} · ${size} B`); // both fixtures are under 1 KB
