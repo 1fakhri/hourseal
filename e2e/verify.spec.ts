@@ -44,6 +44,27 @@ test.afterAll(async () => {
   await sealer?.cleanup();
 });
 
+test("before any drop, the page lists what was sealed: neutral name, kind, size, not checked yet", async ({ page }) => {
+  await page.goto(`/verify/${v1.slug}`);
+  await expect(page.getByRole("button", { name: "Choose files", exact: true })).toBeEnabled({ timeout: 20_000 });
+  const list = page.getByRole("region", { name: "Sealed files" });
+  await expect(list).toBeVisible();
+  await expect(list.getByText("0 of 2 sealed files checked.", { exact: false })).toBeVisible();
+  const items = list.getByRole("listitem");
+  await expect(items).toHaveCount(2);
+  for (const [kind, size] of [
+    ["Receipt", f.receipt.length],
+    ["Chat export", f.chat.length],
+  ] as const) {
+    const row = items.filter({ hasText: new RegExp(`^\S+\.txt${kind} · `) });
+    await expect(row, `${kind} row`).toHaveCount(1);
+    await expect(row.getByText("Not checked yet")).toBeVisible();
+    await expect(row).toContainText(`${kind} · ${size} B`); // both fixtures are under 1 KB
+  }
+  // no verdict yet
+  await expect(page.getByTestId("verdict")).toHaveCount(0);
+});
+
 test('original files show "Unchanged since sealing"', async ({ page }) => {
   await page.goto(`/verify/${v1.slug}`);
   await upload(page, file("my-receipt.txt", f.receipt), file("whatsapp.txt", f.chat));
@@ -59,6 +80,8 @@ test('original files show "Unchanged since sealing"', async ({ page }) => {
   await expect(page.getByRole("button", { name: "Choose files", exact: true })).toHaveCount(0);
   await expect(page.getByTestId("proves-heading")).toHaveClass(/text-ok/);
   await expect(page.getByTestId("proves-body")).toHaveText(/^The 2 files you checked are, byte for byte, the files sealed at /);
+  // every sealed file matched: the "Sealed files" list is gone
+  await expect(page.getByRole("region", { name: "Sealed files" })).toHaveCount(0);
 });
 
 test('an edited copy shows "Different from the sealed file" with both hashes on expand', async ({ page }) => {

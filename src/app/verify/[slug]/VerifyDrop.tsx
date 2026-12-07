@@ -240,7 +240,8 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
 
       <TimestampPanel pack={pack} stamp={stamp} />
 
-      {rows.length > 0 && unchecked.length > 0 && (
+      {/* what was sealed: before any drop (all "Not checked yet") and while some are unchecked; gone once every file matched */}
+      {unchecked.length > 0 && (
         <section aria-labelledby={`${uid}-sealed`} className="flex flex-col gap-3">
           <h2 id={`${uid}-sealed`}>{k.sealedFiles}</h2>
           <p className="text-small text-ink-secondary">{fmt(k.sealedNotChecked, { matched: matched.size, total: sealed.length })}</p>
