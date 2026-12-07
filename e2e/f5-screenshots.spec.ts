@@ -107,14 +107,13 @@ async function walk(page: Page, tile: "India" | "Indonesia", tag: string) {
   await panel.scrollIntoViewIfNeeded(); // the morph starts when the panel comes into view
   await expect(panel).toHaveAttribute("data-state", "done", { timeout: 20_000 });
   await both(page, `${tag}-ai-sees`, { at: under('[aria-labelledby="ai-sees-title"]') });
-  await shot(page, `${tag}-evidence`, { full: true });
+  await both(page, `${tag}-evidence`, { full: true });
   if (tag === "in") {
+    // the pane switch exists only below md (both panes sit side by side at 1440: that frame is in-ai-sees-1440)
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.addStyleTag({ content: HIDE_DEV });
     await panel.getByRole("button", { name: "On your phone" }).click();
-    await under('[aria-labelledby="ai-sees-title"]')(page);
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: `${OUT}/${PFX}-in-ai-sees-phone-390.png` });
+    await both(page, `${tag}-ai-sees-phone`, { widths: [390], at: under('[aria-labelledby="ai-sees-title"]') });
+    await page.setViewportSize({ width: 390, height: 844 });
     await panel.getByRole("button", { name: "Sent to the AI" }).click();
     // the morph caught mid-way: reload and capture as the labels arrive
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -149,22 +148,35 @@ async function walk(page: Page, tile: "India" | "Indonesia", tag: string) {
 
   await page.goto(`/case/${id}/evidence`);
   await extract(page, id);
-  await shot(page, `${tag}-check`, { widths: [1440, 390] }); // the compact clock in the header
+  await both(page, `${tag}-check`); // the compact clock in the header
   await answerCheck(page);
   await page.getByRole("button", { name: "Everything's right: make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   await readStory(page);
-  await shot(page, `${tag}-report`, { widths: [1440, 390] });
+  await both(page, `${tag}-report`);
+  // India: the call card's actions next to the sticky Seal (one filled primary: Seal; Call 1930 is secondary here)
+  if (tag === "in") await both(page, `${tag}-report-call`, { at: under('a[href="tel:1930"]') });
 
-  // sealing: the rail on Seal, then the certificate
+  // sealing: the rail on Seal, then the certificate. The seal request is held for a moment (then sent unchanged)
+  // so the in-progress state stays on screen for its four frames (1440 and 390, light and dark)
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/api/seal", async (route) => {
+    await held;
+    await route.continue();
+  });
   await page.getByRole("button", { name: "Seal my evidence pack" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/pack$`));
   await expect(page.getByRole("list", { name: "Sealing progress" })).toBeVisible();
-  await page.addStyleTag({ content: HIDE_DEV });
-  await page.screenshot({ path: `${OUT}/${PFX}-${tag}-sealing-1440.png` });
+  await both(page, `${tag}-sealing`);
+  await expect(page.getByRole("list", { name: "Sealing progress" })).toBeVisible(); // still sealing in every frame
+  const sent = page.waitForResponse("**/api/seal");
+  release();
+  await sent; // unroute only after the held request went through (unrouting first drops it)
+  await page.unroute("**/api/seal");
   await expect(page.getByTestId("certificate")).toBeVisible({ timeout: 60_000 });
   await both(page, `${tag}-sealed`, { at: under('[data-testid="certificate"]') });
-  await shot(page, `${tag}-pack`, { full: true });
+  await both(page, `${tag}-pack`, { full: true });
   return id;
 }
 
@@ -191,13 +203,12 @@ test("landing, demo chooser and my cases", async ({ page }) => {
   await page.goto("/cases");
   await expect(page.getByTestId("case-summary").first()).toBeVisible();
   await both(page, "cases");
-  // the delete sheet: "Keep it" first
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.addStyleTag({ content: HIDE_DEV });
+  // the delete sheet: "Keep it" first (a bottom sheet at 390, a dialog at 1440)
   await page.getByRole("article").first().getByRole("button", { name: /Delete/ }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.waitForTimeout(400);
-  await page.screenshot({ path: `${OUT}/${PFX}-cases-delete-390.png` });
+  await both(page, "cases-delete");
+  await expect(page.getByRole("dialog")).toBeVisible();
 });
 
 test.describe("verify", () => {
@@ -233,6 +244,9 @@ test.describe("verify", () => {
     };
     await fresh();
     await both(page, "verify-start");
+    // below the fold: what was sealed, before any drop (neutral name, kind, size, Not checked yet)
+    await expect(page.getByRole("region", { name: "Sealed files" }).getByRole("listitem")).toHaveCount(2);
+    await both(page, "verify-start-list", { at: under('[aria-labelledby$="-sealed"]') });
     // red: one unchanged, one different
     await page.getByLabel("Choose files to check").setInputFiles([file("receipt.txt", f.receipt), file("edited.txt", f.edited)]);
     await expect(page.getByTestId("verdict")).toHaveAttribute("data-verdict", "different");
