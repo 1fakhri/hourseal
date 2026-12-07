@@ -58,6 +58,16 @@ async function shot(page: Page, name: string, { dark = false, full = false, widt
     heights[`${name}-${w}`] = await page.evaluate(() => document.documentElement.scrollHeight);
     if (full) {
       await page.addStyleTag({ content: "header.sticky,.sticky,[data-sticky-bar]{position:static!important}" });
+      // entrances start when they scroll into view (the AI-sees morph): pass by them and let them finish first,
+      // or the full-page capture (which makes everything "in view") catches them at their first frame
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page.waitForTimeout(800);
+      await page.evaluate(() => {
+        const panel = document.querySelector('[aria-labelledby="ai-sees-title"]');
+        panel?.scrollIntoView({ block: "center" });
+      });
+      await page.waitForTimeout(2500);
+      await page.evaluate(() => window.scrollTo(0, 0));
     } else if (at) {
       await at(page);
       await page.waitForTimeout(300);
