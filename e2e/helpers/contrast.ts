@@ -61,6 +61,8 @@ export async function contrastFailures(page: Page): Promise<string[]> {
     const visible = (el: Element) => {
       const r = el.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) return false;
+      // inside a closed <details> the content keeps its box but is not rendered (content-visibility: hidden)
+      if (!el.checkVisibility()) return false;
       for (let e: Element | null = el; e; e = e.parentElement) {
         const cs = getComputedStyle(e);
         if (cs.visibility === "hidden" || cs.display === "none" || Number(cs.opacity) === 0) return false;

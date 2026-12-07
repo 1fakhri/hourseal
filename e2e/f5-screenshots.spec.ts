@@ -36,7 +36,7 @@ async function smallTargets(page: Page): Promise<string[]> {
     for (const el of document.querySelectorAll<HTMLElement>("a[href], button, summary, [role=button], label:has(input[type=radio]), label:has(input[type=checkbox])")) {
       const r = el.getBoundingClientRect();
       const cs = getComputedStyle(el);
-      if (!r.width || !r.height || cs.visibility === "hidden" || el.closest("[hidden],[aria-hidden=true],nextjs-portal")) continue;
+      if (!r.width || !r.height || !el.checkVisibility() || cs.visibility === "hidden" || el.closest("[hidden],[aria-hidden=true],nextjs-portal")) continue;
       if (cs.display === "inline" && el.closest("p, li")) continue; // a link inside a sentence
       if (el.classList.contains("sr-only") || cs.position === "absolute" && r.width <= 1) continue;
       if (r.height < 47.5 || r.width < 47.5) out.push(`${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 40)}" ${Math.round(r.width)}x${Math.round(r.height)}`);
