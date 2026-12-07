@@ -58,7 +58,8 @@ export function CallCard({ card, c, update }: { card: NonNullable<RenderedPlaybo
         ))}
       </ol>
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-        <ButtonAnchor href="tel:1930" size="lg" variant={called ? "secondary" : "primary"} className="w-full sm:w-auto">
+        {/* secondary on the report whether or not the call is logged: Seal is the report's one filled primary (the case home owns the filled "Call 1930") */}
+        <ButtonAnchor href="tel:1930" size="lg" variant="secondary" className="w-full sm:w-auto">
           <Phone size={20} aria-hidden="true" />
           {fmt(p.cta, { number: card.number })}
         </ButtonAnchor>

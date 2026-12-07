@@ -349,6 +349,15 @@ test.describe("mobile", () => {
     const sealBtn = page.getByRole("button", { name: "Seal my evidence pack" });
     await expect(sealBtn).toHaveCount(1);
     await expect(sealBtn).toHaveClass(/(^|\s)bg-accent(\s|$)/);
+    // India, before the call is logged: Seal is the only filled action; "Call 1930" is secondary here (the case home owns it)
+    await expect(page.getByRole("button", { name: "I've called 1930" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Call 1930" })).not.toHaveClass(/(^|\s)bg-accent(\s|$)/);
+    const filled = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>("main a, main button")]
+        .filter((el) => el.classList.contains("bg-accent") && el.checkVisibility())
+        .map((el) => (el.textContent ?? "").trim()),
+    );
+    expect(filled, "filled primary actions on the India report before the call").toEqual(["Seal my evidence pack"]);
     const bar = (await page.locator("[data-sticky-bar]").filter({ has: sealBtn }).boundingBox())!;
     expect(bar.y + bar.height).toBeLessThanOrEqual(845);
     expect(bar.y + bar.height).toBeGreaterThan(840);
