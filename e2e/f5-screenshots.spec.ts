@@ -155,6 +155,28 @@ test("Indonesia demo: the same clock and certificate", async ({ page }) => {
   await walk(page, "Indonesia", "id");
 });
 
+test("landing, demo chooser and my cases", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/");
+  await expect(page.getByTestId("why-now")).toBeVisible();
+  await both(page, "landing");
+  await shot(page, "landing-full", { full: true, widths: [1440, 390] });
+  await page.goto("/demo");
+  await both(page, "demo");
+  await startDemo(page, "India");
+  await demoFilesReady(page, 2);
+  await page.goto("/cases");
+  await expect(page.getByTestId("case-summary").first()).toBeVisible();
+  await both(page, "cases");
+  // the delete sheet: "Keep it" first
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addStyleTag({ content: HIDE_DEV });
+  await page.getByRole("article").first().getByRole("button", { name: /Delete/ }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${OUT}/f5-cases-delete-390.png` });
+});
+
 test.describe("verify", () => {
   const f = fixtureFiles();
   const file = (name: string, buffer: Buffer) => ({ name, mimeType: "text/plain", buffer });

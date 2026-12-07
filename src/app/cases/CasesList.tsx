@@ -5,7 +5,10 @@ import { ArrowClockwise, ArrowRight, Clock, FolderOpen, Plus, Trash, WarningOcta
 import { fmt, t } from "@/i18n";
 import { formatCaseTime } from "@/lib/case/clock";
 import { caseDeadlines } from "@/lib/case/due";
-import { deleteCase, listCases, type LocalCase } from "@/lib/store/db";
+import { caseSummary, type CaseSummary } from "@/lib/case/summary";
+import type { ReceiptSlot } from "@/lib/case/data";
+import type { ReviewField } from "@/lib/review/buildFields";
+import { deleteCase, getJson, listCases, type LocalCase } from "@/lib/store/db";
 import { useNow } from "@/components/case/hooks";
 import { Button } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
@@ -152,7 +155,8 @@ export function CasesList() {
                 {t.caseHome.saveError}
               </p>
             )}
-            <div className="mt-2 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            {/* "Keep it" first: on top on phones, first in the row on wider screens */}
+            <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:justify-end">
               <Dialog.Close asChild>
                 <Button variant="secondary" disabled={deleting}>
                   {m.dialog.cancel}
@@ -170,8 +174,25 @@ export function CasesList() {
   );
 }
 
+/** How much and to whom, read from this device (masked): the line that tells two cases apart. */
+function useSummary(c: LocalCase): CaseSummary | null {
+  const [s, setS] = useState<CaseSummary | null>(null);
+  useEffect(() => {
+    let live = true;
+    Promise.all([getJson<ReviewField[]>(c.id, "fields"), getJson<ReceiptSlot[]>(c.id, "receipts")]).then(
+      ([fields, receipts]) => live && setS(caseSummary({ country: c.country, fields, receipts })),
+      () => live && setS({}),
+    );
+    return () => {
+      live = false;
+    };
+  }, [c.id, c.country]);
+  return s;
+}
+
 function CaseCard({ c, now, onDelete }: { c: LocalCase; now: number; onDelete: () => void }) {
   const label = m.label[c.country];
+  const summary = useSummary(c);
   const opened = formatCaseTime(c.openedAt, c.tz, true);
   const headingId = `case-${c.id}`;
   const due = now ? caseDeadlines(c, new Date(now)) : [];
@@ -183,6 +204,11 @@ function CaseCard({ c, now, onDelete }: { c: LocalCase; now: number; onDelete: (
           <h2 id={headingId} className="text-h2">
             {label}
           </h2>
+          {summary?.line && (
+            <p data-testid="case-summary" className="font-medium text-ink [overflow-wrap:anywhere]">
+              {summary.line}
+            </p>
+          )}
           <p className="text-small text-ink-secondary">{fmt(m.opened, { time: opened })}</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -217,15 +243,20 @@ function CaseCard({ c, now, onDelete }: { c: LocalCase; now: number; onDelete: (
         </ul>
       )}
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <ButtonLink href={`/case/${c.id}`} variant="secondary" className="w-full sm:w-auto">
+      <div className="flex flex-col items-center gap-1 sm:flex-row sm:justify-between sm:gap-4">
+        <ButtonLink href={`/case/${c.id}`} className="w-full sm:w-auto">
           {m.open}
           <ArrowRight size={20} aria-hidden="true" />
         </ButtonLink>
-        <Button variant="ghost" onClick={onDelete} aria-label={fmt(m.deleteLabel, { label, time: opened })} className="w-full sm:w-auto">
-          <Trash size={20} aria-hidden="true" />
+        {/* deleting is rare and final: a quiet text link, never as loud as Open */}
+        <button
+          type="button"
+          onClick={onDelete}
+          aria-label={fmt(m.deleteLabel, { label, time: opened })}
+          className="inline-flex min-h-12 items-center rounded-control px-3 text-small font-medium text-ink-secondary underline decoration-ink-secondary/40 underline-offset-4 transition-colors duration-150 hover:text-ink hover:decoration-ink"
+        >
           {m.delete}
-        </Button>
+        </button>
       </div>
     </article>
   );

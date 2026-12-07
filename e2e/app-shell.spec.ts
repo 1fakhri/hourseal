@@ -19,7 +19,13 @@ test("landing renders and primary CTA goes to /start", async ({ page }) => {
   await expect(page.getByText("Your files stay on your phone")).toBeVisible();
   await expect(page.getByText("Nothing is filed without you")).toBeVisible();
   await expect(page.getByRole("link", { name: "Try the demo case" })).toHaveAttribute("href", "/demo");
-  await page.getByRole("link", { name: "I just got scammed" }).click();
+  // why now, sourced; the closing section repeats the same one action (no second primary)
+  await expect(page.getByTestId("why-now")).toHaveText("In Indonesia, 80% of scam victims report after 12 hours. The money moves within about an hour. (IASC figures, reported by Kontan)");
+  await expect(page.getByRole("heading", { name: "Start while the hour is still running" })).toBeVisible();
+  const ctas = page.getByRole("link", { name: "I just got scammed" });
+  await expect(ctas).toHaveCount(2);
+  for (const a of await ctas.all()) await expect(a).toHaveAttribute("href", "/start");
+  await ctas.first().click();
   await expect(page).toHaveURL(/\/start$/);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
@@ -173,9 +179,16 @@ test.describe("with Supabase", () => {
     const due = deadline(local.scamAt as string, { workingDays: 3 }, local.tz as string);
     await expect(item.getByText(new RegExp(`^Send the letter to your bank by ${formatDayTime(due.toISOString(), local.tz as string)} · \\d+ days( \\d+ h)? left$`))).toBeVisible();
 
+    // Open is the one filled action; Delete is a quiet text link
+    await expect(item.getByRole("link", { name: "Open case" })).toHaveClass(/(^|\s)bg-accent(\s|$)/);
+    await expect(item.getByRole("button", { name: /Delete/ })).not.toHaveClass(/bg-|border-line/);
+    await expect(item.getByRole("button", { name: /Delete/ })).toHaveText("Delete");
+
     await item.getByRole("button", { name: /Delete/ }).click();
     const dialog = page.getByRole("dialog", { name: "Delete this case from this phone?" });
     await expect(dialog).toBeVisible();
+    // "Keep it" comes first, the destructive action second
+    await expect(dialog.getByRole("button")).toHaveText(["Keep it", "Delete case"]);
     await dialog.getByRole("button", { name: "Keep it" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(item).toBeVisible();
@@ -185,6 +198,29 @@ test.describe("with Supabase", () => {
     await expect(page.getByText("No cases yet.")).toBeVisible();
     expect(await localCase(page, id)).toBeNull();
   });
+});
+
+test("my cases tells cases apart: the amount and the masked UPI ID from this device", async ({ page }) => {
+  const id = await openCase(page, "India");
+  // a receipt read on the device (before the AI step): the card shows how much and to whom, masked
+  await page.evaluate(
+    (caseId) =>
+      new Promise<void>((res, rej) => {
+        const req = indexedDB.open("goldenhour");
+        req.onerror = () => rej(req.error);
+        req.onsuccess = () => {
+          const tx = req.result.transaction("slots", "readwrite");
+          tx.objectStore("slots").put({ caseId, key: "receipts", isMap: false, value: [{ fileId: "r1", fields: { amount: { value: "49999.00" }, payee: { value: "rbi.safecustody@oksbi" } } }] });
+          tx.oncomplete = () => res();
+          tx.onerror = () => rej(tx.error);
+        };
+      }),
+    id,
+  );
+  await page.goto("/cases");
+  const item = page.getByRole("article").filter({ has: page.locator(`a[href="/case/${id}"]`) });
+  await expect(item.getByTestId("case-summary")).toHaveText("₹49,999 to rb•••@oksbi");
+  await expect(item).not.toContainText("rbi.safecustody");
 });
 
 test.describe("phone in another zone", () => {

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, DeviceMobile, EyeSlash, HandPalm } from "@phosphor-icons/react/dist/ssr";
+import { ArrowRight, DeviceMobile, EyeSlash, HandPalm, Hourglass } from "@phosphor-icons/react/dist/ssr";
 import { t } from "@/i18n";
 import { HowItWorks } from "@/components/landing/HowItWorks";
 import { ReviewStill } from "@/components/landing/ReviewStill";
@@ -28,6 +28,15 @@ export default function Landing() {
                   {t.landing.title}
                 </h1>
                 <p className="max-w-[52ch] text-ink-secondary md:text-[19px] md:leading-[30px]">{t.landing.lead}</p>
+                {/* why now: research/04-problem-space.md ("Scams, Indonesia": 80% report after 12 hours, money moves
+                    within about 1 hour; Kontan / Antara) */}
+                <p data-testid="why-now" className="flex max-w-[52ch] items-start gap-2.5 text-left text-small text-ink">
+                  <Hourglass size={20} aria-hidden="true" className="mt-0.5 text-accent-ink" />
+                  <span>
+                    <span className="font-medium">{t.landing.whyNow}</span>{" "}
+                    <span className="text-ink-secondary">({t.landing.whyNowSource})</span>
+                  </span>
+                </p>
                 <div className="flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row sm:gap-6">
                   <ButtonLink href="/start" size="lg" className="w-full sm:w-auto">
                     {t.landing.cta}
@@ -53,7 +62,8 @@ export default function Landing() {
                   ))}
                 </ul>
               </div>
-              <div className="hidden lg:block">
+              <div className="hidden lg:flex lg:flex-col lg:gap-5">
+                <HeroClock />
                 <ReviewStill />
               </div>
             </Container>
@@ -61,9 +71,42 @@ export default function Landing() {
           <div className="border-t border-line">
             <HowItWorks />
           </div>
+          <section aria-labelledby="close-title" className="border-t border-line">
+            <Container className="flex flex-col items-center gap-5 py-16 text-center md:py-20 lg:flex-row lg:justify-between lg:text-left">
+              <div className="flex max-w-[60ch] flex-col gap-2">
+                <h2 id="close-title">{t.landing.close.title}</h2>
+                <p className="text-ink-secondary">{t.landing.close.body}</p>
+              </div>
+              <ButtonLink href="/start" size="lg" className="w-full shrink-0 sm:w-auto">
+                {t.landing.cta}
+                <ArrowRight size={20} aria-hidden="true" />
+              </ButtonLink>
+            </Container>
+          </section>
         </main>
       </div>
       <SiteFooter />
     </>
+  );
+}
+
+/** The golden-hour clock as a still (the case home's hero): the idea of the product in one glance. */
+function HeroClock() {
+  const c = t.landing.clock;
+  return (
+    <div aria-hidden="true" className="mx-auto flex w-full max-w-[460px] select-none flex-col gap-2 rounded-panel border border-line bg-surface p-5 shadow-[var(--shadow-overlay)]">
+      <span className="flex items-center gap-2 text-small font-medium text-accent-ink">
+        <Hourglass size={20} />
+        {c.name}
+      </span>
+      <span className="flex items-baseline gap-2">
+        <span className="mono text-[48px] font-semibold leading-none tracking-[-0.04em] text-ink">{c.reading}</span>
+        <span className="text-[20px] font-medium text-ink-secondary">{c.left}</span>
+      </span>
+      <span className="relative block h-2 overflow-hidden rounded-full bg-subtle">
+        <span className="absolute inset-0 origin-left rounded-full bg-accent" style={{ transform: "scaleX(0.69)" }} />
+      </span>
+      <span className="text-small font-medium text-ink">{c.line}</span>
+    </div>
   );
 }

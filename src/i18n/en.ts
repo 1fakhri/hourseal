@@ -26,6 +26,15 @@ export const en = {
       filed: "Nothing is filed without you",
     },
     trustLabel: "What we promise",
+    // research/04-problem-space.md, "Scams, Indonesia" (Kontan, IASC figures; Antara for OJK's 10-minute advice)
+    whyNow: "In Indonesia, 80% of scam victims report after 12 hours. The money moves within about an hour.",
+    whyNowSource: "IASC figures, reported by Kontan",
+    clock: { name: "Golden hour", reading: "41:12", left: "left", line: "Your bank can still hold the money." },
+    close: {
+      title: "Start while the hour is still running",
+      body: "Every step works on your phone, takes a few minutes, and gives you something you can use right away: the call script, the form answers, the sealed pack.",
+    },
+    stepTime: ["About 3 minutes", "About 4 minutes", "About 3 minutes"],
     howTitle: "How it works",
     howLead: "About ten minutes, one step at a time.",
     stepLabel: "Step {n}: ",
@@ -814,6 +823,7 @@ export const en = {
       sealed: "Sealed",
     },
     demo: "Demo",
+    summary: { both: "{amount} to {payee}", payee: "To {payee}", account: "account ending {last4}" },
     open: "Open case",
     delete: "Delete",
     deleteLabel: "Delete the {label} case opened {time}",

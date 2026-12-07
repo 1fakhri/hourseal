@@ -33,6 +33,7 @@ export function HowItWorks() {
                   {step.title}
                 </h3>
                 <p className="text-small text-ink-secondary">{step.body}</p>
+                <p className="mt-1 text-caption font-medium text-ink-secondary">{t.landing.stepTime[i]}</p>
               </div>
             </li>
           ))}
