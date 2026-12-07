@@ -61,7 +61,8 @@ test("core loop India", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Check sealed evidence" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Choose files", exact: true })).toBeEnabled({ timeout: 20_000 });
   await page.getByLabel("Choose files to check").setInputFiles(demo("in-receipt.png"));
-  await expect(page.getByText("Unchanged since sealing")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Unchanged since sealing", { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("verdict")).toHaveAttribute("data-verdict", "unchanged");
 });
 
 test.describe("Indonesia", () => {
@@ -207,8 +208,9 @@ test("evidence minors: how-to open with tabs, fingerprint on expand, consent fol
   expect(nameBox!.height).toBeLessThan(30);
   // "Fingerprint saved"; the hash only on expand
   await expect(row.getByText(/[0-9a-f]{8}…/)).toHaveCount(0);
-  const fp = row.getByRole("button", { name: `Show the fingerprint of ${name}` });
-  await expect(fp).toHaveText("Fingerprint saved");
+  const fp = row.getByRole("button", { name: `Fingerprint saved for ${name}`, exact: true });
+  await expect(fp).toHaveText(`Fingerprint saved for ${name}`);
+  await expect(fp.locator(".sr-only")).toHaveText(` for ${name}`); // the file name is for screen readers only
   await fp.click();
   await expect(fp).toHaveAttribute("aria-expanded", "true");
   await expect(row.locator("code")).toHaveText(/^[0-9a-f]{64}$/);
@@ -279,10 +281,14 @@ test("a11y: axe 0 + contrast sweep on evidence, review, report, pack at 1440 and
   await auditBoth(page, "review");
   await page.setViewportSize({ width: 1440, height: 900 });
   // each beat open in turn: the numbers (with the folded mismatch line), then who you paid
+  // several mismatches show one at a time ("1 of 2"): wait for the answered one to go, not for the count to drop
   while (await page.locator("[data-mismatch]").count()) {
-    const n = await page.locator("[data-mismatch]").count();
-    await page.locator('section[data-beat="mismatch"]').getByRole("button", { name: /\(receipt\)$/ }).click();
-    await expect(page.locator("[data-mismatch]")).toHaveCount(n - 1);
+    const card = page.locator("[data-mismatch]").first();
+    const before = await card.innerText();
+    await page.locator('section[data-beat="mismatch"]').getByRole("button", { name: /\(receipt\)$/ }).first().click();
+    await expect
+      .poll(async () => (await page.locator("[data-mismatch]").count()) === 0 || (await card.innerText()) !== before)
+      .toBe(true);
   }
   await auditBoth(page, "review numbers");
   await page.setViewportSize({ width: 1440, height: 900 });

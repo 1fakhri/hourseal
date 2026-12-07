@@ -953,24 +953,22 @@ function HowTo({ empty }: { empty: boolean }) {
             </button>
           ))}
         </div>
-        <ol
-          id={`${uid}-panel`}
-          role="tabpanel"
-          aria-labelledby={`${uid}-${tab}`}
-          className="flex flex-col gap-2 text-small text-ink"
-        >
-          {active.steps.map((step, i) => (
-            <li key={step} className="flex items-start gap-2.5">
-              <span
-                aria-hidden="true"
-                className="mono grid size-6 shrink-0 place-items-center rounded-full bg-subtle text-caption font-semibold text-ink-secondary"
-              >
-                {i + 1}
-              </span>
-              <span>{step}</span>
-            </li>
-          ))}
-        </ol>
+        {/* the panel is a plain wrapper: an <ol> can't take the tabpanel role and keep its list items */}
+        <div id={`${uid}-panel`} role="tabpanel" aria-labelledby={`${uid}-${tab}`}>
+          <ol className="flex flex-col gap-2 text-small text-ink">
+            {active.steps.map((step, i) => (
+              <li key={step} className="flex items-start gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="mono grid size-6 shrink-0 place-items-center rounded-full bg-subtle text-caption font-semibold text-ink-secondary"
+                >
+                  {i + 1}
+                </span>
+                <span>{step}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
       </div>
     </details>
   );
@@ -1071,12 +1069,13 @@ function FileRow({
             type="button"
             aria-expanded={print}
             aria-controls={printId}
-            aria-label={fmt(e.files.fingerprintShow, { name: f.name })}
             onClick={() => setPrint((v) => !v)}
             className="relative z-[1] -mx-1.5 -my-3.5 inline-flex min-h-12 items-center gap-1 rounded-control px-1.5 text-caption text-ink-secondary underline decoration-ink-secondary/40 underline-offset-4 hover:text-ink"
           >
             <ShieldCheck size={16} aria-hidden="true" />
             {e.files.fingerprint}
+            {/* the visible words start the accessible name; the file name tells the rows apart */}
+            <span className="sr-only"> {fmt(e.files.fingerprintFor, { name: f.name })}</span>
             {print ? (
               <CaretUp size={14} aria-hidden="true" />
             ) : (

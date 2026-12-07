@@ -3,7 +3,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
 import { admin, hasSupabaseEnv, localCase, ownSession } from "./helpers/cases";
-import { cleanupCoreCases, confirmAll, demoFilesReady, extract, localFile, seal, slot, startDemo } from "./helpers/coreLoop";
+import { answerDateOrder, cleanupCoreCases, confirmAll, demoFilesReady, extract, localFile, seal, slot, startDemo } from "./helpers/coreLoop";
 
 test.skip(!hasSupabaseEnv, "needs the dev Supabase env (.env.local)");
 test.describe.configure({ mode: "serial" });
@@ -31,6 +31,7 @@ test("two visitors get different case ids", async ({ browser }) => {
   // the sample files are already added, and the victim is "This is me"
   await demoFilesReady(pa, 2);
   await expect(pa.getByRole("radio", { name: "Meera Iyer" })).toBeChecked();
+  await answerDateOrder(pa); // only on days 1 to 12 (the sample chat is dated today)
   await expect(pa.getByRole("button", { name: "Extract the details" })).toBeEnabled();
   // a judge's edit (removing a file) stays in their own case
   await pa.getByRole("button", { name: "Remove in-receipt.png" }).click();
@@ -69,7 +70,7 @@ test("demo runs the real extraction", async ({ page }) => {
   await expect(ribbon(page)).toHaveCount(0); // the public verify page never says "demo"
   await expect(page.getByRole("button", { name: "Choose files", exact: true })).toBeEnabled({ timeout: 20_000 });
   await page.getByLabel("Choose files to check").setInputFiles(receipt);
-  await expect(page.getByText("Unchanged since sealing")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Unchanged since sealing", { exact: true })).toBeVisible({ timeout: 20_000 });
 });
 
 test.describe("Indonesia", () => {

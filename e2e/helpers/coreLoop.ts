@@ -119,7 +119,20 @@ export async function localFile(page: Page, id: string, name: string): Promise<{
   return { name, mimeType: name.endsWith(".zip") ? "application/zip" : "image/png", buffer: Buffer.from(b64, "base64") };
 }
 
+/**
+ * The demo's sample chat is dated today: on days 1 to 12 of a month its dates read either way and the screen asks
+ * which comes first (Extract waits for the answer). Answers "Day first", as the sample was written, when asked.
+ */
+export async function answerDateOrder(page: Page) {
+  const dayFirst = page.getByRole("button", { name: /^Day first/ });
+  if (await dayFirst.count()) {
+    await dayFirst.click();
+    await expect(dayFirst).toHaveCount(0);
+  }
+}
+
 export async function extract(page: Page, id: string) {
+  await answerDateOrder(page);
   await page.getByRole("button", { name: "Extract the details" }).click();
   await expect(page.getByRole("list", { name: "Extraction progress" })).toBeVisible();
   await page.waitForURL(new RegExp(`/case/${id}/review$`), { timeout: 120_000 });

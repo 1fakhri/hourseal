@@ -115,7 +115,7 @@ test("India: evidence, review, report, pack", async ({ page }) => {
   await page.goto(href!);
   await expect(page.getByRole("button", { name: "Choose files", exact: true })).toBeEnabled({ timeout: 20_000 });
   await page.getByLabel("Choose files to check").setInputFiles(demo("in-receipt.png"));
-  await expect(page.getByText("Unchanged since sealing")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Unchanged since sealing", { exact: true })).toBeVisible({ timeout: 20_000 });
   await shot(page, "verify-unchanged");
 });
 

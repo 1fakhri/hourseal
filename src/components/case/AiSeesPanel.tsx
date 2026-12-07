@@ -197,7 +197,8 @@ export function AiSeesPanel({
       >
         <h3
           id={`ai-pane-${which}`}
-          className="hidden items-center gap-2 text-small font-semibold text-ink md:flex"
+          // on phones the toggle shows which pane this is; the heading stays for screen readers (heading order)
+          className="sr-only items-center gap-2 text-small font-semibold text-ink md:not-sr-only md:flex"
         >
           {ai ? (
             <Robot

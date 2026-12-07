@@ -348,7 +348,7 @@ export const en = {
     files: {
       title: "Your files",
       fingerprint: "Fingerprint saved",
-      fingerprintShow: "Show the fingerprint of {name}",
+      fingerprintFor: "for {name}",
       fingerprintWhat: "A code made from this file's exact bytes. If the file changes, the code changes too.",
       kind: { chat_export: "WhatsApp chat", receipt: "Payment screenshot", screenshot: "Screenshot" },
       reading: "Reading on this phone…",
