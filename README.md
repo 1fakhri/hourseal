@@ -1,8 +1,8 @@
-# GoldenHour
+# HourSeal
 
 Calm, step-by-step help in the first hour after a scam: gather evidence, file the report, seal an evidence pack that anyone can verify. Next.js 16 (App Router, `cacheComponents`), Tailwind 4, Supabase.
 
-Live: https://goldenhour-help.vercel.app
+Live: https://hourseal.vercel.app
 
 ## Setup
 

@@ -2,12 +2,12 @@
 // Plain English at about a grade-7 reading level. `{name}` placeholders are filled by fmt() from "./index".
 export const en = {
   app: {
-    name: "GoldenHour",
-    titleDefault: "GoldenHour: help in the first hour after a scam",
+    name: "HourSeal",
+    titleDefault: "HourSeal: help in the first hour after a scam",
     description:
-      "Just been scammed? GoldenHour turns your WhatsApp chat and payment receipt into a ready-to-file report for 1930 (India) or IASC (Indonesia), and seals your evidence so it can be trusted later.",
+      "Just been scammed? HourSeal turns your WhatsApp chat and payment receipt into a ready-to-file report for 1930 (India) or IASC (Indonesia), and seals your evidence so it can be trusted later.",
     skipLink: "Skip to main content",
-    homeLink: "GoldenHour home",
+    homeLink: "HourSeal home",
     myCases: "My cases",
     footer: "Built for the SLAY HACKS 2026 hackathon. Not legal advice.",
     demoRibbon: "Demo case: sample files",
@@ -17,7 +17,7 @@ export const en = {
   landing: {
     eyebrow: "For scam victims and the people helping them",
     title: "Just been scammed? The next hour matters.",
-    lead: "GoldenHour reads your WhatsApp chat and payment receipt, fills in the report for 1930 (India) or IASC (Indonesia), and seals your evidence so no one can say it was changed.",
+    lead: "HourSeal reads your WhatsApp chat and payment receipt, fills in the report for 1930 (India) or IASC (Indonesia), and seals your evidence so no one can say it was changed.",
     cta: "I just got scammed",
     demo: "Try the demo case",
     trust: {
@@ -176,7 +176,7 @@ export const en = {
       offline: "You seem to be offline. Check your internet connection and try again. Your answers are kept.",
       server: "We couldn't open your case just now. Please try again in a moment. Your answers are kept.",
       storage:
-        "This browser won't let us save your case on this phone. If you're in a private window, open GoldenHour in a normal window and try again.",
+        "This browser won't let us save your case on this phone. If you're in a private window, open HourSeal in a normal window and try again.",
       retry: "Try again",
     },
   },
@@ -274,13 +274,13 @@ export const en = {
     },
     missing: {
       title: "This case isn't on this device",
-      body: "Cases are stored on the phone where you opened them. Open GoldenHour on that phone, or start a new case here.",
+      body: "Cases are stored on the phone where you opened them. Open HourSeal on that phone, or start a new case here.",
       cta: "Open a new case",
       list: "See cases on this device",
     },
     loadError: {
       title: "We couldn't open the cases on this phone",
-      body: "Your browser blocked the storage GoldenHour uses. If you're in a private window, open GoldenHour in a normal window.",
+      body: "Your browser blocked the storage HourSeal uses. If you're in a private window, open HourSeal in a normal window.",
       retry: "Try again",
     },
     loading: "Loading your case",
@@ -299,7 +299,7 @@ export const en = {
     title: "Add your evidence",
     lead: "Your WhatsApp chat with the scammer and a screenshot of each payment. Your files stay on this phone.",
     consent: {
-      title: "What GoldenHour does with your data",
+      title: "What HourSeal does with your data",
       lines: [
         "Your chat and screenshots stay on this phone. We never upload them.",
         "Account and card numbers, UPI IDs, phone numbers, email addresses, ID numbers, codes and names are swapped for labels like [UPI-1] before anything is sent to the AI. The wording of the messages, amounts and dates are sent as they are.",
@@ -368,7 +368,7 @@ export const en = {
       notSupported: "We can't use {name}. Add the WhatsApp export (.zip or .txt) or a screenshot (PNG, JPEG or WebP).",
       noMessages: "We couldn't find any messages in {name}. Make sure it's the WhatsApp export, not another file.",
       read: "We couldn't read {name}: {why}",
-      storage: "We couldn't save {name} on this phone. If you're in a private window, open GoldenHour in a normal window.",
+      storage: "We couldn't save {name} on this phone. If you're in a private window, open HourSeal in a normal window.",
       duplicate: "{name} is already in your files.",
       dismiss: "Dismiss",
     },
@@ -807,7 +807,7 @@ export const en = {
     notFound: {
       title: "We can't find that sealed pack",
       body: "The link may be incomplete or mistyped. Open it again from the message or the PDF you were sent, and make sure the whole address is copied. If it still doesn't work, ask the person who sent it to share the link again.",
-      cta: "Go to GoldenHour",
+      cta: "Go to HourSeal",
     },
   },
 

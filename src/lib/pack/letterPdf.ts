@@ -67,8 +67,8 @@ export async function buildLetterPdf(input: { title: string; text: string; lang:
   const bold = await doc.embedFont(fonts.bold, { subset: true });
   doc.setTitle(input.title);
   doc.setLanguage(input.lang === "id" ? "id-ID" : "en-IN");
-  doc.setCreator("GoldenHour");
-  doc.setProducer("GoldenHour");
+  doc.setCreator("HourSeal");
+  doc.setProducer("HourSeal");
 
   const supported = new Set(sans.getCharacterSet());
   const width = A4[0] - 2 * M;

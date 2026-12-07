@@ -133,7 +133,7 @@ export function caseMetaOf(c: LocalCase, extraction: ExtractionSlot | undefined,
 
 /**
  * The public origin verify links are built from: NEXT_PUBLIC_SITE_URL when set; else the origin the user opened the
- * app on (the deployed domain, e.g. goldenhour-help.vercel.app; local development stays local); else, off the
+ * app on (the deployed domain, e.g. hourseal.vercel.app; local development stays local); else, off the
  * browser, the Vercel production domain. A deployed build never links to localhost.
  */
 export function siteOrigin(): string {
@@ -141,12 +141,12 @@ export function siteOrigin(): string {
   if (site) return site;
   if (typeof window !== "undefined") return window.location.origin;
   const prod = process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL?.trim();
-  return prod ? `https://${prod}` : "https://goldenhour-help.vercel.app";
+  return prod ? `https://${prod}` : "https://hourseal.vercel.app";
 }
 
 export const verifyUrlOf = (slug: string) => `${siteOrigin()}/verify/${slug}`;
 
-/** "goldenhour-help.vercel.app/verify/HN_S_v…": the link as shown next to its Copy button (the full link is copied). */
+/** "hourseal.vercel.app/verify/HN_S_v…": the link as shown next to its Copy button (the full link is copied). */
 export function shortVerifyUrl(url: string): string {
   const m = /^https?:\/\/([^/]+)\/verify\/(.+)$/.exec(url);
   if (!m) return url.replace(/^https?:\/\//, "");

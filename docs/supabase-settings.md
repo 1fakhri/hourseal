@@ -13,8 +13,8 @@ These live in the Supabase project, not in this repo, so a fresh project does no
 | Refresh token rotation (`refresh_token_rotation_enabled`) | on, reuse interval 10 s | Default. Protects a stolen refresh token. |
 | Allow new users to sign up (`disable_signup`) | false | Anonymous sign-in counts as a sign-up. |
 | Confirm email (`mailer_autoconfirm`) | false (unused) | The app has no email login. |
-| Site URL (`site_url`) | `https://goldenhour-help.vercel.app` | Only used by Supabase's own redirects; the app has no auth callbacks. |
-| Redirect allow list (`uri_allow_list`) | `https://goldenhour-help.vercel.app/**`, `http://localhost:3000/**` | Same. |
+| Site URL (`site_url`) | `https://hourseal.vercel.app` | Only used by Supabase's own redirects; the app has no auth callbacks. |
+| Redirect allow list (`uri_allow_list`) | `https://hourseal.vercel.app/**`, `https://goldenhour-help.vercel.app/**`, `http://localhost:3000/**` | Same. |
 | CAPTCHA (`security_captcha_enabled`) | **off** (known limit) | Turnstile or hCaptcha would stop scripted anonymous sign-ups but adds friction at the worst moment for a scam victim. The abuse that matters is capped elsewhere: `/api/case` (10 per session, 30 per IP per hour), a trigger of at most 50 cases per owner, and per-IP limits on the AI routes. |
 
 Privacy note: Supabase's auth audit log records the IP of each anonymous sign-in. The "no account" claim covers what the app stores, not the platform's own logs.

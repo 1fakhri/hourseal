@@ -61,7 +61,7 @@ async function make(country: "in" | "id" = "in", deps: PdfDeps = { verify: stubV
     await localFile("receipt", "GPay 418297365012.png", "image/png", PNG, "2026-11-20T17:01:00.000Z"),
   ];
   const { manifest, sha256, fieldsSalt } = await buildManifest({ caseId: CASE, version: 1, prevPackId: null, files, fields, playbookId: country, sealedAtClient: "2026-11-20T17:05:00.000Z" });
-  const seal: SealInfo = { slug: "AbCdEfGhIjKlMnOpQrStUv", tsa: "www.freetsa.org", tsaTime: "2026-11-20T17:05:02.000Z", version: 1, verifyUrl: "https://goldenhour.example/verify/AbCdEfGhIjKlMnOpQrStUv", tsr: TSR };
+  const seal: SealInfo = { slug: "AbCdEfGhIjKlMnOpQrStUv", tsa: "www.freetsa.org", tsaTime: "2026-11-20T17:05:02.000Z", version: 1, verifyUrl: "https://hourseal.example/verify/AbCdEfGhIjKlMnOpQrStUv", tsr: TSR };
   const blob = await buildPdf({ caseMeta: meta, rendered, files, manifest, seal, fields, fieldsSalt, fonts }, deps);
   const bytes = new Uint8Array(await blob.arrayBuffer());
   return { bytes, manifest, sha256, files, blob, fields, fieldsSalt };
@@ -93,7 +93,7 @@ describe("buildPdf", () => {
     expect(p1).toContain(CASE);
     expect(p1).toContain("www.freetsa.org");
     expect(p1).toContain("20 Nov 2026");
-    expect(p1).toContain("https://goldenhour.example/verify/AbCdEfGhIjKlMnOpQrStUv");
+    expect(p1).toContain("https://hourseal.example/verify/AbCdEfGhIjKlMnOpQrStUv");
     expect(p1).toMatch(/What this proves/);
     expect(p1).toMatch(/What it doesn.t prove/);
     expect(p1).toMatch(/byte for byte/i);

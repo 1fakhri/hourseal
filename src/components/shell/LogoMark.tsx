@@ -1,4 +1,4 @@
-/** The GoldenHour shield mark (same drawing as app/icon.svg). Decorative: the wordmark carries the name. */
+/** The HourSeal shield mark (same drawing as app/icon.svg). Decorative: the wordmark carries the name. */
 export function LogoMark({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false" className="shrink-0">

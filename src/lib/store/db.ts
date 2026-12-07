@@ -40,6 +40,7 @@ interface GHDB extends DBSchema {
 
 let dbp: Promise<IDBPDatabase<GHDB>> | null = null;
 function db() {
+  // The DB name stays "goldenhour" (the old product name): renaming it would silently lose every case already saved on a phone.
   dbp ??= openDB<GHDB>("goldenhour", 1, {
     upgrade(d) {
       d.createObjectStore("cases", { keyPath: "id" });

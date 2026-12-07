@@ -7,19 +7,19 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("verify link", () => {
   it("uses NEXT_PUBLIC_SITE_URL when set (trailing slash dropped)", () => {
-    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://goldenhour-help.vercel.app/");
-    expect(siteOrigin()).toBe("https://goldenhour-help.vercel.app");
-    expect(verifyUrlOf("HN_S_v-ERRL3SMLtSn7TPA")).toBe("https://goldenhour-help.vercel.app/verify/HN_S_v-ERRL3SMLtSn7TPA");
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://hourseal.vercel.app/");
+    expect(siteOrigin()).toBe("https://hourseal.vercel.app");
+    expect(verifyUrlOf("HN_S_v-ERRL3SMLtSn7TPA")).toBe("https://hourseal.vercel.app/verify/HN_S_v-ERRL3SMLtSn7TPA");
   });
 
   it("else the origin the user opened the app on, even when Vercel names another production domain", () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
-    vi.stubEnv("NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL", "goldenhour-mu.vercel.app");
+    vi.stubEnv("NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL", "hourseal-mu.vercel.app");
     expect(siteOrigin()).toBe(window.location.origin); // jsdom: local development stays local
   });
 
   it("is shown shortened: host, path and the start of the code", () => {
-    expect(shortVerifyUrl("https://goldenhour-help.vercel.app/verify/HN_S_v-ERRL3SMLtSn7TPA")).toBe("goldenhour-help.vercel.app/verify/HN_S_v…");
+    expect(shortVerifyUrl("https://hourseal.vercel.app/verify/HN_S_v-ERRL3SMLtSn7TPA")).toBe("hourseal.vercel.app/verify/HN_S_v…");
     expect(shortVerifyUrl("http://localhost:3000/verify/abc")).toBe("localhost:3000/verify/abc");
   });
 });

@@ -7,7 +7,7 @@ import { Container } from "./Container";
 import { LogoMark } from "./LogoMark";
 
 /**
- * The shared header: skip link, logo + "GoldenHour", optional extra content (the golden-hour clock on case
+ * The shared header: skip link, logo + "HourSeal", optional extra content (the golden-hour clock on case
  * pages) and a "My cases" link. `sticky` pins it with a paper backdrop (case pages); `below` renders under the
  * bar inside the sticky area (the demo ribbon).
  */

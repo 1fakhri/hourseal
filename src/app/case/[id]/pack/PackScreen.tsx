@@ -248,7 +248,7 @@ function Certificate({ c, data, pack, justSealed = false }: { c: LocalCase; data
   function save(u: string) {
     const a = document.createElement("a");
     a.href = u;
-    a.download = `goldenhour-evidence-pack-v${pack.version}.pdf`;
+    a.download = `hourseal-evidence-pack-v${pack.version}.pdf`;
     document.body.appendChild(a);
     a.click();
     a.remove();

@@ -4,7 +4,7 @@ import { GeistMono } from "geist/font/mono";
 import { t } from "@/i18n";
 import "./globals.css";
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://goldenhour-help.vercel.app";
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://hourseal.vercel.app";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

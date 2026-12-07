@@ -477,8 +477,8 @@ describe("F3 round 1: seal lines in letters", () => {
   });
   it("after sealing, the real link and time (local first, then UTC and the authority)", async () => {
     const { fillSeal } = await import("./render");
-    const out = fillSeal(text, { verifyUrl: "https://goldenhour-help.vercel.app/verify/abc", tsaTime: "2026-11-29T15:41:16Z", tsa: "FreeTSA" }, "Asia/Kolkata");
-    expect(out).toContain("verifiable at https://goldenhour-help.vercel.app/verify/abc");
+    const out = fillSeal(text, { verifyUrl: "https://hourseal.vercel.app/verify/abc", tsaTime: "2026-11-29T15:41:16Z", tsa: "FreeTSA" }, "Asia/Kolkata");
+    expect(out).toContain("verifiable at https://hourseal.vercel.app/verify/abc");
     expect(out).toContain("sealed at 29 Nov 2026, 9:11 PM (15:41 UTC, FreeTSA)");
   });
 });

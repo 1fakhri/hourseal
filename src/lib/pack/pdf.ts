@@ -4,7 +4,7 @@
 // of its ORIGINAL file under it; then the sealed manifest. Every page footer carries the manifest
 // hash. The PDF also carries manifest.json (the exact sealed bytes), timestamp.tsr (the TSA token)
 // and, when given, fields.json (the confirmed details whose hash is fieldsSha256) as attachments,
-// so anyone can re-check the seal with standard tools (OpenSSL) and no GoldenHour code.
+// so anyone can re-check the seal with standard tools (OpenSSL) and no HourSeal code.
 // Text uses Noto Sans (embedded, subset; it has ₹ which the standard PDF fonts cannot encode);
 // hashes use Courier.
 import fontkit from "@pdf-lib/fontkit";
@@ -259,8 +259,8 @@ export async function buildPdf(input: PdfInput, deps: PdfDeps = {}): Promise<Blo
   const when = new Date(seal.tsaTime);
   doc.setTitle(`Evidence pack v${manifest.version}`);
   doc.setSubject(`Manifest SHA-256 ${hash}`);
-  doc.setProducer("GoldenHour");
-  doc.setCreator("GoldenHour");
+  doc.setProducer("HourSeal");
+  doc.setCreator("HourSeal");
   if (!Number.isNaN(when.getTime())) {
     doc.setCreationDate(when);
     doc.setModificationDate(when);
@@ -378,7 +378,7 @@ export async function buildPdf(input: PdfInput, deps: PdfDeps = {}): Promise<Blo
     w.text(f.sha256, { font: mono, size: 9, gap: 4 });
   }
   w.y -= 4;
-  w.text("Check without GoldenHour", { font: bold, size: 11, gap: 2 });
+  w.text("Check without HourSeal", { font: bold, size: 11, gap: 2 });
   w.text("Save the attachments manifest.json and timestamp.tsr from this PDF, then run (with the TSA's root certificate):", { size: 9.5 });
   w.text("openssl ts -verify -in timestamp.tsr -data manifest.json -CAfile tsa-root.pem", { font: mono, size: 8.5 });
   w.text("and compare each original file's SHA-256 (sha256sum <file>) with the list above. fields.json, when attached, holds the salt and the confirmed details as sealed: its SHA-256 is fieldsSha256. The salt is random and is never on the server, so the public manifest's fieldsSha256 cannot be matched by guessing an amount or a reference.", { size: 9.5 });

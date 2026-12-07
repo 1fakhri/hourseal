@@ -145,7 +145,7 @@ test("old file verifies against its version", async ({ page }) => {
 test("unknown slug shows a not-found state", async ({ page }) => {
   await page.goto("/verify/aaaaaaaaaaaaaaaaaaaaaa");
   await expect(page.getByRole("heading", { name: "We can't find that sealed pack" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Go to GoldenHour" })).toHaveAttribute("href", "/");
+  await expect(page.getByRole("link", { name: "Go to HourSeal" })).toHaveAttribute("href", "/");
   // the app's own header (public variant) and footer
   await expect(page.getByRole("banner").getByText("Sealed evidence check")).toBeVisible();
   await expect(page.getByRole("contentinfo")).toBeVisible();
