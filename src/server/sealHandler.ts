@@ -4,7 +4,7 @@ import "server-only";
 // and validate the manifest strictly (400) -> recompute the canonical SHA-256 and compare (400)
 // -> manifest.caseId must equal caseId (400) -> ownership (403) -> playbook must match the case
 // country (400) -> version must be the server's next version and prevPackId the latest pack (409,
-// with the expected values so the client rebuilds) -> TSA (FreeTSA, then DigiCert; 503 when none
+// with the expected values so the client rebuilds) -> TSA (DigiCert, then FreeTSA; 503 when none
 // answers with a valid token) -> insert with the service role (409 on a concurrent seal).
 // Refusals before the TSA call are refunded; once a TSA was asked, the attempt counts.
 // Nothing from the request is logged: only status, TSA host, outcome and latency.

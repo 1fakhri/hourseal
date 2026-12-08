@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { RateLimiterMemory } from "rate-limiter-flexible";
+import * as asn1js from "asn1js";
+import * as pkijs from "pkijs";
 import { createGuard, LIMITS } from "@/server/limits";
 import { createSealHandler, SEAL_MAX_BODY_BYTES, type NewPack, type PacksStore, type SealDeps } from "@/server/sealHandler";
-import { createPacer, createTimestamper, type Timestamper } from "@/server/timestamp";
+import { createPacer, createTimestamper, tsaTargets, type Timestamper } from "@/server/timestamp";
 import { canonicalJson, manifestSha256, type Manifest } from "@/lib/pack/manifest";
 import { bytesToBase64, hexToBytes } from "@/lib/tsa/bytes";
 import { verifyTimestamp } from "@/lib/tsa/verify";
@@ -213,6 +215,34 @@ describe("POST /api/seal", () => {
     const res = await POST(post(valid));
     expect(res.status).toBe(200);
     expect(calls).toEqual([FALLBACK]);
+  });
+
+  it("logs each attempt's host, outcome and the TSA's refusal reason, nothing from the request", async () => {
+    const lines: Record<string, unknown>[] = [];
+    const rejection = new pkijs.TimeStampResp({
+      status: new pkijs.PKIStatusInfo({ status: 2, failInfo: new asn1js.BitString({ valueHex: new Uint8Array([0, 0, 0x40]).buffer, unusedBits: 6 }) }),
+    });
+    const fetchFn = (async (url: string) => reply(url === PRIMARY ? new Uint8Array(rejection.toSchema().toBER()) : DIGICERT)) as unknown as typeof fetch;
+    const ts = createTimestamper({ tsas: [{ url: PRIMARY }, { url: FALLBACK }], fetch: fetchFn, nonce: () => NONCE.slice(), now: RECORDED_NOW, log: (l) => lines.push(l) });
+    const { POST } = setup({}, { timestamp: ts });
+    expect((await POST(post(valid))).status).toBe(200);
+    expect(lines.map((l) => ({ ...l, ms: undefined }))).toEqual([
+      { tsa: "freetsa.example", outcome: "status", reason: "rejection:addInfoNotAvailable", ms: undefined },
+      { tsa: "digicert.example", outcome: "ok", ms: undefined },
+    ]);
+    expect(JSON.stringify(lines)).not.toContain(HASH);
+  });
+
+  it("tsaTargets paces FreeTSA wherever it sits in the order, and only FreeTSA", () => {
+    const pace = async () => true;
+    expect(tsaTargets("http://timestamp.digicert.com", "https://freetsa.org/tsr", pace)).toEqual([
+      { url: "http://timestamp.digicert.com" },
+      { url: "https://freetsa.org/tsr", pace },
+    ]);
+    expect(tsaTargets("https://freetsa.org/tsr", "http://timestamp.digicert.com", pace)).toEqual([
+      { url: "https://freetsa.org/tsr", pace },
+      { url: "http://timestamp.digicert.com" },
+    ]);
   });
 
   it("version 2 references version 1", async () => {

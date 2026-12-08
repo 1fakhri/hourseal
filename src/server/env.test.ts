@@ -31,8 +31,9 @@ describe("loadEnv", () => {
     const env = loadEnv(valid);
     expect(env.GEMINI_API_KEY).toBe("real-gemini-value");
     expect(env.GEMINI_MODELS).toBe("gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.6-flash,gemini-3.1-flash-lite");
-    expect(env.TSA_PRIMARY).toBe("https://freetsa.org/tsr");
-    expect(env.TSA_FALLBACK).toBe("http://timestamp.digicert.com");
+    // FreeTSA has refused every request since 6 Dec 2026 ("Error during serial number generation."): DigiCert leads
+    expect(env.TSA_PRIMARY).toBe("http://timestamp.digicert.com");
+    expect(env.TSA_FALLBACK).toBe("https://freetsa.org/tsr");
     expect(env.GROQ_API_KEY).toBeUndefined();
   });
 

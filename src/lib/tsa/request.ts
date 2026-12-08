@@ -15,9 +15,34 @@ export const TSA_MAX_REPLY_BYTES = 64 * 1024;
 export type TsaErrorCode = "timeout" | "network" | "http" | "too_large" | "parse" | "status" | "imprint" | "nonce" | "signature";
 
 export class TsaError extends Error {
-  constructor(public readonly code: TsaErrorCode, message: string = code) {
+  /** why, in the TSA's own terms (a "status" refusal: its PKIStatus and failure bits); never request data */
+  public readonly reason?: string;
+  constructor(public readonly code: TsaErrorCode, message: string = code, reason?: string) {
     super(message);
+    if (reason) this.reason = reason;
   }
+}
+
+// RFC 3161 PKIStatus and PKIFailureInfo names
+const PKI_STATUS = ["granted", "grantedWithMods", "rejection", "waiting", "revocationWarning", "revocationNotification"];
+const FAIL_INFO: Record<number, string> = {
+  0: "badAlg",
+  2: "badRequest",
+  5: "badDataFormat",
+  14: "timeNotAvailable",
+  15: "unacceptedPolicy",
+  16: "unacceptedExtension",
+  17: "addInfoNotAvailable",
+  25: "systemFailure",
+};
+
+/** "rejection:addInfoNotAvailable": the refusal's status and its set failure bits (bit 0 is the first byte's high bit). */
+function refusalReason(status: number, failInfo: Uint8Array | undefined): string {
+  const bits: string[] = [];
+  failInfo?.forEach((byte, i) => {
+    for (let b = 0; b < 8; b++) if (byte & (0x80 >> b)) bits.push(FAIL_INFO[i * 8 + b] ?? `bit${i * 8 + b}`);
+  });
+  return [PKI_STATUS[status] ?? `status${status}`, ...bits].join(":");
 }
 
 const HASH_RE = /^[0-9a-fA-F]{64}$/;
@@ -65,7 +90,9 @@ export function parseTimeStampResp(der: Uint8Array): ParsedToken {
     throw new TsaError("parse", "not a time-stamp response");
   }
   const status = resp.status.status;
-  if (status !== 0 && status !== 1) throw new TsaError("status", "the TSA did not grant the request");
+  if (status !== 0 && status !== 1) {
+    throw new TsaError("status", "the TSA did not grant the request", refusalReason(status, resp.status.failInfo?.valueBlock.valueHexView));
+  }
   const token = resp.timeStampToken;
   if (!token || token.contentType !== ID_SIGNED_DATA) throw new TsaError("parse", "no time-stamp token");
   let signedData: pkijs.SignedData;

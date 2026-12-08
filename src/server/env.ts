@@ -68,8 +68,9 @@ const schema = z.object({
   GEMINI_API_KEY: required("GEMINI_API_KEY"),
   GROQ_API_KEY: optionalKey("GROQ_API_KEY"),
   GEMINI_MODELS: withDefault("gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.6-flash,gemini-3.1-flash-lite"),
-  TSA_PRIMARY: withDefault("https://freetsa.org/tsr"),
-  TSA_FALLBACK: withDefault("http://timestamp.digicert.com"),
+  // DigiCert first: FreeTSA has refused every request since 6 Dec 2026 (see server/timestamp.ts)
+  TSA_PRIMARY: withDefault("http://timestamp.digicert.com"),
+  TSA_FALLBACK: withDefault("https://freetsa.org/tsr"),
   // Vercel Cron's bearer secret. Required in production (checked in loadEnv); optional elsewhere.
   CRON_SECRET: optionalKey("CRON_SECRET"),
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
+import * as asn1js from "asn1js";
 import * as pkijs from "pkijs";
 import { bytesToBase64, bytesToHex, hexToBytes } from "./bytes";
 import { BUNDLED_FILES, BUNDLED_TRUST } from "./certs";
@@ -142,6 +143,26 @@ describe("checkTimeStampResp", () => {
     const rejection = new pkijs.TimeStampResp({ status: new pkijs.PKIStatusInfo({ status: 2 }) });
     expect(code(() => checkTimeStampResp(new Uint8Array(rejection.toSchema().toBER()), HASH, NONCE))).toBe("status");
     expect(code(() => checkTimeStampResp(new Uint8Array([1, 2, 3]), HASH, NONCE))).toBe("parse");
+  });
+
+  it("says why a TSA refused: its PKIStatus and failure bits, never the reply's text or our hash", () => {
+    // FreeTSA since 6 Dec 2026: status 2 (rejection), failInfo addInfoNotAvailable, "Error during serial number generation."
+    const failInfo = new asn1js.BitString({ valueHex: new Uint8Array([0, 0, 0x40]).buffer, unusedBits: 6 });
+    const rejection = new pkijs.TimeStampResp({ status: new pkijs.PKIStatusInfo({ status: 2, failInfo, statusStrings: [new asn1js.Utf8String({ value: "Error during serial number generation." })] }) });
+    try {
+      checkTimeStampResp(new Uint8Array(rejection.toSchema().toBER()), HASH, NONCE);
+      expect.unreachable();
+    } catch (e) {
+      expect(e).toBeInstanceOf(TsaError);
+      expect((e as TsaError).code).toBe("status");
+      expect((e as TsaError).reason).toBe("rejection:addInfoNotAvailable");
+    }
+    const plain = new pkijs.TimeStampResp({ status: new pkijs.PKIStatusInfo({ status: 5 }) });
+    try {
+      checkTimeStampResp(new Uint8Array(plain.toSchema().toBER()), HASH, NONCE);
+    } catch (e) {
+      expect((e as TsaError).reason).toBe("revocationNotification");
+    }
   });
 });
 

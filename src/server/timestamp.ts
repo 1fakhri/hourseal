@@ -1,8 +1,12 @@
 import "server-only";
-// Time-stamping for /api/seal: try each TSA in order (FreeTSA, then DigiCert); a reply counts only
+// Time-stamping for /api/seal: try each TSA in order (DigiCert, then FreeTSA); a reply counts only
 // when it passes every check BEFORE anything is stored: granted, imprint = our hash (SHA-256),
 // nonce = ours, a full offline signature + chain check against the bundled certificates, and a
 // signed time within 5 minutes of the server clock.
+//
+// DigiCert leads since 8 Dec 2026: FreeTSA has refused every request since 6 Dec (PKIStatus rejection,
+// addInfoNotAvailable, "Error during serial number generation.", from Vercel and from a home line alike),
+// a fault on its side. It stays as the fallback.
 //
 // FreeTSA asks for at most 1 request per second. The pace is a shared counter in Postgres (the
 // limiter table, 1 point per 1 s window, so it holds across serverless instances) with an
@@ -45,7 +49,8 @@ export function createTimestamper(o: TimestamperOptions): Timestamper {
   return async (sha256Hex) => {
     for (const t of o.tsas) {
       const t0 = Date.now();
-      const note = (outcome: TsaErrorCode | "ok" | "paced" | "invalid" | "clock") => o.log?.({ tsa: hostOf(t.url), outcome, ms: Date.now() - t0 });
+      const note = (outcome: TsaErrorCode | "ok" | "paced" | "invalid" | "clock", reason?: string) =>
+        o.log?.({ tsa: hostOf(t.url), outcome, ...(reason ? { reason } : {}), ms: Date.now() - t0 });
       if (t.pace && !(await t.pace().catch(() => false))) {
         note("paced");
         continue;
@@ -70,11 +75,18 @@ export function createTimestamper(o: TimestamperOptions): Timestamper {
         note("ok");
         return { tsr: r.tsr, tsa: v.tsa, tsaTime: v.tsaTime, url: t.url };
       } catch (e) {
-        note(e instanceof TsaError ? e.code : "network");
+        note(e instanceof TsaError ? e.code : "network", e instanceof TsaError ? e.reason : undefined);
       }
     }
     throw new TsaError("network", "no time-stamp authority answered");
   };
+}
+
+const FREETSA_HOST = "freetsa.org";
+
+/** The TSAs in order; FreeTSA (and only FreeTSA) goes through the shared 1 request per second pace, wherever it sits. */
+export function tsaTargets(primary: string, fallback: string, pace: () => Promise<boolean>): TsaTarget[] {
+  return [primary, fallback].map((url) => (hostOf(url) === FREETSA_HOST ? { url, pace } : { url }));
 }
 
 /**
