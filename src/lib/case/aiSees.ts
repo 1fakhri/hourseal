@@ -1,5 +1,6 @@
 // Presentation of "What the AI sees": the tokenized chat (exactly what is sent) read back as chat bubbles, with
 // human times and the receipt values in the country's format. Pure; it never changes what is sent.
+import { fmt, t } from "@/i18n";
 import { parseChatLines } from "@/lib/ai/prompt";
 import type { CountryCode } from "@/lib/checks/crossChecks";
 import { formatAmount, formatClock, formatShortWhen, formatWhen } from "./format";
@@ -13,7 +14,7 @@ export type Bubble = { id: string; sender: string; system: boolean; text: string
  */
 export function bubbleTime(at: string, tz: string, ambiguous: boolean): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(at);
-  if (ambiguous && m) return `${m[3]}/${m[2]} (choose above), ${formatClock(at, tz)}`;
+  if (ambiguous && m) return `${fmt(t.evidence.aiSees.chooseAbove, { date: `${m[3]}/${m[2]}` })}, ${formatClock(at, tz)}`;
   return formatShortWhen(at, tz);
 }
 

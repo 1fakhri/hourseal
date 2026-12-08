@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   CaretDown,
   CaretUp,
@@ -18,6 +18,7 @@ import { Button } from "@/ui/Button";
 import { Panel } from "@/ui/Panel";
 import { StatusBadge } from "@/ui/StatusBadge";
 import { cn } from "@/ui/cn";
+import { useHydrated, useTouch } from "@/ui/client";
 import { sha256Hex } from "@/lib/evidence/hash";
 import { manifestSha256 } from "@/lib/pack/manifest";
 import type { PublicPack } from "@/lib/verify/pack";
@@ -41,18 +42,6 @@ type Row = {
   unreadable?: boolean;
 };
 
-const noop = () => () => {};
-/** false while the server HTML is on screen, true once React has hydrated (the zone is inert until then). */
-const useHydrated = () => useSyncExternalStore(noop, () => true, () => false);
-/** A phone or tablet: there is nothing to drop from, so the zone says "Choose". */
-const useTouch = () =>
-  useSyncExternalStore(
-    noop,
-    () => window.matchMedia("(pointer: coarse)").matches,
-    () => false,
-  );
-
-const FRIENDLY_AUTHORITY: Record<string, string> = { FreeTSA: "FreeTSA", DigiCert: "DigiCert" };
 
 export function VerifyDrop({ pack }: { pack: PublicPack }) {
   const [stamp, setStamp] = useState<Stamp>({ state: "checking" });
@@ -82,7 +71,7 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
             state: "ok",
             tsaTime: r.tsaTime.toISOString(),
             tsa: r.tsa ?? pack.tsa,
-            authority: FRIENDLY_AUTHORITY[r.authority ?? ""] ?? r.authority ?? r.tsa ?? pack.tsa,
+            authority: r.authority ?? r.tsa ?? pack.tsa,
           });
         else setStamp({ state: "failed", why: r.reason ?? "The timestamp could not be verified." });
       } catch (e) {
@@ -150,6 +139,8 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
     seal: stamp.state,
     kind: v.kind,
     unchanged: unchanged.length,
+    different: different.length,
+    unreadable: unreadable.length,
     time: ok ? formatUtc(stamp.tsaTime) : undefined,
     authority: ok ? stamp.authority : undefined,
   });
@@ -159,9 +150,9 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
     : fmt(k.summary, {
         n: done.length === 1 ? k.verdict.file : fmt(k.verdict.files, { n: done.length }),
         unchanged: unchanged.length,
-        word: ok ? "unchanged" : "matching",
+        word: ok ? k.summaryWord.ok : k.summaryWord.unconfirmed,
         different: different.length,
-        unreadable: unreadable.length ? `, ${unreadable.length} unreadable` : "",
+        unreadable: unreadable.length ? fmt(k.summaryUnreadable, { n: unreadable.length }) : "",
       });
 
   const choose = (

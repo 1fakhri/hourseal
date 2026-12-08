@@ -1,74 +1,24 @@
 "use client";
-import {
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import {
-  ArrowRight,
-  CaretDown,
-  CaretUp,
-  ChatsCircle,
-  FileArrowUp,
-  Flask,
-  Lock,
-  Receipt,
-  SealCheck,
-  ShieldCheck,
-  Trash,
-  X,
-} from "@phosphor-icons/react/dist/ssr";
+import { ArrowRight, CaretDown, CaretUp, ChatsCircle, FileArrowUp, Flask, Lock, Receipt, SealCheck, ShieldCheck, Trash, X } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { buildAiRequest } from "@/lib/ai/request";
 import { ExtractionResult } from "@/lib/ai/schema";
 import { sha256Hex } from "@/lib/evidence/hash";
-import {
-  extractionCurrent,
-  orderedReceipts,
-  type CaseData,
-  type ChatSlot,
-  type ExtractionSlot,
-  type ReceiptSlot,
-} from "@/lib/case/data";
+import { extractionCurrent, orderedReceipts, type CaseData, type ChatSlot, type ExtractionSlot, type ReceiptSlot } from "@/lib/case/data";
 import { humanSize } from "@/lib/case/format";
-import {
-  asFile,
-  checkImage,
-  classify,
-  foundKeys,
-  mimeOf,
-  readChat,
-  readReceipt,
-} from "@/lib/case/evidence";
+import { asFile, checkImage, classify, foundKeys, mimeOf, readChat, readReceipt } from "@/lib/case/evidence";
 import { applyReview, emptyReviewState } from "@/lib/review/model";
 import { saveFields } from "@/lib/review/store";
 import { DEMO_DATE_ORDER, DEMO_VICTIM } from "@/lib/demo/start";
 import { fetchDemoFiles } from "@/lib/demo/files";
-import {
-  addFile,
-  deleteFile,
-  saveJson,
-  type LocalCase,
-  type LocalFile,
-} from "@/lib/store/db";
+import { addFile, deleteFile, saveJson, type LocalCase, type LocalFile } from "@/lib/store/db";
 import { OfflineError, postApi } from "@/lib/supabase/api";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { AiSeesPanel } from "@/components/case/AiSeesPanel";
-import { useHydrated } from "@/components/case/hooks";
-import {
-  DataError,
-  Notice,
-  Skeleton,
-  StepHeader,
-  StepList,
-  useCaseData,
-} from "@/components/case/step";
+import { STICKY_BAR, useHydrated, useTouch } from "@/ui/client";
+import { DataError, Notice, Skeleton, StepHeader, StepList, useCaseData } from "@/components/case/step";
 import { Button } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
 import { Panel } from "@/ui/Panel";
@@ -76,22 +26,10 @@ import { cn } from "@/ui/cn";
 
 const e = t.evidence;
 
-const noop = () => () => {};
-/** A phone or tablet: there is nothing to drop from, so the zone says "Choose". */
-const useTouch = () =>
-  useSyncExternalStore(
-    noop,
-    () => window.matchMedia("(pointer: coarse)").matches,
-    () => false,
-  );
 const CONSENT_SEEN = "gh-consent-seen";
 
 export function EvidenceScreen({ id }: { id: string }) {
-  return (
-    <CaseFrame id={id}>
-      {(c, update) => <Evidence c={c} update={update} />}
-    </CaseFrame>
-  );
+  return <CaseFrame id={id}>{(c, update) => <Evidence c={c} update={update} />}</CaseFrame>;
 }
 
 function Evidence({ c, update }: { c: LocalCase; update: CaseUpdate }) {
@@ -99,13 +37,9 @@ function Evidence({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   return (
     <>
       <StepHeader c={c} title={e.title} lead={e.lead} />
-      {d.state === "loading" && (
-        <Skeleton label={t.step.loading} blocks={["h-36", "h-48", "h-24"]} />
-      )}
+      {d.state === "loading" && <Skeleton label={t.step.loading} blocks={["h-36", "h-48", "h-24"]} />}
       {d.state === "error" && <DataError onRetry={d.retry} />}
-      {d.state === "ready" && (
-        <Loaded key={d.version} c={c} update={update} initial={d.data} />
-      )}
+      {d.state === "ready" && <Loaded key={d.version} c={c} update={update} initial={d.data} />}
     </>
   );
 }
@@ -113,18 +47,9 @@ function Evidence({ c, update }: { c: LocalCase; update: CaseUpdate }) {
 type Err = { id: number; text: string };
 type Progress = { step: number; failed?: boolean };
 
-const why = (x: unknown) =>
-  x instanceof Error && x.message ? x.message : "unknown error";
+const why = (x: unknown) => (x instanceof Error && x.message ? x.message : "unknown error");
 
-function Loaded({
-  c,
-  update,
-  initial,
-}: {
-  c: LocalCase;
-  update: CaseUpdate;
-  initial: CaseData;
-}) {
+function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; initial: CaseData }) {
   const router = useRouter();
   const [data, setData] = useState(initial);
   const ref = useRef(initial);
@@ -144,8 +69,7 @@ function Loaded({
     setData(ref.current);
     return ref.current;
   };
-  const fail = (text: string) =>
-    setErrors((xs) => [...xs, { id: errId.current++, text }]);
+  const fail = (text: string) => setErrors((xs) => [...xs, { id: errId.current++, text }]);
   const markReading = (fid: string, on: boolean) =>
     setReading((s) => {
       const n = new Set(s);
@@ -155,8 +79,7 @@ function Loaded({
     });
   /** Any change to the files sends the case back to this step (the extraction no longer matches them). */
   const backToEvidence = async () => {
-    if (caseRef.current.status !== "evidence")
-      await update({ ...caseRef.current, status: "evidence" }).catch(() => {});
+    if (caseRef.current.status !== "evidence") await update({ ...caseRef.current, status: "evidence" }).catch(() => {});
   };
 
   async function add(file: File, addedAt: string, dateOrder?: ChatSlot["dateOrder"]) {
@@ -175,8 +98,7 @@ function Loaded({
     } catch (x) {
       return fail(fmt(e.errors.read, { name: file.name, why: why(x) }));
     }
-    if (ref.current.files.some((f) => f.sha256 === sha256))
-      return fail(fmt(e.errors.duplicate, { name: file.name }));
+    if (ref.current.files.some((f) => f.sha256 === sha256)) return fail(fmt(e.errors.duplicate, { name: file.name }));
     const lf: LocalFile = {
       id: crypto.randomUUID(),
       caseId: c.id,
@@ -218,15 +140,9 @@ function Loaded({
           return fail(fmt(e.errors.noMessages, { name: file.name }));
         }
         const prev = ref.current.chat?.victim;
-        if (prev !== undefined && (prev === "" || slot.senders.includes(prev)))
-          slot.victim = prev;
+        if (prev !== undefined && (prev === "" || slot.senders.includes(prev))) slot.victim = prev;
         // the demo victim is "This is me" from the start; the picker stays visible and changeable
-        else if (
-          c.isDemo &&
-          prev === undefined &&
-          slot.senders.includes(DEMO_VICTIM[c.country])
-        )
-          slot.victim = DEMO_VICTIM[c.country];
+        else if (c.isDemo && prev === undefined && slot.senders.includes(DEMO_VICTIM[c.country])) slot.victim = DEMO_VICTIM[c.country];
         const next = mutate((d) => ({ ...d, chat: slot }));
         await saveJson(c.id, "chat", next.chat);
       } else {
@@ -275,15 +191,9 @@ function Loaded({
     // chats first, so receipts are read with the chat already known
     // the order the files were chosen (chats first, then by name) is their order on the case: the first
     // receipt is the one sent with the AI request, whatever finishes reading first
-    const files = Array.from(list).sort(
-      (a, b) =>
-        Number(classify(b) === "chat_export") -
-          Number(classify(a) === "chat_export") || a.name.localeCompare(b.name),
-    );
+    const files = Array.from(list).sort((a, b) => Number(classify(b) === "chat_export") - Number(classify(a) === "chat_export") || a.name.localeCompare(b.name));
     const base = clock.wall();
-    await Promise.all(
-      files.map((f, i) => add(f, new Date(base + i).toISOString(), dateOrder)),
-    );
+    await Promise.all(files.map((f, i) => add(f, new Date(base + i).toISOString(), dateOrder)));
   }
 
   async function remove(f: LocalFile) {
@@ -298,10 +208,7 @@ function Loaded({
       receipts: d.receipts.filter((r) => r.fileId !== f.id),
       chat: d.chat?.fileId === f.id ? undefined : d.chat,
     }));
-    await Promise.all([
-      saveJson(c.id, "receipts", next.receipts),
-      saveJson(c.id, "chat", next.chat ?? null),
-    ]).catch(() => {});
+    await Promise.all([saveJson(c.id, "receipts", next.receipts), saveJson(c.id, "chat", next.chat ?? null)]).catch(() => {});
     await backToEvidence();
     setNotice(fmt(e.files.removed, { name: f.name }));
   }
@@ -321,17 +228,12 @@ function Loaded({
   }
 
   async function chooseVictim(name: string) {
-    const next = mutate((d) =>
-      d.chat ? { ...d, chat: { ...d.chat, victim: name } } : d,
-    );
+    const next = mutate((d) => (d.chat ? { ...d, chat: { ...d.chat, victim: name } } : d));
     await saveJson(c.id, "chat", next.chat).catch(() => fail(t.step.saveError));
   }
 
   // exactly what will be sent: built from a copy of the case's token map
-  const receipts = useMemo(
-    () => orderedReceipts(data).filter((r) => !r.failed),
-    [data],
-  );
+  const receipts = useMemo(() => orderedReceipts(data).filter((r) => !r.failed), [data]);
   const preview = useMemo(() => {
     const chat = data.chat;
     if (!chat && !receipts.length) return null;
@@ -354,25 +256,21 @@ function Loaded({
     if (!c.isDemo || autoLoaded.current || ref.current.files.length > 0) return;
     if (new URLSearchParams(window.location.search).get("demo") !== "1") return;
     autoLoaded.current = true;
-    fetchDemoFiles(c.country, c.openedAt).then((f) => addAll(f, DEMO_DATE_ORDER), () => {
-      autoLoaded.current = false; // a retry (reload, remount) may try again
-      fail(t.step.saveError);
-    });
+    fetchDemoFiles(c.country, c.openedAt).then(
+      (f) => addAll(f, DEMO_DATE_ORDER),
+      () => {
+        autoLoaded.current = false; // a retry (reload, remount) may try again
+        fail(t.step.saveError);
+      },
+    );
     // once, on arrival
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const busy = reading.size > 0;
   const needsOrder = !!data.chat?.ambiguous && !data.chat.orderChosen;
-  const hasInput =
-    !!data.chat || receipts.length > 0 || data.receipts.length > 0;
-  const blocked = !hasInput
-    ? e.extract.needs
-    : busy
-      ? e.extract.waitOcr
-      : needsOrder
-        ? e.extract.chooseOrder
-        : null;
+  const hasInput = !!data.chat || receipts.length > 0 || data.receipts.length > 0;
+  const blocked = !hasInput ? e.extract.needs : busy ? e.extract.waitOcr : needsOrder ? e.extract.chooseOrder : null;
   const current = extractionCurrent(data);
   const stale = !!data.extraction && !current;
 
@@ -401,9 +299,7 @@ function Loaded({
       try {
         res = await postApi("/api/extract", req.body);
       } catch (x) {
-        throw new ApiFail(
-          x instanceof OfflineError ? e.api.offline : e.api.busy,
-        );
+        throw new ApiFail(x instanceof OfflineError ? e.api.offline : e.api.busy);
       }
       if (!res.ok) {
         const msg =
@@ -416,9 +312,7 @@ function Loaded({
           }[res.status] ?? e.api.busy;
         throw new ApiFail(msg);
       }
-      const parsed = ExtractionResult.safeParse(
-        await res.json().catch(() => null),
-      );
+      const parsed = ExtractionResult.safeParse(await res.json().catch(() => null));
       if (!parsed.success) throw new ApiFail(e.api.busy);
       setProgress({ step: 3 });
       const slot: ExtractionSlot = {
@@ -464,31 +358,21 @@ function Loaded({
   }
 
   const chatFile = data.chat?.fileId;
-  const sealedIn = (fid: string) =>
-    data.packs.find((p) => p.fileIds.includes(fid))?.version;
+  const sealedIn = (fid: string) => data.packs.find((p) => p.fileIds.includes(fid))?.version;
 
   return (
     <>
       <Consent hasFiles={data.files.length > 0} />
 
       {errors.length > 0 && (
-        <ul
-          className="flex flex-col gap-2"
-          aria-label="Problems with your files"
-        >
+        <ul className="flex flex-col gap-2" aria-label="Problems with your files">
           {errors.map((x) => (
             <li key={x.id}>
               <Notice
                 tone="mismatch"
                 alert
                 action={
-                  <Button
-                    variant="ghost"
-                    className="shrink-0 self-end px-3 sm:self-start"
-                    onClick={() =>
-                      setErrors((xs) => xs.filter((y) => y.id !== x.id))
-                    }
-                  >
+                  <Button variant="ghost" className="shrink-0 self-end px-3 sm:self-start" onClick={() => setErrors((xs) => xs.filter((y) => y.id !== x.id))}>
                     <X size={20} aria-hidden="true" />
                     {e.errors.dismiss}
                   </Button>
@@ -501,11 +385,7 @@ function Loaded({
         </ul>
       )}
 
-      <DropZone
-        onFiles={addAll}
-        compact={data.files.length > 0}
-        demo={c.isDemo ? { country: c.country, openedAt: c.openedAt } : null}
-      />
+      <DropZone onFiles={addAll} compact={data.files.length > 0} demo={c.isDemo ? { country: c.country, openedAt: c.openedAt } : null} />
 
       <p role="status" className="sr-only">
         {notice}
@@ -514,10 +394,7 @@ function Loaded({
       {data.files.length > 0 && (
         <section aria-labelledby="files-title" className="flex flex-col gap-3">
           <h2 id="files-title">{e.files.title}</h2>
-          <ul
-            aria-label={e.files.title}
-            className="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface"
-          >
+          <ul aria-label={e.files.title} className="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
             {data.files.map((f) => (
               <FileRow
                 key={f.id}
@@ -534,23 +411,15 @@ function Loaded({
         </section>
       )}
 
-      {data.chat && needsOrder && (
-        <DateOrder chat={data.chat} onChoose={chooseOrder} />
-      )}
-      {data.chat && (
-        <VictimPicker chat={data.chat} role={c.role} onChoose={chooseVictim} />
-      )}
+      {data.chat && needsOrder && <DateOrder chat={data.chat} onChoose={chooseOrder} />}
+      {data.chat && <VictimPicker chat={data.chat} role={c.role} onChoose={chooseVictim} />}
 
       {preview && (
         <AiSeesPanel
           chat={preview.body.chat}
           receipt={preview.body.receipt as Record<string, string>}
           map={preview.map}
-          windowed={
-            preview.chat.windowed
-              ? { kept: preview.chat.kept, total: preview.chat.total }
-              : undefined
-          }
+          windowed={preview.chat.windowed ? { kept: preview.chat.kept, total: preview.chat.total } : undefined}
           receiptCount={receipts.length}
           country={c.country}
           tz={c.tz}
@@ -560,18 +429,13 @@ function Loaded({
       )}
 
       {/* on phones the section dissolves into the page column, so its sticky bar can stay on screen while you scroll */}
-      <section
-        aria-labelledby="extract-title"
-        className="flex flex-col gap-4 max-md:contents"
-      >
+      <section aria-labelledby="extract-title" className="flex flex-col gap-4 max-md:contents">
         <h2 id="extract-title" className="sr-only">
           {e.extract.cta}
         </h2>
         {progress && (
           <Panel className="flex flex-col gap-3">
-            {!progress.failed && (
-              <p className="text-small text-ink-secondary">{e.extract.takes}</p>
-            )}
+            {!progress.failed && <p className="text-small text-ink-secondary">{e.extract.takes}</p>}
             <StepList
               label={e.extract.progressLabel}
               steps={e.extract.steps}
@@ -593,12 +457,8 @@ function Loaded({
         {current && !progress ? (
           <>
             <Notice tone="info">{e.extract.ready}</Notice>
-            <div data-sticky-bar className={STICKY}>
-              <ButtonLink
-                href={`/case/${c.id}/review`}
-                size="lg"
-                className="w-full sm:w-auto sm:self-start"
-              >
+            <div data-sticky-bar className={STICKY_BAR}>
+              <ButtonLink href={`/case/${c.id}/review`} size="lg" className="w-full sm:w-auto sm:self-start">
                 {e.extract.readyCta}
                 <ArrowRight size={20} aria-hidden="true" />
               </ButtonLink>
@@ -607,10 +467,8 @@ function Loaded({
         ) : progress && !progress.failed ? null : (
           // while extracting, the step list above is the progress: no disabled button under it
           <>
-            {stale && !progress && (
-              <Notice tone="check">{e.extract.stale}</Notice>
-            )}
-            <div data-sticky-bar className={cn(STICKY, "flex flex-col gap-2")}>
+            {stale && !progress && <Notice tone="check">{e.extract.stale}</Notice>}
+            <div data-sticky-bar className={cn(STICKY_BAR, "flex flex-col gap-2")}>
               <Button
                 size="lg"
                 className="w-full sm:w-auto sm:self-start"
@@ -638,8 +496,6 @@ function Loaded({
 }
 
 /** The one primary action of the screen: in the flow on desktop, a sticky bar at the bottom on phones. */
-const STICKY =
-  "max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-5 max-md:border-t max-md:border-line max-md:bg-paper/95 max-md:px-5 max-md:py-3 max-md:backdrop-blur";
 
 class ApiFail extends Error {}
 const clock = Object.assign(() => performance.now(), {
@@ -672,21 +528,14 @@ function Consent({ hasFiles }: { hasFiles: boolean }) {
       <ul className="flex flex-col gap-2 text-small text-ink">
         {c.lines.map((l) => (
           <li key={l} className="flex items-start gap-2.5">
-            <span
-              aria-hidden="true"
-              className="mt-[9px] size-1.5 shrink-0 rounded-full bg-accent-ink"
-            />
+            <span aria-hidden="true" className="mt-[9px] size-1.5 shrink-0 rounded-full bg-accent-ink" />
             <span>{l}</span>
           </li>
         ))}
       </ul>
       <details className="group">
         <summary className="-ml-2 inline-flex min-h-12 cursor-pointer list-none items-center gap-1.5 rounded-control px-2 text-small font-medium text-ink hover:bg-subtle [&::-webkit-details-marker]:hidden">
-          <CaretDown
-            size={20}
-            aria-hidden="true"
-            className="transition-transform duration-150 group-open:rotate-180"
-          />
+          <CaretDown size={20} aria-hidden="true" className="transition-transform duration-150 group-open:rotate-180" />
           {c.more}
         </summary>
         <div className="mt-2 flex flex-col gap-2 border-l-2 border-line pl-4 text-small text-ink-secondary">
@@ -700,23 +549,12 @@ function Consent({ hasFiles }: { hasFiles: boolean }) {
 
   if (seen || hasFiles)
     return (
-      <details
-        data-consent="short"
-        className="group/consent rounded-panel border border-line bg-surface"
-      >
+      <details data-consent="short" className="group/consent rounded-panel border border-line bg-surface">
         <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-panel px-4 py-2.5 text-small text-ink hover:bg-subtle/60 md:px-5 [&::-webkit-details-marker]:hidden">
-          <ShieldCheck
-            size={20}
-            aria-hidden="true"
-            className="text-accent-ink"
-          />
+          <ShieldCheck size={20} aria-hidden="true" className="text-accent-ink" />
           <span className="min-w-0 flex-1">{c.short}</span>
           <span className="sr-only">{c.shortMore}</span>
-          <CaretDown
-            size={20}
-            aria-hidden="true"
-            className="text-ink-secondary transition-transform duration-150 group-open/consent:rotate-180"
-          />
+          <CaretDown size={20} aria-hidden="true" className="text-ink-secondary transition-transform duration-150 group-open/consent:rotate-180" />
         </summary>
         <div className="flex flex-col gap-3 border-t border-line px-4 py-4 md:px-5">
           <h2 className="sr-only">{c.title}</h2>
@@ -726,15 +564,8 @@ function Consent({ hasFiles }: { hasFiles: boolean }) {
     );
 
   return (
-    <section
-      data-consent="full"
-      aria-labelledby="consent-title"
-      className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-5 md:p-6"
-    >
-      <h2
-        id="consent-title"
-        className="flex items-center gap-2 text-[17px] leading-[26px]"
-      >
+    <section data-consent="full" aria-labelledby="consent-title" className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-5 md:p-6">
+      <h2 id="consent-title" className="flex items-center gap-2 text-[17px] leading-[26px]">
         <ShieldCheck size={24} aria-hidden="true" className="text-accent-ink" />
         {c.title}
       </h2>
@@ -795,33 +626,22 @@ function DropZone({
         className={cn(
           "flex flex-col items-center gap-4 rounded-panel border-2 border-dashed px-5 text-center transition-colors duration-150",
           compact ? "py-6" : "py-10",
-          over
-            ? "border-accent-ink bg-accent-wash"
-            : "border-line-strong/60 bg-subtle",
+          over ? "border-accent-ink bg-accent-wash" : "border-line-strong/60 bg-subtle",
         )}
       >
         {!compact && (
           <span className="relative grid size-14 place-items-center rounded-full bg-surface text-accent-ink">
             <FileArrowUp size={28} aria-hidden="true" />
-            <span
-              aria-hidden="true"
-              className="absolute -right-1 -top-1 grid size-6 place-items-center rounded-full border border-line bg-surface text-ink-secondary"
-            >
+            <span aria-hidden="true" className="absolute -right-1 -top-1 grid size-6 place-items-center rounded-full border border-line bg-surface text-ink-secondary">
               <ChatsCircle size={14} />
             </span>
-            <span
-              aria-hidden="true"
-              className="absolute -bottom-1 -left-1 grid size-6 place-items-center rounded-full border border-line bg-surface text-ink-secondary"
-            >
+            <span aria-hidden="true" className="absolute -bottom-1 -left-1 grid size-6 place-items-center rounded-full border border-line bg-surface text-ink-secondary">
               <Receipt size={14} />
             </span>
           </span>
         )}
         <div className="flex flex-col gap-1">
-          <h2
-            id="drop-title"
-            className={cn(compact && "text-[17px] leading-[26px]")}
-          >
+          <h2 id="drop-title" className={cn(compact && "text-[17px] leading-[26px]")}>
             {over ? e.drop.over : touch ? e.drop.titleTouch : e.drop.title}
           </h2>
           <p className="mx-auto text-small text-ink-secondary">{e.drop.body}</p>
@@ -841,22 +661,11 @@ function DropZone({
           }}
         />
         <div className="flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row">
-          <Button
-            variant={compact ? "secondary" : "primary"}
-            disabled={!hydrated}
-            onClick={() => input.current?.click()}
-            className="w-full sm:w-auto"
-          >
+          <Button variant={compact ? "secondary" : "primary"} disabled={!hydrated} onClick={() => input.current?.click()} className="w-full sm:w-auto">
             {hydrated ? e.drop.choose : e.drop.loading}
           </Button>
           {demo && (
-            <Button
-              variant="ghost"
-              disabled={!hydrated}
-              loading={loadingDemo}
-              onClick={loadDemo}
-              className="w-full sm:w-auto"
-            >
+            <Button variant="ghost" disabled={!hydrated} loading={loadingDemo} onClick={loadDemo} className="w-full sm:w-auto">
               <Flask size={20} aria-hidden="true" />
               {e.drop.demo}
             </Button>
@@ -880,24 +689,14 @@ function HowTo({ empty }: { empty: boolean }) {
   const [chosen, setChosen] = useState<boolean | null>(null);
   const open = chosen ?? empty;
   // the phone's own system first (this component renders in the browser only)
-  const [tab, setTab] = useState<"ios" | "android">(() =>
-    typeof navigator !== "undefined" && /android/i.test(navigator.userAgent)
-      ? "android"
-      : "ios",
-  );
+  const [tab, setTab] = useState<"ios" | "android">(() => (typeof navigator !== "undefined" && /android/i.test(navigator.userAgent) ? "android" : "ios"));
   const tabs = [
     { key: "ios", name: h.ios, steps: h.iosSteps },
     { key: "android", name: h.android, steps: h.androidSteps },
   ] as const;
   const active = tabs.find((x) => x.key === tab)!;
   const onKey = (ev: KeyboardEvent<HTMLDivElement>) => {
-    if (
-      ev.key !== "ArrowLeft" &&
-      ev.key !== "ArrowRight" &&
-      ev.key !== "Home" &&
-      ev.key !== "End"
-    )
-      return;
+    if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight" && ev.key !== "Home" && ev.key !== "End") return;
     ev.preventDefault();
     const next = tab === "ios" ? "android" : "ios";
     setTab(next);
@@ -913,26 +712,13 @@ function HowTo({ empty }: { empty: boolean }) {
     >
       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-panel px-4 py-3 font-medium text-ink hover:bg-subtle/60 md:px-5 [&::-webkit-details-marker]:hidden">
         <span className="flex items-center gap-2">
-          <ChatsCircle
-            size={20}
-            aria-hidden="true"
-            className="text-accent-ink"
-          />
+          <ChatsCircle size={20} aria-hidden="true" className="text-accent-ink" />
           {h.title}
         </span>
-        <CaretDown
-          size={20}
-          aria-hidden="true"
-          className="text-ink-secondary transition-transform duration-150 group-open:rotate-180"
-        />
+        <CaretDown size={20} aria-hidden="true" className="text-ink-secondary transition-transform duration-150 group-open:rotate-180" />
       </summary>
       <div className="flex flex-col gap-4 border-t border-line px-4 py-4 md:px-5">
-        <div
-          role="tablist"
-          aria-label={h.tabs}
-          onKeyDown={onKey}
-          className="inline-flex self-start rounded-control border border-line bg-subtle p-1"
-        >
+        <div role="tablist" aria-label={h.tabs} onKeyDown={onKey} className="inline-flex self-start rounded-control border border-line bg-subtle p-1">
           {tabs.map((x) => (
             <button
               key={x.key}
@@ -945,9 +731,7 @@ function HowTo({ empty }: { empty: boolean }) {
               onClick={() => setTab(x.key)}
               className={cn(
                 "min-h-12 min-w-28 rounded-[calc(var(--radius-control)-4px)] px-4 text-small font-medium transition-colors duration-150",
-                tab === x.key
-                  ? "bg-surface text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]"
-                  : "text-ink-secondary hover:text-ink",
+                tab === x.key ? "bg-surface text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "text-ink-secondary hover:text-ink",
               )}
             >
               {x.name}
@@ -959,10 +743,7 @@ function HowTo({ empty }: { empty: boolean }) {
           <ol className="flex flex-col gap-2 text-small text-ink">
             {active.steps.map((step, i) => (
               <li key={step} className="flex items-start gap-2.5">
-                <span
-                  aria-hidden="true"
-                  className="mono grid size-6 shrink-0 place-items-center rounded-full bg-subtle text-caption font-semibold text-ink-secondary"
-                >
+                <span aria-hidden="true" className="mono grid size-6 shrink-0 place-items-center rounded-full bg-subtle text-caption font-semibold text-ink-secondary">
                   {i + 1}
                 </span>
                 <span>{step}</span>
@@ -1013,19 +794,14 @@ function FileRow({
   if (reading) {
     status = (
       <span className="flex items-center gap-2 text-ink-secondary">
-        <span
-          aria-hidden="true"
-          className="gh-progress relative h-[3px] w-16 overflow-hidden rounded-full text-accent-ink/70"
-        />
+        <span aria-hidden="true" className="gh-progress relative h-[3px] w-16 overflow-hidden rounded-full text-accent-ink/70" />
         {f.kind === "chat_export" ? e.files.reading : e.files.readingReceipt}
       </span>
     );
   } else if (unused) {
     status = <span className="text-ink-secondary">{e.files.notUsed}</span>;
   } else if (chat) {
-    const people =
-      chat.senders.slice(0, 3).join(", ") +
-      (chat.senders.length > 3 ? "…" : "");
+    const people = chat.senders.slice(0, 3).join(", ") + (chat.senders.length > 3 ? "…" : "");
     status = (
       <span className="flex flex-col gap-0.5">
         <span className="text-ink">
@@ -1034,11 +810,7 @@ function FileRow({
             senders: people,
           })}
         </span>
-        {chat.mediaCount > 0 && (
-          <span className="text-ink-secondary">
-            {fmt(e.files.chatMedia, { n: chat.mediaCount })}
-          </span>
-        )}
+        {chat.mediaCount > 0 && <span className="text-ink-secondary">{fmt(e.files.chatMedia, { n: chat.mediaCount })}</span>}
       </span>
     );
   } else if (receipt) {
@@ -1077,25 +849,16 @@ function FileRow({
             {e.files.fingerprint}
             {/* the visible words start the accessible name; the file name tells the rows apart */}
             <span className="sr-only"> {fmt(e.files.fingerprintFor, { name: f.name })}</span>
-            {print ? (
-              <CaretUp size={14} aria-hidden="true" />
-            ) : (
-              <CaretDown size={14} aria-hidden="true" />
-            )}
+            {print ? <CaretUp size={14} aria-hidden="true" /> : <CaretDown size={14} aria-hidden="true" />}
           </button>
         </span>
         <span id={printId} hidden={!print} className="flex flex-col gap-1 pt-1">
           {print && (
             <>
-              <code
-                className="select-all rounded-control bg-subtle px-2.5 py-1.5 font-mono text-[13px] leading-5 text-ink"
-                style={{ wordBreak: "break-all" }}
-              >
+              <code className="select-all rounded-control bg-subtle px-2.5 py-1.5 font-mono text-[13px] leading-5 text-ink" style={{ wordBreak: "break-all" }}>
                 {f.sha256}
               </code>
-              <span className="text-caption text-ink-secondary">
-                {e.files.fingerprintWhat}
-              </span>
+              <span className="text-caption text-ink-secondary">{e.files.fingerprintWhat}</span>
             </>
           )}
         </span>
@@ -1107,13 +870,7 @@ function FileRow({
           {fmt(e.files.sealed, { v: sealed })}
         </span>
       ) : (
-        <Button
-          variant="ghost"
-          className="-mr-2 shrink-0 px-3"
-          disabled={reading}
-          aria-label={fmt(e.files.removeLabel, { name: f.name })}
-          onClick={onRemove}
-        >
+        <Button variant="ghost" className="-mr-2 shrink-0 px-3" disabled={reading} aria-label={fmt(e.files.removeLabel, { name: f.name })} onClick={onRemove}>
           <Trash size={20} aria-hidden="true" />
           <span className="max-sm:sr-only">{e.files.remove}</span>
         </Button>
@@ -1122,13 +879,7 @@ function FileRow({
   );
 }
 
-function DateOrder({
-  chat,
-  onChoose,
-}: {
-  chat: ChatSlot;
-  onChoose: (o: "dmy" | "mdy") => void;
-}) {
+function DateOrder({ chat, onChoose }: { chat: ChatSlot; onChoose: (o: "dmy" | "mdy") => void }) {
   const d = e.dateOrder;
   const first = chat.messages[0];
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(first?.at ?? "");
@@ -1142,17 +893,12 @@ function DateOrder({
     }).format(new Date(Date.UTC(Number(y), Number(mon) - 1, Number(day))));
   const uid = useId();
   return (
-    <section
-      aria-labelledby={`${uid}-t`}
-      className="flex flex-col gap-4 rounded-panel border border-check/30 bg-check-wash p-5"
-    >
+    <section aria-labelledby={`${uid}-t`} className="flex flex-col gap-4 rounded-panel border border-check/30 bg-check-wash p-5">
       <div className="flex flex-col gap-1">
         <h2 id={`${uid}-t`} className="text-[17px] leading-[26px]">
           {d.title}
         </h2>
-        <p className="text-small text-ink">
-          {fmt(d.body, { example: `${a}/${b}/${y}` })}
-        </p>
+        <p className="text-small text-ink">{fmt(d.body, { example: `${a}/${b}/${y}` })}</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         {(
@@ -1181,33 +927,14 @@ function DateOrder({
   );
 }
 
-function VictimPicker({
-  chat,
-  role,
-  onChoose,
-}: {
-  chat: ChatSlot;
-  role: LocalCase["role"];
-  onChoose: (n: string) => void;
-}) {
+function VictimPicker({ chat, role, onChoose }: { chat: ChatSlot; role: LocalCase["role"]; onChoose: (n: string) => void }) {
   const v = e.victim;
   const uid = useId();
-  const options = [
-    ...chat.senders.map((s) => ({ value: s, label: s })),
-    { value: "", label: v.skip },
-  ];
+  const options = [...chat.senders.map((s) => ({ value: s, label: s })), { value: "", label: v.skip }];
   return (
-    <fieldset
-      aria-describedby={`${uid}-help`}
-      className="rounded-panel border border-line bg-surface p-5 md:p-6"
-    >
-      <legend className="float-left w-full text-[17px] font-semibold leading-[26px] text-ink">
-        {role === "victim" ? v.victim : v.family}
-      </legend>
-      <p
-        id={`${uid}-help`}
-        className="clear-both pb-3 pt-1 text-small text-ink-secondary"
-      >
+    <fieldset aria-describedby={`${uid}-help`} className="rounded-panel border border-line bg-surface p-5 md:p-6">
+      <legend className="float-left w-full text-[17px] font-semibold leading-[26px] text-ink">{role === "victim" ? v.victim : v.family}</legend>
+      <p id={`${uid}-help`} className="clear-both pb-3 pt-1 text-small text-ink-secondary">
         {v.help}
       </p>
       <div className="grid gap-2 sm:grid-cols-2">
@@ -1219,9 +946,7 @@ function VictimPicker({
               data-control-border
               className={cn(
                 "flex min-h-12 cursor-pointer items-center gap-3 rounded-control border px-4 py-2.5 transition-colors duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent-ink",
-                checked
-                  ? "border-accent-ink bg-accent-wash"
-                  : "border-line-strong bg-surface hover:bg-subtle",
+                checked ? "border-accent-ink bg-accent-wash" : "border-line-strong bg-surface hover:bg-subtle",
               )}
             >
               <input
@@ -1232,18 +957,9 @@ function VictimPicker({
                 onChange={() => onChoose(o.value)}
                 className="size-5 shrink-0 accent-[var(--accent-ink)]"
               />
-              <span
-                className={cn(
-                  "min-w-0 flex-1 break-words",
-                  o.value ? "font-medium text-ink" : "text-ink-secondary",
-                )}
-              >
-                {o.label}
-              </span>
+              <span className={cn("min-w-0 flex-1 break-words", o.value ? "font-medium text-ink" : "text-ink-secondary")}>{o.label}</span>
               {checked && o.value && (
-                <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-caption font-medium text-accent-ink">
-                  {role === "victim" ? v.me : v.them}
-                </span>
+                <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-caption font-medium text-accent-ink">{role === "victim" ? v.me : v.them}</span>
               )}
             </label>
           );

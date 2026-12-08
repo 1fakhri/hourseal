@@ -29,6 +29,8 @@ import { useNow } from "@/components/case/hooks";
 import { DataError, Notice, Skeleton, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
 import { Button, buttonClass } from "@/ui/Button";
 import { ButtonAnchor, ButtonLink } from "@/ui/ButtonLink";
+import { STICKY_BAR } from "@/ui/client";
+import { cn } from "@/ui/cn";
 
 const p = t.report;
 
@@ -188,7 +190,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
       </section>
 
       {!sealedCurrent && (
-        <div data-sticky-bar className="sticky bottom-0 z-10 -mx-5 border-t border-line bg-paper/95 px-5 py-3 backdrop-blur md:hidden">
+        <div data-sticky-bar className={cn(STICKY_BAR, "md:hidden")}>
           <Button size="lg" className="w-full" onClick={() => router.push(`/case/${c.id}/pack`)}>
             {p.primary}
             <ArrowRight size={20} aria-hidden="true" />

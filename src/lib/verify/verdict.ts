@@ -51,15 +51,21 @@ export function verdict(i: VerdictInput): Verdict {
 export type Proves = { title: string; body: string; tone: "ok" | "neutral" };
 
 /** "It proves", conditional on the results: what a match would prove, what the checked files prove, or nothing. */
-export function proves(i: { seal: SealState; kind: VerdictKind; unchanged: number; time?: string; authority?: string }): Proves {
+export function proves(i: { seal: SealState; kind: VerdictKind; unchanged: number; different?: number; unreadable?: number; time?: string; authority?: string }): Proves {
   if (i.seal === "failed") return { title: pr.meansTitle, body: pr.failed, tone: "neutral" };
   if (i.seal === "checking" || !i.time) return { title: pr.title, body: pr.checking, tone: "neutral" };
   const p = { time: i.time, authority: i.authority ?? "", n: i.unchanged };
+  const same = fmt(i.unchanged === 1 ? pr.sameOne : pr.same, p);
   if (i.kind === "unchanged") return { title: pr.title, body: fmt(i.unchanged === 1 ? pr.unchangedOne : pr.unchanged, p), tone: "ok" };
   if (i.kind === "different") {
     if (!i.unchanged) return { title: pr.title, body: pr.differentNone, tone: "neutral" };
-    return { title: pr.title, body: fmt(i.unchanged === 1 ? pr.differentOne : pr.different, p), tone: "neutral" };
+    const d = i.different ?? 1;
+    return { title: pr.title, body: `${same} ${d > 1 ? fmt(pr.notMany, { n: d }) : pr.notOne}`, tone: "neutral" };
   }
-  // nothing checked yet (or a file that could not be read): what a match proves, under a confirmed seal
+  // a file that could not be read: what the readable unchanged ones prove; the unread one proves nothing
+  if (i.kind === "unreadable" && i.unchanged) {
+    return { title: pr.title, body: `${same} ${(i.unreadable ?? 1) > 1 ? pr.unreadMany : pr.unreadOne}`, tone: "neutral" };
+  }
+  // nothing checked yet (or only files that could not be read): what a match proves, under a confirmed seal
   return { title: pr.title, body: fmt(pr.none, p), tone: "ok" };
 }

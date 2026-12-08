@@ -22,7 +22,6 @@ import { ButtonAnchor, ButtonLink } from "@/ui/ButtonLink";
 import { Panel } from "@/ui/Panel";
 
 const k = t.pack;
-const FRIENDLY: Record<string, string> = { FreeTSA: "FreeTSA", DigiCert: "DigiCert" };
 
 export function PackScreen({ id }: { id: string }) {
   return <CaseFrame id={id}>{(c, update) => <Pack c={c} update={update} />}</CaseFrame>;
@@ -218,7 +217,7 @@ function Certificate({ c, data, pack, justSealed = false }: { c: LocalCase; data
     let live = true;
     import("@/lib/tsa/verify")
       .then(({ verifyTimestamp }) => verifyTimestamp(pack.tsr, pack.sha256))
-      .then((v) => live && setAuthority(v.ok ? (FRIENDLY[v.authority ?? ""] ?? v.authority ?? pack.tsa) : pack.tsa))
+      .then((v) => live && setAuthority(v.ok ? (v.authority ?? pack.tsa) : pack.tsa))
       .catch(() => live && setAuthority(pack.tsa));
     return () => {
       live = false;

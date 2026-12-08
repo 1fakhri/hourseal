@@ -1,13 +1,5 @@
 "use client";
-import {
-  Fragment,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-  type UIEvent,
-} from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react";
 import { DeviceMobile, EyeSlash, Robot } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { TOKEN_SRC } from "@/lib/ai/schema";
@@ -29,11 +21,7 @@ function segments(text: string, counter: { n: number }): Seg[] {
   return text
     .split(SPLIT)
     .filter((s) => s !== "")
-    .map((s) =>
-      IS_TOKEN.test(s)
-        ? { text: s, token: true, n: counter.n++ }
-        : { text: s, token: false, n: -1 },
-    );
+    .map((s) => (IS_TOKEN.test(s) ? { text: s, token: true, n: counter.n++ } : { text: s, token: false, n: -1 }));
 }
 
 /**
@@ -82,10 +70,7 @@ export function AiSeesPanel({
       return { k, segs: segments(shown, counter) };
     });
     // every distinct token of every kind is one hidden detail; `order` is the n at which each one first appears
-    const all = [
-      ...bubbles.flatMap((b) => [...b.senderSegs, ...b.segs]),
-      ...rows.flatMap((r) => r.segs),
-    ].filter((s) => s.token);
+    const all = [...bubbles.flatMap((b) => [...b.senderSegs, ...b.segs]), ...rows.flatMap((r) => r.segs)].filter((s) => s.token);
     const first = new Map<string, number>();
     for (const s of all) if (!first.has(s.text)) first.set(s.text, s.n);
     const byKind = new Map<string, number>();
@@ -113,19 +98,13 @@ export function AiSeesPanel({
       const raf = requestAnimationFrame(() => setSeenKey(key));
       return () => cancelAnimationFrame(raf);
     }
-    const io = new IntersectionObserver(
-      (entries) => entries.some((x) => x.isIntersecting) && setSeenKey(key),
-      { threshold: 0.2 },
-    );
+    const io = new IntersectionObserver((entries) => entries.some((x) => x.isIntersecting) && setSeenKey(key), { threshold: 0.2 });
     io.observe(el);
     return () => io.disconnect();
   }, [key]);
   useEffect(() => {
     if (seenKey !== key) return;
-    if (
-      total === 0 ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
+    if (total === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const raf = requestAnimationFrame(() => setRun({ key, shown: total }));
       return () => cancelAnimationFrame(raf);
     }
@@ -143,14 +122,10 @@ export function AiSeesPanel({
   const done = shown >= total;
   // the labels on screen so far: a detail counts once its first label has arrived
   const hiddenNow = order.filter((n) => n < shown).length;
-  const counter =
-    hiddenNow === 1 ? a.hiddenOne : fmt(a.hidden, { n: hiddenNow });
-  const kindList = [...byKind]
-    .map(([k, n]) => `${a.kinds[k] ?? k}${n > 1 ? ` (${n})` : ""}`)
-    .join(", ");
+  const counter = hiddenNow === 1 ? a.hiddenOne : fmt(a.hidden, { n: hiddenNow });
+  const kindList = [...byKind].map(([k, n]) => `${a.kinds[k] ?? k}${n > 1 ? ` (${n})` : ""}`).join(", ");
   const real = (tok: string) => map.get(tok)?.value;
-  const isMine = (sender: string) =>
-    !!victim && (sender === victim || real(sender) === victim);
+  const isMine = (sender: string) => !!victim && (sender === victim || real(sender) === victim);
 
   // the two panes scroll together on desktop
   const scrollers = useRef<Partial<Record<Pane, HTMLDivElement | null>>>({});
@@ -186,23 +161,12 @@ export function AiSeesPanel({
     const value = (s: Seg, k: number, small = false): ReactNode => {
       if (!s.token) return <Fragment key={k}>{s.text}</Fragment>;
       if (!ai) return <Real key={k} value={real(s.text) ?? s.text} />;
-      return (
-        <Token
-          key={k}
-          seg={s}
-          raw={real(s.text)}
-          shown={shown > s.n}
-          small={small}
-        />
-      );
+      return <Token key={k} seg={s} raw={real(s.text)} shown={shown > s.n} small={small} />;
     };
     return (
       <div
         data-testid={ai ? "ai-sent" : "ai-phone"}
-        className={cn(
-          "min-w-0 flex-col gap-3",
-          view === which ? "flex" : "hidden md:flex",
-        )}
+        className={cn("min-w-0 flex-col gap-3", view === which ? "flex" : "hidden md:flex")}
         aria-labelledby={`ai-pane-${which}`}
         role="group"
       >
@@ -211,19 +175,7 @@ export function AiSeesPanel({
           // on phones the toggle shows which pane this is; the heading stays for screen readers (heading order)
           className="sr-only items-center gap-2 text-small font-semibold text-ink md:not-sr-only md:flex"
         >
-          {ai ? (
-            <Robot
-              size={20}
-              aria-hidden="true"
-              className="shrink-0 text-info"
-            />
-          ) : (
-            <DeviceMobile
-              size={20}
-              aria-hidden="true"
-              className="shrink-0 text-accent-ink"
-            />
-          )}
+          {ai ? <Robot size={20} aria-hidden="true" className="shrink-0 text-info" /> : <DeviceMobile size={20} aria-hidden="true" className="shrink-0 text-accent-ink" />}
           {ai ? a.sentPane : a.phonePane}
         </h3>
         {bubbles.length > 0 && (
@@ -236,18 +188,11 @@ export function AiSeesPanel({
             aria-live="off"
             tabIndex={0}
             aria-label={ai ? a.chatSent : a.chatPhone}
-            className={cn(
-              "flex max-h-[480px] flex-col gap-2 overflow-y-auto rounded-control border p-3",
-              ai ? "border-info/25 bg-info-wash/40" : "border-line bg-paper",
-            )}
+            className={cn("flex max-h-[480px] flex-col gap-2 overflow-y-auto rounded-control border p-3", ai ? "border-info/25 bg-info-wash/40" : "border-line bg-paper")}
           >
             {bubbles.map((b) =>
               b.system ? (
-                <p
-                  key={b.id}
-                  data-bubble
-                  className="mx-auto max-w-[90%] rounded-full bg-subtle px-3 py-1 text-center text-caption text-ink-secondary"
-                >
+                <p key={b.id} data-bubble className="mx-auto max-w-[90%] rounded-full bg-subtle px-3 py-1 text-center text-caption text-ink-secondary">
                   {b.segs.map((x, k) => value(x, k))}
                 </p>
               ) : (
@@ -256,20 +201,12 @@ export function AiSeesPanel({
                   key={b.id}
                   className={cn(
                     "flex max-w-[88%] flex-col gap-0.5 rounded-[14px] border px-3 py-2",
-                    isMine(b.sender)
-                      ? "self-end rounded-br-[4px] border-accent/40 bg-accent-wash"
-                      : "self-start rounded-bl-[4px] border-line bg-surface",
+                    isMine(b.sender) ? "self-end rounded-br-[4px] border-accent/40 bg-accent-wash" : "self-start rounded-bl-[4px] border-line bg-surface",
                   )}
                 >
-                  <span className="text-caption font-semibold text-ink-secondary">
-                    {b.senderSegs.map((x, k) => value(x, k, true))}
-                  </span>
-                  <span className="whitespace-pre-wrap text-[17px] leading-[26px] text-ink [overflow-wrap:anywhere]">
-                    {b.segs.map((x, k) => value(x, k))}
-                  </span>
-                  <span className="self-end text-caption text-ink-secondary">
-                    {b.time}
-                  </span>
+                  <span className="text-caption font-semibold text-ink-secondary">{b.senderSegs.map((x, k) => value(x, k, true))}</span>
+                  <span className="whitespace-pre-wrap text-[17px] leading-[26px] text-ink [overflow-wrap:anywhere]">{b.segs.map((x, k) => value(x, k))}</span>
+                  <span className="self-end text-caption text-ink-secondary">{b.time}</span>
                 </div>
               ),
             )}
@@ -277,24 +214,15 @@ export function AiSeesPanel({
         )}
         {rows.length > 0 && (
           <div className="flex flex-col gap-2">
-            <h4 className="text-small font-semibold text-ink-secondary">
-              {a.receipt}
-            </h4>
+            <h4 className="text-small font-semibold text-ink-secondary">{a.receipt}</h4>
             <dl
               data-testid={ai ? "ai-receipt" : undefined}
-              className={cn(
-                "grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-control border p-3 text-small",
-                ai ? "border-info/25 bg-info-wash/40" : "border-line bg-paper",
-              )}
+              className={cn("grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-control border p-3 text-small", ai ? "border-info/25 bg-info-wash/40" : "border-line bg-paper")}
             >
               {rows.map((r) => (
                 <div key={r.k} className="contents">
-                  <dt className="text-ink-secondary">
-                    {a.receiptKeys[r.k] ?? r.k}
-                  </dt>
-                  <dd className="min-w-0 text-ink [overflow-wrap:anywhere]">
-                    {r.segs.map((x, k) => value(x, k))}
-                  </dd>
+                  <dt className="text-ink-secondary">{a.receiptKeys[r.k] ?? r.k}</dt>
+                  <dd className="min-w-0 text-ink [overflow-wrap:anywhere]">{r.segs.map((x, k) => value(x, k))}</dd>
                 </div>
               ))}
             </dl>
@@ -323,10 +251,7 @@ export function AiSeesPanel({
         </div>
         {/* ticks up as the labels arrive: always the number of details visibly hidden */}
         {distinct > 0 && shown > 0 && (
-          <span
-            data-testid="ai-hidden-count"
-            className="shrink-0 rounded-full bg-info-wash px-3 py-1 text-small font-medium tabular-nums text-info"
-          >
+          <span data-testid="ai-hidden-count" className="shrink-0 rounded-full bg-info-wash px-3 py-1 text-small font-medium tabular-nums text-info">
             {counter}
           </span>
         )}
@@ -334,20 +259,14 @@ export function AiSeesPanel({
 
       {!empty && (
         <ul className="flex flex-col gap-1 text-small text-ink-secondary">
-          {done && distinct > 0 && (
-            <li>{fmt(a.hiddenKinds, { list: kindList })}</li>
-          )}
+          {done && distinct > 0 && <li>{fmt(a.hiddenKinds, { list: kindList })}</li>}
           <li>{a.notHidden}</li>
           {windowed && <li>{fmt(a.windowed, windowed)}</li>}
         </ul>
       )}
 
       {!empty && (
-        <div
-          role="group"
-          aria-label={a.toggle}
-          className="grid grid-cols-2 gap-1 rounded-control border border-line bg-subtle p-1 md:hidden"
-        >
+        <div role="group" aria-label={a.toggle} className="grid grid-cols-2 gap-1 rounded-control border border-line bg-subtle p-1 md:hidden">
           {(["phone", "ai"] as const).map((p) => (
             <button
               key={p}
@@ -356,20 +275,10 @@ export function AiSeesPanel({
               onClick={() => setView(p)}
               className={cn(
                 "flex min-h-12 items-center justify-center gap-2 rounded-[8px] px-2 text-small font-medium transition-colors duration-150",
-                view === p
-                  ? "bg-surface text-ink shadow-[0_1px_2px_rgba(28,25,23,0.08)]"
-                  : "text-ink-secondary hover:text-ink",
+                view === p ? "bg-surface text-ink shadow-[0_1px_2px_rgba(28,25,23,0.08)]" : "text-ink-secondary hover:text-ink",
               )}
             >
-              {p === "ai" ? (
-                <Robot size={20} aria-hidden="true" className="shrink-0" />
-              ) : (
-                <DeviceMobile
-                  size={20}
-                  aria-hidden="true"
-                  className="shrink-0"
-                />
-              )}
+              {p === "ai" ? <Robot size={20} aria-hidden="true" className="shrink-0" /> : <DeviceMobile size={20} aria-hidden="true" className="shrink-0" />}
               {p === "ai" ? a.sentPane : a.phonePane}
             </button>
           ))}
@@ -383,9 +292,7 @@ export function AiSeesPanel({
         </div>
       )}
 
-      {receiptCount > 1 && (
-        <p className="text-small text-ink-secondary">{a.receiptOnlyFirst}</p>
-      )}
+      {receiptCount > 1 && <p className="text-small text-ink-secondary">{a.receiptOnlyFirst}</p>}
       {empty && <p className="text-small text-ink-secondary">{a.empty}</p>}
 
       <p role="status" className="sr-only">
@@ -397,31 +304,12 @@ export function AiSeesPanel({
 
 /** On the phone side: the real value, marked as one that will be hidden. */
 function Real({ value }: { value: string }) {
-  return (
-    <mark className="rounded-[4px] bg-accent-wash px-0.5 font-medium text-ink">
-      {value}
-    </mark>
-  );
+  return <mark className="rounded-[4px] bg-accent-wash px-0.5 font-medium text-ink">{value}</mark>;
 }
 
 /** On the AI side: the real value, struck through, until its label arrives (the morph); then only the label. */
-function Token({
-  seg,
-  raw,
-  shown,
-  small = false,
-}: {
-  seg: Seg;
-  raw?: string;
-  shown: boolean;
-  small?: boolean;
-}) {
-  if (!shown && raw)
-    return (
-      <s className="rounded-[4px] bg-check-wash px-0.5 text-ink decoration-ink-secondary">
-        {raw}
-      </s>
-    );
+function Token({ seg, raw, shown, small = false }: { seg: Seg; raw?: string; shown: boolean; small?: boolean }) {
+  if (!shown && raw) return <s className="rounded-[4px] bg-check-wash px-0.5 text-ink decoration-ink-secondary">{raw}</s>;
   return (
     <span
       className={cn(

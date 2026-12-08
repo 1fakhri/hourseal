@@ -2,9 +2,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { getCase, saveCase, type LocalCase } from "@/lib/store/db";
 
-const noop = () => () => {};
-/** false while the server HTML is on screen, true once React has hydrated. */
-export const useHydrated = () => useSyncExternalStore(noop, () => true, () => false);
+export { useHydrated, useTouch } from "@/ui/client";
 
 /**
  * One shared ticker per interval, aligned to the wall clock so every clock on the page ticks together.

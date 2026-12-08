@@ -13,17 +13,25 @@ export type CaseSummary = { amount?: string; payee?: string; line?: string };
 const k = t.cases.summary;
 const UPI = /^([^@\s]+)@([a-z0-9.]+)$/i;
 
-/** "rb•••@oksbi" for a UPI ID; "account ending 6375" for a number. undefined when there is nothing to show. */
+// a phone number as the payee (an Indonesian e-wallet: 08…, 62 8…, or any number written with a "+" country code)
+const PHONE = /^(?:\+\d{8,15}|08\d{8,11}|628\d{8,11})$/;
+
+/**
+ * "rb•••@oksbi" for a UPI ID; "account ending 6375" for an account number; "phone ending 7890" for a phone number.
+ * undefined when there is nothing to show, or the number is so short its last four would be most of it.
+ */
 export function maskPayee(value: string): string | undefined {
   const v = value.trim();
   const upi = UPI.exec(v);
   if (upi) return `${upi[1].slice(0, upi[1].length > 3 ? 2 : 1)}•••@${upi[2]}`;
-  const digits = v.replace(/[\s-]/g, "");
-  if (/^\d{4,}$/.test(digits)) return fmt(k.account, { last4: digits.slice(-4) });
+  const digits = v.replace(/[\s().-]/g, "");
+  if (PHONE.test(digits)) return fmt(k.phone, { last4: digits.slice(-4) });
+  if (/^\d{6,}$/.test(digits)) return fmt(k.account, { last4: digits.slice(-4) });
   return undefined;
 }
 
-const first = (fields: ReviewField[] | undefined, key: ReviewField["key"]) => fields?.find((f) => f.key === key && f.value.trim())?.value;
+/** a detail the user confirmed (the Check step's answers); an unconfirmed AI guess never names a case */
+const first = (fields: ReviewField[] | undefined, key: ReviewField["key"]) => fields?.find((f) => f.key === key && f.confirmed && f.value.trim())?.value;
 const fromReceipts = (receipts: ReceiptLike[] | undefined, key: string) =>
   receipts?.map((r) => r.fields?.[key]?.value?.trim()).find((v) => v && maskPayee(v));
 

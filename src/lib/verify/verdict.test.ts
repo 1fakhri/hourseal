@@ -55,6 +55,23 @@ describe("proves (conditional on the results)", () => {
     expect(p.tone).toBe("neutral"); // never green next to a red row
     expect(proves({ ...ok, kind: "different", unchanged: 0 }).body).toMatch(/^None of the files you checked is a sealed file/);
   });
+  it("several files different: the different files are named in the plural", () => {
+    const p = proves({ ...ok, kind: "different", unchanged: 1, different: 2 });
+    expect(p.body).toMatch(/^The 1 unchanged file is, byte for byte, the file sealed at/);
+    expect(p.body).toContain("The 2 different files are not: they may be edited copies");
+    expect(p.body).not.toContain("The different file is not");
+  });
+  it("a file that couldn't be read: what the unchanged ones prove, and that the unread one proves nothing", () => {
+    const p = proves({ ...ok, kind: "unreadable", unchanged: 1, unreadable: 1 });
+    expect(p.body).toMatch(/^The 1 unchanged file is, byte for byte, the file sealed at 6 Dec 2026, 14:55:42 UTC by FreeTSA/);
+    expect(p.body).toContain("A file we couldn't read proves nothing either way.");
+    expect(p.body).not.toMatch(/^If a file/);
+    const two = proves({ ...ok, kind: "unreadable", unchanged: 2, unreadable: 2 });
+    expect(two.body).toMatch(/^The 2 unchanged files are/);
+    expect(two.body).toContain("Files we couldn't read prove nothing either way.");
+    // nothing readable yet: still what a match would prove
+    expect(proves({ ...ok, kind: "unreadable", unchanged: 0, unreadable: 1 }).body).toMatch(/^If a file you check matches/);
+  });
   it("the seal failed: titled \"What this means\", proves nothing", () => {
     const p = proves({ seal: "failed", kind: "unconfirmed", unchanged: 2 });
     expect(p.title).toBe("What this means");
