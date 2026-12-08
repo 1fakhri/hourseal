@@ -30,6 +30,21 @@ test("landing renders and primary CTA goes to /start", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
+test.describe("landing clock on a phone (F5 M10, M11)", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  test("the hero shows a compact clock reading 41:12, and the call to action stays above the fold", async ({ page }) => {
+    await page.goto("/");
+    const clock = page.getByTestId("hero-clock-compact");
+    await expect(clock).toBeVisible();
+    await expect(clock).toContainText("41:12");
+    const cta = (await page.getByRole("link", { name: "I just got scammed" }).first().boundingBox())!;
+    expect(cta.y + cta.height).toBeLessThanOrEqual(844);
+    // the colon is pulled in (negative side margins), so it reads "41:12", not a spaced "41 : 12"
+    const margins = await clock.locator("[data-colon]").evaluate((el) => [getComputedStyle(el).marginLeft, getComputedStyle(el).marginRight].map(parseFloat));
+    for (const m of margins) expect(m).toBeLessThan(-3);
+  });
+});
+
 test.describe("landing still", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
   test("the hero still matches the product: receipt value, checker reason, user confirmation, fixture values", async ({ page }) => {

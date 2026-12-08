@@ -3,6 +3,7 @@ import { ArrowRight, DeviceMobile, EyeSlash, HandPalm, Hourglass } from "@phosph
 import { t } from "@/i18n";
 import { HowItWorks } from "@/components/landing/HowItWorks";
 import { ReviewStill } from "@/components/landing/ReviewStill";
+import { ClockDigits } from "@/components/case/ClockDigits";
 import { Container } from "@/components/shell/Container";
 import { SiteFooter } from "@/components/shell/SiteFooter";
 import { SiteHeader } from "@/components/shell/SiteHeader";
@@ -27,6 +28,8 @@ export default function Landing() {
                 <h1 id="hero-title" className="text-display max-w-[16ch] text-balance font-semibold tracking-[-0.02em]">
                   {t.landing.title}
                 </h1>
+                {/* phones: the clock concept in the hero, compact, so the call to action stays above the fold */}
+                <HeroClock compact />
                 <p className="max-w-[52ch] text-ink-secondary md:text-[19px] md:leading-[30px]">{t.landing.lead}</p>
                 {/* why now: research/04-problem-space.md ("Scams, Indonesia": 80% report after 12 hours, money moves
                     within about 1 hour; Kontan / Antara) */}
@@ -90,9 +93,40 @@ export default function Landing() {
   );
 }
 
-/** The golden-hour clock as a still (the case home's hero): the idea of the product in one glance. */
-function HeroClock() {
+/**
+ * The golden-hour clock as a still (the case home's hero): the idea of the product in one glance. `compact`: the
+ * phone version inside the hero text (one row and the bar), hidden from lg up where the full one sits beside it.
+ */
+function HeroClock({ compact = false }: { compact?: boolean }) {
   const c = t.landing.clock;
+  const bar = (
+    <span className={compact ? "relative block h-1.5 overflow-hidden rounded-full bg-subtle" : "relative block h-2 overflow-hidden rounded-full bg-subtle"}>
+      <span className="absolute inset-0 origin-left rounded-full bg-accent" style={{ transform: "scaleX(0.69)" }} />
+    </span>
+  );
+  if (compact)
+    return (
+      <div
+        aria-hidden="true"
+        data-testid="hero-clock-compact"
+        className="flex w-full max-w-[360px] select-none flex-col gap-2 rounded-panel border border-line bg-surface px-4 py-3 text-left shadow-[var(--shadow-overlay)] lg:hidden"
+      >
+        <span className="flex items-center justify-between gap-3">
+          <span className="flex items-center gap-2 text-small font-medium text-accent-ink">
+            <Hourglass size={20} />
+            {c.name}
+          </span>
+          <span className="flex items-baseline gap-1.5">
+            <span className="mono text-[32px] font-semibold leading-none tracking-[-0.04em] text-ink">
+              <ClockDigits text={c.reading} />
+            </span>
+            <span className="text-small font-medium text-ink-secondary">{c.left}</span>
+          </span>
+        </span>
+        {bar}
+        <span className="text-small font-medium text-ink">{c.line}</span>
+      </div>
+    );
   return (
     <div aria-hidden="true" className="mx-auto flex w-full max-w-[460px] select-none flex-col gap-2 rounded-panel border border-line bg-surface p-5 shadow-[var(--shadow-overlay)]">
       <span className="flex items-center gap-2 text-small font-medium text-accent-ink">
@@ -100,12 +134,12 @@ function HeroClock() {
         {c.name}
       </span>
       <span className="flex items-baseline gap-2">
-        <span className="mono text-[48px] font-semibold leading-none tracking-[-0.04em] text-ink">{c.reading}</span>
+        <span className="mono text-[48px] font-semibold leading-none tracking-[-0.04em] text-ink">
+          <ClockDigits text={c.reading} />
+        </span>
         <span className="text-[20px] font-medium text-ink-secondary">{c.left}</span>
       </span>
-      <span className="relative block h-2 overflow-hidden rounded-full bg-subtle">
-        <span className="absolute inset-0 origin-left rounded-full bg-accent" style={{ transform: "scaleX(0.69)" }} />
-      </span>
+      {bar}
       <span className="text-small font-medium text-ink">{c.line}</span>
     </div>
   );

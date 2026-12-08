@@ -5,6 +5,7 @@ import { fmt, t } from "@/i18n";
 import { formatCaseTime, goldenHour } from "@/lib/case/clock";
 import type { LocalCase } from "@/lib/store/db";
 import { cn } from "@/ui/cn";
+import { ClockDigits } from "./ClockDigits";
 import { useNow } from "./hooks";
 
 const k = t.clock;
@@ -89,9 +90,9 @@ export function GoldenHourClock({ c, variant }: { c: LocalCase; variant: "hero" 
   );
 }
 
-/** "41:12" as is; "1 h 23 m" with the digits in mono and the units smaller, in sans, so the gaps read naturally. */
+/** "41:12" with the colon pulled in (ClockDigits); "1 h 23 m" with the digits in mono and the units smaller, in sans, so the gaps read naturally. */
 function Reading({ text, small = false }: { text: string; small?: boolean }) {
-  if (!text.includes(" ")) return <>{text}</>;
+  if (!text.includes(" ")) return <ClockDigits text={text} />;
   return (
     <>
       {text.split(" ").map((part, i, all) =>
