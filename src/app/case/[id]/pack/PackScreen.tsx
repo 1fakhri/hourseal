@@ -1,10 +1,11 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowClockwise, ArrowSquareOut, CheckCircle, DownloadSimple, FileText, Plus, SealCheck, ShareNetwork, XCircle } from "@phosphor-icons/react/dist/ssr";
+import { ArrowClockwise, ArrowSquareOut, CheckCircle, DownloadSimple, FileArchive, FileText, Plus, SealCheck, ShareNetwork, XCircle } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { caseMetaOf, currentPack, shortVerifyUrl, verifyUrlOf, type CaseData, type PackRecord } from "@/lib/case/data";
 import { formatWhen, humanSize } from "@/lib/case/format";
 import { buildManifest, ManifestError, type Manifest } from "@/lib/pack/manifest";
+import { buildSealedZip, sealedOriginals, sealedZipName } from "@/lib/pack/sealedFiles";
 import { indiaPlaybook } from "@/lib/playbooks/in";
 import { indonesiaPlaybook } from "@/lib/playbooks/id";
 import { renderPlaybook } from "@/lib/playbooks/render";
@@ -206,6 +207,9 @@ function Certificate({ c, data, pack, justSealed = false }: { c: LocalCase; data
   const url = verifyUrlOf(pack.slug);
   const files = pack.fileIds.map((id) => data.files.find((f) => f.id === id)).filter((f) => !!f);
   const earlier = data.packs.filter((p) => p.version < pack.version).reverse();
+  // the originals as sealed, when this device still holds every one of them (a demo case, or the phone that sealed it)
+  const originals = sealedOriginals(pack, data.files);
+  const [zip, setZip] = useState<"idle" | "building" | "error">("idle");
 
   useEffect(() => {
     if (justSealed) heading.current?.focus();
@@ -245,13 +249,25 @@ function Certificate({ c, data, pack, justSealed = false }: { c: LocalCase; data
       setPdf({ state: "error" });
     }
   }
-  function save(u: string) {
+  function save(u: string, name = `hourseal-evidence-pack-v${pack.version}.pdf`) {
     const a = document.createElement("a");
     a.href = u;
-    a.download = `hourseal-evidence-pack-v${pack.version}.pdf`;
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     a.remove();
+  }
+  async function downloadFiles() {
+    if (!originals) return;
+    setZip("building");
+    try {
+      const u = URL.createObjectURL(await buildSealedZip(originals));
+      save(u, sealedZipName(pack.version));
+      setTimeout(() => URL.revokeObjectURL(u), 60_000);
+      setZip("idle");
+    } catch {
+      setZip("error");
+    }
   }
 
   const zone = t.start.tz.short[c.tz] ?? c.tz;
@@ -330,13 +346,27 @@ function Certificate({ c, data, pack, justSealed = false }: { c: LocalCase; data
         </div>
 
         <div className="flex flex-col gap-3 border-t border-line px-5 py-5 md:px-7">
-          <Button size="lg" onClick={download} loading={pdf.state === "building"} className="w-full sm:w-auto sm:self-start">
-            <DownloadSimple size={20} aria-hidden="true" />
-            {pdf.state === "building" ? k.building : k.download}
-          </Button>
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+            <Button size="lg" onClick={download} loading={pdf.state === "building"} className="w-full sm:w-auto">
+              <DownloadSimple size={20} aria-hidden="true" />
+              {pdf.state === "building" ? k.building : k.download}
+            </Button>
+            {originals && (
+              <Button variant="secondary" size="lg" onClick={downloadFiles} loading={zip === "building"} className="w-full sm:w-auto">
+                <FileArchive size={20} aria-hidden="true" />
+                {zip === "building" ? k.buildingFiles : k.downloadFiles}
+              </Button>
+            )}
+          </div>
+          {!originals && <p className="text-small text-ink-secondary">{k.filesGone}</p>}
           {pdf.state === "error" && (
             <p role="alert" className="text-small font-medium text-mismatch">
               {k.errors.pdf}
+            </p>
+          )}
+          {zip === "error" && (
+            <p role="alert" className="text-small font-medium text-mismatch">
+              {k.errors.files}
             </p>
           )}
           <div className="flex flex-col gap-3 rounded-control border border-line bg-subtle/60 p-3">
