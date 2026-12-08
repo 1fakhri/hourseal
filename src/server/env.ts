@@ -67,7 +67,7 @@ const schema = z.object({
   SUPABASE_DB_URL: required("SUPABASE_DB_URL"),
   GEMINI_API_KEY: required("GEMINI_API_KEY"),
   GROQ_API_KEY: optionalKey("GROQ_API_KEY"),
-  GEMINI_MODELS: withDefault("gemini-3.5-flash-lite,gemini-3.1-flash-lite"),
+  GEMINI_MODELS: withDefault("gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.6-flash,gemini-3.1-flash-lite"),
   TSA_PRIMARY: withDefault("https://freetsa.org/tsr"),
   TSA_FALLBACK: withDefault("http://timestamp.digicert.com"),
   // Vercel Cron's bearer secret. Required in production (checked in loadEnv); optional elsewhere.

@@ -27,8 +27,9 @@ export function geminiProviders(apiKey: string, models: string[], client?: Pick<
           responseJsonSchema: GEMINI_RESPONSE_SCHEMA,
           temperature: 0.1,
           maxOutputTokens: 8192,
-          // Minimum thinking: extraction needs none, and it costs latency. Both default models accept
-          // MINIMAL (checked live 2026-11-29); gemini-3.5-flash-lite rejects thinkingBudget: 0.
+          // Minimum thinking: extraction needs none, and it costs latency. The default models accept
+          // MINIMAL (checked live 2026-12-08; gemini-3.7-flash, 3.8-flash and 4-hydrogen answer 400 to it);
+          // gemini-3.5-flash-lite rejects thinkingBudget: 0.
           thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
           abortSignal: signal,
           httpOptions,

@@ -251,6 +251,55 @@ describe("runExtraction", () => {
   });
 });
 
+describe("default hedge, timeout and budget (6 s, 10 s, 20 s) with the live model list", () => {
+  // Fake clock: a provider answers after `ms` of fake time with `outcome`.
+  const after = (ms: number, outcome: () => Promise<string>) => () => new Promise<string>((res, rej) => setTimeout(() => outcome().then(res, rej), ms));
+  const busy = async (): Promise<string> => Promise.reject(http(503));
+  const hang = () => new Promise<string>(() => {});
+
+  async function run(providers: Provider[]) {
+    vi.useFakeTimers();
+    try {
+      const t0 = Date.now();
+      const p = runExtraction(input, providers, quiet);
+      await vi.runAllTimersAsync();
+      const r = await p;
+      return { ...r, ms: Date.now() - t0 };
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it("two slow 503s (5 s each) still let the third model start and answer (8 s)", async () => {
+    const a = provider("gemini", "gemini-3.5-flash-lite", after(5_000, busy));
+    const b = provider("gemini", "gemini-3.5-flash", after(5_000, busy));
+    const c = provider("gemini", "gemini-3.6-flash", after(8_000, async () => goodOutput()));
+    const d = provider("gemini", "gemini-3.1-flash-lite", after(1_000, busy));
+    const { model, result, ms } = await run([a, b, c, d]);
+    expect(model).toBe("gemini-3.6-flash");
+    expect(result.provider).toBe("gemini");
+    expect(ms).toBeLessThan(20_000);
+  });
+
+  it("first model hangs to its timeout and the hedged second 503s: the third starts at once and answers", async () => {
+    const a = provider("gemini", "gemini-3.5-flash-lite", hang);
+    const b = provider("gemini", "gemini-3.5-flash", after(3_000, busy)); // hedged in at 6 s, fails at 9 s
+    const c = provider("gemini", "gemini-3.6-flash", after(8_000, async () => goodOutput())); // starts at 9 s
+    const d = provider("gemini", "gemini-3.1-flash-lite", hang);
+    const { model, ms } = await run([a, b, c, d]);
+    expect(model).toBe("gemini-3.6-flash");
+    expect(ms).toBeLessThanOrEqual(17_000);
+  });
+
+  it("worst case (every model hangs): all four start, then rules, inside the route's 40 s maxDuration", async () => {
+    const ps = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite"].map((m) => provider("gemini", m, hang));
+    const { model, ms } = await run(ps);
+    expect(model).toBe("rules");
+    expect(ps.map((p) => p.calls)).toEqual([1, 1, 1, 1]);
+    expect(ms).toBeLessThan(40_000);
+  });
+});
+
 describe("victim-owned details", () => {
   const out = (suspects: unknown[], payments: unknown[] = []) =>
     JSON.stringify({ scamType: "other", tactic: "t", timeline: [], payments, suspects, narrative: "n" });

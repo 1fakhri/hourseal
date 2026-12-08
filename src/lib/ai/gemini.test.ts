@@ -30,7 +30,7 @@ describe("gemini providers", () => {
     expect(Object.keys(suspect.properties)).toEqual(["token", "sourceIds"]);
   });
 
-  it("defaults to the two flash-lite models, in order", () => {
+  it("defaults to the four models that answered live on 2026-12-08, in order", () => {
     const env = loadEnv({
       NEXT_PUBLIC_SUPABASE_URL: "https://abcd1234.supabase.co",
       NEXT_PUBLIC_SUPABASE_ANON_KEY: "a",
@@ -38,6 +38,6 @@ describe("gemini providers", () => {
       SUPABASE_DB_URL: "postgresql://u:p@host:6543/postgres",
       GEMINI_API_KEY: "g",
     });
-    expect(parseModelList(env.GEMINI_MODELS)).toEqual(["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]);
+    expect(parseModelList(env.GEMINI_MODELS)).toEqual(["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite"]);
   });
 });
