@@ -71,9 +71,13 @@ test("demo runs the real extraction", async ({ page }) => {
   const paidAgo = (Date.now() - Date.parse(local.scamAt as string)) / 60_000;
   expect(paidAgo).toBeGreaterThan(11);
   expect(paidAgo).toBeLessThan(20);
-  const receipts = (await slot(page, id, "receipts")) as Array<{ fields: { time: { value: string } | null; amount: { value: string } | null } }>;
+  const receipts = (await slot(page, id, "receipts")) as Array<{ fields: { time: { value: string } | null; amount: { value: string; lookalike?: true } | null; currency: { value: string; lookalike?: true } | null } }>;
   expect(Math.abs(Date.parse(receipts[0].fields.time!.value) - Date.parse(local.scamAt as string))).toBeLessThan(60_000);
   expect(receipts[0].fields.amount!.value).toBe("49999.00"); // the planted mismatch: the chat says 50,000
+  // read for certain (the receipt's "INR 49,999.00" row), not from the headline ₹ that OCR sees as ¥ ("check this")
+  expect(receipts[0].fields.amount!.lookalike).toBeUndefined();
+  expect(receipts[0].fields.currency).toMatchObject({ value: "INR" });
+  expect(receipts[0].fields.currency!.lookalike).toBeUndefined();
   await extract(page, id);
   const x = (await slot(page, id, "extraction")) as { result: { provider: string; payments: unknown[] } };
   expect(x.result.provider).not.toBe("none");

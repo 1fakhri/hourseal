@@ -112,7 +112,7 @@ export function demoReceipts(country: Country, openedAt: string): DemoReceipt[] 
         rows: [
           ["From", "Meera Iyer"],
           ["Bank", "Kotak Mahindra Bank a/c XXXX4821"],
-          ["UPI transaction ID", "418297365012"],
+          ["Amount debited", "INR 49,999.00"],
           ["UTR", "418297365012"],
           ["Date and time", time],
         ],
