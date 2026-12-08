@@ -9,14 +9,14 @@ import {
   ShieldCheck,
 } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
-import { formatCaseTime, goldenHour } from "@/lib/case/clock";
+import { formatCaseTime } from "@/lib/case/clock";
 import { caseDeadlines } from "@/lib/case/due";
 import { caseTitle } from "@/lib/case/title";
 import type { LocalCase } from "@/lib/store/db";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { ProgressRail, STEPS, stepIndex } from "@/components/case/ProgressRail";
 import { DueRow } from "@/components/case/DueRow";
-import { GoldenHourClock } from "@/components/case/GoldenHourClock";
+import { GoldenHourClock, useGoldenHour } from "@/components/case/GoldenHourClock";
 import { useNow } from "@/components/case/hooks";
 import { useCaseData } from "@/components/case/step";
 import { Button } from "@/ui/Button";
@@ -152,9 +152,10 @@ function CallPanel({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   );
 }
 
-function IascPanel({ c }: { c: LocalCase }) {
-  const now = useNow(60_000);
-  const after = now > 0 && goldenHour(now - Date.parse(c.scamAt ?? c.openedAt)).phase === "after";
+export function IascPanel({ c }: { c: LocalCase }) {
+  // the same per-second phase as the clock above it, so the title and the clock never disagree
+  const { now, g } = useGoldenHour(c);
+  const after = now > 0 && g.phase === "after";
   return (
     <section aria-labelledby="iasc-title" className="flex flex-col gap-5 rounded-panel border border-accent bg-accent-wash p-5 md:p-6">
       <div className="flex items-start gap-4">

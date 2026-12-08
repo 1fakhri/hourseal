@@ -154,18 +154,29 @@ export function AiSeesPanel({
 
   // the two panes scroll together on desktop
   const scrollers = useRef<Partial<Record<Pane, HTMLDivElement | null>>>({});
-  const syncing = useRef(false);
+  // the pane just scrolled by the mirror: its echo is ignored until the flag clears, two frames on (the echo's scroll
+  // event fires in the next frame's scroll steps). Cleared by the frames, never by the echo itself, so a mirror
+  // that changed nothing (no echo comes) cannot leave the flag set and swallow the user's next scroll.
+  const syncing = useRef<Pane | null>(null);
+  const clear = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(clear.current), []);
   const onScroll = (from: Pane) => (ev: UIEvent<HTMLDivElement>) => {
-    if (syncing.current) {
-      syncing.current = false;
-      return;
-    }
-    const other = scrollers.current[from === "ai" ? "phone" : "ai"];
+    if (syncing.current === from) return;
+    const to: Pane = from === "ai" ? "phone" : "ai";
+    const other = scrollers.current[to];
     const el = ev.currentTarget;
     if (!other || other.offsetParent === null) return;
     const ratio = el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight);
-    syncing.current = true;
-    other.scrollTop = ratio * (other.scrollHeight - other.clientHeight);
+    const target = ratio * (other.scrollHeight - other.clientHeight);
+    if (Math.abs(other.scrollTop - target) < 1) return;
+    syncing.current = to;
+    other.scrollTop = target;
+    cancelAnimationFrame(clear.current);
+    clear.current = requestAnimationFrame(() => {
+      clear.current = requestAnimationFrame(() => {
+        syncing.current = null;
+      });
+    });
   };
 
   const empty = bubbles.length === 0 && rows.length === 0;

@@ -10,6 +10,15 @@ import { useNow } from "./hooks";
 const k = t.clock;
 
 /**
+ * The case's golden hour at the shared per-second tick. Everything that depends on the phase (the clock, the IASC
+ * title) reads it from here, so they flip on the same second. `now` is 0 on the server and during hydration.
+ */
+export function useGoldenHour(c: Pick<LocalCase, "scamAt" | "openedAt">) {
+  const now = useNow(1000);
+  return { now, g: goldenHour(now ? now - Date.parse(c.scamAt ?? c.openedAt) : 0) };
+}
+
+/**
  * The golden-hour clock, one component and one wording for India and Indonesia. During the first hour after paying
  * it counts down ("41:12 left in the golden hour"); after it, it shows the time since paying ("1 h 23 m since you
  * paid") and what still works. `hero`: the case home's visual anchor. `compact`: the sticky header on the other steps.
@@ -17,10 +26,9 @@ const k = t.clock;
  * nothing. Digits are tabular so the layout never shifts.
  */
 export function GoldenHourClock({ c, variant }: { c: LocalCase; variant: "hero" | "compact" }) {
-  const now = useNow(1000);
+  const { now, g } = useGoldenHour(c);
   const id = useId();
   const paid = Boolean(c.scamAt);
-  const g = goldenHour(now ? now - Date.parse(c.scamAt ?? c.openedAt) : 0);
   const first = g.phase === "first";
   const label = first ? k.left : paid ? k.sincePaid : k.sinceOpened;
 
