@@ -3,7 +3,7 @@
 import { resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { assertNoRawIdentifiers } from "../../src/lib/privacy/detect";
-import { admin, awaitOpenedCase, cleanupCases, shareSession, trackCase, UUID_RE } from "./cases";
+import { admin, awaitOpenedCase, cleanupCases, localCase, shareSession, trackCase, UUID_RE } from "./cases";
 import { utcText } from "./seal";
 
 export const demo = (n: string) => resolve(__dirname, "../../public/demo", n);
@@ -120,8 +120,9 @@ export async function localFile(page: Page, id: string, name: string): Promise<{
 }
 
 /**
- * The demo's sample chat is dated today: on days 1 to 12 of a month its dates read either way and the screen asks
- * which comes first (Extract waits for the answer). Answers "Day first", as the sample was written, when asked.
+ * A chat the person adds, dated days 1 to 12 of a month, reads either way: the screen asks which comes first (Extract
+ * waits for the answer). Answers "Day first", as the fixtures were written, when asked. Never needed on the demo
+ * path: the sample chats are read day first (extract() asserts the question is absent there).
  */
 export async function answerDateOrder(page: Page) {
   const dayFirst = page.getByRole("button", { name: /^Day first/ });
@@ -132,7 +133,10 @@ export async function answerDateOrder(page: Page) {
 }
 
 export async function extract(page: Page, id: string) {
-  await answerDateOrder(page);
+  // the demo's own sample chat never asks (a chat the person added to a demo case still may)
+  const sample = (await localCase(page, id))?.isDemo && !((await slot(page, id, "chat")) as { ambiguous?: boolean } | null)?.ambiguous;
+  if (sample) await expect(page.getByRole("button", { name: /^Day first/ })).toHaveCount(0);
+  else await answerDateOrder(page);
   await page.getByRole("button", { name: "Extract the details" }).click();
   await expect(page.getByRole("list", { name: "Extraction progress" })).toBeVisible();
   await page.waitForURL(new RegExp(`/case/${id}/review$`), { timeout: 120_000 });

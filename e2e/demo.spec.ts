@@ -3,7 +3,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
 import { admin, hasSupabaseEnv, localCase, ownSession } from "./helpers/cases";
-import { answerDateOrder, cleanupCoreCases, confirmAll, demoFilesReady, extract, localFile, seal, slot, startDemo } from "./helpers/coreLoop";
+import { cleanupCoreCases, confirmAll, demoFilesReady, extract, localFile, seal, slot, startDemo } from "./helpers/coreLoop";
 
 test.skip(!hasSupabaseEnv, "needs the dev Supabase env (.env.local)");
 test.describe.configure({ mode: "serial" });
@@ -31,7 +31,7 @@ test("two visitors get different case ids", async ({ browser }) => {
   // the sample files are already added, and the victim is "This is me"
   await demoFilesReady(pa, 2);
   await expect(pa.getByRole("radio", { name: "Meera Iyer" })).toBeChecked();
-  await answerDateOrder(pa); // only on days 1 to 12 (the sample chat is dated today)
+  await expect(pa.getByRole("button", { name: /^Day first/ })).toHaveCount(0); // the sample chats are read day first
   await expect(pa.getByRole("button", { name: "Extract the details" })).toBeEnabled();
   // a judge's edit (removing a file) stays in their own case
   await pa.getByRole("button", { name: "Remove in-receipt.png" }).click();

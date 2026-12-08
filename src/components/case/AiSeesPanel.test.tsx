@@ -24,7 +24,8 @@ function layOut(el: HTMLElement) {
   Object.defineProperty(el, "scrollTop", { configurable: true, get: () => top, set: (v: number) => void (top = v) });
 }
 
-const frame = () => new Promise((r) => setTimeout(r, 40));
+/** past the panel's own two-frame clear: three animation frames */
+const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))));
 
 describe("AiSeesPanel scroll sync (F5 M8)", () => {
   beforeEach(() => {
@@ -47,6 +48,12 @@ describe("AiSeesPanel scroll sync (F5 M8)", () => {
     phone.scrollTop = 600;
     fireEvent.scroll(phone);
     expect(ai.scrollTop).toBe(600);
+    await frame();
+
+    // the stuck path: the mirrored pane's own next scroll must be mirrored back, so the flag set for it has cleared
+    ai.scrollTop = 120;
+    fireEvent.scroll(ai);
+    expect(phone.scrollTop).toBe(120);
   });
 
   it("the mirrored pane's own echo is not mirrored back", async () => {

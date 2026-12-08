@@ -5,7 +5,7 @@ import { fmt, t } from "@/i18n";
 import { caseMetaOf, currentPack, shortVerifyUrl, verifyUrlOf, type CaseData, type PackRecord } from "@/lib/case/data";
 import { formatWhen, humanSize } from "@/lib/case/format";
 import { buildManifest, ManifestError, type Manifest } from "@/lib/pack/manifest";
-import { buildSealedZip, sealedOriginals, sealedZipName } from "@/lib/pack/sealedFiles";
+import { buildSealedZip, SealedFilesError, sealedOriginals, sealedZipName } from "@/lib/pack/sealedFiles";
 import { indiaPlaybook } from "@/lib/playbooks/in";
 import { indonesiaPlaybook } from "@/lib/playbooks/id";
 import { renderPlaybook } from "@/lib/playbooks/render";
@@ -197,7 +197,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
   );
 }
 
-function Certificate({ c, data, pack, justSealed = false }: { c: LocalCase; data: CaseData; pack: PackRecord; justSealed?: boolean }) {
+export function Certificate({ c, data, pack, justSealed = false }: { c: LocalCase; data: CaseData; pack: PackRecord; justSealed?: boolean }) {
   const [authority, setAuthority] = useState<string | null>(null);
   const [pdf, setPdf] = useState<{ state: "idle" | "building" | "error" } | { state: "ready"; url: string }>({ state: "idle" });
   const heading = useRef<HTMLHeadingElement>(null);
@@ -208,7 +208,7 @@ function Certificate({ c, data, pack, justSealed = false }: { c: LocalCase; data
   const earlier = data.packs.filter((p) => p.version < pack.version).reverse();
   // the originals as sealed, when this device still holds every one of them (a demo case, or the phone that sealed it)
   const originals = sealedOriginals(pack, data.files);
-  const [zip, setZip] = useState<"idle" | "building" | "error">("idle");
+  const [zip, setZip] = useState<"idle" | "building" | "error" | "changed">("idle");
 
   useEffect(() => {
     if (justSealed) heading.current?.focus();
@@ -264,8 +264,9 @@ function Certificate({ c, data, pack, justSealed = false }: { c: LocalCase; data
       save(u, sealedZipName(pack.version));
       setTimeout(() => URL.revokeObjectURL(u), 60_000);
       setZip("idle");
-    } catch {
-      setZip("error");
+    } catch (e) {
+      // a stored file that no longer hashes to its seal can't be fixed by trying again
+      setZip(e instanceof SealedFilesError ? "changed" : "error");
     }
   }
 
@@ -363,9 +364,9 @@ function Certificate({ c, data, pack, justSealed = false }: { c: LocalCase; data
               {k.errors.pdf}
             </p>
           )}
-          {zip === "error" && (
+          {(zip === "error" || zip === "changed") && (
             <p role="alert" className="text-small font-medium text-mismatch">
-              {k.errors.files}
+              {zip === "changed" ? k.errors.filesChanged : k.errors.files}
             </p>
           )}
           <div className="flex flex-col gap-3 rounded-control border border-line bg-subtle/60 p-3">

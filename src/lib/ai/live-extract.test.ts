@@ -2,7 +2,8 @@
 //   LIVE_GEMINI=1 npx vitest run src/lib/ai/live-extract.test.ts
 // Reads GEMINI_API_KEY and GEMINI_MODELS from .env.local (or the environment). Prints only which model
 // answered, each attempt's outcome and how long it took: never the key, the chat or the model's output.
-// LIVE_GEMINI_EACH=1 also calls every model on its own once (4 more calls per fixture).
+// LIVE_GEMINI_EACH=1 also calls every model on its own once (4 more calls per fixture). On the free tier (20 requests
+// a day per model) that spends a fifth of a model's day on one run: leave it off on a recording day.
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -11,6 +12,7 @@ import { geminiProviders, parseModelList } from "./gemini";
 import { ExtractionResult } from "./schema";
 import { tokenizedFixture } from "./__fixtures__/fixtureChat";
 import { loadEnv } from "@/server/env";
+import { parseDotEnv } from "@/lib/testing/dotenv";
 
 const LIVE = process.env.LIVE_GEMINI === "1";
 
@@ -18,10 +20,9 @@ function localEnv(): Record<string, string | undefined> {
   const out: Record<string, string | undefined> = { ...process.env };
   const file = resolve(process.cwd(), ".env.local");
   if (!existsSync(file)) return out;
-  for (const line of readFileSync(file, "utf8").split(/\r?\n/)) {
-    const m = /^(GEMINI_API_KEY|GEMINI_MODELS)=(.*)$/.exec(line.trim());
-    if (m && !out[m[1]]) out[m[1]] = m[2];
-  }
+  // quotes and a leading `export` are stripped, so a quoted key is not sent with its quotes (it would read as http_400)
+  const fromFile = parseDotEnv(readFileSync(file, "utf8"));
+  for (const k of ["GEMINI_API_KEY", "GEMINI_MODELS"] as const) if (!out[k] && fromFile[k]) out[k] = fromFile[k];
   return out;
 }
 

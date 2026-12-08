@@ -14,7 +14,7 @@ describe("verify link", () => {
 
   it("else the origin the user opened the app on, even when Vercel names another production domain", () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
-    vi.stubEnv("NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL", "hourseal-mu.vercel.app");
+    vi.stubEnv("NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL", "example.vercel.app");
     expect(siteOrigin()).toBe(window.location.origin); // jsdom: local development stays local
   });
 

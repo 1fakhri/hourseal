@@ -47,18 +47,17 @@ test.describe("landing clock on a phone (F5 M10, M11)", () => {
 
 test.describe("landing still", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
-  test("the hero still matches the product: receipt value, checker reason, user confirmation, fixture values", async ({ page }) => {
+  test("the hero still matches the product: the mismatch beat in the Check screen's own words, the demo's values", async ({ page }) => {
     await page.goto("/");
     const still = page.getByRole("img", { name: /Example of the check screen/ });
     await expect(still).toBeVisible();
-    await expect(still.getByText("Your receipt says ₹49,999. In the chat, you were asked for ₹50,000.")).toBeVisible(); // the Check screen's own words
-    await expect(still.getByText("₹49,999.00")).toHaveCount(2); // the receipt crop and the field value
-    await expect(still.getByText("₹50,000", { exact: true })).toBeVisible(); // the chat, as the other source
-    await expect(still.getByText("Confirmed by you")).toBeVisible();
+    await expect(still.getByText("Your receipt says ₹49,999. In the chat, you said you sent ₹50,000.")).toBeVisible(); // the Check screen's own words
+    await expect(still.getByText("One thing doesn't match")).toBeVisible();
+    await expect(still.getByText("INR 49,999.00")).toBeVisible(); // the receipt row the real crop rings
+    await expect(still.getByText("Use ₹49,999 (receipt)")).toBeVisible();
+    await expect(still.getByText("Use ₹50,000 (chat)")).toBeVisible();
+    await expect(still.getByText("These match your receipt")).toBeVisible();
     await expect(still.getByText("Matches the screenshot")).toHaveCount(0);
-    await expect(still.getByText("Rohan Verma")).toBeVisible();
-    await expect(still.getByText("418297365012")).toHaveCount(2);
-    await expect(still.getByText("[UPI-1]")).toBeVisible();
   });
 });
 
