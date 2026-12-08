@@ -48,7 +48,7 @@ import {
 } from "@/lib/case/evidence";
 import { applyReview, emptyReviewState } from "@/lib/review/model";
 import { saveFields } from "@/lib/review/store";
-import { DEMO_VICTIM } from "@/lib/demo/start";
+import { DEMO_DATE_ORDER, DEMO_VICTIM } from "@/lib/demo/start";
 import { fetchDemoFiles } from "@/lib/demo/files";
 import {
   addFile,
@@ -159,7 +159,7 @@ function Loaded({
       await update({ ...caseRef.current, status: "evidence" }).catch(() => {});
   };
 
-  async function add(file: File, addedAt: string) {
+  async function add(file: File, addedAt: string, dateOrder?: ChatSlot["dateOrder"]) {
     const kind = classify(file);
     if (!kind) return fail(fmt(e.errors.notSupported, { name: file.name }));
     if (kind === "receipt") {
@@ -200,7 +200,7 @@ function Loaded({
       if (kind === "chat_export") {
         let slot: ChatSlot;
         try {
-          slot = await readChat(file, lf.id, c.tz);
+          slot = await readChat(file, lf.id, c.tz, dateOrder);
         } catch (x) {
           await deleteFile(lf.id).catch(() => {});
           mutate((d) => ({
@@ -268,7 +268,8 @@ function Loaded({
     }
   }
 
-  async function addAll(list: FileList | File[]) {
+  /** `dateOrder` only for the sample files, which know how their dates are written; a person's own chat is asked. */
+  async function addAll(list: FileList | File[], dateOrder?: ChatSlot["dateOrder"]) {
     setApiError(null);
     setNotice("");
     // chats first, so receipts are read with the chat already known
@@ -281,7 +282,7 @@ function Loaded({
     );
     const base = clock.wall();
     await Promise.all(
-      files.map((f, i) => add(f, new Date(base + i).toISOString())),
+      files.map((f, i) => add(f, new Date(base + i).toISOString(), dateOrder)),
     );
   }
 
@@ -353,7 +354,7 @@ function Loaded({
     if (!c.isDemo || autoLoaded.current || ref.current.files.length > 0) return;
     if (new URLSearchParams(window.location.search).get("demo") !== "1") return;
     autoLoaded.current = true;
-    fetchDemoFiles(c.country, c.openedAt).then(addAll, () => {
+    fetchDemoFiles(c.country, c.openedAt).then((f) => addAll(f, DEMO_DATE_ORDER), () => {
       autoLoaded.current = false; // a retry (reload, remount) may try again
       fail(t.step.saveError);
     });
@@ -747,7 +748,7 @@ function DropZone({
   compact,
   demo,
 }: {
-  onFiles: (f: FileList | File[]) => Promise<void>;
+  onFiles: (f: FileList | File[], dateOrder?: ChatSlot["dateOrder"]) => Promise<void>;
   compact: boolean;
   demo: { country: "in" | "id"; openedAt: string } | null;
 }) {
@@ -772,7 +773,7 @@ function DropZone({
     if (!demo) return;
     setLoadingDemo(true);
     try {
-      await onFiles(await fetchDemoFiles(demo.country, demo.openedAt));
+      await onFiles(await fetchDemoFiles(demo.country, demo.openedAt), DEMO_DATE_ORDER);
     } finally {
       setLoadingDemo(false);
     }

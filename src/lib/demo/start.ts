@@ -18,6 +18,9 @@ export class DemoStartError extends Error {
 }
 
 export const DEMO_VICTIM = { in: "Meera Iyer", id: "Dewi Lestari" } as const;
+/** Both sample chats are written day first (India and Indonesia). Passed when they are read, so the sample case
+ * never asks "Which way are the dates written?" on days 1 to 12; a chat the person adds is still asked. */
+export const DEMO_DATE_ORDER = "dmy" as const;
 export const DEMO_FILES = {
   in: ["in-chat.zip", "in-receipt.png"],
   id: ["id-chat.zip", "id-receipt-1.png", "id-receipt-2.png"],

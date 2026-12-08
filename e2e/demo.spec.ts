@@ -41,6 +41,25 @@ test("two visitors get different case ids", async ({ browser }) => {
   await b.close();
 });
 
+test("on days 1 to 12 the sample case never asks which way the dates are written; a real upload still does", async ({ page }) => {
+  test.setTimeout(120_000);
+  // a fixed clock on the 3rd: the staged chat is dated "today", so 03/12 could be either order
+  await page.clock.setFixedTime(new Date("2026-12-03T15:30:00+05:30"));
+  const id = await startDemo(page, "India");
+  await demoFilesReady(page, 2);
+  const chat = (await slot(page, id, "chat")) as { dateOrder: string; ambiguous: boolean; orderChosen: boolean; messages: Array<{ at: string }> };
+  expect(chat.messages[0].at.startsWith("2026-12-03")).toBe(true); // the chat really is dated on an ambiguous day
+  expect(chat).toMatchObject({ dateOrder: "dmy", ambiguous: false });
+  await expect(page.getByRole("heading", { name: "Which way are the dates written?" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Extract the details" })).toBeEnabled();
+  // a chat the person adds themselves keeps the question, in a sample case too
+  await page.getByRole("button", { name: "Remove in-chat.zip" }).click();
+  const own = ["05/11/2026, 21:38 - Asha Rao: Sir, is this the bank?", "05/11/2026, 21:40 - Vikram Das: Yes madam, send ₹2,000 to verify"].join("\n");
+  await page.getByLabel("Choose your chat export and screenshots").setInputFiles({ name: "WhatsApp Chat with Vikram Das.txt", mimeType: "text/plain", buffer: Buffer.from(own) });
+  await expect(page.getByRole("heading", { name: "Which way are the dates written?" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Extract the details" })).toBeDisabled();
+});
+
 test("demo runs the real extraction", async ({ page }) => {
   test.setTimeout(300_000);
   const id = await startDemo(page, "India");
