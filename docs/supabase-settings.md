@@ -26,6 +26,7 @@ Privacy note: Supabase's auth audit log records the IP of each anonymous sign-in
 - `public.packs`: `authenticated` has `SELECT` (owner-only RLS); writes only by the server.
 - `public.public_packs` view: no client privileges. Anonymous verify calls `get_public_pack(slug)`.
 - `private.rate_limits`: server-only (direct Postgres connection through `SUPABASE_DB_URL`).
+- `public.purge_stale_anonymous_users(days, limit)`: executable by `service_role` only (the daily purge cron). Deletes anonymous users older than 7 days who own no case, in one statement (`not exists`, rows locked `for update skip locked`). `cases.owner` now references `auth.users` (`not valid`: new rows only), so a case insert racing the purge fails instead of leaving a case with no owner. Migration `0008`; checked by `scripts/check-purge.mjs` (rolled back).
 - Default privileges for new objects created by `postgres` in `public` no longer grant to `anon` or `authenticated`.
 
 ## Environment

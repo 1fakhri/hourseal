@@ -1,4 +1,6 @@
 // Applies supabase/migrations/*.sql to SUPABASE_DB_URL (read from .env.local). Never prints the URL.
+// `node scripts/apply-migration.mjs 0008` applies only the files whose name starts with the given prefixes (re-running
+// every file would briefly undo later revocations, e.g. 0001's insert policy before 0005 drops it again).
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,7 +24,14 @@ if (!url) {
 }
 
 const dir = resolve(root, "supabase/migrations");
-const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+const only = process.argv.slice(2);
+const files = readdirSync(dir)
+  .filter((f) => f.endsWith(".sql") && (!only.length || only.some((p) => f.startsWith(p))))
+  .sort();
+if (!files.length) {
+  console.error("no migration matches", only.join(" "));
+  process.exit(1);
+}
 
 async function run(connectionString) {
   const client = new pg.Client({ connectionString, ssl: { ca: readFileSync(resolve(root, "supabase/prod-ca-2021.crt"), "utf8"), rejectUnauthorized: true } });

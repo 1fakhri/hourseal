@@ -34,20 +34,10 @@ export const purgeDemoStore: PurgeStore = {
     const cases = await c.from("cases").delete().in("id", ids);
     if (cases.error) throw new Error("cases delete failed");
   },
-  async anonymousOwnersWithoutCases(owners) {
-    const c = client();
-    const out: string[] = [];
-    for (const o of owners) {
-      const { count, error } = await c.from("cases").select("id", { count: "exact", head: true }).eq("owner", o);
-      if (error) throw new Error("count failed");
-      if (count) continue;
-      const { data } = await c.auth.admin.getUserById(o);
-      if (data.user?.is_anonymous) out.push(o);
-    }
-    return out;
-  },
-  async deleteUser(id) {
-    const { error } = await client().auth.admin.deleteUser(id);
-    if (error) throw new Error("user delete failed");
+  async purgeStaleAnonymousUsers(olderThanDays, limit) {
+    // migration 0008: service role only; decides and deletes in one statement
+    const { data, error } = await client().rpc("purge_stale_anonymous_users", { p_older_than_days: olderThanDays, p_limit: limit });
+    if (error || typeof data !== "number") throw new Error("user purge failed");
+    return data;
   },
 };
