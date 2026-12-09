@@ -20,6 +20,7 @@ import { DataError, Notice, Skeleton, StepEmpty, StepHeader, useCaseData } from 
 import { Button } from "@/ui/Button";
 import { ButtonAnchor, ButtonLink } from "@/ui/ButtonLink";
 import { Panel } from "@/ui/Panel";
+import { packChanges } from "@/lib/pack/changes";
 
 const k = t.pack;
 
@@ -209,6 +210,10 @@ export function Certificate({ c, data, pack, justSealed = false }: { c: LocalCas
   const url = verifyUrlOf(pack.slug);
   const files = pack.fileIds.map((id) => data.files.find((f) => f.id === id)).filter((f) => !!f);
   const earlier = data.packs.filter((p) => p.version < pack.version).reverse();
+  const prev = data.packs.find((p) => p.version === pack.version - 1);
+  const changes = prev ? packChanges(prev.manifest, pack.manifest) : null;
+  const addedList = changes ? [...(changes.report ? [k.addsReport] : []), ...changes.files] : [];
+  const added = addedList.length ? fmt(k.adds, { v: pack.version, list: addedList.join(", ") }) : null;
   // the originals as sealed, when this device still holds every one of them (a demo case, or the phone that sealed it)
   const originals = sealedOriginals(pack, data.files);
   const [zip, setZip] = useState<"idle" | "building" | "error" | "changed">("idle");
@@ -296,6 +301,8 @@ export function Certificate({ c, data, pack, justSealed = false }: { c: LocalCas
             </p>
             <p className="text-small text-ink-secondary">{fmt(k.zoneTime, { zone })}</p>
             {pack.manifest.prevPackId && <p className="text-small text-ink-secondary">{fmt(k.replaces, { v: pack.version - 1 })}</p>}
+            {/* what this version adds over the one it replaces (UI gate 2, m10) */}
+            {added && <p data-testid="pack-adds" className="text-small font-medium text-ink">{added}</p>}
           </div>
         </div>
 
@@ -449,7 +456,11 @@ export function Certificate({ c, data, pack, justSealed = false }: { c: LocalCas
           <ul className="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface text-small">
             {earlier.map((p) => (
               <li key={p.packId} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-                <span className="text-ink">{fmt(k.earlierRow, { v: p.version, time: formatUtc(p.tsaTime) })}</span>
+                {/* local time first, UTC after it (UI gate 2, m10) */}
+                <span className="flex flex-col">
+                  <span className="text-ink">{fmt(k.earlierRow, { v: p.version, time: formatWhen(p.tsaTime, c.tz) })}</span>
+                  <span className="text-caption text-ink-secondary">{formatUtc(p.tsaTime)}</span>
+                </span>
                 <a href={verifyUrlOf(p.slug)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center gap-1.5 font-medium text-accent-ink">
                   {k.openVerify}
                   <ArrowSquareOut size={16} aria-hidden="true" />

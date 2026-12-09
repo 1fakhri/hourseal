@@ -201,7 +201,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
             summary={
               <div className="flex flex-col gap-1">
                 {beats.mismatches.map((m) => (
-                  <DoneLine key={m.key}>
+                  <DoneLine plain key={m.key}>
                     <Resolved m={m} ctx={ctx} />
                   </DoneLine>
                 ))}
@@ -229,7 +229,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
             state={stateOf("numbers")}
             onOpen={() => setManual("numbers")}
             keepSummary={!open}
-            summary={<DoneLine>{nNumbers === 1 ? r.numbers.summaryOne : fmt(r.numbers.summary, { n: nNumbers })}</DoneLine>}
+            summary={<DoneLine plain>{nNumbers === 1 ? r.numbers.summaryOne : fmt(r.numbers.summary, { n: nNumbers })}</DoneLine>}
           >
             <NumbersBody
               rows={beats.numbers}
@@ -258,7 +258,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
             state={stateOf("suspects")}
             onOpen={() => setManual("suspects")}
             keepSummary={!open}
-            summary={<DoneLine>{no ? fmt(r.suspects.summary, { yes, no }) : fmt(r.suspects.summaryAll, { yes })}</DoneLine>}
+            summary={<DoneLine plain>{no ? fmt(r.suspects.summary, { yes, no }) : fmt(r.suspects.summaryAll, { yes })}</DoneLine>}
           >
             <SuspectsBody rows={beats.suspects} ctx={ctx} onChoose={(row, choice) => act(chooseSuspect(state, row, choice))} onConfirmRest={() => act(confirmSuggested(state, beats))}
               onChooseMany={(rows, choice) => act(rows.reduce((s, row) => chooseSuspect(s, row, choice), state))}

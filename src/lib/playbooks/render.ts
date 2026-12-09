@@ -53,6 +53,7 @@ const NEED: Record<string, string> = {
   "meta.timeline": "the chronology",
   "meta.today": "the date",
   "payments.total": "the total amount",
+  "payments.subject": "the total amount",
   "payments.cheated": "the amount",
   "payments.list": "the payments",
 };
@@ -320,6 +321,17 @@ function token(name: string, star: boolean, fmt: string | undefined, ctx: Ctx, a
   if (name === "scam.type" && fmt === "id") {
     const code = ctx.by.get("scam.type")?.[0]?.code;
     return SCAM_ID[code ?? "other"] ?? SCAM_ID.other;
+  }
+  if (name === "meta.branch") {
+    // "The Branch Manager, Kotak Mahindra Bank" (UI gate 2, m7): the user's own bank when it is known
+    const bank = ctx.by.get("victim.bank")?.[0]?.value.trim();
+    return bank ? `The Branch Manager, ${bank}` : "The Branch Manager";
+  }
+  if (name === "payments.subject") {
+    // one payment is "an unauthorised transaction of ₹49,999", several "unauthorised transactions totalling …" (m7)
+    const total = totalText(ctx);
+    if (!total) return null;
+    return ctx.pays.length === 1 ? `an unauthorised transaction of ${total}` : `unauthorised transactions totalling ${total}`;
   }
   if (name === "payments.count") return ctx.pays.length ? String(ctx.pays.length) : null;
   if (name === "payments.total") return totalText(ctx);

@@ -18,6 +18,7 @@ import { GoldenHourClock } from "@/components/case/GoldenHourClock";
 import { useNow } from "@/components/case/hooks";
 import { useCaseData } from "@/components/case/step";
 import { IascPanel } from "@/components/case/IascCard";
+import { fmtNodes } from "@/components/review/Beats";
 import { Button } from "@/ui/Button";
 import { ButtonAnchor, ButtonLink } from "@/ui/ButtonLink";
 import { Panel } from "@/ui/Panel";
@@ -32,7 +33,7 @@ function Home({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const needsCall = c.country === "in" && !c.calledAt;
   const d = useCaseData(c.id);
   // what's at stake once the details are extracted ("₹49,999 sent by UPI")
-  const title = d.state === "ready" ? caseTitle(d.data.fields, c.country) : null;
+  const title = d.state === "ready" ? caseTitle(d.data.fields, c.country, d.data.receipts) : null;
   return (
     <>
       <div className="flex flex-col gap-1">
@@ -101,7 +102,8 @@ function CallPanel({ c, update }: { c: LocalCase; update: CaseUpdate }) {
       >
         <CheckCircle size={24} aria-hidden="true" className="mt-0.5 shrink-0 text-ok" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <p className="font-medium text-ink">{fmt(h.call1930.called, { time: formatCaseTime(c.calledAt, c.tz) })}</p>
+          {/* the time never breaks inside ("12:26 AM"; UI gate 2, m2) */}
+          <p className="font-medium text-ink">{fmtNodes(h.call1930.called, { time: <span className="num">{formatCaseTime(c.calledAt, c.tz)}</span> })}</p>
           <p className="text-small text-ink-secondary">{h.call1930.calledNext[c.status]}</p>
           {saveError && (
             <p role="alert" className="text-small font-medium text-mismatch">

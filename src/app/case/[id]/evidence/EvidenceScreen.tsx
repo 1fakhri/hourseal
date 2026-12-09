@@ -870,11 +870,10 @@ function FileRow({
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <MiddleName name={f.name} className="font-medium text-ink" />
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-caption text-ink-secondary">
+        <span className="meta-clip block text-caption text-ink-secondary">
+        <span className="meta-line gap-y-0.5">
           <span>{e.files.kind[f.kind]}</span>
-          <span aria-hidden="true">·</span>
           <span>{humanSize(f.size)}</span>
-          <span aria-hidden="true">·</span>
           {/* 48 px tall, overlapping the plain text above and below so the line keeps its height */}
           <button
             type="button"
@@ -889,6 +888,7 @@ function FileRow({
             <span className="sr-only"> {fmt(e.files.fingerprintFor, { name: f.name })}</span>
             {print ? <CaretUp size={14} aria-hidden="true" /> : <CaretDown size={14} aria-hidden="true" />}
           </button>
+        </span>
         </span>
         <span id={printId} hidden={!print} className="flex flex-col gap-1 pt-1">
           {print && (

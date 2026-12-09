@@ -750,6 +750,8 @@ export const en = {
     sealed: "Sealed",
     version: "Version {v}",
     replaces: "Replaces version {v}",
+    adds: "Version {v} adds: {list}.",
+    addsReport: "your edited report",
     zoneTime: "{zone} time, signed by an independent timestamp authority",
     utc: "Same moment in UTC",
     authority: "Timestamp authority",

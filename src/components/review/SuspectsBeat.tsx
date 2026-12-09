@@ -270,10 +270,12 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
           {/* phones: what it is above the value; wider: beside it, one line less per row. A long value (a UPI ID)
               gets its line to itself, the two icons beside what it is (as in the numbers) */}
           <div className="flex items-center justify-between gap-2 md:hidden">
-            <span className="flex flex-wrap items-center gap-x-2 text-small text-ink-secondary">
-              {labelFor(row, ctx)}
-              <span aria-hidden="true">·</span>
-              <span>{seenText(f, ctx)}</span>
+            {/* the separator drops at a wrap (UI gate 2, m2) */}
+            <span className="meta-clip block min-w-0 text-small text-ink-secondary">
+              <span className="meta-line">
+                <span>{labelFor(row, ctx)}</span>
+                <span>{seenText(f, ctx)}</span>
+              </span>
             </span>
             {long && <span className="-mr-3 flex shrink-0">{actions}</span>}
           </div>

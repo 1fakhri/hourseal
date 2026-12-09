@@ -10,8 +10,8 @@ import { cn } from "@/ui/cn";
 
 const d = t.demo;
 const TILES = [
-  { country: "in", mark: "IN", title: d.inTitle, desc: d.inDesc },
-  { country: "id", mark: "ID", title: d.idTitle, desc: d.idDesc },
+  { country: "in", title: d.inTitle, desc: d.inDesc },
+  { country: "id", title: d.idTitle, desc: d.idDesc },
 ] as const;
 
 export function DemoChooser() {
@@ -54,9 +54,7 @@ export function DemoChooser() {
                 busy === tile.country && "border-accent-ink bg-accent-wash",
               )}
             >
-              <span aria-hidden="true" className="mono rounded-full border border-line px-2 py-0.5 text-caption font-semibold text-ink-secondary">
-                {tile.mark}
-              </span>
+              {/* no "IN"/"ID" code badge: the title names the country (UI gate 2, m23; "ID" reads as identity) */}
               <span className="flex flex-col gap-1.5">
                 <span className="text-[19px] font-semibold leading-[28px] text-ink">{tile.title}</span>
                 <span className="text-small text-ink-secondary">{tile.desc}</span>

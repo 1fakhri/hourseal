@@ -10,6 +10,7 @@ import type { ReceiptSlot } from "@/lib/case/data";
 import type { ReviewField } from "@/lib/review/buildFields";
 import { deleteCase, getJson, listCases, type LocalCase } from "@/lib/store/db";
 import { useNow } from "@/components/case/hooks";
+import { fmtNodes } from "@/components/review/Beats";
 import { Button } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
 import { Panel } from "@/ui/Panel";
@@ -205,8 +206,13 @@ function CaseCard({ c, now, onDelete }: { c: LocalCase; now: number; onDelete: (
             {label}
           </h2>
           {summary?.line && (
+            // the amount in Geist with tabular figures, the masked UPI ID or account in mono (UI gate 2, m18)
             <p data-testid="case-summary" className="font-medium text-ink [overflow-wrap:anywhere]">
-              {summary.line}
+              {summary.amount && summary.payee
+                ? fmtNodes(t.cases.summary.both, { amount: <span className="num">{summary.amount}</span>, payee: <span className="mono">{summary.payee}</span> })
+                : summary.payee
+                  ? fmtNodes(t.cases.summary.payee, { payee: <span className="mono">{summary.payee}</span> })
+                  : <span className="num">{summary.line}</span>}
             </p>
           )}
           <p className="text-small text-ink-secondary">{fmt(m.opened, { time: opened })}</p>

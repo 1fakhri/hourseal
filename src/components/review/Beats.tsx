@@ -129,10 +129,11 @@ export function BeatShell({
 }
 
 /** A summary line in one colour: what the user decided. */
-export function DoneLine({ children }: { children: ReactNode }) {
+/** `plain`: a done beat's summary, beside the beat's own check, takes no second one (UI gate 2, m14). */
+export function DoneLine({ children, plain = false }: { children: ReactNode; plain?: boolean }) {
   return (
     <p className="flex items-start gap-2 text-small font-medium text-ok">
-      <CheckCircle size={20} aria-hidden="true" className="mt-px shrink-0" />
+      {!plain && <CheckCircle size={20} aria-hidden="true" className="mt-px shrink-0" />}
       <span>{children}</span>
     </p>
   );

@@ -38,6 +38,16 @@ const inFields = (): ReviewField[] => [
 ];
 
 describe("India playbook", () => {
+  it("the bank letter names the bank, and one payment is singular (UI gate 2, m7)", () => {
+    const one = renderPlaybook(indiaPlaybook, inFields(), inMeta).letters.find((l) => l.id === "bank-letter")!.text;
+    expect(one).toContain("To,\nThe Branch Manager, HDFC Bank\n");
+    expect(one).toContain("Subject: Complaint about an unauthorised transaction of ₹50,000.");
+    const two = [...inFields(), fld("payment.amount", "30000"), fld("payment.time", "2026-11-20T21:50:00+05:30")];
+    expect(renderPlaybook(indiaPlaybook, two, inMeta).letters.find((l) => l.id === "bank-letter")!.text).toContain("unauthorised transactions totalling ₹80,000");
+    const noBank = inFields().filter((f) => f.key !== "victim.bank");
+    expect(renderPlaybook(indiaPlaybook, noBank, inMeta).letters.find((l) => l.id === "bank-letter")!.text).toContain("To,\nThe Branch Manager\n");
+  });
+
   it("fills every call-card line from a fixture case", () => {
     const r = renderPlaybook(indiaPlaybook, inFields(), inMeta);
     expect(r.callCard?.number).toBe("1930");

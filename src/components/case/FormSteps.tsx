@@ -169,7 +169,8 @@ function FieldLine({ f }: { f: RenderedField }) {
         )}
         {!f.missing && <CopyButton value={f.value} label={fmt(p.copyLabel, { label: f.label })} className={cn(stack && "self-start")} />}
       </div>
-      {f.help && <p className="text-small text-ink-secondary">{f.help}</p>}
+      {/* how to find a value: only while there is none to copy (UI gate 2, m8) */}
+      {f.help && (f.missing || !f.value.trim()) && <p className="text-small text-ink-secondary">{f.help}</p>}
       {f.note && (
         <p className="flex items-start gap-2 text-small text-check">
           <Info size={16} aria-hidden="true" className="mt-[3px] shrink-0" />
