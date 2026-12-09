@@ -118,3 +118,30 @@ export async function smallTargets(page: Page): Promise<string[]> {
     return out;
   });
 }
+
+/** Text in a list row that paints under one of that row's own actions (a value running under its icons). */
+export async function textUnderActions(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    const visible = (el: Element) => (el as HTMLElement).checkVisibility?.() !== false && !el.closest("[hidden],[aria-hidden=true],.sr-only");
+    for (const li of document.querySelectorAll("main li")) {
+      const actions = [...li.querySelectorAll("button, a[href], [role=button]")].filter(visible).map((a) => a.getBoundingClientRect());
+      if (!actions.length) continue;
+      const walk = document.createTreeWalker(li, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const el = n.parentElement!;
+        if (!n.textContent!.trim() || !visible(el) || el.closest("button, a[href], [role=button]")) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        for (const t of range.getClientRects()) {
+          const hit = actions.find((a) => Math.min(t.right, a.right) - Math.max(t.left, a.left) > 2 && Math.min(t.bottom, a.bottom) - Math.max(t.top, a.top) > 2);
+          if (hit) {
+            out.push(`"${n.textContent!.trim().slice(0, 30)}" under an action`);
+            break;
+          }
+        }
+      }
+    }
+    return out;
+  });
+}

@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { contrastFailures, smallTargets } from "./helpers/contrast";
+import { contrastFailures, smallTargets, textUnderActions } from "./helpers/contrast";
 import { hasSupabaseEnv, ownSession } from "./helpers/cases";
 import { cleanupCoreCases, confirmAll, demoFilesReady, extract, seal, startDemo } from "./helpers/coreLoop";
 
@@ -15,7 +15,7 @@ ownSession();
 const OUT = resolve(__dirname, "../../pitch/screenshots/dev");
 // shared with the f4 spec run under SHOTS_PREFIX=p2: one sweep file for every P2 frame
 const SWEEP = resolve(OUT, "p2-sweep.json");
-const sweep: Record<string, { contrast: string[]; targets: string[] }> = existsSync(SWEEP) ? JSON.parse(readFileSync(SWEEP, "utf8")) : {};
+const sweep: Record<string, { contrast: string[]; targets: string[]; under?: string[] }> = existsSync(SWEEP) ? JSON.parse(readFileSync(SWEEP, "utf8")) : {};
 test.beforeAll(() => mkdirSync(OUT, { recursive: true }));
 test.afterAll(cleanupCoreCases);
 test.use({ timezoneId: "Asia/Kolkata" });
@@ -39,7 +39,7 @@ async function shot(page: Page, name: string, el?: Locator) {
         await page.evaluate(() => window.scrollTo(0, 0));
         await page.screenshot({ path, fullPage: true });
       }
-      sweep[`${scheme === "dark" ? "dark-" : ""}${name}-${w}`] = { contrast: await contrastFailures(page), targets: await smallTargets(page) };
+      sweep[`${scheme === "dark" ? "dark-" : ""}${name}-${w}`] = { contrast: await contrastFailures(page), targets: await smallTargets(page), under: await textUnderActions(page) };
     }
   }
   await page.emulateMedia({ colorScheme: "light" });

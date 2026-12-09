@@ -7,7 +7,7 @@
 import { mkdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { contrastFailures, smallTargets } from "./helpers/contrast";
+import { contrastFailures, smallTargets, textUnderActions } from "./helpers/contrast";
 import { hasSupabaseEnv, ownSession } from "./helpers/cases";
 import { answerCheck, cleanupCoreCases, demoFilesReady, extract, startDemo } from "./helpers/coreLoop";
 
@@ -26,7 +26,7 @@ test.use({ timezoneId: "Asia/Kolkata" });
 const heights: Record<string, number> = existsSync(HEIGHTS) ? JSON.parse(readFileSync(HEIGHTS, "utf8")) : {};
 // with a prefix, each frame is also swept: contrast (AA) and 48 px targets
 const SWEEP = resolve(OUT, `${PREFIX}-sweep.json`);
-const sweep: Record<string, { contrast: string[]; targets: string[] }> = BOTH && existsSync(SWEEP) ? JSON.parse(readFileSync(SWEEP, "utf8")) : {};
+const sweep: Record<string, { contrast: string[]; targets: string[]; under?: string[] }> = BOTH && existsSync(SWEEP) ? JSON.parse(readFileSync(SWEEP, "utf8")) : {};
 async function shot(page: Page, name: string) {
   for (const scheme of BOTH && !name.startsWith("dark-") ? (["light", "dark"] as const) : ([null] as const)) {
     if (scheme) await page.emulateMedia({ colorScheme: scheme });
@@ -42,7 +42,7 @@ async function shot(page: Page, name: string) {
       await page.addStyleTag({ content: "[data-sticky-bar],header.sticky,.sticky{position:static!important}" });
       heights[`${tag}-${w}`] = await page.evaluate(() => document.documentElement.scrollHeight);
       await page.screenshot({ path: `${OUT}/${PREFIX}-${tag}-${w}.png`, fullPage: true });
-      if (BOTH) sweep[`${tag}-${w}`] = { contrast: await contrastFailures(page), targets: await smallTargets(page) };
+      if (BOTH) sweep[`${tag}-${w}`] = { contrast: await contrastFailures(page), targets: await smallTargets(page), under: await textUnderActions(page) };
     }
   }
   if (BOTH) await page.emulateMedia({ colorScheme: "light" });

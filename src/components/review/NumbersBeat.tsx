@@ -73,7 +73,8 @@ export function NumbersBody({
     const on = sel?.field.id === f.id;
     const shown = displayValue(f, ctx.country, ctx.tz);
     // a long value (a UPI ID) never breaks: on phones it takes its own line under the label and the actions
-    const long = shown.length > 20;
+    // (more than 16 mono characters: what fits beside two 48 px icons in a 390 px phone's row)
+    const long = shown.length > 16;
     return (
       <li
         key={f.id}
