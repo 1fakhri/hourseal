@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowClockwise, ArrowSquareOut, CheckCircle, DownloadSimple, FileArchive, FileText, Plus, SealCheck, ShareNetwork, XCircle } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
-import { caseMetaOf, currentPack, shortVerifyUrl, verifyUrlOf, type CaseData, type PackRecord } from "@/lib/case/data";
+import { caseMetaOf, currentPack, fieldsChangedSince, shortVerifyUrl, verifyUrlOf, type CaseData, type PackRecord } from "@/lib/case/data";
 import { formatWhen, humanSize } from "@/lib/case/format";
 import { buildManifest, ManifestError, type Manifest } from "@/lib/pack/manifest";
 import { buildSealedZip, SealedFilesError, sealedOriginals, sealedZipName } from "@/lib/pack/sealedFiles";
@@ -116,7 +116,10 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
     caseRef.current = c;
   }, [c]);
   const pack = currentPack(data);
-  const canSeal = (c.status === "report" || c.status === "sealed") && !!data.fields && !pack;
+  // "Seal version N" from the report: the details changed after the current seal, so seal them as the next version
+  const [askedNext] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("next") === "1");
+  const outdated = !!pack && askedNext && fieldsChangedSince(pack, data.fields);
+  const canSeal = (c.status === "report" || c.status === "sealed") && !!data.fields && (!pack || outdated);
 
   const run = useCallback(async () => {
     setError(null);
@@ -149,7 +152,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
     return <StepEmpty icon={<FileText size={24} aria-hidden="true" />} title={k.empty.title} body={k.empty.body} href={`/case/${c.id}/report`} cta={k.empty.cta} />;
   }
 
-  if (pack && step === null) return <Certificate c={c} data={data} pack={pack} />;
+  if (pack && step === null && !outdated) return <Certificate c={c} data={data} pack={pack} />;
   if (pack && step !== null && step >= 3) return <Certificate c={c} data={data} pack={pack} justSealed />;
 
   const last = data.packs.at(-1);

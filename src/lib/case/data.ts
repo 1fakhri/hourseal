@@ -115,6 +115,18 @@ export function currentPack(d: Pick<CaseData, "files" | "packs">): PackRecord | 
   return [...last.fileIds].sort().join(",") === now ? last : undefined;
 }
 
+/** What a seal prints from the details: each detail's value (and its machine code), by id. Confirm marks don't count. */
+const printed = (fields: ReviewField[]) =>
+  fields
+    .map((f) => `${f.id}\u0000${f.value}\u0000${f.code ?? ""}`)
+    .sort()
+    .join("\u0001");
+
+/** The details changed after this pack was sealed (the story was edited, a number fixed, a suspect taken out). */
+export function fieldsChangedSince(pack: Pick<PackRecord, "fields">, fields: ReviewField[] | undefined): boolean {
+  return !!fields && printed(pack.fields) !== printed(fields);
+}
+
 export function caseMetaOf(c: LocalCase, extraction: ExtractionSlot | undefined, map: TokenMap, chat?: ChatSlot): CaseMeta {
   const first = chat?.messages.find((m) => !m.system)?.at;
   return {

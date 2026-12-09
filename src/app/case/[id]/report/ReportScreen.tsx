@@ -4,8 +4,8 @@ import { useRouter } from "next/navigation";
 import * as Tabs from "@radix-ui/react-tabs";
 import { ArrowRight, ArrowSquareOut, DownloadSimple, Image as ImageIcon, ListChecks, SealCheck, WarningOctagon } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
-import { caseMetaOf, currentPack, orderedReceipts, verifyUrlOf, type CaseData, type PackRecord } from "@/lib/case/data";
-import { formatAmount, formatLeft, formatRelative, humanSize } from "@/lib/case/format";
+import { caseMetaOf, currentPack, fieldsChangedSince, orderedReceipts, verifyUrlOf, type CaseData, type PackRecord } from "@/lib/case/data";
+import { formatAmount, formatDayTime, formatLeft, formatRelative, humanSize } from "@/lib/case/format";
 import { paidAtFromReceipt } from "@/lib/case/paidAt";
 import { compressImage, TOO_LARGE_MESSAGE } from "@/lib/images/compress";
 import { indiaPlaybook } from "@/lib/playbooks/in";
@@ -19,7 +19,6 @@ import type { ScamType } from "@/lib/ai/schema";
 import { parseInput } from "@/components/review/FieldEdit";
 import { StoryCard } from "@/components/review/StoryCard";
 import { useReviewInputs, useReviewState } from "@/components/review/useReview";
-import { formatClock, formatWhen } from "@/lib/case/format";
 import type { LocalCase, LocalFile } from "@/lib/store/db";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { CallCard } from "@/components/case/CallCard";
@@ -61,16 +60,19 @@ export function fillSeal(text: string, pack: PackRecord | undefined, tz: string)
   return fillSealText(text, pack ? { verifyUrl: verifyUrlOf(pack.slug), tsaTime: pack.tsaTime, tsa: pack.tsa } : undefined, tz);
 }
 
+/** The user typed the value they chose ("Neither is right"): it is theirs, not the receipt's or the chat's. */
+const typedChoice = (f: ReviewField, edited: ReadonlySet<string>) => edited.has(f.id) && f.chose === (f.source.kind === "receipt" ? "receipt" : "chat");
+
 /** "You used 49,999 from your receipt. The chat said 50,000." for each mismatch the user settled on the Check step. */
-function choiceLines(fields: ReviewField[], c: LocalCase): string[] {
-  const show = (f: ReviewField, v: string) =>
-    f.key === "payment.amount" ? formatAmount(v, c.country) : f.key === "payment.time" ? `${formatClock(v, c.tz)} (${formatWhen(v, c.tz).split(",")[0]})` : v;
+function choiceLines(fields: ReviewField[], c: LocalCase, edited: ReadonlySet<string>): string[] {
+  const show = (f: ReviewField, v: string) => (f.key === "payment.amount" ? formatAmount(v, c.country) : f.key === "payment.time" ? formatDayTime(v, c.tz) : v);
   return fields
     .filter((f) => f.chose && f.sides && f.key.startsWith("payment."))
     .map((f) => {
       const use = f.chose!;
       const other = use === "receipt" ? "chat" : "receipt";
-      return fmt(use === "receipt" ? p.choiceReceipt : p.choiceChat, { used: show(f, f.sides![use].value), other: show(f, f.sides![other].value) });
+      const tpl = typedChoice(f, edited) ? p.choiceTyped : use === "receipt" ? p.choiceReceipt : p.choiceChat;
+      return fmt(tpl, { used: show(f, f.sides![use].value), other: show(f, f.sides![other].value) });
     });
 }
 
@@ -99,13 +101,19 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   const meta = useMemo(() => caseMetaOf(c, data.extraction, data.map, data.chat), [c, data.extraction, data.map, data.chat]);
   const rendered = useMemo(() => renderPlaybook(c.country === "in" ? indiaPlaybook : indonesiaPlaybook, fields, meta), [c.country, fields, meta]);
   const story = storyGate(c.country === "in" ? indiaPlaybook : indonesiaPlaybook, fields);
-  const choices = choiceLines(fields, c);
+  const edited = useMemo(() => (inputs ? applyReview(inputs, review.state).edited : new Set<string>()), [inputs, review.state]);
+  const choices = choiceLines(fields, c, edited);
   const pack = currentPack(data);
   const sealedCurrent = c.status === "sealed" && !!pack;
+  // the story or a detail changed after sealing: offer the next version (the sealed one stays valid)
+  const changed = sealedCurrent && fieldsChangedSince(pack!, fields);
   // the story and the timeline come from the chat: when the user kept the receipt's differing amount, say so next to them
   const differing = fields.find((f) => f.key === "payment.amount" && f.chose === "receipt" && f.sides);
   const amountNote = differing
-    ? fmt(p.story.amountNote, { chat: formatAmount(differing.sides!.chat.value, c.country), used: formatAmount(differing.sides!.receipt.value, c.country) })
+    ? fmt(typedChoice(differing, edited) ? p.story.amountNoteTyped : p.story.amountNote, {
+        chat: formatAmount(differing.sides!.chat.value, c.country),
+        used: formatAmount(differing.sides!.receipt.value, c.country),
+      })
     : null;
 
   // "Paid at" follows the confirmed receipt time when the user did not give one (not sure, or left the default "now")
@@ -147,9 +155,9 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
       )}
 
       {c.country === "in" ? (
-        <IndiaForms rendered={rendered} amountNote={amountNote} />
+        <IndiaForms rendered={rendered} />
       ) : (
-        <IascForms rendered={rendered} fields={fields} data={data} amountNote={amountNote} />
+        <IascForms rendered={rendered} fields={fields} data={data} />
       )}
 
       {rendered.deadlines.length > 0 && <Deadlines rendered={rendered} tz={c.tz} />}
@@ -160,7 +168,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           id={l.id}
           title={l.title}
           text={fillSeal(l.text, pack, c.tz)}
-          note={(pack ? p.letter.sealed : p.letter.afterSeal) + (amountNote ? ` ${amountNote}` : "")}
+          note={pack ? p.letter.sealed : p.letter.afterSeal}
           needs={pack ? l.needs : [...l.needs, p.letter.needsSeal]}
           lang={l.lang}
           file={l.id}
@@ -171,10 +179,22 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
       <section aria-labelledby="seal-title" className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-5 md:p-6">
         <h2 id="seal-title" className="flex items-center gap-2">
           <SealCheck size={24} aria-hidden="true" className="text-accent-ink" />
-          {sealedCurrent ? t.caseHome.next.sealed.heading : p.primary}
+          {changed ? p.changed.title : sealedCurrent ? t.caseHome.next.sealed.heading : p.primary}
         </h2>
-        <p className="text-small text-ink-secondary">{sealedCurrent ? t.caseHome.next.sealed.body : p.primaryNote}</p>
-        {sealedCurrent ? (
+        <p className="text-small text-ink-secondary">
+          {changed ? fmt(p.changed.body, { v: pack!.version, next: pack!.version + 1 }) : sealedCurrent ? t.caseHome.next.sealed.body : p.primaryNote}
+        </p>
+        {changed ? (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <ButtonLink href={`/case/${c.id}/pack?next=1`} size="lg" className="w-full sm:w-auto">
+              {fmt(p.changed.cta, { next: pack!.version + 1 })}
+              <ArrowRight size={20} aria-hidden="true" />
+            </ButtonLink>
+            <ButtonLink href={`/case/${c.id}/pack`} variant="ghost" className="w-full sm:w-auto">
+              {t.caseHome.next.sealed.cta}
+            </ButtonLink>
+          </div>
+        ) : sealedCurrent ? (
           <ButtonLink href={`/case/${c.id}/pack`} size="lg" className="w-full sm:w-auto sm:self-start">
             {t.caseHome.next.sealed.cta}
             <ArrowRight size={20} aria-hidden="true" />
@@ -211,7 +231,9 @@ function External({ href, children }: { href: string; children: string }) {
   );
 }
 
-function IndiaForms({ rendered, amountNote }: { rendered: RenderedPlaybook; amountNote: string | null }) {
+// The amount choice is said once at the top (the notice) and once next to the story it touches: not again in
+// every form and letter (F4 M10).
+function IndiaForms({ rendered }: { rendered: RenderedPlaybook }) {
   return (
     <>
       {rendered.forms.map((form) => (
@@ -220,7 +242,7 @@ function IndiaForms({ rendered, amountNote }: { rendered: RenderedPlaybook; amou
             <h2 id={`${form.id}-title`}>{form.title}</h2>
             <External href="https://cybercrime.gov.in">{p.portalOpen}</External>
           </div>
-          <FormSteps form={form} extra={(title) => (title === "What happened" && amountNote ? <Notice tone="check">{amountNote}</Notice> : null)} />
+          <FormSteps form={form} />
         </section>
       ))}
     </>
@@ -238,7 +260,7 @@ function proofsFor(i: number, fields: ReviewField[], files: LocalFile[], order: 
   return chosen.map((id) => files.find((f) => f.id === id)).filter((f): f is LocalFile => !!f);
 }
 
-function IascForms({ rendered, fields, data, amountNote }: { rendered: RenderedPlaybook; fields: ReviewField[]; data: CaseData; amountNote: string | null }) {
+function IascForms({ rendered, fields, data }: { rendered: RenderedPlaybook; fields: ReviewField[]; data: CaseData }) {
   const accounts = fields.filter((f) => f.key === "suspect.account");
   const banks = fields.filter((f) => f.key === "suspect.bank");
   const order = orderedReceipts(data).map((r) => r.fileId);
@@ -250,8 +272,6 @@ function IascForms({ rendered, fields, data, amountNote }: { rendered: RenderedP
       extra={(title) =>
         title.startsWith("Step 4") ? (
           <Proofs files={proofsFor(i, fields, data.files, order)} limit={rendered.uploadLimitBytes} limitText={limit} />
-        ) : title.startsWith("Step 5") && amountNote ? (
-          <Notice tone="check">{amountNote}</Notice>
         ) : null
       }
     />
