@@ -72,7 +72,7 @@ export const en = {
     idDesc: "A fake bank agent, two transfers to two accounts, so two IASC forms.",
     go: "Start this case",
     starting: "Opening your case…",
-    note: "Sample files and staged conversations, not real people. Everything runs for real: the AI sees labels instead of numbers and names, the timestamp is real.",
+    note: "Sample files and staged conversations, not real people. Everything runs for real: the AI sees labels instead of numbers and most names, the timestamp is real.",
     slow: "Still loading. On a slow connection this can take a moment.",
     noscript: "The demo needs JavaScript, because your files stay in your browser and never leave it. Turn it on and reload this page.",
     errors: {
@@ -287,11 +287,11 @@ export const en = {
       title: "What HourSeal does with your data",
       lines: [
         "Your chat and screenshots stay on this phone. We never upload them.",
-        "Account and card numbers, UPI IDs, phone numbers, email addresses, ID numbers, codes and names are swapped for labels like [UPI-1] before anything is sent to the AI. The wording of the messages, amounts and dates are sent as they are.",
+        "Account and card numbers, UPI IDs, phone numbers, email addresses, ID numbers, codes and most names are swapped for labels like [UPI-1] before anything is sent to the AI. The wording of the messages, amounts and dates are sent as they are.",
         "When you seal your evidence, only fingerprints of your files are stored, so anyone can check them later.",
       ],
       more: "Read the full privacy note",
-      short: "Your files stay on this phone. Numbers and most names are hidden before the AI step.",
+      short: "Your files stay on this phone. Numbers and most names are hidden from the AI.",
       shortMore: "Show what we do with your data",
       note: [
         "On this phone: your chat, your screenshots, the text we read from them and the details you confirm. They are stored in this browser and removed when you delete the case.",
