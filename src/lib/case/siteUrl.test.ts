@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // F3 blocker 1: the verify link on the pack is built from the deployed origin, never localhost in production.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { shortVerifyUrl, siteOrigin, verifyUrlOf } from "./data";
+import { SITE_URL, shortVerifyUrl, siteOrigin, verifyUrlOf } from "./data";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -12,10 +12,12 @@ describe("verify link", () => {
     expect(verifyUrlOf("HN_S_v-ERRL3SMLtSn7TPA")).toBe("https://hourseal.vercel.app/verify/HN_S_v-ERRL3SMLtSn7TPA");
   });
 
-  it("else the origin the user opened the app on, even when Vercel names another production domain", () => {
+  it("else the production domain: never the origin the app was opened on (UI gate 2, B1)", () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
     vi.stubEnv("NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL", "example.vercel.app");
-    expect(siteOrigin()).toBe(window.location.origin); // jsdom: local development stays local
+    expect(window.location.origin).not.toBe(SITE_URL); // jsdom runs on localhost
+    expect(siteOrigin()).toBe(SITE_URL);
+    expect(verifyUrlOf("abc")).toBe(`${SITE_URL}/verify/abc`);
   });
 
   it("is shown shortened: host, path and the start of the code", () => {

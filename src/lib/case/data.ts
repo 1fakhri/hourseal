@@ -153,16 +153,14 @@ export function caseMetaOf(c: LocalCase, extraction: ExtractionSlot | undefined,
 }
 
 /**
- * The public origin verify links are built from: NEXT_PUBLIC_SITE_URL when set; else the origin the user opened the
- * app on (the deployed domain, e.g. hourseal.vercel.app; local development stays local); else, off the
- * browser, the Vercel production domain. A deployed build never links to localhost.
+ * The public origin verify links are built from (UI gate 2, B1): one canonical site URL, NEXT_PUBLIC_SITE_URL, default
+ * the production domain. Never the origin the app was opened on, so a local or preview build prints the real
+ * domain too and a sealed pack never shows localhost.
  */
+export const SITE_URL = "https://hourseal.vercel.app";
 export function siteOrigin(): string {
   const site = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, "");
-  if (site) return site;
-  if (typeof window !== "undefined") return window.location.origin;
-  const prod = process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL?.trim();
-  return prod ? `https://${prod}` : "https://hourseal.vercel.app";
+  return site || SITE_URL;
 }
 
 export const verifyUrlOf = (slug: string) => `${siteOrigin()}/verify/${slug}`;
