@@ -17,6 +17,12 @@ if (!url) {
   }
 }
 const u = new URL(url);
+// this script runs the purge (rolled back) against whatever the URL names: only ever the personal project
+const REF = "ydwglyobuxigswdculbw";
+if (u.hostname !== `db.${REF}.supabase.co` && decodeURIComponent(u.username) !== `postgres.${REF}`) {
+  console.error(`refusing: SUPABASE_DB_URL is not project ${REF}`);
+  process.exit(1);
+}
 u.port = "5432"; // session mode
 const client = new pg.Client({ connectionString: u.toString(), ssl: { ca: readFileSync(resolve(root, "supabase/prod-ca-2021.crt"), "utf8"), rejectUnauthorized: true } });
 await client.connect();
