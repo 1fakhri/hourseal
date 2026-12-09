@@ -6,7 +6,7 @@ import { useState } from "react";
 import { BookOpenText, PencilSimple } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { REMOVED_NOTE } from "@/lib/ai/sanitize";
-import type { ReviewField } from "@/lib/review/buildFields";
+import { SCAM_TYPE_REASON, type ReviewField } from "@/lib/review/buildFields";
 import { Notice } from "@/components/case/step";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
@@ -70,7 +70,17 @@ export function StoryCard({
       ) : (
         <>
           <p className="text-small text-ink-secondary">{writeStory ? s.leadRules : s.lead}</p>
-          {type && <TextBlock f={type} title={s.type} help={s.typeHelp} editValue={type.code ?? "other"} onEdit={onEdit} />}
+          {type && (
+            <TextBlock
+              f={type}
+              title={s.type}
+              help={s.typeHelp}
+              editValue={type.code ?? "other"}
+              onEdit={onEdit}
+              // the AI and the rules disagreed (gate 2, H-1): said plainly until the user reads or changes it
+              reason={!type.confirmed && type.reason === SCAM_TYPE_REASON ? s.typeCheck : undefined}
+            />
+          )}
           {story &&
             (writeStory || writing ? (
               <div className="flex flex-col gap-2 border-t border-line pt-4">
@@ -110,7 +120,7 @@ export function StoryCard({
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             {needs && (!writeStory || timelinePending) && (
               <Button variant="secondary" size="lg" className="w-full border-accent-ink/40 sm:w-auto" onClick={onRead}>
-                {writeStory || story?.confirmed ? s.readChronology : s.read}
+                {pending.every((f) => f.key === "scam.type") ? s.read : writeStory || story?.confirmed ? s.readChronology : s.read}
               </Button>
             )}
             {/* the story is never required: the letters can go without it */}
@@ -140,10 +150,13 @@ function TextBlock({
   onEdit,
   long = false,
   lines = false,
+  reason,
 }: {
   f: ReviewField;
   title: string;
   help: string;
+  /** a question to answer before it goes in the report (shown in the check colour) */
+  reason?: string;
   editValue?: string;
   onEdit: (f: ReviewField, raw: string) => string | null;
   long?: boolean;
@@ -193,6 +206,7 @@ function TextBlock({
       ) : (
         <p className={cn("whitespace-pre-line text-ink", long ? "text-small" : "font-medium", cut && !open && "line-clamp-4")}>{f.value || s.empty}</p>
       )}
+      {reason && !editing && <p className="text-small font-medium text-check">{reason}</p>}
       {cut && !editing && (
         <Button variant="ghost" className="-ml-3 self-start px-3" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           {open ? s.showLess : s.showAll}

@@ -30,6 +30,8 @@ const KEYS = new Set<string>([
 ] satisfies FieldKey[]);
 // AI-written free text: it reaches a letter or a form only as the user confirmed or edited it.
 const AI_TEXT = new Set<string>(["scam.narrative", "scam.timeline"] satisfies FieldKey[]);
+// what is used only once read: the AI texts, and a scam type the AI and the rules disagree on (unconfirmed only then)
+const READ = new Set<string>([...AI_TEXT, "scam.type"]);
 const TOKEN = /(?<!\{)\{([A-Za-z][A-Za-z.]*)(\*)?(?:\|([a-z]+))?\}(?!\})/g;
 const PAY_SCOPED_LINE = /\{(?:payment\.ref|suspect\.payee)/;
 
@@ -358,7 +360,7 @@ function renderFields(f: FormField, ctx: Ctx): RenderedField[] {
   // a field that is one value and has none is left empty: the screen says what to do, the form gets nothing
   const single = /^\{[^{}]+\}$/.test(tpl);
   const value = o.missing && single ? "" : o.text;
-  const reads = from === "scam.narrative" ? "scam.narrative" : from.includes("{meta.timeline") ? "scam.timeline" : null;
+  const reads = from === "scam.narrative" ? "scam.narrative" : from === "scam.type" ? "scam.type" : from.includes("{meta.timeline") ? "scam.timeline" : null;
   // the user left the story out: the field is empty, and the screen says so
   if (o.text.includes(LEFT_OUT)) return [{ label: f.label, value: "", missing: true, ...base, leftOut: true }];
   const unread = o.missing && !!reads && !!ctx.unread?.has(reads);
@@ -401,14 +403,16 @@ function renderCallCard(lines: Template[], ctx: Ctx): RenderedLine[] {
 }
 
 export function renderPlaybook(pb: Playbook, all: ReviewField[], meta: CaseMeta): RenderedPlaybook {
-  const fields = all.filter((f) => !AI_TEXT.has(f.key) || f.confirmed);
+  // never a value still waiting for the user's keep / remove (gate 2, H-1), nor AI wording (or a disputed scam type)
+  // the user has not read
+  const fields = all.filter((f) => !f.undecided && (READ.has(f.key) ? f.confirmed : true));
   const by = new Map<string, ReviewField[]>();
   for (const f of fields) by.set(f.key, [...(by.get(f.key) ?? []), f]);
   const pays = buildPays(by);
   const suspects = fields.filter((f) => f.key === "suspect.upi" || f.key === "suspect.account");
   const accounts = by.get("suspect.account") ?? [];
   const exact = pays.length > 0 && pays.every((p) => suspects.some((s) => s.payIdxs?.includes(p.idx)));
-  const unread = new Set(all.filter((f) => AI_TEXT.has(f.key) && !f.confirmed).map((f) => f.key));
+  const unread = new Set(all.filter((f) => READ.has(f.key) && !f.confirmed).map((f) => f.key));
   const ctx: Ctx = { by, meta, pays, suspects, accounts, exact, unread };
 
   const callCard = pb.callCard ? { number: pb.callCard.number, lines: renderCallCard(pb.callCard.lines, ctx) } : undefined;

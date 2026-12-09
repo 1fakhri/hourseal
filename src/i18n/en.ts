@@ -494,6 +494,12 @@ export const en = {
       fix: "Fix this",
       fixLabel: "Fix this: {label}",
       afterFix: "Saved. Confirm the numbers again when they look right.",
+      // a victim-reported payment the AI left out (the rules found it): the victim keeps or removes it
+      leftOut: "The AI left this payment out. Is it one of yours?",
+      keep: "Yes, it's mine",
+      remove: "Not my payment",
+      choiceLabel: "Is the payment of {value} yours?",
+      removedNote: "Won't go in your report.",
     },
     suspects: {
       title: "Who did you pay?",
@@ -554,6 +560,7 @@ export const en = {
       suspects: "Answer for {n} more of the scammer's details.",
       suspectsOne: "Answer for 1 more of the scammer's details.",
       other: "Something above still needs your answer. Look for a highlighted row.",
+      leftOut: "Say whether the payment the AI left out is yours.",
     },
     pane: {
       title: "Source",
@@ -652,6 +659,8 @@ export const en = {
       storyHelp: "In your own words, as you'd tell the police.",
       chronologyHelp: "One line per moment: the time, then what happened.",
       typeHelp: "Pick the closest one.",
+      // the AI and the rules picked different types
+      typeCheck: "Two checks disagreed on this. Is it the right type?",
       done: "You've read your story and chronology. They're in your report.",
       doneLeftOut: "You left the story out for now. The chronology is in your report.",
       removed: "We took out text from the chat that looked like instructions to the AI.",

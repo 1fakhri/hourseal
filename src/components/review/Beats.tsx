@@ -178,6 +178,35 @@ export function DoneLine({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * A two-way answer as two 48 px toggles (aria-pressed), styled as the suspects' Scammer's | Not the scammer's: the
+ * selected side is the accent wash with an accent-ink ring.
+ */
+export function TwoWay<T extends string>({ label, value, options, onChoose }: { label: string; value: T | null; options: [T, string][]; onChoose: (v: T) => void }) {
+  return (
+    <div role="group" aria-label={label} className="flex w-full shrink-0 gap-1 rounded-control border border-line bg-subtle p-1 md:w-[310px]">
+      {options.map(([v, text]) => {
+        const on = value === v;
+        return (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onChoose(v)}
+            className={cn(
+              "inline-flex min-h-12 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] px-3 text-small font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.98]",
+              on ? "bg-accent-wash text-ink shadow-[inset_0_0_0_2px_var(--accent-ink)]" : "text-ink-secondary hover:bg-surface hover:text-ink",
+            )}
+          >
+            {on && <Check size={16} weight="bold" aria-hidden="true" />}
+            {text}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** A quiet action as an icon: a 48 px target, named for screen readers and shown as a tooltip. `text` shows from lg up. */
 export function IconAction({ label, onClick, children, text, textClass = "hidden lg:inline" }: { label: string; onClick: () => void; children: ReactNode; text?: string; textClass?: string }) {
   return (

@@ -13,6 +13,7 @@ import {
   applyEdit,
   buildBeats,
   chooseMismatch,
+  choosePayment,
   chooseSuspect,
   clearMismatch,
   confirmNumbers,
@@ -242,6 +243,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
               ctx={ctx}
               selected={selected}
               onSelect={setSelected}
+              onPay={(row, choice) => act(choosePayment(state, row, choice))}
               onConfirm={() => act(confirmNumbers(state, beats))}
               onUndo={() => {
                 setManual("numbers");

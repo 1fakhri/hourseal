@@ -17,6 +17,7 @@ import { KNOWN_BANKS, parseAmounts, type Bbox, type ReceiptFields } from "@/lib/
 import { detect, digitsOf } from "@/lib/privacy/detect";
 import { detokenize, type TokenMap } from "@/lib/privacy/tokenize";
 import { chronologyText } from "@/lib/playbooks/render";
+import { t } from "@/i18n";
 
 // The brief's union plus the keys the playbooks need: suspect.name and receipt.dropped.
 export type FieldKey =
@@ -57,6 +58,9 @@ export type ReviewField = {
   sides?: { receipt: Side; chat: Side };
   /** the side the user chose for a mismatch; `value` is that side's value */
   chose?: "receipt" | "chat";
+  /** still waiting for the user's keep / remove (a payment the AI left out, a suspect someone was unsure of): never in
+   *  a letter or a form until decided (applyReview sets it, renderPlaybook leaves it out) */
+  undecided?: true;
 };
 export type Side = { value: string; source: ReviewSource };
 
@@ -92,6 +96,10 @@ export const AI_TEXT = new Set<FieldKey>(["scam.narrative", "scam.timeline"]);
 /** The OCR read the currency sign as a lookalike glyph (¥ for ₹): the screens say it in their own words. */
 export const LOOKALIKE_REASON = "We weren't sure we read the ₹ sign correctly. Check the screenshot.";
 export const CASE_LIKE_REASON = "This may be a case number, not a bank account. Is it the scammer's?";
+/** A victim-reported payment the AI left out (the rules found it, extract.ts): the user keeps or removes it. */
+export const LEFT_OUT_REASON = t.review.numbers.leftOut;
+/** The AI's scam type differs from the rules' guess: read (confirmed) or changed at the report, like the story. */
+export const SCAM_TYPE_REASON = t.report.story.typeCheck;
 export const READ_REASON = "Read this before it goes in your report. Change anything that isn't right.";
 
 /**
@@ -277,9 +285,11 @@ export function buildReviewFields(
     // amount
     const ra = rec ? r!.amount : null;
     if (ra || p) {
-      const check: CheckResult = ra
+      let check: CheckResult = ra
         ? note(withOcr(p ? crossCheckAmount(ra.value, chatAmountsOf(p), opts.country) : { status: "ok" }, ra))
         : { status: "needs-check", reason: "Only the chat states this amount; no receipt backs it." };
+      // a payment the AI left out, with no receipt to show it: asked about first (a receipt-backed one is shown anyway)
+      if (p?.needsReview && !ra) check = worse({ status: "needs-check", reason: LEFT_OUT_REASON }, check);
       const sides = ra && p && check.other ? { receipt: { value: ra.value, source: recSrc(ra) }, chat: { value: check.other, source: amountSrc(p, check.other) } } : undefined;
       add("payment.amount", ra?.value ?? p!.amount, ra ? recSrc(ra) : src, check, { payIdx: idx, ...(sides ? { sides } : {}) });
     }
@@ -410,11 +420,15 @@ export function buildReviewFields(
     "scam.type",
     SCAM_LABELS[x.scamType],
     textSrc,
-    x.scamType === "other"
-      ? { status: "needs-check", reason: "The AI could not pick a specific scam type. Choose the closest one." }
-      : { status: "ok" },
+    x.scamTypeReview
+      ? { status: "needs-check", reason: SCAM_TYPE_REASON }
+      : x.scamType === "other"
+        ? { status: "needs-check", reason: "The AI could not pick a specific scam type. Choose the closest one." }
+        : { status: "ok" },
     { code: x.scamType },
   );
+  // the AI's word alone (security review gate 2, H-1): unconfirmed until the user reads or changes it at the report
+  if (x.scamTypeReview) out[out.length - 1].confirmed = false;
   const story = sanitizeDisplayed(x.narrative, map, x.provider === "rules" ? "quote" : "ai");
   const toRead = (removed: boolean): CheckResult => ({ status: "needs-check", reason: READ_REASON, ...(removed ? { notes: [REMOVED_NOTE] } : {}) });
   add("scam.narrative", story.text, textSrc, toRead(story.removed));

@@ -8,8 +8,8 @@
 // Pure: state in, state out; nothing here touches storage.
 import { fmt, t } from "@/i18n";
 import type { Playbook } from "@/lib/playbooks/types";
-import { AI_TEXT, CASE_LIKE_REASON, type FieldKey, type ReviewField, type Side } from "./buildFields";
-import { applyReview, removalKey, sameTarget, stableKey, type Override, type ReviewInputs, type ReviewState, type ReviewView } from "./model";
+import { CASE_LIKE_REASON, type FieldKey, type ReviewField, type Side } from "./buildFields";
+import { applyReview, READ_AT_REPORT, removalKey, sameTarget, stableKey, type Override, type ReviewInputs, type ReviewState, type ReviewView } from "./model";
 
 export type Use = "receipt" | "chat";
 export type MismatchItem = {
@@ -32,7 +32,10 @@ export type NumberRow = {
   flagged: boolean;
   /** the AI was unavailable: the rules read this from the receipt */
   filled: boolean;
+  /** a payment the AI left out (its amount row): the user says it is theirs or not; a removed one stays listed */
+  pay?: { key: string; choice: PayChoice | null };
 };
+export type PayChoice = "keep" | "remove";
 export type SuspectChoice = "scammer" | "not";
 export type SuspectRow = {
   field: ReviewField;
@@ -59,8 +62,8 @@ export type Beats = {
   done: Record<BeatId, boolean>;
   steps: Array<{ id: BeatId; done: boolean }>;
   ready: boolean;
-  /** the first beat still open and how many answers it needs */
-  gate: { kind: BeatId | null; n: number };
+  /** the first beat still open and how many answers it needs (`leftOut`: of them, payments the AI left out) */
+  gate: { kind: BeatId | null; n: number; leftOut?: number };
   view: ReviewView;
 };
 
@@ -98,6 +101,7 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
     .map((f) => {
       const key = keyOf(f);
       const edited = view.edited.has(f.id);
+      const payKey = view.payKeys.get(f.id);
       return {
         field: f,
         key,
@@ -105,8 +109,15 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
         edited,
         flagged: f.status !== "ok",
         filled: rules && f.source.kind === "receipt",
+        ...(payKey ? { pay: { key: payKey, choice: state.kept.includes(payKey) ? ("keep" as const) : null } } : {}),
       };
     });
+  // a payment the user said is not theirs: its amount row stays listed (as removed) so they can change their mind
+  for (const [id, payKey] of full.payKeys) {
+    const f = full.fields.find((y) => y.id === id);
+    if (!f || !state.removed.includes(payKey)) continue;
+    numbers.push({ field: f, key: stableKey(f, full), confirmed: false, edited: false, flagged: false, filled: false, pay: { key: payKey, choice: "remove" } });
+  }
 
   // suspects, the removed ones too (listed as "Not the scammer's" so the user can change their mind), and each
   // one's question as first asked
@@ -136,10 +147,11 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
       };
     });
 
-  const filled = numbers.filter((r) => r.field.value.trim());
+  const filled = numbers.filter((r) => r.field.value.trim() && r.pay?.choice !== "remove");
+  const leftOut = numbers.filter((r) => r.pay && r.pay.choice === null).length;
   const done: Record<BeatId, boolean> = {
     mismatch: mismatches.every((m) => m.chosen),
-    numbers: filled.every((r) => r.confirmed),
+    numbers: filled.every((r) => r.confirmed) && leftOut === 0,
     suspects: suspects.every((r) => r.choice !== null),
   };
   const steps = (["mismatch", "numbers", "suspects"] as const)
@@ -150,13 +162,14 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
     open === "mismatch"
       ? mismatches.filter((m) => !m.chosen).length
       : open === "numbers"
-        ? filled.filter((r) => !r.confirmed).length
+        ? filled.filter((r) => !r.confirmed).length + leftOut
         : open === "suspects"
           ? suspects.filter((r) => r.choice === null).length
           : 0;
-  // the field-level gate agrees: every number confirmed (or chosen) and no unsure suspect left; only the texts wait
+  // the field-level gate agrees: every number confirmed (or chosen), no unsure suspect and no left-out payment
+  // undecided; only what is read at the report waits
   const fieldsDone =
-    view.fields.every((f) => !view.needsConfirm.has(f.id) || f.confirmed || AI_TEXT.has(f.key)) && view.needsReview.size === 0;
+    view.fields.every((f) => !view.needsConfirm.has(f.id) || f.confirmed || READ_AT_REPORT.has(f.key)) && view.needsReview.size === 0;
   return {
     rules,
     mismatches,
@@ -167,7 +180,7 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
     done,
     steps,
     ready: !open && fieldsDone,
-    gate: { kind: open, n },
+    gate: { kind: open, n, ...(open === "numbers" && leftOut ? { leftOut } : {}) },
     view,
   };
 }
@@ -178,7 +191,7 @@ export function waitReason(b: Pick<Beats, "ready" | "gate">): string {
   if (b.ready) return "";
   const { kind, n } = b.gate;
   if (kind === "mismatch") return n > 1 ? fmt(g.mismatchMany, { n }) : g.mismatch;
-  if (kind === "numbers") return g.numbers;
+  if (kind === "numbers") return b.gate.leftOut ? g.leftOut : g.numbers;
   if (kind === "suspects") return n === 1 ? g.suspectsOne : fmt(g.suspects, { n });
   return g.other;
 }
@@ -244,7 +257,14 @@ export function applyEdit(s: ReviewState, o: Override, key: string): ReviewState
 
 /** "Yes, these match my receipt": every number in the group is confirmed by the user. */
 export function confirmNumbers(s: ReviewState, b: Pick<Beats, "numbers">): ReviewState {
-  return { ...s, confirmed: add(s.confirmed, ...b.numbers.filter((r) => r.field.value.trim()).map((r) => r.key)) };
+  return { ...s, confirmed: add(s.confirmed, ...b.numbers.filter((r) => r.field.value.trim() && r.pay?.choice !== "remove").map((r) => r.key)) };
+}
+
+/** A payment the AI left out: "Yes, it's mine" (it then counts like any other) or "Not my payment" (out of the report). */
+export function choosePayment(s: ReviewState, r: Pick<NumberRow, "pay">, choice: PayChoice): ReviewState {
+  if (!r.pay) return s;
+  const k = r.pay.key;
+  return choice === "keep" ? { ...s, kept: add(s.kept, k), removed: drop(s.removed, k) } : { ...s, removed: add(s.removed, k), kept: drop(s.kept, k) };
 }
 
 export function undoNumbers(s: ReviewState, b: Pick<Beats, "numbers">): ReviewState {
@@ -268,7 +288,9 @@ export function confirmSuggested(s: ReviewState, b: Pick<Beats, "suspects">): Re
  * user's own words: reading the rules' quotes does not stand in for it, so only the chronology is marked read.
  */
 export function readStory(s: ReviewState, view: ReviewView, { rules }: { rules: boolean }): ReviewState {
-  const keys = view.fields.filter((f) => f.key === "scam.timeline" || (f.key === "scam.narrative" && !rules)).map((f) => stableKey(f, view));
+  const keys = view.fields
+    .filter((f) => f.key === "scam.timeline" || f.key === "scam.type" || (f.key === "scam.narrative" && !rules))
+    .map((f) => stableKey(f, view));
   return { ...s, confirmed: add(s.confirmed, ...keys) };
 }
 
@@ -283,13 +305,13 @@ export function leaveStoryOut(s: ReviewState, view: ReviewView): ReviewState {
   return applyEdit(s, o, stableKey(story, view));
 }
 
-const USES: Record<string, RegExp> = { "scam.narrative": /\{scam\.narrative\b/, "scam.timeline": /\{meta\.timeline\b/ };
+const USES: Record<string, RegExp> = { "scam.narrative": /\{scam\.narrative\b/, "scam.timeline": /\{meta\.timeline\b/, "scam.type": /\{scam\.type\b/ };
 /**
  * What the report still needs before the story goes out: the unread texts and the letters that carry them (their
  * copy and download wait). Sealing never waits on the story: the seal covers the files, not the prose.
  */
 export function storyGate(pb: Pick<Playbook, "letters">, fields: ReviewField[]): { pending: ReviewField[]; blockedLetters: Set<string> } {
-  const pending = fields.filter((f) => AI_TEXT.has(f.key) && !f.confirmed);
+  const pending = fields.filter((f) => READ_AT_REPORT.has(f.key) && !f.confirmed);
   const blockedLetters = new Set(pb.letters.filter((l) => pending.some((f) => USES[f.key]?.test(l.body))).map((l) => l.id));
   return { pending, blockedLetters };
 }

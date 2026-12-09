@@ -11,12 +11,17 @@ import { renderPlaybook } from "@/lib/playbooks/render";
 import { indiaPlaybook } from "@/lib/playbooks/in";
 import { indonesiaPlaybook } from "@/lib/playbooks/id";
 import { BLANK } from "@/lib/playbooks/render";
-import { CASE_LIKE_REASON } from "./buildFields";
+import { runExtraction } from "@/lib/ai/extract";
+import { SCAM_TYPES } from "@/lib/ai/schema";
+import { formatMoney } from "@/lib/checks/crossChecks";
+import { t } from "@/i18n";
+import { CASE_LIKE_REASON, LEFT_OUT_REASON, SCAM_TYPE_REASON } from "./buildFields";
 import { applyReview, emptyReviewState, normalizeReviewState, overrideFor, reportGate, stableKey, type ReviewInputs, type ReviewState } from "./model";
 import {
   applyEdit,
   buildBeats,
   chooseMismatch,
+  choosePayment,
   chooseSuspect,
   clearMismatch,
   confirmNumbers,
@@ -472,5 +477,148 @@ describe("old stores", () => {
     const keys = view.fields.filter((f) => f.key === "scam.narrative" || f.key === "scam.timeline").map((f) => stableKey(f, view));
     const old = normalizeReviewState({ overrides: [], confirmed: keys, removed: [], kept: [] });
     expect(storyGate(indiaPlaybook, applyReview(inputs, old).fields).pending).toEqual([]);
+  });
+});
+
+describe("H-1 (gate 2): what the AI left out or picked alone waits for the victim", () => {
+  const idMeta = meta("id", "Asia/Jakarta");
+  const totalOf = (fields: ReturnType<typeof applyReview>["fields"]) =>
+    renderPlaybook(indonesiaPlaybook, fields, idMeta).letters.map((l) => l.text).join("\n").match(/Total kerugian: ([^\n]*)\./)?.[1];
+  const money = (...xs: string[]) => formatMoney(String(xs.reduce((a, v) => a + Number(v), 0)), "id");
+
+  /** Indonesia with only the first receipt: the second transfer is chat-only; the model left it out, the rules brought it back. */
+  function leftOut(): ReviewInputs {
+    const i = indonesia();
+    const payments = i.x.payments.map((p, k) => (k === 1 ? { ...p, needsReview: true as const } : p));
+    return { ...i, x: { ...i.x, payments }, receipts: [i.receipts[0]] };
+  }
+
+  it("the left-out payment is a needs-check row with its reason; the Check gate and reportGate wait on it", () => {
+    const inputs = leftOut();
+    const s = finish(inputs);
+    const b = buildBeats(inputs, s);
+    const rows = b.numbers.filter((r) => r.pay);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].field).toMatchObject({ key: "payment.amount", value: inputs.x.payments[1].amount, status: "needs-check", reason: LEFT_OUT_REASON });
+    expect(rows[0].pay!.choice).toBeNull();
+    expect(b.done.numbers).toBe(false);
+    expect(b.ready).toBe(false);
+    expect(waitReason(b)).toBe(t.review.gate.leftOut);
+    expect(reportGate(b.view)).toMatchObject({ ready: false, undecided: 1 });
+  });
+
+  it("an unkept one is left out of the letter total; a kept one counts like any confirmed payment", () => {
+    const inputs = leftOut();
+    const [p1, p2] = inputs.x.payments;
+    let s = finish(inputs);
+    expect(totalOf(applyReview(inputs, s).fields)).toBe(money(p1.amount));
+    const row = buildBeats(inputs, s).numbers.find((r) => r.pay)!;
+    s = choosePayment(s, row, "keep");
+    const b = buildBeats(inputs, s);
+    expect(b.numbers.find((r) => r.pay)!.pay!.choice).toBe("keep");
+    expect(b.ready).toBe(true);
+    expect(reportGate(b.view)).toMatchObject({ undecided: 0 });
+    expect(totalOf(b.view.fields)).toBe(money(p1.amount, p2.amount));
+  });
+
+  it('"Not my payment" removes it from the report (listed so the user can change their mind)', () => {
+    const inputs = leftOut();
+    const [p1] = inputs.x.payments;
+    let s = finish(inputs);
+    s = choosePayment(s, buildBeats(inputs, s).numbers.find((r) => r.pay)!, "remove");
+    const b = buildBeats(inputs, s);
+    expect(b.ready).toBe(true);
+    expect(b.view.fields.filter((f) => f.key.startsWith("payment.") && f.payIdx === 1)).toEqual([]);
+    expect(b.numbers.filter((r) => r.pay).map((r) => r.pay!.choice)).toEqual(["remove"]);
+    expect(totalOf(b.view.fields)).toBe(money(p1.amount));
+    // and back
+    s = choosePayment(s, b.numbers.find((r) => r.pay)!, "keep");
+    expect(buildBeats(inputs, s).view.fields.some((f) => f.key === "payment.amount" && f.payIdx === 1)).toBe(true);
+  });
+
+  it("a receipt-backed payment is not asked about (the receipt shows it either way)", () => {
+    const i = indonesia();
+    const x = { ...i.x, payments: i.x.payments.map((p, k) => (k === 1 ? { ...p, needsReview: true as const } : p)) };
+    expect(buildBeats({ ...i, x }, emptyReviewState()).numbers.some((r) => r.pay)).toBe(false);
+  });
+
+  it("scam type: a disagreement starts as needs-check and waits to be read at the report; agreement is unchanged", () => {
+    const agree = india();
+    expect(applyReview(agree, finish(agree)).fields.find((f) => f.key === "scam.type")).toMatchObject({ status: "ok", confirmed: true });
+    const inputs = { ...agree, x: { ...agree.x, scamType: "investment" as const, scamTypeReview: true as const } };
+    let s = finish(inputs);
+    const view = applyReview(inputs, s);
+    expect(view.fields.find((f) => f.key === "scam.type")).toMatchObject({ status: "needs-check", reason: SCAM_TYPE_REASON, confirmed: false });
+    expect(buildBeats(inputs, s).ready).toBe(true); // the Check step does not wait: the type is read with the story
+    expect(reportGate(view).ready).toBe(false);
+    expect(storyGate(indiaPlaybook, view.fields).pending.map((f) => f.key)).toContain("scam.type");
+    s = readStory(s, view, { rules: false });
+    const after = applyReview(inputs, s);
+    expect(after.fields.find((f) => f.key === "scam.type")!.confirmed).toBe(true);
+    expect(reportGate(after).ready).toBe(true);
+    // choosing a type yourself settles it too
+    const typeField = view.fields.find((f) => f.key === "scam.type")!;
+    const edited = applyEdit(finish(inputs), overrideFor(typeField, "digital_arrest", view)!, stableKey(typeField, view));
+    expect(applyReview(inputs, edited).fields.find((f) => f.key === "scam.type")).toMatchObject({ status: "ok", confirmed: true, code: "digital_arrest" });
+  });
+
+  it("a NAME only the model found starts as needs-check, waits, and stays out of the letters until kept", () => {
+    const i = indonesia();
+    const decoy = [...i.map].find(([k, v]) => v.kind === "NAME" && !i.x.suspects.some((s) => s.token === k))![0];
+    const inputs = { ...i, x: { ...i.x, suspects: [...i.x.suspects, { token: decoy, kind: "NAME" as const, sourceIds: ["m3"], needsReview: true as const }] } };
+    let s = finish(inputs, emptyReviewState());
+    // finish answers every Check this row; undo the decoy's answer to see the open state
+    s = { ...s, kept: s.kept.filter((k) => k !== decoy) };
+    const view = applyReview(inputs, s);
+    const name = view.fields.find((f) => view.tokens.get(f.id) === decoy)!;
+    expect(name).toMatchObject({ key: "suspect.name", status: "needs-check", confirmed: false });
+    expect(reportGate(view).ready).toBe(false);
+    const raw = i.map.get(decoy)!.value;
+    expect(JSON.stringify(renderPlaybook(indonesiaPlaybook, view.fields, idMeta))).not.toContain(raw);
+    s = { ...s, kept: [...s.kept, decoy] };
+    expect(applyReview(inputs, s).fields.find((f) => f.id === name.id)!.confirmed).toBe(true);
+  });
+
+  it("end to end: extract output -> review fields -> reportGate (every flag has a consumer)", async () => {
+    const parsed = parseWhatsAppExport(chatFx("android-id.txt"), { tz: "Asia/Jakarta" });
+    const r1 = parseReceipt(ocr("bca-receipt.ocr.json"), "ID");
+    const map: TokenMap = new Map();
+    const req = buildAiRequest({ caseId: CASE, country: "id", messages: parsed.messages, senders: parsed.senders, receipts: [r1], map });
+    const rules = rulesExtract(req.body);
+    const decoy = [...map].find(([k, v]) => v.kind === "NAME" && !rules.suspects.some((s) => s.token === k))![0];
+    const other = SCAM_TYPES.find((x) => x !== rules.scamType && x !== "other")!;
+    // a model talked into dropping the second transfer, naming a decoy and picking another scam type
+    const reply = JSON.stringify({
+      scamType: other,
+      tactic: "Posed as bank staff.",
+      timeline: [],
+      payments: [rules.payments[0]],
+      suspects: [...rules.suspects.map((x) => ({ token: x.token, sourceIds: x.sourceIds })), { token: decoy, sourceIds: ["m3"] }],
+      narrative: "I was contacted on WhatsApp.",
+    });
+    const { result } = await runExtraction(req.body, [{ name: "gemini", model: "fake", generate: async () => reply }], { log: () => {} });
+    expect(result.payments.at(-1)).toMatchObject({ amount: rules.payments[1].amount, needsReview: true });
+    expect(result.scamTypeReview).toBe(true);
+    expect(result.suspects.find((x) => x.token === decoy)?.needsReview).toBe(true);
+
+    const inputs: ReviewInputs = { x: result, receipts: [{ fileId: "r1", fields: r1 }], map, opts: { tz: "Asia/Jakarta", country: "id", messages: parsed.messages } };
+    const view = applyReview(inputs, emptyReviewState());
+    const pay = view.fields.find((f) => f.key === "payment.amount" && f.payIdx === result.payments.length - 1)!;
+    expect(pay).toMatchObject({ status: "needs-check", reason: LEFT_OUT_REASON });
+    expect(view.needsReview.has(pay.id)).toBe(true);
+    expect(view.fields.find((f) => f.key === "scam.type")).toMatchObject({ status: "needs-check", reason: SCAM_TYPE_REASON, confirmed: false });
+    const name = view.fields.find((f) => view.tokens.get(f.id) === decoy)!;
+    expect(view.needsReview.has(name.id)).toBe(true);
+    // a careful user answers the Check beats: the payment and the decoy still wait on their own answers, the type on the read
+    let s = finish(inputs);
+    s = { ...s, kept: s.kept.filter((k) => k !== decoy) };
+    let g = reportGate(applyReview(inputs, s));
+    expect(g.ready).toBe(false);
+    s = choosePayment(s, buildBeats(inputs, s).numbers.find((r) => r.pay)!, "keep");
+    s = chooseSuspect(s, buildBeats(inputs, s).suspects.find((r) => r.token === decoy)!, "not");
+    expect(reportGate(applyReview(inputs, s)).toRead).toBeGreaterThan(0);
+    s = readStory(s, applyReview(inputs, s), { rules: false });
+    g = reportGate(applyReview(inputs, s));
+    expect(g.ready).toBe(true);
   });
 });

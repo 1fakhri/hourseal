@@ -72,7 +72,20 @@ export type ReviewView = {
   needsReview: Set<string>;
   /** fields whose value the user changed */
   edited: Set<string>;
+  /** a payment the AI left out (its amount field id) -> the key its keep / remove is stored under (paymentKey) */
+  payKeys: Map<string, string>;
 };
+
+/** Texts the user reads (confirms) at the report, not in the Check beats: the AI's story and chronology, and a scam type
+ *  the AI and the rules disagree on. */
+export const READ_AT_REPORT = new Set<FieldKey>([...AI_TEXT, "scam.type"]);
+
+/** Where "Yes, it's mine" / "Not my payment" for a payment the AI left out is stored (kept / removed): its chat messages,
+ *  which survive rebuilds and edits of its amount or time. */
+export function paymentKey(p: ExtractionResult["payments"][number]): string {
+  const ids = p.sourceIds.filter(isMsg);
+  return `payment@${ids.length ? ids.join(",") : `${p.amount}${p.currency}`}`;
+}
 
 const SUSPECT_LOOP = new Set<FieldKey>(["suspect.upi", "suspect.account", "suspect.phone", "suspect.name"]);
 const isMsg = (id: string) => /^m\d+$/.test(id);
@@ -376,6 +389,8 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
       if (r && f) r.fields[key] = { value: o.value, ...(f.bbox ? { bbox: f.bbox } : {}), conf: 100 };
     }
   }
+  // a scam type the user chose themselves is no longer the AI's word alone
+  if (state.overrides.some((o) => o.t === "scamType")) delete x.scamTypeReview;
   // a token that is a payment's reference (a long receipt reference number is tokenized as ACC) is not a
   // suspect account, whatever the model listed
   const refs = new Set(x.payments.map((p) => p.refToken).filter((t): t is string => !!t));
@@ -411,11 +426,31 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
       if (t) tokens.set(f.id, t);
     }
   }
+  // a payment the AI left out (gate 2, H-1) with no receipt showing it waits for the user's keep / remove, by its amount
+  // row; "Not my payment" takes all its rows out
+  const payKeys = new Map<string, string>();
+  const removedPays = new Set<number>();
+  const undecidedPays = new Set<number>();
+  for (const f of built) {
+    if (f.key !== "payment.amount" || f.payIdx === undefined || f.source.kind === "receipt") continue;
+    const p = x.payments[f.payIdx];
+    if (!p?.needsReview) continue;
+    const key = paymentKey(p);
+    payKeys.set(f.id, key);
+    if (state.removed.includes(key)) removedPays.add(f.payIdx);
+    else if (!state.kept.includes(key)) {
+      undecidedPays.add(f.payIdx);
+      needsReview.add(f.id);
+    }
+  }
+  const payOf = (f: ReviewField) => (f.key.startsWith("payment.") && f.payIdx !== undefined ? f.payIdx : -1);
   // suspects with no token (a receipt's holder name) are removed by their stable key
-  const kept = built.filter((f) => !(f.key.startsWith("suspect.") && !tokens.has(f.id) && state.removed.includes(stableKey(f, { tokens }))));
+  const kept = built.filter(
+    (f) => !(f.key.startsWith("suspect.") && !tokens.has(f.id) && state.removed.includes(stableKey(f, { tokens }))) && !removedPays.has(payOf(f)),
+  );
   // a mismatch always waits for the user's choice of side (a time is otherwise not asked about)
   const needsConfirm = new Set(kept.filter((f) => (!f.confirmed || !!f.sides) && f.key !== "victim.bank").map((f) => f.id));
-  const view: ReviewView = { fields: kept, tokens, needsConfirm, needsReview, edited: new Set() };
+  const view: ReviewView = { fields: kept, tokens, needsConfirm, needsReview, edited: new Set(), payKeys };
 
   const fields = kept.map((f) => {
     const o = state.overrides.find((y) => y.t === "field" && y.id === f.id) as Extract<Override, { t: "field" }> | undefined;
@@ -435,8 +470,12 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
     return f;
   });
   view.fields = fields.map((f) => {
-    const { reason, notes, sides, ...rest } = f;
-    return { ...rest, ...(reason ? { reason } : {}), ...(notes?.length ? { notes } : {}), ...(sides ? { sides } : {}) };
+    const { reason, notes, sides, undecided: _u, ...rest } = f;
+    void _u;
+    // waiting for keep / remove: never in a letter (renderPlaybook leaves it out); an unsure suspect is not confirmed yet
+    const open = undecidedPays.has(payOf(f)) || (SUSPECT_LOOP.has(f.key) && needsReview.has(f.id));
+    const wait = open ? { undecided: true as const, ...(SUSPECT_LOOP.has(f.key) ? { confirmed: false } : {}) } : {};
+    return { ...rest, ...wait, ...(reason ? { reason } : {}), ...(notes?.length ? { notes } : {}), ...(sides ? { sides } : {}) };
   });
   return view;
 }
@@ -505,7 +544,7 @@ export function sameTarget(a: Override, b: Override): boolean {
 export function reportGate(view: ReviewView): { ready: boolean; left: number; unconfirmed: number; undecided: number; toRead: number } {
   const open = view.fields.filter((f) => view.needsConfirm.has(f.id) && !f.confirmed);
   const unconfirmed = open.length;
-  const toRead = open.filter((f) => AI_TEXT.has(f.key)).length;
+  const toRead = open.filter((f) => READ_AT_REPORT.has(f.key)).length;
   const undecided = view.needsReview.size;
   return { ready: unconfirmed + undecided === 0, left: unconfirmed + undecided, unconfirmed, undecided, toRead };
 }
