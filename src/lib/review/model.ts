@@ -10,7 +10,8 @@
 //  - applyReview: the user's edits (as overrides of the inputs, so every deterministic check re-runs),
 //    removed suspects, kept suspects and confirmations (by keys that survive a rebuild) -> the fields.
 // Pure: nothing here touches storage or the network.
-import { SCAM_TYPES, type ExtractionResult, type ScamType } from "@/lib/ai/schema";
+import { rulesExtract } from "@/lib/ai/rules";
+import { SCAM_TYPES, type ExtractionInput, type ExtractionResult, type ScamType } from "@/lib/ai/schema";
 import { zoneOffsetMs, type CountryCode } from "@/lib/checks/crossChecks";
 import type { ReceiptFields } from "@/lib/ocr/receipt";
 import type { ChatMessage } from "@/lib/chat/parse";
@@ -21,6 +22,8 @@ import { AI_TEXT, buildReviewFields, pairReceipt, type BuildOptions, type FieldK
 export type ReceiptInput = { fileId: string; fields: ReceiptFields };
 export type ReviewInputs = {
   x: ExtractionResult;
+  /** the tokenized input the extraction was made from (stored with it): rulePayments are recomputed from it when missing */
+  input?: ExtractionInput;
   receipts: ReceiptInput[];
   map: TokenMap;
   opts: Omit<BuildOptions, "receiptFileId">;
@@ -99,13 +102,15 @@ const TO_KINDS = new Set(["UPI", "ACC", "PH"]);
  * reference or payee token, and only one whose value that message itself states. A model payment citing no rules
  * message is its own row, asked as "Only the AI found this payment" (keep / remove); one citing only the receipt is
  * the receipt, which is always shown on its own. A rules row no model payment cites is asked as left out. The receipt
- * pairs with a rules row by the receipt's own values (pairReceipt). A result from before rules-first rows (no
- * rulePayments, a model's) keeps its own chat payments as its rows.
+ * pairs with a rules row by the receipt's own values (pairReceipt). Fails closed: any result but the rules' own is a
+ * model's; one stored without rulePayments (before this round) has them recomputed on the device from the tokenized
+ * input it was extracted from, and when that is not stored either, every model payment is a row only the AI found.
  */
-export function composePayments(x: ExtractionResult, messages: ChatMessage[], map: TokenMap): ExtractionResult {
-  const modelPath = !!x.rulePayments;
-  const origin: Pay["origin"] = modelPath || x.provider === "rules" ? "rules" : undefined;
-  const rules = (x.rulePayments ?? x.payments).filter((p) => p.sourceIds.some(isMsg));
+export function composePayments(x: ExtractionResult, messages: ChatMessage[], map: TokenMap, input?: ExtractionInput): ExtractionResult {
+  const modelPath = x.provider !== "rules";
+  const origin = "rules" as const;
+  const own = (ps: Pay[]) => ps.filter((p) => p.sourceIds.some(isMsg));
+  const rules = !modelPath ? own(x.payments) : x.rulePayments ? own(x.rulePayments) : input ? own(rulesExtract(input).payments) : [];
   const model = modelPath ? x.payments : [];
   const byId = new Map(messages.map((m) => [m.id, m]));
   const stated = (tok: string | undefined, ids: string[], kinds: Set<string>) => {
@@ -129,7 +134,7 @@ export function composePayments(x: ExtractionResult, messages: ChatMessage[], ma
       ...(toToken ? { toToken } : {}),
       ...(refToken ? { refToken } : {}),
       sourceIds: ids,
-      ...(origin ? { origin } : {}),
+      origin,
       ...(modelPath && !citing.length ? { needsReview: true as const } : {}),
     };
   });
@@ -349,7 +354,7 @@ function clone<T>(v: T): T {
 export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewView {
   const messages = inputs.opts.messages ?? [];
   // the payment rows, rules first (H-1); then a receipt's payee for a row with none
-  const x = clone(assignPayees(composePayments(inputs.x, messages, inputs.map), inputs.receipts, inputs.map));
+  const x = clone(assignPayees(composePayments(inputs.x, messages, inputs.map, inputs.input), inputs.receipts, inputs.map));
   const map: TokenMap = new Map([...inputs.map].map(([k, v]) => [k, { ...v }]));
   const receipts = clone(inputs.receipts);
 

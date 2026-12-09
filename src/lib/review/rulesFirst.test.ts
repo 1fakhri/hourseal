@@ -15,9 +15,9 @@ import { parseReceipt, type OcrResult } from "@/lib/ocr/receipt";
 import { indiaPlaybook } from "@/lib/playbooks/in";
 import { renderPlaybook } from "@/lib/playbooks/render";
 import type { TokenMap } from "@/lib/privacy/tokenize";
-import { AI_ONLY_REASON, LEFT_OUT_REASON, type ReviewField } from "./buildFields";
+import { AI_ONLY_REASON, LEFT_OUT_REASON, type Pay, type ReviewField } from "./buildFields";
 import { buildBeats, chooseMismatch, choosePayment, chooseSuspect, confirmNumbers, confirmSuggested } from "./beats";
-import { applyReview, emptyReviewState, type ReviewInputs, type ReviewState } from "./model";
+import { applyReview, composePayments, emptyReviewState, type ReviewInputs, type ReviewState } from "./model";
 
 type Payment = ExtractionResult["payments"][number];
 const base = readFileSync(resolve(process.cwd(), "src/lib/chat/__fixtures__/android-in.txt"), "utf8");
@@ -214,4 +214,52 @@ describe("rules first: random steered outputs (property)", () => {
       }
     }
   }, process.env.FUZZ_FULL ? 900_000 : 120_000);
+});
+
+describe("rules first fails closed (fix round 3, commit review)", () => {
+  const c = setup(withLate);
+  const m13 = c.mId("₹50,000");
+  const scammerMsg = c.parsed.messages.find((m) => !m.system && m.sender !== "Meera Iyer")!.id;
+  const model: Payment[] = [
+    { amount: "50000", currency: "INR", sourceIds: [m13] },
+    { amount: "7000", currency: "INR", sourceIds: [scammerMsg] },
+    { amount: c.req.body.receipt.amount!, currency: "INR", sourceIds: ["receipt.amount"] },
+  ];
+  const input = { country: "in" as const, chat: c.req.body.chat, receipt: c.req.body.receipt, victimSender: c.req.body.victimSender };
+  const rowsOf = (x: ExtractionResult, withInput?: typeof input) =>
+    composePayments(x, c.parsed.messages, c.map, withInput).payments.map((p) => ({ amount: p.amount, origin: (p as Pay).origin, needsReview: !!p.needsReview }));
+
+  it("(2) the model path is any provider but the rules: rulePayments [] never turns the model's payments into rules rows", () => {
+    const rows = rowsOf({ ...c.rules, provider: "gemini", payments: model, rulePayments: [] });
+    expect(rows).toEqual([
+      { amount: "50000", origin: "ai", needsReview: true },
+      { amount: "7000", origin: "ai", needsReview: true },
+    ]);
+    const fields = applyReview(c.inputsOf({ ...c.rules, provider: "gemini", payments: model, rulePayments: [] }), emptyReviewState()).fields;
+    expect(amountRows(fields).filter((f) => f.source.kind === "chat").every((f) => f.reason === AI_ONLY_REASON)).toBe(true);
+    // the rules' own result: its payments are the rules rows
+    expect(rowsOf(c.rules).every((r) => r.origin === "rules" && !r.needsReview)).toBe(true);
+  });
+
+  it("(3) a stored model result without rulePayments: recomputed from its stored input, the same rows as a current result", () => {
+    const current = rowsOf({ ...c.rules, provider: "gemini", payments: model, rulePayments: c.chatPays });
+    expect(rowsOf({ ...c.rules, provider: "gemini", payments: model }, input)).toEqual(current);
+    expect(current.filter((r) => r.origin === "rules").map((r) => r.amount)).toEqual(c.chatPays.map((p) => p.amount));
+    // through applyReview, with the input on the review inputs
+    const stored = { ...c.inputsOf({ ...c.rules, provider: "gemini", payments: model }), input };
+    eachShownByItsOwnRow(applyReview(stored, emptyReviewState()).fields, c.chatPays);
+  });
+
+  it("(3) ... and with no stored input either: every model payment is a row only the AI found (the receipt shows itself)", () => {
+    expect(rowsOf({ ...c.rules, provider: "gemini", payments: model })).toEqual([
+      { amount: "50000", origin: "ai", needsReview: true },
+      { amount: "7000", origin: "ai", needsReview: true },
+    ]);
+    const fields = applyReview(c.inputsOf({ ...c.rules, provider: "groq", payments: model }), emptyReviewState()).fields;
+    const chat = amountRows(fields).filter((f) => f.source.kind === "chat");
+    expect(chat.map((f) => [f.value, f.reason])).toEqual([
+      ["50000", AI_ONLY_REASON],
+      ["7000", AI_ONLY_REASON],
+    ]);
+  });
 });

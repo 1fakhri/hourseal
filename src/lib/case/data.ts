@@ -1,6 +1,6 @@
 // What the core-loop screens keep on the device for one case (IndexedDB slots), and the helpers that read
 // it. Nothing here is sent anywhere: the server only ever sees the tokenized request and the manifest.
-import type { ExtractionResult } from "@/lib/ai/schema";
+import type { ExtractionInput, ExtractionResult } from "@/lib/ai/schema";
 import type { ChatMessage } from "@/lib/chat/parse";
 import type { ReceiptFields } from "@/lib/ocr/receipt";
 import type { Manifest } from "@/lib/pack/manifest";
@@ -41,6 +41,8 @@ export type ReceiptSlot = {
 
 export type ExtractionSlot = {
   result: ExtractionResult;
+  /** the tokenized input as sent (device only): the review recomputes the rules' payments from it when needed */
+  input?: ExtractionInput;
   at: string;
   ms: number;
   windowed: boolean;

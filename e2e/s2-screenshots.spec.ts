@@ -99,7 +99,7 @@ test("Indonesia demo: a left-out payment, a model-only name and a disputed scam 
   const row = numbers.getByRole("group", { name: /^Is the payment of .+ yours\?$/ });
   await expect(row).toHaveCount(1);
   await expect(numbers.getByText("The AI left this payment out. Is it one of yours?")).toBeVisible();
-  await expect(page.locator("#gate-why")).toHaveText("Say whether the payment the AI left out is yours.");
+  await expect(page.locator("#gate-why")).toHaveText("Say whether each payment we asked about is yours.");
   expect(seen.leftOut).toBeTruthy();
   await shot(page, "left-out");
 

@@ -326,8 +326,10 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
       const parsed = ExtractionResult.safeParse(await res.json().catch(() => null));
       if (!parsed.success) throw new ApiFail(e.api.busy);
       setProgress({ step: 3 });
+      const { country: inCountry, chat: inChat, receipt: inReceipt, victimSender } = req.body;
       const slot: ExtractionSlot = {
         result: parsed.data,
+        input: { country: inCountry, chat: inChat, receipt: inReceipt, ...(victimSender ? { victimSender } : {}) },
         at: new Date().toISOString(),
         ms: Math.round(clock() - t0),
         windowed: req.chat.windowed,
@@ -339,6 +341,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
       const view = applyReview(
         {
           x: slot.result,
+          ...(slot.input ? { input: slot.input } : {}),
           receipts: rs.map((r) => ({ fileId: r.fileId, fields: r.fields })),
           map,
           opts: {

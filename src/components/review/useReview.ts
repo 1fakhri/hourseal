@@ -13,7 +13,13 @@ export function useReviewInputs(c: LocalCase, data: CaseData): ReviewInputs | nu
   return useMemo(() => {
     if (!x) return null;
     const receipts = orderedReceipts(data).filter((s) => !s.failed && x.fileIds.includes(s.fileId));
-    return { x: x.result, receipts: receipts.map((s) => ({ fileId: s.fileId, fields: s.fields })), map: data.map, opts: { tz: c.tz, country: c.country, messages } };
+    return {
+      x: x.result,
+      ...(x.input ? { input: x.input } : {}),
+      receipts: receipts.map((s) => ({ fileId: s.fileId, fields: s.fields })),
+      map: data.map,
+      opts: { tz: c.tz, country: c.country, messages },
+    };
   }, [x, data, c.tz, c.country, messages]);
 }
 

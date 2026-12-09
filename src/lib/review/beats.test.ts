@@ -42,13 +42,17 @@ const ocr = (n: string) => JSON.parse(readFileSync(resolve(process.cwd(), "src/l
 const CASE = "6f1c2b9e-4f0a-4c1e-9d2b-7a1e5c3d2f10";
 const meta = (country: "in" | "id", tz: string) => ({ country, role: "victim" as const, tz, openedAt: "2026-11-20T17:00:00.000Z" });
 
+/** A rules output standing in for a model's result, as runExtraction returns one (rulePayments always set). */
+const asModel = (r: ExtractionResult, provider: "rules" | "gemini"): ExtractionResult =>
+  provider === "rules" ? r : { ...r, provider, rulePayments: r.payments.filter((p) => p.sourceIds.some((i) => /^m\d+$/.test(i))) };
+
 /** The device pipeline end to end; `provider` stands in for a model run (the rules output with the model's label). */
 function india(provider: "rules" | "gemini" = "gemini"): ReviewInputs {
   const parsed = parseWhatsAppExport(chatFx("android-in.txt"), { tz: "Asia/Kolkata" });
   const receipt = parseReceipt(ocr("upi-receipt.ocr.json"), "IN");
   const map: TokenMap = new Map();
   const req = buildAiRequest({ caseId: CASE, country: "in", messages: parsed.messages, senders: parsed.senders, receipts: [receipt], victim: "Meera Iyer", map });
-  const x = { ...rulesExtract(req.body), provider };
+  const x = asModel(rulesExtract(req.body), provider);
   return { x, receipts: [{ fileId: "r1", fields: receipt }], map, opts: { tz: "Asia/Kolkata", country: "in", messages: parsed.messages } };
 }
 function indonesia(victim?: string): ReviewInputs {
@@ -58,7 +62,7 @@ function indonesia(victim?: string): ReviewInputs {
   const map: TokenMap = new Map();
   const req = buildAiRequest({ caseId: CASE, country: "id", messages: parsed.messages, senders: parsed.senders, receipts: [r1, r2], victim, map });
   return {
-    x: { ...rulesExtract(req.body), provider: "gemini" },
+    x: asModel(rulesExtract(req.body), "gemini"),
     receipts: [
       { fileId: "r1", fields: r1 },
       { fileId: "r2", fields: r2 },

@@ -183,8 +183,9 @@ export async function runExtraction(
     const review = value.scamType !== rules.scamType ? { scamTypeReview: true as const } : {};
     // the rules' chat payments travel with the result: each is the only source of its own payment row in the review
     // (composePayments, security review gate 2, H-1); a model's output cannot carry or change them
+    // always set on a model's result, [] when the rules found none: its absence never reads as "no model path"
     const rulePayments = rules.payments.filter((p) => msgIds(p).length > 0).slice(0, MAX_PAYMENTS);
-    return { result: { provider: winner.p.name, ...value, ...review, ...(rulePayments.length ? { rulePayments } : {}) }, model: winner.p.model };
+    return { result: { provider: winner.p.name, ...value, ...review, rulePayments }, model: winner.p.model };
   }
 
   const t0 = Date.now();

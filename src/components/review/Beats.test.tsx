@@ -24,7 +24,10 @@ function setup() {
   const receipt = parseReceipt(ocr("upi-receipt.ocr.json"), "IN");
   const map: TokenMap = new Map();
   const req = buildAiRequest({ caseId: "6f1c2b9e-4f0a-4c1e-9d2b-7a1e5c3d2f10", country: "in", messages: parsed.messages, senders: parsed.senders, receipts: [receipt], victim: "Meera Iyer", map });
-  const inputs = { x: { ...rulesExtract(req.body), provider: "gemini" as const }, receipts: [{ fileId: "r1", fields: receipt }], map, opts: { tz: "Asia/Kolkata", country: "in" as const, messages: parsed.messages } };
+  // a model's result as runExtraction returns it: rulePayments always set (rules-first rows)
+  const rules = rulesExtract(req.body);
+  const rulePayments = rules.payments.filter((p) => p.sourceIds.some((i) => /^m\d+$/.test(i)));
+  const inputs = { x: { ...rules, provider: "gemini" as const, rulePayments }, receipts: [{ fileId: "r1", fields: receipt }], map, opts: { tz: "Asia/Kolkata", country: "in" as const, messages: parsed.messages } };
   const beats = buildBeats(inputs, emptyReviewState());
   const ctx: BeatCtx = { country: "in", tz: "Asia/Kolkata", byId: new Map(parsed.messages.map((m) => [m.id, m])), victim: "Meera Iyer", receipts: [], urls: new Map(), see: () => {}, edit: () => null };
   return { beats, ctx, inputs };

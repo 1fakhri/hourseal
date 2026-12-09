@@ -553,6 +553,18 @@ describe("H-1 (gate 2): what the model leaves out or picks alone comes back for 
     expect(ExtractionResult.parse(JSON.parse(JSON.stringify(result))).rulePayments).toEqual(result.rulePayments);
   });
 
+  it("fix round 3: a model's result always carries rulePayments, [] when the rules found none", async () => {
+    const none = { country: "in" as const, chat: "m1 | 2026-11-20 21:41 +05:30 | [NAME-2]: Send the money now or face arrest.", receipt: {} };
+    expect(rulesExtract(none).payments).toEqual([]);
+    const a = provider("gemini", "a", async () =>
+      JSON.stringify({ scamType: "digital_arrest", tactic: "Threatened arrest.", timeline: [], payments: [{ amount: "50000", currency: "INR", sourceIds: ["m1"] }], suspects: [], narrative: "I was threatened." }),
+    );
+    const { result } = await runExtraction(none, [a], quiet);
+    expect(result.provider).toBe("gemini");
+    expect(result.rulePayments).toEqual([]);
+    expect(ExtractionResult.parse(JSON.parse(JSON.stringify(result))).rulePayments).toEqual([]);
+  });
+
   it("a model cannot carry, change or suppress rulePayments", async () => {
     const fake = [{ amount: "1", currency: "IDR", sourceIds: ["m9"] }];
     const a = provider("gemini", "a", async () => idOutput({ rulePayments: fake, payments: [] }));
