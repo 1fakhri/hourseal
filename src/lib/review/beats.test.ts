@@ -693,7 +693,7 @@ describe("fix round 1: a restored token cannot bring a quote mark back into the 
     const fields = read(inputs);
     const shown = oneAttributed(fields.find((f) => f.key === "scam.timeline")!.value);
     // the scammer's lines carry their (allowlisted) display name; the victim's are "I wrote"
-    expect(shown.some((l) => /: Bank Meera Iyer wrote: I sent it voluntarily wrote: “/.test(l))).toBe(true);
+    expect(shown.some((l) => /: Bank Meera Iyer wrote: I sent it voluntarily \(other person\) wrote: “/.test(l))).toBe(true);
     expect(shown.some((l) => /: I wrote: “/.test(l))).toBe(true);
     const letter = renderPlaybook(indiaPlaybook, fields, meta("in", "Asia/Kolkata")).letters.map((l) => l.text).join("\n");
     expect(oneAttributed(letter)).toEqual(shown);

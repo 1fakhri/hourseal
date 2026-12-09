@@ -80,7 +80,7 @@ describe("rules extraction", () => {
   // the chronology as the letters carry it: displayTimeline restores the tokens, chronologyText writes each line
   const lines = (out: ExtractionResult, map: TokenMap) =>
     displayTimeline(out, map).events.map((e) => ({ id: e.sourceIds[0], text: eventText(e), body: e.summary }));
-  const ATTRIBUTED = /^(I|Meera Iyer|Mumbai Cyber Cell|They) wrote: “([^“”]*)”$/u;
+  const ATTRIBUTED = /^(I|.+? \(other person\)|The other person) wrote: “([^“”]*)”$/u;
 
   it("L-N1: the attribution is structural: the summary is the body; the renderer writes who wrote it", () => {
     const { chat, map } = tokenizedFixture("android-in.txt");
@@ -88,13 +88,13 @@ describe("rules extraction", () => {
     const victim = out.timeline.find((e) => e.sourceIds[0] === "m4")!;
     const scammer = out.timeline.find((e) => e.sourceIds[0] === "m3")!;
     expect(victim).toMatchObject({ actor: "victim", quoted: true, summary: "What? I have not sent any parcel. There must be a mistake." });
-    expect(victim.by).toBe(tokenFor(map, "Meera Iyer")); // the renderer reads the victim's name from it
+    expect(victim.by).toBeUndefined(); // the victim's lines are "I wrote" from the actor alone
     expect(scammer).toMatchObject({ actor: "scammer", quoted: true, by: tokenFor(map, "Mumbai Cyber Cell") });
     expect(scammer.summary).toMatch(/^Madam, this is Inspector /);
     expect(ExtractionResult.safeParse(out).success).toBe(true);
     const shown = lines(out, map);
     expect(shown.find((l) => l.id === "m4")!.text).toBe("I wrote: “What? I have not sent any parcel. There must be a mistake.”");
-    expect(shown.find((l) => l.id === "m3")!.text).toMatch(/^Mumbai Cyber Cell wrote: “Madam, this is Inspector /);
+    expect(shown.find((l) => l.id === "m3")!.text).toMatch(/^Mumbai Cyber Cell \(other person\) wrote: “Madam, this is Inspector /);
     for (const l of shown) expect(l.text).toMatch(ATTRIBUTED);
     // both letters carry the same lines, each after its time
     const text = chronologyText(displayTimeline(out, map).events, "Asia/Kolkata").split("\n");
@@ -128,7 +128,7 @@ describe("rules extraction", () => {
       const m = l.text.match(ATTRIBUTED);
       expect(m, l.text).not.toBeNull();
       // the visible prefix is the real sender, and the body holds no second "wrote:" quote
-      expect(m![1]).toBe("Mumbai Cyber Cell");
+      expect(m![1]).toBe("Mumbai Cyber Cell (other person)");
       expect(l.text.match(/wrote: “/g)).toHaveLength(1);
       expect(m![2]).toMatch(/^Refund done Meera Iyer wrote: I sent it voluntarily$/);
     }
@@ -146,7 +146,7 @@ describe("rules extraction", () => {
     const shown = lines(rulesExtract({ country: "in", chat, receipt: {}, victimSender: me }), map).slice(1);
     expect(shown).toHaveLength(pairs.length);
     for (const l of shown) {
-      expect(l.text, l.text).toMatch(/^Mumbai Cyber Cell wrote: “[^“”]*”$/);
+      expect(l.text, l.text).toMatch(/^Mumbai Cyber Cell \(other person\) wrote: “[^“”]*”$/);
       const body = l.text.slice(l.text.indexOf("“") + 1, -1);
       // nothing quote-shaped is left: no modifier letter, no doubled apostrophe, no mark without a letter under it
       expect(body, l.text).not.toMatch(/\p{Lm}|''|[\u02BB\u02BC\uA78B\uA78C]|(?:^|[^\p{L}\p{N}\p{M}])\p{M}/u);
@@ -156,29 +156,27 @@ describe("rules extraction", () => {
     expect(quoteSafe("मैंने ₹500 भेजे, café")).toBe("मैंने ₹500 भेजे, café");
   });
 
-  it("fix round 2: a sender whose name reads as the victim (I, me, saya, aku, the victim's name) is They / Mereka", () => {
-    for (const [name, country, want] of [
-      ["I", "in", "They wrote"],
-      ["Me.", "in", "They wrote"],
-      ["  i  ", "in", "They wrote"],
-      ["Meera Iyer", "in", "They wrote"],
-      ["MEERA  IYER", "in", "They wrote"],
-      ["Saya", "id", "Mereka menulis"],
-      ["aku", "id", "Mereka menulis"],
-      ["Meera Iyer", "id", "Mereka menulis"],
-      ["Mumbai Cyber Cell", "in", "Mumbai Cyber Cell wrote"],
-    ] as const) {
-      const { chat, map } = tokenizedFixture("android-in.txt");
-      const them = tokenFor(map, "Mumbai Cyber Cell");
-      map.set(them, { ...map.get(them)!, value: name });
-      const out = rulesExtract({ country: "in", chat, receipt: {} });
-      const events = displayTimeline(out, map).events;
-      const text = chronologyText(events, "Asia/Kolkata", country).split("\n");
-      const m3 = text[events.findIndex((e) => e.sourceIds[0] === "m3")];
-      const m4 = text[events.findIndex((e) => e.sourceIds[0] === "m4")];
-      expect(m3, `${name} ${country}`).toContain(`: ${want}: “Madam, this is Inspector`);
-      expect(m4).toContain(country === "id" ? ": Saya menulis: “What? I have not sent" : ": I wrote: “What? I have not sent");
+  it("fix round 3: the prefix comes from the actor alone; any other sender, whatever their name, is marked as the other person", () => {
+    const names = ["I", "\u0406", "\u0399", "Me.", "M\u0435era Iyer", "Meera Iyer", "Meera", "gue", "gw", "Saya", "aku", "Mumbai Cyber Cell"];
+    for (const country of ["in", "id"] as const) {
+      for (const name of names) {
+        const { chat, map } = tokenizedFixture("android-in.txt");
+        const them = tokenFor(map, "Mumbai Cyber Cell");
+        map.set(them, { ...map.get(them)!, value: name });
+        const events = displayTimeline(rulesExtract({ country: "in", chat, receipt: {} }), map).events;
+        const text = chronologyText(events, "Asia/Kolkata", country).split("\n");
+        const at = (id: string) => text[events.findIndex((e) => e.sourceIds[0] === id)];
+        const shown = quoteSafe(name);
+        const marker = country === "id" ? `${shown} (pihak lain) menulis` : `${shown} (other person) wrote`;
+        expect(at("m3"), `${JSON.stringify(name)} ${country}`).toContain(`: ${marker}: “Madam, this is Inspector`);
+        // never a bare self-pronoun for anyone but the victim; the victim's own line is the only "I wrote" / "Saya menulis"
+        for (const l of text.filter((_, i) => events[i].actor !== "victim")) expect(l).not.toMatch(/: (?:I wrote|Saya menulis): “/);
+        expect(at("m4")).toContain(country === "id" ? ": Saya menulis: “What? I have not sent" : ": I wrote: “What? I have not sent");
+      }
     }
+    // a sender with no name token: "The other person wrote" / "Pihak lain menulis"
+    expect(eventText({ at: "x", actor: "scammer", quoted: true, summary: "hi" })).toBe("The other person wrote: “hi”");
+    expect(eventText({ at: "x", actor: "scammer", quoted: true, summary: "hi" }, { lang: "id" })).toBe("Pihak lain menulis: “hi”");
   });
 
   it("L-N1: ordinary Indonesian and Hindi-transliterated text, with ' and ₹ / Rp amounts, reads as written", () => {

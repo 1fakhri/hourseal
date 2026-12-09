@@ -191,8 +191,7 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
     summary: oneLine(quoteSafe(m.text)),
     sourceIds: [m.id],
     quoted: true as const,
-    // the victim's own token too: the renderer reads their name from it (another sender of that name is "They")
-    ...(isToken(m.sender) ? { by: m.sender } : {}),
+    ...(actorOf(m) !== "victim" && isToken(m.sender) ? { by: m.sender } : {}),
   }));
   const scamType = scamTypeOf(msgs.map((m) => m.text).join("\n"));
   const list = suspects.size ? [...suspects.keys()].slice(0, 8).join(", ") : "no identifiable accounts";
