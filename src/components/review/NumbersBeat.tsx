@@ -54,6 +54,8 @@ export function NumbersBody({
 }) {
   const [fixing, setFixing] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  // a row's origin chip shows only where it is not the receipt (or the user changed it): not on every row
+  const fromChat = rows.some((x) => x.field.value.trim() && x.field.source.kind === "chat");
   // transfers in their own small groups when there are several (Indonesia: one per receipt)
   const pays = [...new Set(rows.filter((x) => x.field.payIdx !== undefined).map((x) => x.field.payIdx!))];
   const transfers = pays.length > 1 ? pays.map((p, i) => ({ title: fmt(r.transfer, { n: i + 1 }), rows: flaggedFirst(rows.filter((x) => x.field.payIdx === p)) })) : [];
@@ -64,33 +66,37 @@ export function NumbersBody({
   const shownSrc = (sel?.field.source.kind === "receipt" ? sel.field.source : first?.field.source) as { kind: "receipt"; fileId: string } | undefined;
   const boxes = rows.filter((x) => x.field.source.kind === "receipt" && shownSrc && (x.field.source as { fileId: string }).fileId === shownSrc.fileId);
 
-  const line = (row: NumberRow, cols = true) => {
+  const line = (row: NumberRow, wide = false) => {
     const f = row.field;
     const empty = !f.value.trim();
     const confirmed = done && !empty;
     const on = sel?.field.id === f.id;
+    const shown = displayValue(f, ctx.country, ctx.tz);
+    // a long value (a UPI ID) never breaks: on phones it takes its own line under the label and the actions
+    const long = shown.length > 20;
     return (
       <li
         key={f.id}
         data-field={f.id}
         className={cn(
-          "flex min-w-0 flex-col gap-1.5 border-b border-line px-4 py-2.5 transition-colors duration-150",
-          cols && "xl:odd:border-r",
+          "flex min-w-0 flex-col gap-1.5 px-4 py-2.5 transition-colors duration-150",
+          wide && "xl:col-span-2",
           row.flagged && !confirmed ? "bg-check-wash" : "bg-surface",
           // the row whose source is shown: an accent bar (a fill would read as flagged)
           on && "lg:shadow-[inset_4px_0_0_var(--accent-ink)]",
         )}
       >
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-col">
-            <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-ink-secondary">
-              {labelOf(f, ctx.country)}
-              {!empty && (confirmed || row.edited || row.filled || !allFromReceipt) && originChip(row, confirmed)}
-            </span>
-            {!empty && <span className={cn("min-w-0 text-[17px] font-semibold leading-7 text-ink", valueClass(f.key, f.value))}>{displayValue(f, ctx.country, ctx.tz)}</span>}
-          </div>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
+          {/* on the flagged wash the label is full ink (secondary ink is under 4.5:1 there in dark) */}
+          <span className={cn("col-start-1 row-start-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-small", row.flagged && !confirmed ? "text-ink" : "text-ink-secondary")}>
+            {labelOf(f, ctx.country)}
+            {!empty && (confirmed || row.edited || row.filled || f.source.kind !== "receipt") && originChip(row, confirmed)}
+          </span>
+          {!empty && (
+            <span className={cn("col-start-1 row-start-2 min-w-0 text-[17px] font-semibold leading-7 text-ink", long && "col-span-2 md:col-span-1", valueClass(f.key, f.value))}>{shown}</span>
+          )}
           {!empty && fixing !== f.id && (
-            <div className="-mr-3 flex shrink-0 sm:-mr-2">
+            <div className={cn("col-start-2 row-start-1 -mr-3 flex shrink-0 sm:-mr-2", long ? "md:row-span-2" : "row-span-2")}>
               <span className="hidden lg:contents">
                 <IconAction label={fmt(r.seeSourceLabel, { label: labelOf(f, ctx.country) })} text={r.seeSource} textClass="hidden lg:inline xl:hidden" onClick={() => onSelect(f.id)}>
                   <FileMagnifyingGlass size={20} aria-hidden="true" className={cn(on && "text-accent-ink")} />
@@ -129,16 +135,24 @@ export function NumbersBody({
       </li>
     );
   };
-  // a two-column list: the last row (or the last two, side by side) carries no bottom border inside the frame
-  const list = (xs: NumberRow[]) => (
-    <ul className="grid overflow-hidden rounded-panel border border-line xl:grid-cols-2 [&>li:last-child]:border-b-0 xl:[&>li:nth-last-child(2):nth-child(odd)]:border-b-0">
-      {xs.map((x) => line(x))}
-    </ul>
-  );
+  // the rows in a framed grid, 1 px gaps as the rules between them; on wide screens two columns: flagged rows (with
+  // their reason) and long values (a UPI ID never breaks) take a whole row, the rest pair up, and an odd one out
+  // takes the last row
+  const list = (xs: NumberRow[], cols = true) => {
+    const long = (x: NumberRow) => x.flagged || displayValue(x.field, ctx.country, ctx.tz).length > 20;
+    const pairs = xs.filter((x) => !long(x));
+    const order = cols ? [...xs.filter((x) => x.flagged), ...pairs, ...xs.filter((x) => long(x) && !x.flagged)] : xs;
+    const last = pairs.length % 2 ? pairs.at(-1) : undefined;
+    return (
+      <ul className={cn("grid gap-px overflow-hidden rounded-panel border border-line bg-line", cols && "xl:grid-cols-2")}>
+        {order.map((x) => line(x, cols && (long(x) || x === last)))}
+      </ul>
+    );
+  };
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-small text-ink-secondary">{allFromReceipt ? r.numbers.lead : r.numbers.leadMixed}</p>
+      <p className="text-small text-ink-secondary">{fromChat ? r.numbers.leadMixed : allFromReceipt ? r.numbers.lead : r.numbers.leadFlagged}</p>
       <div className={cn("grid items-start gap-5", shownSrc && "lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]")}>
         {shownSrc && (
           // desktop: the receipt beside the list, the chosen row's number ringed
@@ -153,7 +167,7 @@ export function NumbersBody({
                 <div key={g.title} className="flex min-w-0 flex-col gap-2">
                   <h3 className="text-small font-semibold text-ink-secondary">{g.title}</h3>
                   {/* a transfer's few rows stay one column, side by side with the other transfer */}
-                  <ul className="flex flex-col overflow-hidden rounded-panel border border-line [&>li:last-child]:border-b-0">{g.rows.map((x) => line(x, false))}</ul>
+                  {list(g.rows, false)}
                 </div>
               ))}
             </div>

@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { hasSupabaseEnv, ownSession } from "./helpers/cases";
-import { contrastFailures } from "./helpers/contrast";
+import { contrastFailures, smallTargets } from "./helpers/contrast";
 import { answerCheck, cleanupCoreCases, demoFilesReady, extract, readStory, startDemo } from "./helpers/coreLoop";
 import { fixtureFiles, Sealer, type SealedPack } from "./helpers/seal";
 
@@ -29,21 +29,6 @@ const heights: Record<string, number> = existsSync(HEIGHTS) ? JSON.parse(readFil
 const SWEEP = resolve(OUT, `${PFX}-sweep.json`);
 const sweep: Record<string, { contrast: string[]; targets: string[] }> = existsSync(SWEEP) ? JSON.parse(readFileSync(SWEEP, "utf8")) : {};
 
-/** Actions whose hit area is under 48 px high (or wide), except links inside a sentence. */
-async function smallTargets(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const out: string[] = [];
-    for (const el of document.querySelectorAll<HTMLElement>("a[href], button, summary, [role=button], label:has(input[type=radio]), label:has(input[type=checkbox])")) {
-      const r = el.getBoundingClientRect();
-      const cs = getComputedStyle(el);
-      if (!r.width || !r.height || !el.checkVisibility() || cs.visibility === "hidden" || el.closest("[hidden],[aria-hidden=true],nextjs-portal")) continue;
-      if (cs.display === "inline" && el.closest("p, li")) continue; // a link inside a sentence
-      if (el.classList.contains("sr-only") || cs.position === "absolute" && r.width <= 1) continue;
-      if (r.height < 47.5 || r.width < 47.5) out.push(`${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 40)}" ${Math.round(r.width)}x${Math.round(r.height)}`);
-    }
-    return out;
-  });
-}
 const HIDE_DEV = "nextjs-portal{display:none!important}";
 
 type ShotOpts = { dark?: boolean; full?: boolean; widths?: number[]; at?: (page: Page) => Promise<void> };

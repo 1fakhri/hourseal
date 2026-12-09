@@ -48,7 +48,8 @@ export function SuspectsBody({
         <div className="flex flex-col gap-2">
           {check.length > 0 && <h3 className="text-small font-semibold text-ink-secondary">{r.suspects.restTitle}</h3>}
           <div className="overflow-hidden rounded-panel border border-line bg-surface">
-            <ul className="grid md:grid-cols-2 [&>li:last-child]:border-b-0 md:[&>li:nth-last-child(2):nth-child(odd)]:border-b-0">
+            {/* two columns from md, 1 px gaps as the rules; an odd last row takes the whole width */}
+            <ul className="grid gap-px bg-line md:grid-cols-2 [&>li]:bg-surface md:[&>li:last-child:nth-child(odd)]:col-span-2">
               {rest.map((row) =>
                 changing ? <ChangeLine key={row.key} row={row} ctx={ctx} onChoose={onChoose} /> : <CompactLine key={row.key} row={row} ctx={ctx} />,
               )}
@@ -78,7 +79,7 @@ function CompactLine({ row, ctx }: { row: SuspectRow; ctx: BeatCtx }) {
   const f = row.field;
   const not = row.choice === "not";
   return (
-    <li data-suspect={row.key} data-choice={row.choice ?? "none"} className="flex min-w-0 flex-col border-b border-line px-4 py-2 md:odd:border-r">
+    <li data-suspect={row.key} data-choice={row.choice ?? "none"} className="flex min-w-0 flex-col px-4 py-2">
       <span className="flex items-center justify-between gap-2">
         <span className={cn("min-w-0 text-[17px] font-semibold leading-7", not ? "text-ink-secondary line-through decoration-1" : "text-ink", valueClass(f.key, f.value))}>{displayValue(f, ctx.country, ctx.tz)}</span>
         {row.choice === "scammer" && <Check size={16} weight="bold" aria-label={r.suspects.scammer} className="shrink-0 text-ok" />}
@@ -98,15 +99,11 @@ function ChangeLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; onC
   const value = displayValue(f, ctx.country, ctx.tz);
   const not = row.choice === "not";
   return (
-    <li data-suspect={row.key} data-choice={row.choice ?? "none"} className="flex min-w-0 flex-col gap-2 border-b border-line px-4 py-2 md:odd:border-r">
-      <div className="flex items-center justify-between gap-2">
-        <span className="flex min-w-0 flex-col">
-          <span className={cn("min-w-0 text-[17px] font-semibold leading-7", not ? "text-ink-secondary line-through decoration-1" : "text-ink", valueClass(f.key, f.value))}>{value}</span>
-          <span className="text-caption text-ink-secondary">
-            {labelOf(f, ctx.country)} · {seenText(f, ctx)}
-          </span>
-        </span>
-        <span role="group" aria-label={fmt(r.suspects.choiceLabel, { value })} className="-mr-2 flex shrink-0 items-center gap-1">
+    <li data-suspect={row.key} data-choice={row.choice ?? "none"} className="flex min-w-0 flex-col gap-2 px-4 py-1.5">
+      {/* phones: the value beside its two actions, what it is below at full width; wider: the actions beside both lines */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
+        <span className={cn("min-w-0 text-[17px] font-semibold leading-7", not ? "text-ink-secondary line-through decoration-1" : "text-ink", valueClass(f.key, f.value))}>{value}</span>
+        <span role="group" aria-label={fmt(r.suspects.choiceLabel, { value })} className="-mr-2 flex shrink-0 items-center gap-1 md:row-span-2">
           {!not && !fixing && (
             <IconAction label={fmt(r.numbers.fixLabel, { label: labelOf(f, ctx.country) })} onClick={() => setFixing(true)}>
               <PencilSimple size={20} aria-hidden="true" />
@@ -124,6 +121,9 @@ function ChangeLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; onC
             {not && <Check size={16} weight="bold" aria-hidden="true" />}
             {r.suspects.not}
           </button>
+        </span>
+        <span className="col-span-2 text-caption text-ink-secondary md:col-span-1">
+          {labelOf(f, ctx.country)} · {seenText(f, ctx)}
         </span>
       </div>
       {fixing && (
@@ -178,13 +178,19 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
     >
       <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-4">
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="flex flex-wrap items-center gap-x-2 text-small text-ink-secondary">
+          {/* phones: what it is above the value; wider: beside it, one line less per row */}
+          <span className="flex flex-wrap items-center gap-x-2 text-small text-ink-secondary md:hidden">
             {labelOf(f, ctx.country)}
             <span aria-hidden="true">·</span>
             <span>{seenText(f, ctx)}</span>
           </span>
           <div className="flex items-center justify-between gap-2">
-            <span className={cn("min-w-0 text-[17px] font-semibold leading-7", not ? "text-ink-secondary line-through decoration-1" : "text-ink", valueClass(f.key, f.value))}>{value}</span>
+            <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+              <span className={cn("min-w-0 text-[17px] font-semibold leading-7", not ? "text-ink-secondary line-through decoration-1" : "text-ink", valueClass(f.key, f.value))}>{value}</span>
+              <span className="hidden text-small text-ink-secondary md:inline">
+                {labelOf(f, ctx.country)} · {seenText(f, ctx)}
+              </span>
+            </span>
             {/* phone: the two quiet actions as icons beside the value (48 px each) */}
             <span className="-mr-3 flex shrink-0 md:hidden">{actions}</span>
           </div>

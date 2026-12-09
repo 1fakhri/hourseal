@@ -1,11 +1,13 @@
 // F4: the Check screen in every state (mismatch, mismatch resolved, numbers, suspects, rules fallback, all done,
 // dark) and the report's story card, at 1440 and 390, with each page's height recorded. Only runs with SHOTS=1:
 // `SHOTS=1 npx playwright test e2e/f4-screenshots.spec.ts --project=chromium --workers=1`.
+// SHOTS_PREFIX=p2 names the files p2-* and captures each state in dark too (P2: every changed screen, both themes).
 // Real dev Supabase and /api/extract on the demo case; the rules fallback is staged by labelling the real response
 // as the rules provider's (what the app shows when the AI is unavailable).
 import { mkdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { contrastFailures, smallTargets } from "./helpers/contrast";
 import { hasSupabaseEnv, ownSession } from "./helpers/cases";
 import { answerCheck, cleanupCoreCases, demoFilesReady, extract, startDemo } from "./helpers/coreLoop";
 
@@ -14,27 +16,39 @@ test.describe.configure({ mode: "serial" });
 ownSession();
 
 const OUT = resolve(__dirname, "../../pitch/screenshots/dev");
-const HEIGHTS = resolve(__dirname, "../test-results/f4-heights.json");
+const PREFIX = process.env.SHOTS_PREFIX || "f4";
+const BOTH = PREFIX !== "f4";
+const HEIGHTS = resolve(__dirname, `../test-results/${PREFIX}-heights.json`);
 test.beforeAll(() => mkdirSync(OUT, { recursive: true }));
 test.afterAll(cleanupCoreCases);
 test.use({ timezoneId: "Asia/Kolkata" });
 
 const heights: Record<string, number> = existsSync(HEIGHTS) ? JSON.parse(readFileSync(HEIGHTS, "utf8")) : {};
+// with a prefix, each frame is also swept: contrast (AA) and 48 px targets
+const SWEEP = resolve(OUT, `${PREFIX}-sweep.json`);
+const sweep: Record<string, { contrast: string[]; targets: string[] }> = BOTH && existsSync(SWEEP) ? JSON.parse(readFileSync(SWEEP, "utf8")) : {};
 async function shot(page: Page, name: string) {
-  for (const [w, h] of [
-    [1440, 900],
-    [390, 844],
-  ] as const) {
-    await page.setViewportSize({ width: w, height: h });
-    await page.waitForTimeout(700);
-    // a full-page capture: the page from the top, the sticky action bar in its place at the end
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.addStyleTag({ content: "[data-sticky-bar],header.sticky,.sticky{position:static!important}" });
-    heights[`${name}-${w}`] = await page.evaluate(() => document.documentElement.scrollHeight);
-    await page.screenshot({ path: `${OUT}/f4-${name}-${w}.png`, fullPage: true });
+  for (const scheme of BOTH && !name.startsWith("dark-") ? (["light", "dark"] as const) : ([null] as const)) {
+    if (scheme) await page.emulateMedia({ colorScheme: scheme });
+    const tag = scheme === "dark" ? `dark-${name}` : name;
+    for (const [w, h] of [
+      [1440, 900],
+      [390, 844],
+    ] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(700);
+      // a full-page capture: the page from the top, the sticky action bar in its place at the end
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.addStyleTag({ content: "[data-sticky-bar],header.sticky,.sticky{position:static!important}" });
+      heights[`${tag}-${w}`] = await page.evaluate(() => document.documentElement.scrollHeight);
+      await page.screenshot({ path: `${OUT}/${PREFIX}-${tag}-${w}.png`, fullPage: true });
+      if (BOTH) sweep[`${tag}-${w}`] = { contrast: await contrastFailures(page), targets: await smallTargets(page) };
+    }
   }
+  if (BOTH) await page.emulateMedia({ colorScheme: "light" });
   await page.setViewportSize({ width: 1440, height: 900 });
   writeFileSync(HEIGHTS, JSON.stringify(heights, null, 2));
+  if (BOTH) writeFileSync(SWEEP, JSON.stringify(sweep, null, 2));
 }
 const beat = (page: Page, id: string) => page.locator(`section[data-beat="${id}"]`);
 
@@ -64,7 +78,7 @@ test("India demo: every Check state and the report's story card", async ({ page 
   await beat(page, "numbers").getByRole("button", { name: /^See source for/ }).first().click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.waitForTimeout(400);
-  await page.screenshot({ path: `${OUT}/f4-source-sheet-390.png` });
+  await page.screenshot({ path: `${OUT}/${PREFIX}-source-sheet-390.png` });
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1440, height: 900 });
 
@@ -99,14 +113,14 @@ test("India demo: every Check state and the report's story card", async ({ page 
   await expect(card).toBeVisible();
   await shot(page, "report");
   await card.scrollIntoViewIfNeeded();
-  await card.screenshot({ path: `${OUT}/f4-report-story-card-1440.png` });
+  await card.screenshot({ path: `${OUT}/${PREFIX}-report-story-card-1440.png` });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(400);
-  await card.screenshot({ path: `${OUT}/f4-report-story-card-390.png` });
+  await card.screenshot({ path: `${OUT}/${PREFIX}-report-story-card-390.png` });
   await page.setViewportSize({ width: 1440, height: 900 });
   // the folded story opens with "Show all" (a missing button fails the run, not a silent skip)
   await card.getByRole("button", { name: "Show all" }).first().click();
-  await card.screenshot({ path: `${OUT}/f4-report-story-open-1440.png` });
+  await card.screenshot({ path: `${OUT}/${PREFIX}-report-story-open-1440.png` });
   await card.getByRole("button", { name: "I've read it" }).click();
   await expect(card.getByText("Needs you")).toHaveCount(0);
   await shot(page, "report-read");
@@ -138,10 +152,10 @@ test("India demo: the rules fallback (AI unavailable)", async ({ page }) => {
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   const card = page.getByRole("region", { name: "Read this before it goes in your report" });
   await expect(card.getByRole("button", { name: "Save my story" })).toBeVisible();
-  await card.screenshot({ path: `${OUT}/f4-report-rules-story-1440.png` });
+  await card.screenshot({ path: `${OUT}/${PREFIX}-report-rules-story-1440.png` });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(400);
-  await card.screenshot({ path: `${OUT}/f4-report-rules-story-390.png` });
+  await card.screenshot({ path: `${OUT}/${PREFIX}-report-rules-story-390.png` });
   // the story is never required: leave it out, and sealing is open
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.getByRole("button", { name: "Seal my evidence pack" })).toBeEnabled();
@@ -149,7 +163,7 @@ test("India demo: the rules fallback (AI unavailable)", async ({ page }) => {
   const read = card.getByRole("button", { name: "I've read the chronology" });
   if (await read.count()) await read.click();
   await expect(card.getByText("Needs you")).toHaveCount(0);
-  await card.screenshot({ path: `${OUT}/f4-report-rules-leftout-1440.png` });
+  await card.screenshot({ path: `${OUT}/${PREFIX}-report-rules-leftout-1440.png` });
   await expect(page.getByRole("button", { name: "Copy letter" })).toBeEnabled();
   const letter = (await page.getByRole("region", { name: /Complaint letter/ }).textContent()) ?? "";
   expect(letter).not.toContain("What happened:");

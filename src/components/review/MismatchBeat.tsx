@@ -103,7 +103,7 @@ export function MismatchBody({
                 chat: <Nowrap>{show(current, current.chat.value, ctx)}</Nowrap>,
               })}
             </p>
-            <p className="text-small text-ink-secondary">{r.mismatch.lead}</p>
+            <p className="text-small text-ink-secondary">{current.typed ? r.mismatch.leadTyped : r.mismatch.lead}</p>
             {current.kind === "time" && <p className="text-small text-ink-secondary">{r.mismatch.timeHint}</p>}
           </div>
           <div className="grid gap-3 md:grid-cols-2 md:gap-4">
