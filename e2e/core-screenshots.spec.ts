@@ -45,7 +45,7 @@ test("India: evidence, review, report, pack", async ({ page }) => {
   await page.getByRole("link", { name: "Add your evidence" }).click();
   await expect(page.getByRole("button", { name: "Choose files", exact: true })).toBeEnabled({ timeout: 20_000 });
   await page.getByLabel("Choose your chat export and screenshots").setInputFiles([demo("in-chat.zip"), demo("in-receipt.png")]);
-  await expect(page.getByRole("list", { name: "Your files" }).getByText(/Reading/)).toHaveCount(0, { timeout: 90_000 });
+  await expect(page.getByRole("list", { name: "Your files" }).getByText(/Reading|Getting the receipt reader/)).toHaveCount(0, { timeout: 90_000 });
   const panel = page.getByRole("region", { name: "What the AI sees" });
   await panel.scrollIntoViewIfNeeded();
   await page.waitForTimeout(260);
