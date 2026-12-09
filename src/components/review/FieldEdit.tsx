@@ -13,8 +13,10 @@ import { cn } from "@/ui/cn";
 
 const r = t.review;
 
-/** Numbers a user copies or checks: set in mono. */
-export const MONO = new Set(["payment.amount", "payment.time", "payment.ref", "suspect.upi", "suspect.account", "suspect.phone", "victim.account"]);
+/** Identifiers a user copies or checks: set in mono (UTR and references, accounts, UPI IDs, phone numbers). */
+export const MONO = new Set(["payment.ref", "suspect.upi", "suspect.account", "suspect.phone", "victim.account"]);
+/** Amounts and times: Geist with tabular figures (UI gate 2 Type ruling), never mono. */
+export const NUM = new Set(["payment.amount", "payment.time"]);
 
 /** A value as the user reads it: money in the country's style, times in the case's zone. */
 export function showValue(key: string, value: string, country: CountryCode, tz: string): string {
@@ -130,7 +132,7 @@ export function InlineEdit({
           onChange={(ev) => setDraft(ev.target.value)}
           aria-describedby={describedBy}
           aria-invalid={error ? true : undefined}
-          className={cn(inputCls, "min-h-12", MONO.has(f.key) && "mono")}
+          className={cn(inputCls, "min-h-12", MONO.has(f.key) && "mono", NUM.has(f.key) && "tabular-nums")}
         />
       )}
       {error && (

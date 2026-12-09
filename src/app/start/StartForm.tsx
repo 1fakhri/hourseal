@@ -217,7 +217,7 @@ export function StartForm() {
                     setDate(e.target.value);
                     setErrors((x) => ({ ...x, time: undefined }));
                   }}
-                  className={cn(controlCls, "mono sm:w-52")}
+                  className={cn(controlCls, "tabular-nums sm:w-52")}
                 />
               )}
               <input
@@ -231,7 +231,7 @@ export function StartForm() {
                   setTime(e.target.value);
                   setErrors((x) => ({ ...x, time: undefined }));
                 }}
-                className={cn(controlCls, "mono sm:w-44")}
+                className={cn(controlCls, "tabular-nums sm:w-44")}
               />
             </div>
             <label className="inline-flex min-h-12 cursor-pointer items-center gap-3 self-start text-ink">

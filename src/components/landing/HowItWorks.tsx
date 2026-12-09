@@ -23,7 +23,7 @@ export function HowItWorks() {
               )}
               <span
                 aria-hidden="true"
-                className="mono relative grid size-10 place-items-center rounded-full border border-line-strong bg-paper text-small font-semibold text-ink"
+                className="tabular-nums relative grid size-10 place-items-center rounded-full border border-line-strong bg-paper text-small font-semibold text-ink"
               >
                 {String(i + 1).padStart(2, "0")}
               </span>

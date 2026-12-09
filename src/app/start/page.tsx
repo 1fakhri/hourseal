@@ -39,7 +39,7 @@ export default function StartPage() {
                   <li key={step.title} className="grid grid-cols-[32px_1fr] gap-3">
                     <span
                       aria-hidden="true"
-                      className="mono grid size-8 place-items-center rounded-full border border-line-strong text-caption font-semibold text-ink"
+                      className="tabular-nums grid size-8 place-items-center rounded-full border border-line-strong text-caption font-semibold text-ink"
                     >
                       {String(i + 1).padStart(2, "0")}
                     </span>

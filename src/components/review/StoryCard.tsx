@@ -197,7 +197,7 @@ function TextBlock({
             const at = l.indexOf(": ");
             return (
               <li key={i} className="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
-                {at > 0 && <span className="mono shrink-0 text-caption text-ink-secondary sm:w-44 sm:pt-0.5">{l.slice(0, at)}</span>}
+                {at > 0 && <span className="num shrink-0 text-caption text-ink-secondary sm:w-44 sm:pt-0.5">{l.slice(0, at)}</span>}
                 <span className="text-small text-ink">{at > 0 ? l.slice(at + 2) : l}</span>
               </li>
             );

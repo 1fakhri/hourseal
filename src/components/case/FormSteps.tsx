@@ -115,7 +115,9 @@ function FieldLine({ f }: { f: RenderedField }) {
     );
   }
   const long = f.value.length > 80 || f.value.includes("\n");
-  const mono = !long && /^[\w.+-]+@[\w-]+$|\d{5,}|^(?:₹|Rp )\d/.test(f.value);
+  // identifiers in mono; an amount or a time in Geist with tabular figures (UI gate 2 Type ruling)
+  const amount = /^(?:₹|Rp )\d/.test(f.value);
+  const mono = !long && !amount && /^[\w.+-]+@[\w-]+$|\d{5,}/.test(f.value);
   const stack = long && !f.sameAs;
   return (
     // an optional answer that is not there (a UPI-only case has no suspect bank) is not something to fix
@@ -154,7 +156,11 @@ function FieldLine({ f }: { f: RenderedField }) {
           <span
             className={cn(
               "min-w-0 select-all text-ink",
-              mono ? cn("text-[17px] font-semibold", f.value.includes("@") ? "font-mono tabular-nums [overflow-wrap:anywhere]" : "mono") : "whitespace-pre-wrap [overflow-wrap:anywhere]",
+              mono
+                ? cn("text-[17px] font-semibold", f.value.includes("@") ? "font-mono tabular-nums [overflow-wrap:anywhere]" : "mono")
+                : amount && !long
+                  ? "num text-[17px] font-semibold"
+                  : "whitespace-pre-wrap tabular-nums [overflow-wrap:anywhere]",
               long && "text-small",
             )}
           >
@@ -192,7 +198,7 @@ export function FormSteps({ form, extra }: { form: RenderedForm; extra?: (stepTi
         {form.steps.map((s, i) => (
           <li key={s.title + i} className="flex flex-col gap-2">
             <h3 className="flex items-baseline gap-3 text-[17px] leading-[26px]">
-              <span aria-hidden="true" className="mono grid size-7 shrink-0 place-items-center rounded-full bg-accent-wash text-caption font-semibold text-accent-ink">
+              <span aria-hidden="true" className="tabular-nums grid size-7 shrink-0 place-items-center rounded-full bg-accent-wash text-caption font-semibold text-accent-ink">
                 {i + 1}
               </span>
               <span>{s.title}</span>

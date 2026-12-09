@@ -42,7 +42,7 @@ function Report({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const ready = c.status === "report" || c.status === "sealed";
   return (
     <>
-      <StepHeader c={c} title={p.title} lead={p.lead} />
+      <StepHeader c={c} at="report" title={p.title} lead={p.lead} />
       {d.state === "loading" && <Skeleton label={p.loading} blocks={["h-80", "h-64", "h-48"]} />}
       {d.state === "error" && <DataError onRetry={d.retry} />}
       {d.state === "ready" &&

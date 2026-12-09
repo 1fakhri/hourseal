@@ -11,7 +11,7 @@ import { Button } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
 import { Panel } from "@/ui/Panel";
 import { cn } from "@/ui/cn";
-import { ProgressRail } from "./ProgressRail";
+import { ProgressRail, type StepPath } from "./ProgressRail";
 
 export type DataState = { state: "loading" } | { state: "error" } | { state: "ready"; data: CaseData; version: number };
 
@@ -42,11 +42,17 @@ export function useCaseData(caseId: string) {
   return { ...s, retry, set } as DataState & { retry: () => void; set: (f: (d: CaseData) => CaseData) => void };
 }
 
-/** The progress rail, the step title and its one-line lead. */
-export function StepHeader({ c, title, lead, sealing, children }: { c: LocalCase; title: string; lead: string; sealing?: boolean; children?: ReactNode }) {
+/**
+ * The progress rail, the step title and its one-line lead (`lead` null: none, as on Check, where the beats start
+ * right under the title, UI gate 2 B2). The rail sits in the same centred 640 px column on every step (M6), one line
+ * on phones (B2), and its current step is this screen's (m15).
+ */
+export function StepHeader({ c, at, title, lead, children }: { c: LocalCase; at: StepPath; title: string; lead: string | null; children?: ReactNode }) {
   return (
     <>
-      <ProgressRail caseId={c.id} status={c.status} sealing={sealing} />
+      <div className="mx-auto w-full max-w-[640px]">
+        <ProgressRail caseId={c.id} status={c.status} at={at} compact />
+      </div>
       <div className="flex flex-col gap-2">
         <Link
           href={`/case/${c.id}`}
@@ -56,7 +62,7 @@ export function StepHeader({ c, title, lead, sealing, children }: { c: LocalCase
           {t.step.back}
         </Link>
         <h1>{title}</h1>
-        <p className="text-ink-secondary">{lead}</p>
+        {lead && <p className="text-ink-secondary">{lead}</p>}
         {children}
       </div>
     </>
@@ -90,7 +96,7 @@ export function StepList({ label, steps, current, failed = false, states }: { la
                   st === "upcoming" && "border-line-strong bg-surface text-ink-secondary",
                 )}
               >
-                {st === "done" ? <Check size={16} weight="bold" /> : st === "failed" ? <WarningOctagon size={16} /> : <span className="mono">{i + 1}</span>}
+                {st === "done" ? <Check size={16} weight="bold" /> : st === "failed" ? <WarningOctagon size={16} /> : <span className="tabular-nums">{i + 1}</span>}
               </span>
               <span className="flex min-w-0 flex-1 flex-col gap-1.5 pt-1">
                 <span className={cn("text-[17px] leading-6", st === "upcoming" ? "text-ink-secondary" : "font-medium text-ink")}>

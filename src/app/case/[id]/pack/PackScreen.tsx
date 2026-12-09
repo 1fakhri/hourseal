@@ -31,7 +31,7 @@ function Pack({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const d = useCaseData(c.id);
   return (
     <>
-      <StepHeader c={c} title={k.title} lead={k.lead} sealing />
+      <StepHeader c={c} at="pack" title={k.title} lead={k.lead} />
       {d.state === "loading" && <Skeleton label={k.loading} blocks={["h-72", "h-40"]} />}
       {d.state === "error" && <DataError onRetry={d.retry} />}
       {d.state === "ready" && <Loaded key={d.version} c={c} update={update} initial={d.data} />}
@@ -304,7 +304,7 @@ export function Certificate({ c, data, pack, justSealed = false }: { c: LocalCas
         <dl className="grid gap-x-8 gap-y-4 text-small md:grid-cols-2">
           <div className="flex flex-col gap-0.5">
             <dt className="text-caption font-medium text-ink-secondary">{k.utc}</dt>
-            <dd data-testid="pack-tsa-time" className="mono text-ink">
+            <dd data-testid="pack-tsa-time" className="num text-ink">
               {formatUtc(pack.tsaTime)}
             </dd>
           </div>

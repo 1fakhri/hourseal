@@ -101,7 +101,7 @@ export function SourceView({
               >
                 <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-caption text-ink-secondary">
                   <span className="font-medium text-ink">{m.system ? "WhatsApp" : m.sender}</span>
-                  <span className="mono">{formatWhen(m.at, tz)}</span>
+                  <span className="num">{formatWhen(m.at, tz)}</span>
                 </span>
                 <span className={cn("whitespace-pre-wrap text-small [overflow-wrap:anywhere]", main ? "text-ink" : "text-ink-secondary")}>
                   {main ? <Highlighted text={m.text} value={r.value} /> : m.text}
@@ -141,7 +141,7 @@ export function SourceView({
         {r.display && (
           <p className="text-small text-ink-secondary">
             {fmt(p.highlight, { value: "" })}
-            <span className="mono font-medium text-ink">{r.display}</span>
+            <span className={cn("font-medium text-ink", /@|\d{5,}/.test(r.display) && !/^(?:₹|Rp )/.test(r.display) ? "mono" : "num")}>{r.display}</span>
           </p>
         )}
       </div>

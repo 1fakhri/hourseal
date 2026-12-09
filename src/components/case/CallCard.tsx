@@ -39,7 +39,7 @@ export function CallCard({ card, c, update }: { card: NonNullable<RenderedPlaybo
       <ol className="flex flex-col gap-2">
         {card.lines.map((l, i) => (
           <li key={i} className={cn("flex items-start gap-3 rounded-control border px-4 py-3", l.missing ? "border-check/40 bg-check-wash" : "border-line bg-surface")}>
-            <span aria-hidden="true" className="mono mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-subtle text-caption font-semibold text-ink-secondary">
+            <span aria-hidden="true" className="tabular-nums mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-subtle text-caption font-semibold text-ink-secondary">
               {i + 1}
             </span>
             <span className="flex min-w-0 flex-col gap-1">

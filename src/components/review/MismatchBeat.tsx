@@ -165,7 +165,7 @@ function Side({ icon, title, value, mono, note, action, children }: { icon: Reac
           {icon}
           {title}
         </p>
-        <p className={cn("whitespace-nowrap text-[19px] font-semibold leading-7 text-ink", mono && "mono")}>{value}</p>
+        <p className={cn("whitespace-nowrap text-[19px] font-semibold leading-7 text-ink", mono ? "mono" : "num")}>{value}</p>
       </div>
       <div className="flex flex-1 flex-col">{children}</div>
       {note && <p className="text-small text-ink-secondary">{note}</p>}

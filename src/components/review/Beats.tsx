@@ -9,11 +9,11 @@ import type { ChatMessage } from "@/lib/chat/parse";
 import type { CountryCode } from "@/lib/checks/crossChecks";
 import type { ReceiptSlot } from "@/lib/case/data";
 import type { ReviewField } from "@/lib/review/buildFields";
-import type { BeatId, Beats } from "@/lib/review/beats";
+import type { BeatId } from "@/lib/review/beats";
 import type { SourceRef } from "@/components/case/SourcePane";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
-import { MONO, displayValue } from "./FieldEdit";
+import { MONO, NUM, displayValue } from "./FieldEdit";
 
 const r = t.review;
 
@@ -39,11 +39,12 @@ export const labelOf = (f: Pick<ReviewField, "key" | "label">, country: CountryC
 export const sourceRef = (f: ReviewField, ctx: BeatCtx): SourceRef => ({ id: f.id, label: labelOf(f, ctx.country), source: f.source, value: f.value, display: displayValue(f, ctx.country, ctx.tz) });
 
 /**
- * How a number a user checks is set: mono, and never broken inside (a time, a UPI ID, an account number). Below 360 px
- * a long UPI ID may wrap rather than push the page sideways.
+ * How a number a user checks is set, never broken inside: an identifier (a UPI ID, an account number) in mono, an
+ * amount or a time in Geist with tabular figures (UI gate 2 Type ruling). Below 360 px a long UPI ID may wrap rather
+ * than push the page sideways.
  */
 export const valueClass = (key: string, value: string) =>
-  cn(MONO.has(key) && (value.includes("@") ? "font-mono tabular-nums" : "mono"), "whitespace-nowrap max-[359px]:whitespace-normal max-[359px]:[overflow-wrap:anywhere]");
+  cn(MONO.has(key) && (value.includes("@") ? "font-mono tabular-nums" : "mono"), NUM.has(key) && "num", "whitespace-nowrap max-[359px]:whitespace-normal max-[359px]:[overflow-wrap:anywhere]");
 
 /** fmt() for a sentence with parts set apart: each `{name}` becomes the node given for it. */
 export function fmtNodes(template: string, vars: Record<string, ReactNode>): ReactNode {
@@ -52,47 +53,6 @@ export function fmtNodes(template: string, vars: Record<string, ReactNode>): Rea
 
 /** A value inside a sentence that never breaks ("9:41 PM", "₹49,999"). */
 export const Nowrap = ({ children }: { children: ReactNode }) => <span className="whitespace-nowrap">{children}</span>;
-
-/** The step indicator inside Check: "1 Mismatch · 2 Numbers · 3 Who you paid" (not interactive). */
-export function BeatSteps({ steps, open }: { steps: Beats["steps"]; open: BeatId | null }) {
-  const done = steps.filter((s) => s.done).length;
-  // once no beat waits below the open one, the folded cards above it already show every step: the map stays for
-  // screen readers (and its live count), not on screen
-  const after = open ? steps.slice(steps.findIndex((s) => s.id === open) + 1) : steps;
-  const redundant = after.every((s) => s.done);
-  return (
-    <nav aria-label={r.stepsLabel} className={cn("flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4", redundant && "sr-only")}>
-      <ol className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-x-2">
-        {steps.map((s, i) => {
-          const st = s.done ? "done" : s.id === open ? "current" : "upcoming";
-          return (
-            <li key={s.id} className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2" aria-current={st === "current" ? "step" : undefined}>
-              {i > 0 && <span aria-hidden="true" className="hidden h-px w-6 bg-line-strong/60 sm:block" />}
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "grid size-7 shrink-0 place-items-center rounded-full border-2 text-caption font-semibold",
-                  st === "done" && "border-ok bg-ok-wash text-ok",
-                  st === "current" && "border-accent-ink bg-accent-wash text-accent-ink",
-                  st === "upcoming" && "border-line-strong bg-surface text-ink-secondary",
-                )}
-              >
-                {st === "done" ? <Check size={14} weight="bold" /> : <span className="mono">{i + 1}</span>}
-              </span>
-              <span className={cn("text-small", st === "upcoming" ? "text-ink-secondary" : "font-medium text-ink")}>
-                {r.steps[s.id]}
-                <span className="sr-only">, {r.stepState[st]}</span>
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-      <p className="text-caption text-ink-secondary" aria-live="polite">
-        {fmt(r.stepsDone, { done, total: steps.length })}
-      </p>
-    </nav>
-  );
-}
 
 type ShellState = "open" | "done" | "upcoming";
 
@@ -142,7 +102,7 @@ export function BeatShell({
               state === "done" ? "bg-ok-wash text-ok" : state === "open" ? "bg-accent-wash text-accent-ink" : "bg-subtle text-ink-secondary",
             )}
           >
-            {state === "done" ? <Check size={16} weight="bold" /> : <span className="mono">{n}</span>}
+            {state === "done" ? <Check size={16} weight="bold" /> : <span className="tabular-nums">{n}</span>}
           </span>
           <h2 id={head} className={cn("min-w-0", state !== "open" && "text-[17px] leading-[26px]", state === "upcoming" && "font-medium text-ink-secondary")}>
             {title}

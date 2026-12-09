@@ -3,7 +3,7 @@
 // group. Flagged rows come first, each with its reason; on wide screens the receipt sits beside the list (the chosen
 // row's number ringed) and the rows run in two columns, each transfer its own small group.
 import { useState, type ReactNode } from "react";
-import { Chats, Check, CheckCircle, FileMagnifyingGlass, PencilSimple, Receipt, UserCircle } from "@phosphor-icons/react/dist/ssr";
+import { CaretRight, Chats, Check, CheckCircle, PencilSimple, Receipt, UserCircle } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import type { ReceiptSlot } from "@/lib/case/data";
 import type { Bbox } from "@/lib/ocr/receipt";
@@ -11,7 +11,7 @@ import { LOOKALIKE_REASON } from "@/lib/review/buildFields";
 import { numberGroups, type NumberRow, type PayChoice } from "@/lib/review/beats";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
-import { Choices, IconAction, TwoWay, labelOf, sourceRef, valueClass, type BeatCtx } from "./Beats";
+import { Choices, TwoWay, labelOf, sourceRef, valueClass, type BeatCtx } from "./Beats";
 import { InlineEdit, displayValue, parseInput, showValue } from "./FieldEdit";
 import { Chip } from "./Sources";
 
@@ -62,6 +62,8 @@ export function NumbersBody({
   // "Enter the amount" open for this row (its field id)
   const [typing, setTyping] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  // "Something's wrong? Edit a number": each row's Edit shows only after this (F4, UI gate 2 M9)
+  const [editing, setEditing] = useState(false);
   // a row's origin chip shows only where it is not the receipt (or the user changed it): not on every row
   const fromChat = rows.some((x) => x.field.value.trim() && x.field.source.kind === "chat");
   // transfers in their own small groups when there are several (Indonesia: one per receipt), each with the paid-to
@@ -86,59 +88,70 @@ export function NumbersBody({
     const unsaid = !!row.ask && row.ask.chosen === null && !row.ask.removed;
     const on = sel?.field.id === f.id;
     const shown = displayValue(f, ctx.country, ctx.tz);
-    // a long value (a UPI ID) never breaks: on phones it takes its own line under the label and the actions
-    // (more than 16 mono characters: what fits beside two 48 px icons in a 390 px phone's row)
-    const long = shown.length > 16;
+    const label = labelOf(f, ctx.country);
+    // the whole row opens its source (UI gate 2, M9): beside the list on wide screens (the number ringed on the
+    // receipt), in the source sheet on phones. Editing is behind one "Something's wrong? Edit a number".
+    const see = () => (window.matchMedia("(min-width: 1024px)").matches ? onSelect(f.id) : ctx.see(sourceRef(f, ctx)));
+    const head = (
+      <>
+        {/* on the flagged wash the label is full ink (secondary ink is under 4.5:1 there in dark) */}
+        <span className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 text-small", row.flagged && !confirmed ? "text-ink" : "text-ink-secondary")}>
+          {label}
+          {!empty && (confirmed || row.edited || row.filled || f.source.kind !== "receipt") && originChip(row, confirmed)}
+        </span>
+        {!empty && !unsaid && (
+          <span
+            className={cn(
+              "min-w-0 text-[17px] font-semibold leading-7",
+              removed ? "text-ink-secondary line-through decoration-1" : "text-ink",
+              valueClass(f.key, f.value),
+              // a long value (a UPI ID) may wrap on a narrow phone rather than run under the chevron
+              "max-[420px]:whitespace-normal max-[420px]:[overflow-wrap:anywhere]",
+            )}
+          >
+            {shown}
+          </span>
+        )}
+      </>
+    );
     return (
       <li
         key={f.id}
         data-field={f.id}
         className={cn(
-          "flex min-w-0 flex-col gap-1.5 px-4 py-2.5 transition-colors duration-150",
+          "flex min-w-0 flex-col gap-1.5 transition-colors duration-150",
           wide && "xl:col-span-2",
           row.flagged && !confirmed ? "bg-check-wash" : "bg-surface",
           // the row whose source is shown: an accent bar (a fill would read as flagged)
           on && "lg:shadow-[inset_4px_0_0_var(--accent-ink)]",
         )}
       >
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
-          {/* on the flagged wash the label is full ink (secondary ink is under 4.5:1 there in dark) */}
-          <span className={cn("col-start-1 row-start-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-small", row.flagged && !confirmed ? "text-ink" : "text-ink-secondary")}>
-            {labelOf(f, ctx.country)}
-            {!empty && (confirmed || row.edited || row.filled || f.source.kind !== "receipt") && originChip(row, confirmed)}
-          </span>
-          {!empty && !unsaid && (
-            <span
-              className={cn(
-                "col-start-1 row-start-2 min-w-0 text-[17px] font-semibold leading-7",
-                removed ? "text-ink-secondary line-through decoration-1" : "text-ink",
-                long && "col-span-2 md:col-span-1",
-                valueClass(f.key, f.value),
-              )}
-            >
-              {shown}
+        {empty ? (
+          <div className="flex min-h-12 flex-col justify-center px-4 pt-2.5">{head}</div>
+        ) : (
+          <button
+            type="button"
+            data-source-row
+            aria-label={fmt(r.seeSourceLabel, { label })}
+            aria-describedby={`${f.id}-v`}
+            onClick={see}
+            className="group flex min-h-12 w-full min-w-0 items-center gap-3 px-4 py-2.5 text-left transition-colors duration-150 hover:bg-subtle/60"
+          >
+            <span id={`${f.id}-v`} className="flex min-w-0 flex-1 flex-col gap-0.5">
+              {head}
             </span>
-          )}
-          {!empty && !removed && fixing !== f.id && (
-            <div className={cn("col-start-2 row-start-1 -mr-3 flex shrink-0 sm:-mr-2", long ? "md:row-span-2" : "row-span-2")}>
-              <span className="hidden lg:contents">
-                <IconAction label={fmt(r.seeSourceLabel, { label: labelOf(f, ctx.country) })} text={r.seeSource} textClass="hidden lg:inline xl:hidden" onClick={() => onSelect(f.id)}>
-                  <FileMagnifyingGlass size={20} aria-hidden="true" className={cn(on && "text-accent-ink")} />
-                </IconAction>
-              </span>
-              <span className="contents lg:hidden">
-                <IconAction label={fmt(r.seeSourceLabel, { label: labelOf(f, ctx.country) })} onClick={() => ctx.see(sourceRef(f, ctx))}>
-                  <FileMagnifyingGlass size={20} aria-hidden="true" />
-                </IconAction>
-              </span>
-              {!row.ask && (
-                <IconAction label={fmt(r.numbers.fixLabel, { label: labelOf(f, ctx.country) })} text={r.numbers.fix} textClass="hidden lg:inline xl:hidden" onClick={() => setFixing(f.id)}>
-                  <PencilSimple size={20} aria-hidden="true" />
-                </IconAction>
-              )}
-            </div>
-          )}
-        </div>
+            <CaretRight size={20} aria-hidden="true" className={cn("shrink-0 text-ink-secondary transition-transform duration-150 group-hover:translate-x-0.5", on && "text-accent-ink")} />
+          </button>
+        )}
+        {editing && !empty && !removed && !row.ask && fixing !== f.id && (
+          <div className="-mt-2 flex justify-end px-2 pb-1">
+            <Button variant="ghost" className="px-3" aria-label={fmt(r.numbers.fixLabel, { label })} onClick={() => setFixing(f.id)}>
+              <PencilSimple size={20} aria-hidden="true" />
+              {r.numbers.fix}
+            </Button>
+          </div>
+        )}
+        <div className="flex flex-col gap-1.5 px-4 pb-2.5 empty:hidden">
         {row.flagged && !confirmed && f.reason && (!(row.pay || row.ask) || asking) && <p className="text-small font-medium text-check">{plainReason(f.reason)}</p>}
         {removed && <p className="text-small text-ink-secondary">{r.numbers.removedNote}</p>}
         {row.pay && (
@@ -157,8 +170,8 @@ export function NumbersBody({
             label={r.numbers.amountChoiceLabel}
             value={row.ask.removed ? "remove" : row.ask.chosen === null ? (typing === f.id ? "type" : null) : row.ask.choices.includes(row.ask.chosen) ? row.ask.chosen : "type"}
             options={[
-              ...row.ask.choices.map((v): [string, ReactNode] => [v, <span key={v} className="mono">{showValue("payment.amount", v, ctx.country, ctx.tz)}</span>]),
-              ["type", row.ask.chosen !== null && !row.ask.choices.includes(row.ask.chosen) ? <span className="mono">{showValue("payment.amount", row.ask.chosen, ctx.country, ctx.tz)}</span> : r.numbers.enterAmount],
+              ...row.ask.choices.map((v): [string, ReactNode] => [v, <span key={v} className="num">{showValue("payment.amount", v, ctx.country, ctx.tz)}</span>]),
+              ["type", row.ask.chosen !== null && !row.ask.choices.includes(row.ask.chosen) ? <span className="num">{showValue("payment.amount", row.ask.chosen, ctx.country, ctx.tz)}</span> : r.numbers.enterAmount],
               // a receipt backs it: the money went somewhere, so only how much is asked
               ...(row.ask.backed ? [] : [["remove", r.numbers.remove] as [string, ReactNode]]),
             ]}
@@ -209,6 +222,7 @@ export function NumbersBody({
             />
           </div>
         )}
+        </div>
       </li>
     );
   };
@@ -265,18 +279,25 @@ export function NumbersBody({
               {r.numbers.undo}
             </Button>
           ) : (
-            <Button
-              variant="secondary"
-              size="lg"
-              className="w-full border-accent-ink/40 sm:w-auto sm:self-start"
-              onClick={() => {
-                setSaved(false);
-                onConfirm();
-              }}
-            >
-              <CheckCircle size={20} aria-hidden="true" />
-              {allFromReceipt ? r.numbers.confirm : r.numbers.confirmMixed}
-            </Button>
+            // the open beat's one next thing to do: the filled primary (UI gate 2, M8)
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+              <Button
+                size="lg"
+                className="w-full sm:w-auto"
+                onClick={() => {
+                  setSaved(false);
+                  setEditing(false);
+                  onConfirm();
+                }}
+              >
+                <CheckCircle size={20} aria-hidden="true" />
+                {allFromReceipt ? r.numbers.confirm : r.numbers.confirmMixed}
+              </Button>
+              <Button variant="ghost" className="w-full px-3 sm:w-auto" aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
+                {!editing && <PencilSimple size={20} aria-hidden="true" />}
+                {editing ? r.numbers.editDone : r.numbers.editToggle}
+              </Button>
+            </div>
           )}
         </div>
       </div>
