@@ -180,12 +180,14 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
   }
 
   // ---- timeline, type, narrative ----
-  const timeline = people.slice(0, 80).map((m) => ({
-    at: m.at,
-    actor: actorOf(m),
-    summary: oneLine(m.text),
-    sourceIds: [m.id],
-  }));
+  // each line says who wrote it (security review gate 2, L-N1): the chronology goes into letters in the victim's voice,
+  // so a scammer's sentence must never read as theirs. The victim's lines are "I wrote", anyone else's carry their
+  // sender (a token, restored to the name on the phone)
+  const who = (m: ChatLine) => (actorOf(m) === "victim" ? "I" : isToken(m.sender) ? m.sender : "They");
+  const timeline = people.slice(0, 80).map((m) => {
+    const lead = `${who(m)} wrote: “`;
+    return { at: m.at, actor: actorOf(m), summary: `${lead}${oneLine(m.text, 200 - lead.length - 1)}”`, sourceIds: [m.id] };
+  });
   const scamType = scamTypeOf(msgs.map((m) => m.text).join("\n"));
   const list = suspects.size ? [...suspects.keys()].slice(0, 8).join(", ") : "no identifiable accounts";
   const paidList = payments.length

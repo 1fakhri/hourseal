@@ -73,6 +73,20 @@ describe("rules extraction", () => {
     expect(out.timeline[0].summary.length).toBeLessThanOrEqual(200);
   });
 
+  it("L-N1: the rules chronology says who wrote each line (a scammer's sentence never reads as the victim's)", () => {
+    const { chat } = tokenizedFixture("android-in.txt");
+    const out = rulesExtract({ country: "in", chat, receipt: {} });
+    const victim = out.timeline.find((e) => e.sourceIds[0] === "m4")!;
+    const scammer = out.timeline.find((e) => e.sourceIds[0] === "m3")!;
+    expect(victim.actor).toBe("victim");
+    expect(victim.summary).toBe("I wrote: “What? I have not sent any parcel. There must be a mistake.”");
+    expect(scammer.actor).toBe("scammer");
+    // the sender's own name (a token here, the name on the phone)
+    expect(scammer.summary).toMatch(/^\[NAME-\d+\] wrote: “Madam, this is Inspector /);
+    for (const e of out.timeline) expect(e.summary).toMatch(/^(?:I|\[[A-Z]+-\d+\]|They) wrote: “.*”$/s);
+    expect(checkReferences(out, referenceContext({ country: "in", chat, receipt: {} }))).toBeNull();
+  });
+
   it("works on a receipt alone", () => {
     const out = rulesExtract({ country: "id", chat: "", receipt: { amount: "2500000.00", payee: "[ACC-1]" } });
     expect(out.payments).toEqual([
