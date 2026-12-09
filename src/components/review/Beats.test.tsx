@@ -8,7 +8,7 @@ import { buildAiRequest } from "@/lib/ai/request";
 import { parseWhatsAppExport } from "@/lib/chat/parse";
 import { parseReceipt, type OcrResult } from "@/lib/ocr/receipt";
 import type { TokenMap } from "@/lib/privacy/tokenize";
-import { buildBeats, chooseMismatch, chooseSuspect, clearMismatch, typeMismatch } from "@/lib/review/beats";
+import { buildBeats, chooseMismatch, chooseSuspect, clearMismatch, typeMismatch, type SuspectRow } from "@/lib/review/beats";
 import { choiceLines } from "@/app/case/[id]/report/ReportScreen";
 import type { LocalCase } from "@/lib/store/db";
 import { applyReview, emptyReviewState, overrideFor } from "@/lib/review/model";
@@ -71,6 +71,42 @@ describe("Who did you pay?", () => {
     const answered = chooseSuspect(emptyReviewState(), row, "not");
     expect(buildBeats(inputs, answered).suspects.find((x) => x.caseNumber)!.choice).toBe("not");
     expect(applyReview(inputs, answered).fields.some((f) => f.value === "MCC/2026/11842")).toBe(false);
+  });
+
+  it("names only the AI found are one card: a toggle each, one answer for the rest, none decided silently (S2 carry-over)", () => {
+    const { beats, ctx } = setup();
+    const base = beats.suspects.find((x) => !x.check)!;
+    const name = (v: string, i: number): SuspectRow => ({
+      ...base,
+      key: `name-${i}`,
+      removalKey: `rk-${i}`,
+      token: `[NAME-${90 + i}]`,
+      field: { ...base.field, id: `n${i}`, key: "suspect.name", value: v, sides: undefined },
+      check: true,
+      caseLike: false,
+      choice: null,
+      suggest: null,
+      question: "The AI was not sure about this one. Check it against the chat.",
+    });
+    const rows = [name("Inspector Rathore", 1), name("Sunil Kumar", 2)];
+    const onChoose = vi.fn();
+    const onChooseMany = vi.fn();
+    const { rerender } = render(<SuspectsBody rows={rows} ctx={ctx} onChoose={onChoose} onConfirmRest={() => {}} onChooseMany={onChooseMany} />);
+    const card = screen.getByRole("region", { name: "Names only the AI found" });
+    // each name keeps its own two toggles, nothing pressed
+    const groups = within(card).getAllByRole("group");
+    expect(groups).toHaveLength(2);
+    for (const g of groups) for (const b of within(g).getAllByRole("button")) expect(b).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(within(groups[0]).getAllByRole("button")[0]);
+    expect(onChoose).toHaveBeenCalledWith(rows[0], "scammer");
+    // one answer for every name still open
+    fireEvent.click(within(card).getByRole("button", { name: "None of these is the scammer's" }));
+    expect(onChooseMany).toHaveBeenCalledWith(rows, "not");
+    // once one is answered, the group answer covers only the others
+    const answered = [{ ...rows[0], choice: "scammer" as const }, rows[1]];
+    rerender(<SuspectsBody rows={answered} ctx={ctx} onChoose={onChoose} onConfirmRest={() => {}} onChooseMany={onChooseMany} />);
+    fireEvent.click(screen.getByRole("button", { name: "The others aren't the scammer's" }));
+    expect(onChooseMany).toHaveBeenLastCalledWith([rows[1]], "not");
   });
 
   it("an unanswered hint is part of the button's label, never a pill over its border (m3)", () => {

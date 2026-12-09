@@ -290,7 +290,7 @@ describe("S2b item 4: up to 60 payments protected, and a notice above that", () 
     expect(rows).toHaveLength(MAX_RULE_PAYMENTS);
     expect(rows.filter((f) => f.undecided)).toHaveLength(MAX_RULE_PAYMENTS - 1);
     expect(buildBeats(inputs, emptyReviewState()).over).toBe(true);
-    expect(t.review.overCap).toBe("This chat has more than 60 payments. We checked the first 60; add any others by hand.");
+    expect(t.review.overCap).toBe("This chat has more than 60 payments. We checked the first 60. Add the others to your letter yourself before you send it.");
   });
 });
 

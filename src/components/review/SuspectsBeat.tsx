@@ -31,14 +31,21 @@ export function SuspectsBody({
   ctx,
   onChoose,
   onConfirmRest,
+  onChooseMany,
 }: {
   rows: SuspectRow[];
   ctx: BeatCtx;
   onChoose: (row: SuspectRow, c: SuspectChoice) => void;
   onConfirmRest: () => void;
+  /** one answer for several rows at once (the names only the AI found: "None of the others is the scammer's") */
+  onChooseMany?: (rows: SuspectRow[], c: SuspectChoice) => void;
 }) {
   const [changing, setChanging] = useState(false);
-  const check = rows.filter((x) => x.check);
+  // names only the AI found (S2 carry-over): two or more are one card, each name its own toggle, one answer for the
+  // rest. Each name is still decided (never confirmed silently), and an undecided name never goes in a letter
+  const aiNames = rows.filter((x) => x.check && x.field.key === "suspect.name" && !x.field.sides && !x.caseLike);
+  const grouped = onChooseMany && aiNames.length > 1 ? new Set(aiNames.map((x) => x.key)) : new Set<string>();
+  const check = rows.filter((x) => x.check && !grouped.has(x.key));
   const rest = rows.filter((x) => !x.check);
   const restOpen = rest.filter((x) => x.choice === null).length;
   const restNo = rest.filter((x) => x.choice === "not").length;
@@ -55,6 +62,7 @@ export function SuspectsBody({
           </ul>
         </div>
       )}
+      {grouped.size > 0 && onChooseMany && <AiNames rows={aiNames} ctx={ctx} onChoose={onChoose} onChooseMany={onChooseMany} />}
       {rest.length > 0 && (
         <div className="flex flex-col gap-2">
           {check.length > 0 && <h3 className="text-small font-semibold text-ink-secondary">{r.suspects.restTitle}</h3>}
@@ -182,6 +190,55 @@ function seenText(f: ReviewField, ctx: BeatCtx): string {
 }
 
 /** A "Check this" row: its one question and its own two-way choice. */
+/** "Names only the AI found": one card, a toggle per name, one answer for the names not yet answered. */
+function AiNames({
+  rows,
+  ctx,
+  onChoose,
+  onChooseMany,
+}: {
+  rows: SuspectRow[];
+  ctx: BeatCtx;
+  onChoose: (row: SuspectRow, c: SuspectChoice) => void;
+  onChooseMany: (rows: SuspectRow[], c: SuspectChoice) => void;
+}) {
+  const open = rows.filter((x) => x.choice === null);
+  const answered = rows.length - open.length;
+  return (
+    <section
+      aria-labelledby="ai-names-title"
+      data-ai-names={rows.length}
+      className={cn("flex flex-col gap-3 rounded-panel border px-4 py-3.5", open.length ? "border-check/40 bg-check-wash" : "border-line bg-surface")}
+    >
+      <div className="flex flex-col gap-0.5">
+        <h3 id="ai-names-title" className="text-[17px] font-semibold leading-[26px] text-ink">
+          {r.suspects.aiNames.title}
+        </h3>
+        <p className="text-small text-ink">{r.suspects.aiNames.lead}</p>
+      </div>
+      <ul className="flex flex-col divide-y divide-line">
+        {rows.map((row) => (
+          <li key={row.key} data-suspect={row.key} data-choice={row.choice ?? "none"} className="flex flex-col gap-2 py-2.5 md:flex-row md:items-center md:justify-between md:gap-4">
+            <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+              <span className="text-[17px] font-semibold leading-7 text-ink">{displayValue(row.field, ctx.country, ctx.tz)}</span>
+              <span className="text-small text-ink-secondary">{seenText(row.field, ctx)}</span>
+            </span>
+            <Choice row={row} value={displayValue(row.field, ctx.country, ctx.tz)} onChoose={onChoose} />
+          </li>
+        ))}
+      </ul>
+      {open.length > 0 ? (
+        <Button size="lg" className="w-full sm:w-auto sm:self-start" onClick={() => onChooseMany(open, "not")}>
+          <CheckCircle size={20} aria-hidden="true" />
+          {answered ? r.suspects.aiNames.restNot : r.suspects.aiNames.noneNot}
+        </Button>
+      ) : (
+        <DoneLine>{fmt(r.suspects.aiNames.done, { yes: rows.filter((x) => x.choice === "scammer").length, n: rows.length })}</DoneLine>
+      )}
+    </section>
+  );
+}
+
 function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; onChoose: (row: SuspectRow, c: SuspectChoice) => void }) {
   const [fixing, setFixing] = useState(false);
   const f = row.field;

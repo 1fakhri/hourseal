@@ -533,6 +533,13 @@ export const en = {
       not: "Not the scammer's",
       choiceLabel: "Is {value} the scammer's?",
       likelyLabel: "{label} (likely)",
+      aiNames: {
+        title: "Names only the AI found",
+        lead: "Only the names you mark as the scammer's go in your letters.",
+        noneNot: "None of these is the scammer's",
+        restNot: "The others aren't the scammer's",
+        done: "{yes} of {n} marked as the scammer's",
+      },
       caseNumber: "Looks like a case number (from “{quote}”)",
       accountOrCase: "Account or case number",
       seenChat: "Chat, {time}",
@@ -587,7 +594,7 @@ export const en = {
       leftOut: "Say whether each payment we asked about is yours.",
       amount: "Choose how much you sent for each payment we asked about.",
     },
-    overCap: "This chat has more than 60 payments. We checked the first 60; add any others by hand.",
+    overCap: "This chat has more than 60 payments. We checked the first 60. Add the others to your letter yourself before you send it.",
     pane: {
       title: "Source",
       empty: "Choose a field to see where it came from.",
