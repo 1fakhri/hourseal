@@ -13,7 +13,7 @@ describe("rules extraction", () => {
     const { chat, map } = tokenizedFixture("android-in.txt");
     const upi = tokenFor(map, "rbi.safecustody@oksbi");
     const utr = tokenFor(map, "418297365012");
-    const out = rulesExtract({ country: "in", chat, receipt: {} });
+    const out = rulesExtract({ country: "in", chat, receipt: {}, victimSender: tokenFor(map, "Meera Iyer") });
 
     expect(out.provider).toBe("rules");
     expect(out.scamType).toBe("digital_arrest");
@@ -39,7 +39,8 @@ describe("rules extraction", () => {
     const { chat, map } = tokenizedFixture("android-id.txt");
     const acc = tokenFor(map, "7712 0098 341");
     const acc2 = tokenFor(map, "0231847562");
-    const out = rulesExtract({ country: "id", chat, receipt: {} });
+    const me = tokenFor(map, "Dewi Lestari");
+    const out = rulesExtract({ country: "id", chat, receipt: {}, victimSender: me });
     expect(out.scamType).toBe("fake_bank_cs");
     // "Sudah saya transfer." has no amount: it comes from the latest request before it
     expect(out.payments).toContainEqual(
@@ -48,13 +49,13 @@ describe("rules extraction", () => {
     expect(out.payments).toContainEqual(expect.objectContaining({ amount: "1500000", currency: "IDR", toToken: acc2 }));
     expect(out.suspects).toContainEqual(expect.objectContaining({ token: acc, kind: "ACC" }));
     expect(out.suspects).toContainEqual(expect.objectContaining({ token: acc2, kind: "ACC" }));
-    // the victim's own phone ("Hubungi saya di [PH-1]"): the victim is only guessed, so it is kept
-    // but flagged for review; with a confirmed victimSender it is excluded
+    // the victim's own phone ("Hubungi saya di [PH-1]") with the confirmed victimSender: excluded
     const ph = tokenFor(map, "0812-3456-7890");
-    expect(out.suspects).toContainEqual(expect.objectContaining({ token: ph, needsReview: true }));
-    const confirmed = rulesExtract({ country: "id", chat, receipt: {}, victimSender: "[NAME-1]" });
-    expect(confirmed.suspects.some((s) => s.token === ph)).toBe(false);
+    expect(out.suspects.some((s) => s.token === ph)).toBe(false);
     expect(ExtractionResult.safeParse(out).success).toBe(true);
+    // S2b item 3: with no victim chosen nobody is guessed to be one, so no chat message is read as a payment of theirs
+    const none = rulesExtract({ country: "id", chat, receipt: {} });
+    expect(none.payments).toEqual([]);
   });
 
   it("adds a receipt payment with receipt sources and keeps a differing chat amount separate", () => {
@@ -62,7 +63,7 @@ describe("rules extraction", () => {
     const upi = tokenFor(map, "rbi.safecustody@oksbi");
     const utr = tokenFor(map, "418297365012");
     const receipt = { amount: "49999.00", currency: "INR", ref: utr, payee: upi, time: "2026-11-20T22:04:00+05:30" };
-    const out = rulesExtract({ country: "in", chat, receipt });
+    const out = rulesExtract({ country: "in", chat, receipt, victimSender: tokenFor(map, "Meera Iyer") });
     const fromReceipt = out.payments.find((p) => p.amount === "49999.00");
     expect(fromReceipt).toMatchObject({ currency: "INR", toToken: upi, refToken: utr });
     expect(fromReceipt!.sourceIds).toContain("receipt.amount");
@@ -84,7 +85,7 @@ describe("rules extraction", () => {
 
   it("L-N1: the attribution is structural: the summary is the body; the renderer writes who wrote it", () => {
     const { chat, map } = tokenizedFixture("android-in.txt");
-    const out = rulesExtract({ country: "in", chat, receipt: {} });
+    const out = rulesExtract({ country: "in", chat, receipt: {}, victimSender: tokenFor(map, "Meera Iyer") });
     const victim = out.timeline.find((e) => e.sourceIds[0] === "m4")!;
     const scammer = out.timeline.find((e) => e.sourceIds[0] === "m3")!;
     expect(victim).toMatchObject({ actor: "victim", quoted: true, summary: "What? I have not sent any parcel. There must be a mistake." });
@@ -163,7 +164,7 @@ describe("rules extraction", () => {
         const { chat, map } = tokenizedFixture("android-in.txt");
         const them = tokenFor(map, "Mumbai Cyber Cell");
         map.set(them, { ...map.get(them)!, value: name });
-        const events = displayTimeline(rulesExtract({ country: "in", chat, receipt: {} }), map).events;
+        const events = displayTimeline(rulesExtract({ country: "in", chat, receipt: {}, victimSender: tokenFor(map, "Meera Iyer") }), map).events;
         const text = chronologyText(events, "Asia/Kolkata", country).split("\n");
         const at = (id: string) => text[events.findIndex((e) => e.sourceIds[0] === id)];
         const shown = quoteSafe(name);

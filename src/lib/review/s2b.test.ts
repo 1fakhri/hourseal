@@ -7,6 +7,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { runExtraction } from "@/lib/ai/extract";
 import { buildAiRequest } from "@/lib/ai/request";
+import { identifyVictim } from "@/lib/ai/roles";
+import { parseChatLines } from "@/lib/ai/prompt";
 import { rulesExtract } from "@/lib/ai/rules";
 import { MAX_RULE_PAYMENTS, type ExtractionResult } from "@/lib/ai/schema";
 import { formatMoney } from "@/lib/checks/crossChecks";
@@ -227,6 +229,24 @@ describe("S2b item 2: a model amount that disagrees with a rules row is its own 
       const s = finish(inputs, emptyReviewState(), (cs) => cs[0], "receipt");
       expect(letterTotal(c, applyReview(inputs, s).fields)).toBe(formatMoney(c.req.body.receipt.amount!, "in"));
     }
+  });
+});
+
+describe("S2b item 3: the victim is always chosen, never inferred", () => {
+  const opener = base
+    .replace("20/11/2026, 21:41 - Mumbai Cyber Cell: Madam,", "20/11/2026, 21:40 - Mumbai Cyber Cell: I have sent ₹1 to verify your number.\n20/11/2026, 21:41 - Mumbai Cyber Cell: Madam,")
+    .trimEnd() + "\n20/11/2026, 23:00 - Meera Iyer: I have transferred ₹20,000 more.\n";
+
+  it("B: with no victimSender, whoever first says they paid is never the victim (no rules payment from the scammer's ₹1)", () => {
+    const c = setup(opener, { victim: null });
+    expect(c.req.body.victimSender).toBeUndefined();
+    expect(identifyVictim(parseChatLines(c.req.body.chat))).toBeUndefined();
+    expect(c.chatPays.map((p) => p.amount)).not.toContain("1");
+  });
+
+  it("B control: with the victim chosen, the ₹20,000 the model left out is asked", async () => {
+    const { inputs } = await steered(opener, (c) => [{ amount: "50000", currency: "INR", sourceIds: [c.mId("₹50,000 just")] }]);
+    expect(amountRows(applyReview(inputs, emptyReviewState()).fields).find((f) => f.value === "20000")).toMatchObject({ undecided: true });
   });
 });
 

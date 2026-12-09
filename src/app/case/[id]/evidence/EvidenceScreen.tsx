@@ -13,6 +13,7 @@ import { asFile, checkImage, classify, foundKeys, mimeOf, readChat, readReceipt 
 import { applyReview, emptyReviewState } from "@/lib/review/model";
 import { saveFields } from "@/lib/review/store";
 import { DEMO_DATE_ORDER, DEMO_VICTIM } from "@/lib/demo/start";
+import { chosenVictim, extractWait, initialVictim } from "@/lib/case/victim";
 import { fetchDemoFiles } from "@/lib/demo/files";
 import { addFile, deleteFile, saveJson, type LocalCase, type LocalFile } from "@/lib/store/db";
 import { OfflineError, postApi } from "@/lib/supabase/api";
@@ -150,10 +151,10 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
           }));
           return fail(fmt(e.errors.noMessages, { name: file.name }));
         }
-        const prev = ref.current.chat?.victim;
-        if (prev !== undefined && (prev === "" || slot.senders.includes(prev))) slot.victim = prev;
-        // the demo victim is "This is me" from the start; the picker stays visible and changeable
-        else if (c.isDemo && prev === undefined && slot.senders.includes(DEMO_VICTIM[c.country])) slot.victim = DEMO_VICTIM[c.country];
+        // the earlier answer, the demo's victim ("This is me" from the start, no extra tap) or the only sender; the
+        // picker stays visible and changeable, and with nobody chosen extraction waits (S2b item 3)
+        const start = initialVictim(slot.senders, ref.current.chat?.victim, c.isDemo ? DEMO_VICTIM[c.country] : undefined);
+        if (start) slot.victim = start;
         const next = mutate((d) => ({ ...d, chat: slot }));
         await saveJson(c.id, "chat", next.chat);
       } else {
@@ -255,7 +256,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
       messages: chat?.messages ?? [],
       senders: chat?.senders ?? [],
       receipts: receipts.map((r) => r.fields),
-      victim: chat?.victim || undefined,
+      victim: chosenVictim(chat),
       map,
     });
     return { ...req, map };
@@ -281,7 +282,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
   const busy = reading.size > 0;
   const needsOrder = !!data.chat?.ambiguous && !data.chat.orderChosen;
   const hasInput = !!data.chat || receipts.length > 0 || data.receipts.length > 0;
-  const blocked = !hasInput ? e.extract.needs : busy ? e.extract.waitOcr : needsOrder ? e.extract.chooseOrder : null;
+  const blocked = extractWait({ hasInput, busy, needsOrder, chat: data.chat });
   const current = extractionCurrent(data);
   const stale = !!data.extraction && !current;
 
@@ -301,7 +302,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
         messages: chat?.messages ?? [],
         senders: chat?.senders ?? [],
         receipts: rs.map((r) => r.fields),
-        victim: chat?.victim || undefined,
+        victim: chosenVictim(chat),
         map,
       });
       await saveJson(c.id, "tokenMap", map);
@@ -437,7 +438,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
           receiptCount={receipts.length}
           country={c.country}
           tz={c.tz}
-          victim={data.chat?.victim || undefined}
+          victim={chosenVictim(data.chat)}
           dateAmbiguous={needsOrder}
         />
       )}
@@ -966,19 +967,30 @@ function DateOrder({ chat, onChoose }: { chat: ChatSlot; onChoose: (o: "dmy" | "
 function VictimPicker({ chat, role, onChoose }: { chat: ChatSlot; role: LocalCase["role"]; onChoose: (n: string) => void }) {
   const v = e.victim;
   const uid = useId();
-  const options = [...chat.senders.map((s) => ({ value: s, label: s })), { value: "", label: v.skip }];
+  // no "I'd rather not say": the chat is read only once the victim is chosen (S2b item 3)
+  const options = chat.senders.map((s) => ({ value: s, label: s }));
+  const none = !chosenVictim(chat);
   return (
-    <fieldset aria-describedby={`${uid}-help`} className="rounded-panel border border-line bg-surface p-5 md:p-6">
+    <fieldset
+      aria-describedby={none ? `${uid}-help ${uid}-required` : `${uid}-help`}
+      data-victim-picker={none ? "required" : "chosen"}
+      className={cn("rounded-panel border bg-surface p-5 md:p-6", none ? "border-check/50" : "border-line")}
+    >
       <legend className="float-left w-full text-[17px] font-semibold leading-[26px] text-ink">{role === "victim" ? v.victim : v.family}</legend>
       <p id={`${uid}-help`} className="clear-both pb-3 pt-1 text-small text-ink-secondary">
         {v.help}
       </p>
+      {none && (
+        <p id={`${uid}-required`} className="-mt-1 pb-3 text-small font-medium text-check">
+          {role === "victim" ? v.required : v.requiredFamily}
+        </p>
+      )}
       <div className="grid gap-2 sm:grid-cols-2">
         {options.map((o) => {
           const checked = chat.victim === o.value;
           return (
             <label
-              key={o.value || "skip"}
+              key={o.value}
               data-control-border
               className={cn(
                 "flex min-h-12 cursor-pointer items-center gap-3 rounded-control border px-4 py-2.5 transition-colors duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent-ink",
@@ -993,8 +1005,8 @@ function VictimPicker({ chat, role, onChoose }: { chat: ChatSlot; role: LocalCas
                 onChange={() => onChoose(o.value)}
                 className="size-5 shrink-0 accent-[var(--accent-ink)]"
               />
-              <span className={cn("min-w-0 flex-1 break-words", o.value ? "font-medium text-ink" : "text-ink-secondary")}>{o.label}</span>
-              {checked && o.value && (
+              <span className="min-w-0 flex-1 break-words font-medium text-ink">{o.label}</span>
+              {checked && (
                 <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-caption font-medium text-accent-ink">{role === "victim" ? v.me : v.them}</span>
               )}
             </label>

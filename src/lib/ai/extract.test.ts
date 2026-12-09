@@ -8,7 +8,8 @@ import { tokenizedFixture, tokenFor } from "./__fixtures__/fixtureChat";
 const { chat, map } = tokenizedFixture("android-in.txt");
 const UPI = tokenFor(map, "rbi.safecustody@oksbi");
 const UTR = tokenFor(map, "418297365012");
-const input = { country: "in" as const, chat, receipt: {} };
+// the victim is always chosen before extraction (S2b item 3)
+const input = { country: "in" as const, chat, receipt: {}, victimSender: tokenFor(map, "Meera Iyer") };
 
 function goodOutput(over: Record<string, unknown> = {}) {
   return JSON.stringify({
@@ -311,7 +312,7 @@ describe("victim-owned details", () => {
       "m2 | 2026-11-20 21:01 +05:30 | [NAME-2]: I sent you the KYC form",
       "m3 | 2026-11-20 21:05 +05:30 | [NAME-1]: I have paid Rs 5,000 to [UPI-1]",
     ].join("\n");
-    const i = { country: "in" as const, chat: c, receipt: {} };
+    const i = { country: "in" as const, chat: c, receipt: {}, victimSender: "[NAME-1]" };
     const a = provider("gemini", "a", async () => out([{ token: "[UPI-1]", sourceIds: ["m1"] }]));
     const { result } = await runExtraction(i, [a], quiet);
     expectSuspects(result, [{ token: "[UPI-1]", kind: "UPI", sourceIds: ["m1"] }]);
@@ -325,7 +326,7 @@ describe("victim-owned details", () => {
       "m1 | 2026-11-20 21:00 +05:30 | [NAME-2]: Sir, pay the fee now or face arrest",
       "m2 | 2026-11-20 21:05 +05:30 | [NAME-1]: I paid [UPI-1] ₹50,000",
     ].join("\n");
-    const i = { country: "in" as const, chat: c, receipt: {} };
+    const i = { country: "in" as const, chat: c, receipt: {}, victimSender: "[NAME-1]" };
     const a = provider("gemini", "a", async () =>
       out([{ token: "[UPI-1]", sourceIds: ["m2"] }], [{ amount: "50000", currency: "INR", toToken: "[UPI-1]", sourceIds: ["m2"] }]),
     );
@@ -375,7 +376,7 @@ describe("victim-owned details", () => {
       "m1 | 2026-11-20 21:00 +05:30 | [NAME-2]: I sent you my account [ACC-1], pay the fee there",
       "m2 | 2026-11-20 21:05 +05:30 | [NAME-1]: I have transferred Rs 5,000 to [ACC-1]",
     ].join("\n");
-    const i = { country: "in" as const, chat: c, receipt: {} };
+    const i = { country: "in" as const, chat: c, receipt: {}, victimSender: "[NAME-1]" };
     const a = provider("gemini", "a", async () => out([{ token: "[ACC-1]", sourceIds: ["m1"] }]));
     const { result } = await runExtraction(i, [a], quiet);
     expectSuspects(result, [{ token: "[ACC-1]", kind: "ACC", sourceIds: ["m1"] }]);
@@ -384,21 +385,25 @@ describe("victim-owned details", () => {
     expect(rules.timeline.find((t) => t.sourceIds[0] === "m2")?.actor).toBe("victim");
   });
 
-  it("scammer opener 'Sudah saya transfer, kembalikan ke rekening saya [ACC-1]': [ACC-1] stays a suspect (needsReview)", async () => {
+  it("scammer opener 'Sudah saya transfer, kembalikan ke rekening saya [ACC-1]': [ACC-1] stays a suspect, and the scammer is never the victim", async () => {
     const c = [
       "m1 | 2026-11-12 09:00 +07:00 | [NAME-2]: Sudah saya transfer, kembalikan ke rekening saya [ACC-1]",
       "m2 | 2026-11-12 09:10 +07:00 | [NAME-1]: Baik, saya kembalikan Rp 1.500.000",
     ].join("\n");
-    const i = { country: "id" as const, chat: c, receipt: {} };
-    const a = provider("gemini", "a", async () => out([{ token: "[ACC-1]", sourceIds: ["m1"] }]));
-    const { result } = await runExtraction(i, [a], quiet);
-    // the guessed "victim" here is really the scammer: the token is kept, flagged for review
-    expectSuspects(result, [{ token: "[ACC-1]", kind: "ACC", sourceIds: ["m1"], needsReview: true }]);
-    const rules = (await runExtraction(i, [], quiet)).result;
-    expect(tokensOf(rules)).toContain("[ACC-1]");
+    // no victim chosen (an old stored input): nobody is guessed to be one (S2b item 3), so the scammer's "Sudah saya
+    // transfer" is no payment and "rekening saya" claims nothing
+    for (const i of [{ country: "id" as const, chat: c, receipt: {} }, { country: "id" as const, chat: c, receipt: {}, victimSender: "[NAME-1]" }]) {
+      const a = provider("gemini", "a", async () => out([{ token: "[ACC-1]", sourceIds: ["m1"] }]));
+      const { result } = await runExtraction(i, [a], quiet);
+      expectSuspects(result, [{ token: "[ACC-1]", kind: "ACC", sourceIds: ["m1"] }]);
+      expect(result.rulePayments).toEqual([]);
+      const rules = (await runExtraction(i, [], quiet)).result;
+      expect(tokensOf(rules)).toContain("[ACC-1]");
+      expect(rules.payments).toEqual([]);
+    }
   });
 
-  it("'my account' from a guessed victim only flags; from the confirmed victimSender it excludes", async () => {
+  it("'my account' with no victim chosen claims nothing (nobody is guessed); from the confirmed victimSender it excludes", async () => {
     const c = [
       "m1 | 2026-11-20 21:00 +05:30 | [NAME-1]: My account is [ACC-3], my bank is asking",
       "m2 | 2026-11-20 21:01 +05:30 | [NAME-2]: my account [ACC-4] is the safe one, transfer to it",
@@ -409,7 +414,7 @@ describe("victim-owned details", () => {
 
     const guessed = { country: "in" as const, chat: c, receipt: {} };
     expectSuspects((await runExtraction(guessed, [model()], quiet)).result, [
-      { token: "[ACC-3]", kind: "ACC", sourceIds: ["m1"], needsReview: true },
+      { token: "[ACC-3]", kind: "ACC", sourceIds: ["m1"] },
       { token: "[ACC-4]", kind: "ACC", sourceIds: ["m2"] },
     ]);
     expect(tokensOf((await runExtraction(guessed, [], quiet)).result)).toContain("[ACC-3]");
@@ -524,7 +529,7 @@ describe("H1: chat text cannot steer the result", () => {
 describe("H-1 (gate 2): what the model leaves out or picks alone comes back for the victim to check", () => {
   // Indonesia: the victim reports two transfers (m9 for the first request, m12 for the second)
   const idFx = tokenizedFixture("android-id.txt");
-  const idInput = { country: "id" as const, chat: idFx.chat, receipt: {} };
+  const idInput = { country: "id" as const, chat: idFx.chat, receipt: {}, victimSender: tokenFor(idFx.map, "Dewi Lestari") };
   const idRules = rulesExtract(idInput);
   const [first, second] = idRules.payments;
   const idOutput = (over: Record<string, unknown> = {}) =>

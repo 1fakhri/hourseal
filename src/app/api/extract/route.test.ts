@@ -45,7 +45,8 @@ const post = (body: unknown, headers: Record<string, string> = {}) =>
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
 
-const valid = { caseId: CASE, country: "in", chat, receipt: { amount: "49999.00", payee: UPI } };
+// the victim the user chose (S2b item 3: a chat is read only with one)
+const valid = { caseId: CASE, country: "in", chat, receipt: { amount: "49999.00", payee: UPI }, victimSender: tokenFor(map, "Meera Iyer") };
 
 function streamOf(totalBytes: number, chunk = 16 * 1024) {
   let sent = 0;
@@ -145,6 +146,10 @@ describe("POST /api/extract", () => {
     expect((await POST(post({ ...valid, chat: `preamble\n${chat}` }))).status).toBe(400);
     // a victimSender must be a token too
     expect((await POST(post({ ...valid, victimSender: "Meera Iyer" }))).status).toBe(400);
+    // S2b item 3: a chat without the victim the user chose is refused before any model call (the rules never guess)
+    const { victimSender: _v, ...noVictim } = valid;
+    void _v;
+    expect((await POST(post(noVictim))).status).toBe(400);
     expect(generate).not.toHaveBeenCalled();
     // leading blank lines before the first header are fine
     expect((await POST(post({ ...valid, chat: `\n\n  ${chat}` }))).status).toBe(200);

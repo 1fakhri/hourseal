@@ -24,7 +24,8 @@ export type ChatSlot = {
   /** the export's dates read either way: the user picks the order */
   ambiguous: boolean;
   orderChosen: boolean;
-  /** the real name of the sender the user marked as the victim; "" = they chose not to say */
+  /** the real name of the sender the user marked as the victim; unset (or "", saved before S2b) = not chosen yet: the
+   *  chat is not read until they choose (lib/case/victim) */
   victim?: string;
   mediaCount: number;
 };

@@ -372,7 +372,9 @@ export const en = {
       victim: "Who are you in this chat?",
       family: "Who is the person you're helping?",
       help: "So we never mistake your own number or name for the scammer's. This stays on this phone.",
-      skip: "I'd rather not say",
+      // shown until a sender is chosen: extraction waits for it (S2b item 3)
+      required: "Choose one to go on. We read the payments from this person's messages.",
+      requiredFamily: "Choose one to go on. We read the payments from their messages.",
       me: "This is me",
       them: "This is them",
     },
@@ -402,6 +404,7 @@ export const en = {
       needs: "Add your chat or a receipt first.",
       waitOcr: "Wait until every receipt has been read.",
       chooseOrder: "Choose which way the dates are written first.",
+      chooseVictim: "Choose who you are in the chat first.",
       steps: ["Reading receipt", "Hiding numbers", "Asking the AI", "Checking"],
       status: "{step}…",
       done: "done",

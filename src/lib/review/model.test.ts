@@ -251,20 +251,17 @@ describe("India review (rules provider)", () => {
     expect(r.fields.find((f) => f.key === "suspect.upi" && f.value === "secure.helpdesk.mh@okaxis")?.source).toMatchObject({ kind: "receipt", fileId: "r1" });
   });
 
-  it("without a confirmed victim, the victim's own details come back for review: keep or remove", () => {
+  it("without a confirmed victim (an old stored input) nobody is guessed: no rules row, every model payment is asked (S2b item 3)", () => {
     const inputs = indonesia();
     const parsed = parseWhatsAppExport(chatFx("android-id.txt"), { tz: "Asia/Jakarta" });
     const map: TokenMap = new Map();
     const req = buildAiRequest({ caseId: CASE, country: "id", messages: parsed.messages, senders: parsed.senders, receipts: [inputs.receipts[0].fields], map });
-    const noVictim: ReviewInputs = { ...inputs, x: rulesExtract(req.body), map };
-    let r = applyReview(noVictim, emptyReviewState());
-    const phone = r.fields.find((f) => f.key === "suspect.phone")!;
-    expect(r.needsReview.has(phone.id)).toBe(true);
-    expect(reportGate(r).undecided).toBe(1);
-    const token = r.tokens.get(phone.id)!;
-    r = applyReview(noVictim, { ...emptyReviewState(), removed: [token] });
-    expect(r.fields.some((f) => f.key === "suspect.phone")).toBe(false);
-    expect(reportGate(r).undecided).toBe(0);
+    const rules = rulesExtract(req.body);
+    expect(rules.payments.filter((p) => p.sourceIds.some((i) => /^m\d+$/.test(i)))).toEqual([]);
+    const model = { ...rules, provider: "gemini" as const, payments: [{ amount: "2500000", currency: "IDR" as const, sourceIds: ["m9"] }] };
+    const r = applyReview({ ...inputs, x: model, input: { country: "id", chat: req.body.chat, receipt: req.body.receipt }, map }, emptyReviewState());
+    const chatRows = r.fields.filter((f) => f.key === "payment.amount" && f.source.kind === "chat");
+    expect(chatRows.map((f) => [f.value, f.undecided])).toEqual([["2500000", true]]);
   });
 
   it("an entered bank name becomes a confirmed user value", () => {

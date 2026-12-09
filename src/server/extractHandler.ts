@@ -149,6 +149,9 @@ export function createExtractHandler(deps: ExtractDeps) {
           return refuse(400);
         }
         if (!chatIsTokenized(input.chat, input.victimSender)) return refuse(400);
+        // a chat is read only with the victim the user chose (S2b item 3): the rules never guess who the victim is, and
+        // the device asks "Who are you in this chat?" before it sends one
+        if (input.chat.trim() !== "" && !input.victimSender) return refuse(400);
         const droppedFields = dropNonTokenFields(input.receipt);
         // nothing left to extract from: refuse before any model call
         if (input.chat.trim() === "" && !Object.values(input.receipt).some((v) => v && v.trim() !== "")) return refuse(400);

@@ -52,15 +52,14 @@ const MINE_TAIL_RE = new RegExp(String.raw`${MINE_PHRASE}(?<gap>(?:\s+${MINE_CON
 // Defensive: a direction word between the phrase and the token always means "paid to", never "mine".
 const DIRECTION_RE = /\b(?:to|into|ke|ka|kepada|untuk)\b/i;
 
-/** The victim's sender token: the confirmed `victimSender` if it sends in this chat; else whoever
- * first says they paid; else the first sender who never shares a UPI/ACC token. */
+/** The victim's sender token: the confirmed `victimSender` if it sends in this chat, else none. Never guessed (security
+ * review gate 2, H-1, S2b): a scammer who opens with "I have sent ₹1 to verify your number" would otherwise become the
+ * "victim", and the rules would read the scammer's messages as the victim's payments. The device asks "Who are you in
+ * this chat?" before extraction and the server refuses a chat without it; with none (an old stored input), the rules
+ * read no chat payment and every model payment is asked. */
 export function identifyVictim(lines: ChatLine[], victimSender?: string): string | undefined {
   const people = lines.filter((m) => !m.system);
-  if (victimSender && people.some((m) => m.sender === victimSender)) return victimSender;
-  const paid = people.find((m) => PAID_RE.test(m.text));
-  if (paid) return paid.sender;
-  const sharesDest = (m: ChatLine) => tokensIn(m.text).some((t) => kindOf(t) === "UPI" || kindOf(t) === "ACC");
-  return people.find((m) => !people.some((n) => n.sender === m.sender && sharesDest(n)))?.sender;
+  return victimSender && people.some((m) => m.sender === victimSender) ? victimSender : undefined;
 }
 
 /** Tokens a "my account / nomor saya …" phrase claims, in one message: the phrase must immediately

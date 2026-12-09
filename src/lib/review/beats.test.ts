@@ -55,7 +55,8 @@ function india(provider: "rules" | "gemini" = "gemini"): ReviewInputs {
   const x = asModel(rulesExtract(req.body), provider);
   return { x, receipts: [{ fileId: "r1", fields: receipt }], map, opts: { tz: "Asia/Kolkata", country: "in", messages: parsed.messages } };
 }
-function indonesia(victim?: string): ReviewInputs {
+// the victim is always chosen before extraction (S2b item 3)
+function indonesia(victim: string = "Dewi Lestari"): ReviewInputs {
   const parsed = parseWhatsAppExport(chatFx("android-id.txt"), { tz: "Asia/Jakarta" });
   const r1 = parseReceipt(ocr("bca-receipt.ocr.json"), "ID");
   const r2 = parseReceipt(ocr("bca-receipt-2.ocr.json"), "ID");
@@ -350,7 +351,9 @@ describe("suspect choices", () => {
   });
 
   it("the group confirm marks only the suggested rows as the scammer's; Check this rows wait for their own answer", () => {
-    const inputs = indonesia(); // no victim given: the victim's own phone is listed as unsure
+    const base = indonesia();
+    // one suspect someone was unsure of (needsReview): a Check this row
+    const inputs = { ...base, x: { ...base.x, suspects: base.x.suspects.map((x, i) => (i === 0 ? { ...x, needsReview: true as const } : x)) } };
     let s = emptyReviewState();
     let b = buildBeats(inputs, s);
     for (const m of b.mismatches) s = chooseMismatch(s, m, "receipt");
@@ -588,9 +591,9 @@ describe("H-1 (gate 2): what the AI left out or picked alone waits for the victi
     const parsed = parseWhatsAppExport(chatFx("android-id.txt"), { tz: "Asia/Jakarta" });
     const r1 = parseReceipt(ocr("bca-receipt.ocr.json"), "ID");
     const map: TokenMap = new Map();
-    const req = buildAiRequest({ caseId: CASE, country: "id", messages: parsed.messages, senders: parsed.senders, receipts: [r1], map });
+    const req = buildAiRequest({ caseId: CASE, country: "id", messages: parsed.messages, senders: parsed.senders, receipts: [r1], victim: "Dewi Lestari", map });
     const rules = rulesExtract(req.body);
-    const decoy = [...map].find(([k, v]) => v.kind === "NAME" && !rules.suspects.some((s) => s.token === k))![0];
+    const decoy = [...map].find(([k, v]) => v.kind === "NAME" && !rules.suspects.some((s) => s.token === k) && k !== req.body.victimSender)![0];
     const other = SCAM_TYPES.find((x) => x !== rules.scamType && x !== "other")!;
     // a model talked into dropping the second transfer, naming a decoy and picking another scam type
     const reply = JSON.stringify({
