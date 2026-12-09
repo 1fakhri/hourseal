@@ -366,6 +366,19 @@ describe("L-N6 (gate 2): invisible format marks inside a handle are read through
       }
   });
 
+  it("fix round 1: 5,000 marks (any run length) read the same in the detector and the guard", () => {
+    const run = "\u200B".repeat(5000);
+    for (const src of [`a${run}@b`, `a@${run}b`, `pay ${run}a${run}@${run}b${run} now`, `x@y${run}.${run}com`]) {
+      const d = detect(src).filter((x) => x.kind === "UPI" || x.kind === "EMAIL");
+      expect(d, `${src.length} chars`).toHaveLength(1);
+      expect(d[0].normalized).toBe(src.replace(/\u200B/g, "").match(/[a-z]+@[a-z.]+/)![0]);
+      expect(() => assertNoRawIdentifiers(src)).toThrow(/handle/);
+      const { text, map } = tokenize(src, { names: [] });
+      expect(() => assertNoRawIdentifiers(text)).not.toThrow();
+      expect(detokenize(text, map)).toBe(src);
+    }
+  });
+
   it("a real space still ends a handle, and a lone @ next to a mark is no handle", () => {
     expect(detect("me @ ybl").filter((x) => x.kind === "UPI")).toEqual([]);
     expect(() => assertNoRawIdentifiers("me @ ybl")).not.toThrow();

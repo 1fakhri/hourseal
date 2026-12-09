@@ -395,35 +395,48 @@ function detectTitledNames(base: string, text: string, out: Detection[]): void {
 // ---- detectors ----
 
 function detectHandles(norm: string, text: string, out: Detection[]): void {
-  // ignorable marks are read through (L-N6): they neither end a handle nor count toward its length
+  // ignorable marks are read through (L-N6), as the guard reads the text with them deleted: they neither end a handle
+  // nor count toward its length, however many there are. prev[i] / next[i]: the nearest index before i / at or after i
+  // that is not a mark (-1 / n when none), computed once, so a scan step is one jump whatever the run of marks.
   const ign = ignorableMask(text);
-  const MAX_SKIP = 4096;
+  const n = norm.length;
+  const prev = new Int32Array(n + 1);
+  const next = new Int32Array(n + 1);
+  for (let i = 0, last = -1; i <= n; i++) {
+    prev[i] = last;
+    if (i < n && !ign[i]) last = i;
+  }
+  for (let i = n, nx = n; i >= 0; i--) {
+    if (i < n && !ign[i]) nx = i;
+    next[i] = nx;
+  }
   let from = 0;
   let at = norm.indexOf("@");
   while (at !== -1) {
+    // s: the first character of the handle (never a mark)
     let s = at;
     let left = 0;
-    for (let n = 0; s > from && left < 256 && n < MAX_SKIP && (ign[s - 1] || LOCAL.test(norm[s - 1])); n++) if (!ign[--s]) left++;
-    while (s < at && ign[s]) s++; // never start on a mark
+    for (let j = prev[s]; left < 256 && j >= from && LOCAL.test(norm[j]); j = prev[j]) {
+      s = j;
+      left++;
+    }
+    // e: just after the last character of the handle (never a mark)
     let e = at + 1;
     let right = 0;
-    const step = (ok: (c: string) => boolean, cap: number) => {
-      for (let n = 0; e < norm.length && right < cap && n < MAX_SKIP && (ign[e] || ok(norm[e])); n++) if (!ign[e++]) right++;
-      while (e > at + 1 && ign[e - 1]) e--; // never end on a mark
+    const step = (cap: number) => {
+      for (let j = next[e]; right < cap && j < n && DOMAIN_CH.test(norm[j]); j = next[j + 1]) {
+        e = j + 1;
+        right++;
+      }
     };
-    step((c) => DOMAIN_CH.test(c), 253);
+    step(253);
     if (left >= 1 && right >= 1) {
       let kind: Kind = "UPI";
-      // a dot followed by more domain labels makes it an e-mail
-      const next = () => {
-        let k = e + 1;
-        while (k < norm.length && ign[k]) k++;
-        return k < norm.length && DOMAIN_CH.test(norm[k]);
-      };
-      while (norm[e] === "." && next() && right < 253) {
+      // a dot followed by more domain labels makes it an e-mail (marks around the dot read through too)
+      for (let dot = next[e]; dot < n && norm[dot] === "." && next[dot + 1] < n && DOMAIN_CH.test(norm[next[dot + 1]]) && right < 253; dot = next[e]) {
         kind = "EMAIL";
-        e++;
-        step((c) => DOMAIN_CH.test(c), 253);
+        e = dot + 1;
+        step(253);
       }
       out.push({ kind, start: s, end: e, raw: text.slice(s, e), normalized: dropMarked(norm.slice(s, e), ign.subarray(s, e)).toLowerCase() });
       from = e;
