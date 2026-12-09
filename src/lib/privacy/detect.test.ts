@@ -337,3 +337,39 @@ describe("property: guard(tokenize(x)) never throws for chat-like text", () => {
     }
   });
 });
+
+describe("L-N6 (gate 2): invisible format marks inside a handle are read through, not as a break", () => {
+  const marks = ["\u200E", "\u200B", "\u200D", "\u2060", "\uFEFF", "\u200E\u200F", "\uFE0F"];
+  const handles = (m: string) => [`scammer${m}@ybl`, `scammer@${m}ybl`, `sca${m}mmer@ybl`, `a${m}@b`, `x${m}@${m}y.com`];
+
+  it("the detector finds the handle with the mark inside it (normalized without the mark)", () => {
+    for (const m of marks)
+      for (const h of handles(m)) {
+        const d = detect(`pay to ${h} now`).filter((x) => x.kind === "UPI" || x.kind === "EMAIL");
+        expect(d, JSON.stringify(h)).toHaveLength(1);
+        expect(d[0].raw.includes("@")).toBe(true);
+        expect(d[0].normalized).toBe(h.replace(/[\u200B-\u200F\u2060\uFEFF\uFE0F]/g, "").toLowerCase());
+      }
+  });
+
+  it("the guard refuses the handle with the mark inside it", () => {
+    for (const m of marks) for (const h of handles(m)) expect(() => assertNoRawIdentifiers(`pay to ${h} now`), JSON.stringify(h)).toThrow(/handle/);
+  });
+
+  it("tokenized, the text passes the guard and comes back exactly", () => {
+    for (const m of marks)
+      for (const h of handles(m)) {
+        const src = `pay to ${h} now`;
+        const { text, map } = tokenize(src, { names: [] });
+        expect(() => assertNoRawIdentifiers(text)).not.toThrow();
+        expect(detokenize(text, map)).toBe(src);
+      }
+  });
+
+  it("a real space still ends a handle, and a lone @ next to a mark is no handle", () => {
+    expect(detect("me @ ybl").filter((x) => x.kind === "UPI")).toEqual([]);
+    expect(() => assertNoRawIdentifiers("me @ ybl")).not.toThrow();
+    expect(() => assertNoRawIdentifiers("\u200E@\u200E")).not.toThrow();
+    expect(detect("\u200E@\u200E")).toEqual([]);
+  });
+});

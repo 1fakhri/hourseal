@@ -174,6 +174,28 @@ function digitValue(cp: number): number {
 }
 
 const INVISIBLE = /[\s\p{Cf}\p{Default_Ignorable_Code_Point}\p{Variation_Selector}]/u;
+// Invisible characters that are not whitespace (format marks such as U+200E, zero-width joiners, variation selectors).
+// Handle matching reads straight through them (security review gate 2, L-N6): "x\u200E@y" is the handle "x@y", where
+// the length-keeping normalisation would have shown a space.
+const IGNORABLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}\p{Variation_Selector}]/u;
+/** Per UTF-16 index of `text`: 1 where the character there is an ignorable mark (and not whitespace). */
+function ignorableMask(text: string): Uint8Array {
+  const ign = new Uint8Array(text.length);
+  if (/^[\x00-\x7f]*$/.test(text)) return ign;
+  let i = 0;
+  for (const ch of text) {
+    if (IGNORABLE.test(ch) && !/\p{White_Space}/u.test(ch)) ign.fill(1, i, i + ch.length);
+    i += ch.length;
+  }
+  return ign;
+}
+/** `s` (index-aligned with the text `ign` was made from) with the marked code units deleted, not replaced by a space. */
+function dropMarked(s: string, ign: Uint8Array): string {
+  if (!ign.includes(1)) return s;
+  const out: string[] = [];
+  for (let i = 0; i < s.length; i++) if (!ign[i]) out.push(s[i]);
+  return out.join("");
+}
 const isBreak = (cp: number) => cp === 10 || cp === 13 || cp === 0x85 || cp === 0x2028 || cp === 0x2029;
 
 /** A non-ASCII char whose NFKC form is longer than itself and contains digits (circled 10, etc.). */
@@ -373,22 +395,37 @@ function detectTitledNames(base: string, text: string, out: Detection[]): void {
 // ---- detectors ----
 
 function detectHandles(norm: string, text: string, out: Detection[]): void {
+  // ignorable marks are read through (L-N6): they neither end a handle nor count toward its length
+  const ign = ignorableMask(text);
+  const MAX_SKIP = 4096;
   let from = 0;
   let at = norm.indexOf("@");
   while (at !== -1) {
     let s = at;
-    while (s > from && at - s < 256 && LOCAL.test(norm[s - 1])) s--;
+    let left = 0;
+    for (let n = 0; s > from && left < 256 && n < MAX_SKIP && (ign[s - 1] || LOCAL.test(norm[s - 1])); n++) if (!ign[--s]) left++;
+    while (s < at && ign[s]) s++; // never start on a mark
     let e = at + 1;
-    while (e < norm.length && e - at - 1 < 253 && DOMAIN_CH.test(norm[e])) e++;
-    if (at - s >= 1 && e - at - 1 >= 1) {
+    let right = 0;
+    const step = (ok: (c: string) => boolean, cap: number) => {
+      for (let n = 0; e < norm.length && right < cap && n < MAX_SKIP && (ign[e] || ok(norm[e])); n++) if (!ign[e++]) right++;
+      while (e > at + 1 && ign[e - 1]) e--; // never end on a mark
+    };
+    step((c) => DOMAIN_CH.test(c), 253);
+    if (left >= 1 && right >= 1) {
       let kind: Kind = "UPI";
       // a dot followed by more domain labels makes it an e-mail
-      while (norm[e] === "." && e + 1 < norm.length && DOMAIN_CH.test(norm[e + 1]) && e < at + 253) {
+      const next = () => {
+        let k = e + 1;
+        while (k < norm.length && ign[k]) k++;
+        return k < norm.length && DOMAIN_CH.test(norm[k]);
+      };
+      while (norm[e] === "." && next() && right < 253) {
         kind = "EMAIL";
         e++;
-        while (e < norm.length && e < at + 253 && DOMAIN_CH.test(norm[e])) e++;
+        step((c) => DOMAIN_CH.test(c), 253);
       }
-      out.push({ kind, start: s, end: e, raw: text.slice(s, e), normalized: norm.slice(s, e).toLowerCase() });
+      out.push({ kind, start: s, end: e, raw: text.slice(s, e), normalized: dropMarked(norm.slice(s, e), ign.subarray(s, e)).toLowerCase() });
       from = e;
       at = norm.indexOf("@", e);
     } else {
@@ -582,12 +619,15 @@ export function assertNoRawIdentifiers(text: string): void {
   // For handle/IFSC checks a token is a non-word separator (as in detect, which masks with NUL);
   // for the digit scan it is a letter, so it resets the count.
   const hnorm = plain.replace(TOKEN_MASK_RE, MASK);
-  let at = hnorm.indexOf("@");
+  // the handle check runs with the ignorable marks deleted, not turned into spaces (L-N6): "x\u200E@y" is "x@y"
+  const ign = ignorableMask(text);
+  const hdel = ign.includes(1) ? dropMarked(plain, ign).replace(TOKEN_MASK_RE, MASK) : hnorm;
+  let at = hdel.indexOf("@");
   while (at !== -1) {
-    if (at > 0 && LOCAL.test(hnorm[at - 1]) && at + 1 < hnorm.length && DOMAIN_CH.test(hnorm[at + 1])) {
+    if (at > 0 && LOCAL.test(hdel[at - 1]) && at + 1 < hdel.length && DOMAIN_CH.test(hdel[at + 1])) {
       throw new Error("Raw identifier check failed: handle present");
     }
-    at = hnorm.indexOf("@", at + 1);
+    at = hdel.indexOf("@", at + 1);
   }
   if (new RegExp(IFSC_SRC, "i").test(hnorm)) throw new Error("Raw identifier check failed: bank code present");
   if (shapeSpans(hnorm).length) throw new Error("Raw identifier check failed: ID number or code present");
