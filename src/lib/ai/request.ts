@@ -4,7 +4,7 @@
 // "What the AI sees" panel shows is exactly what is sent.
 import type { ChatMessage } from "@/lib/chat/parse";
 import { parseAmounts, type ReceiptFields } from "@/lib/ocr/receipt";
-import { assertNoRawIdentifiers, tokenize, type Kind, type TokenMap } from "@/lib/privacy/tokenize";
+import { assertNoRawIdentifiers, tokenize, type Kind, type NameLinks, type TokenMap } from "@/lib/privacy/tokenize";
 import { normalizeForMatch, OTP_KEYWORD_RE } from "@/lib/privacy/detect";
 import { TOKEN_SRC } from "@/lib/privacy/tokens";
 import { formatBody, formatChatForAi } from "./prompt";
@@ -88,14 +88,14 @@ function formatWithCodes(ms: ChatMessage[], codes: Set<string>): { text: string;
  */
 export function prepareChat(
   messages: ChatMessage[],
-  opts: { names: string[]; map: TokenMap; max?: number },
+  opts: { names: string[]; map: TokenMap; max?: number; links?: NameLinks },
 ): PreparedChat {
   const max = opts.max ?? MAX_CHAT_CHARS;
   const total = messages.length;
   const codes = bareCodeReplies(messages);
   const run = (ms: ChatMessage[], map: TokenMap) => {
     const f = formatWithCodes(ms, codes);
-    return tokenize(f.text, { names: opts.names, existing: map, extra: f.extra });
+    return tokenize(f.text, { names: opts.names, existing: map, extra: f.extra, links: opts.links });
   };
   const tok = (ms: ChatMessage[], map: TokenMap) => run(ms, map).text;
   const commit = (ms: ChatMessage[], windowed: boolean): PreparedChat => {
@@ -128,7 +128,7 @@ export function prepareChat(
   if (tok(kept, new Map(opts.map)).length > max) {
     const scratch = new Map(opts.map);
     const f = formatWithCodes(kept, codes);
-    const whole = tokenize(f.text, { names: opts.names, existing: scratch, extra: f.extra });
+    const whole = tokenize(f.text, { names: opts.names, existing: scratch, extra: f.extra, links: opts.links });
     const text = cutTokenized(whole.text, max);
     const inText = [...text.matchAll(TOKEN_G)];
     for (const t of inText) if (!opts.map.has(t[0]) && scratch.has(t[0])) opts.map.set(t[0], scratch.get(t[0])!);
@@ -186,9 +186,9 @@ function pick(spans: Array<{ kind: Kind; token: string }>, key: ReceiptKey): str
 }
 
 /** One identifier value as one token; a name the detector misses becomes a NAME token. */
-function fieldToken(value: string, key: ReceiptKey, map: TokenMap, names: string[]): string {
+function fieldToken(value: string, key: ReceiptKey, map: TokenMap, names: string[], links?: NameLinks): string {
   // the receipt's reference row is a reference in both countries ([REF-n]), whatever its length (UI gate 2, M1)
-  const r = tokenize(value, { names, existing: map, ...(key === "ref" ? { as: "REF" as const } : {}) });
+  const r = tokenize(value, { names, existing: map, links, ...(key === "ref" ? { as: "REF" as const } : {}) });
   if (r.spans.length) return pick(r.spans, key);
   // only a name-like value in a field that holds a name (never a reference or an account)
   if (PREFER[key].includes("NAME") && !/\d/.test(value)) {
@@ -204,6 +204,7 @@ export function tokenizeReceipt(
   fields: ReceiptFields | null,
   map: TokenMap,
   names: string[],
+  links?: NameLinks,
 ): Partial<Record<ReceiptKey, string>> {
   const out: Partial<Record<ReceiptKey, string>> = {};
   if (!fields) return out;
@@ -211,7 +212,7 @@ export function tokenizeReceipt(
     const v = fields[k]?.value?.trim();
     if (!v || (k === "payerAccount" && MASKED.test(v))) continue;
     let sent: string;
-    if (IDENTIFIER_FIELDS.has(k)) sent = fieldToken(v, k, map, names);
+    if (IDENTIFIER_FIELDS.has(k)) sent = fieldToken(v, k, map, names, links);
     else {
       try {
         assertNoRawIdentifiers(v);
@@ -263,10 +264,14 @@ export type AiRequest = { body: ExtractionRequest; chat: PreparedChat; names: st
 
 export function buildAiRequest(input: AiRequestInput): AiRequest {
   const names = hiddenNames(input.senders, input.receipts);
+  // first names link to their one full name in this input, never onto the victim or another sender (UI gate 2, M1)
+  // the victim: the sender they said they are, and the payer their receipt names
+  const victims = [input.victim, input.receipts[0]?.payerName?.value].filter((v): v is string => !!v?.trim());
+  const links: NameLinks = { names, senders: input.senders, victims };
   const chat = input.messages.length
-    ? prepareChat(input.messages, { names, map: input.map })
+    ? prepareChat(input.messages, { names, map: input.map, links })
     : { text: "", kept: 0, total: 0, windowed: false };
-  const receipt = tokenizeReceipt(input.receipts[0] ?? null, input.map, names);
+  const receipt = tokenizeReceipt(input.receipts[0] ?? null, input.map, names, links);
   const victimSender = input.victim && input.senders.includes(input.victim) ? senderToken(input.victim, names, input.map) : undefined;
   return {
     body: {

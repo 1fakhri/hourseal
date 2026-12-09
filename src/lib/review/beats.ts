@@ -52,7 +52,8 @@ export type SuspectRow = {
   caseLike: boolean;
   /**
    * a case number the tokenizer read as one ([CASE-n], nobody paid it; UI gate 2 M2): typed as a case number, with the
-   * words it came with ("FIR No. MCC/2026/11842"), and preselected "Not the scammer's" (see preselect)
+   * words it came with ("FIR No. MCC/2026/11842"). Never pre-answered (commit review: the scammer controls what looks
+   * like a case number): a Check this question like any other, the gate waits on it
    */
   caseNumber?: { quote: string };
   /** the one question shown for a Check this row */
@@ -330,17 +331,6 @@ export function caseQuote(f: ReviewField, inputs: Pick<ReviewInputs, "opts">): s
     if (hit && hit.index === 0) m = hit;
   }
   return m ? `${m[1]}${f.value}` : f.value;
-}
-
-/**
- * UI gate 2, M2: a case number ([CASE-n] that nobody paid) starts as "Not the scammer's". Preselected, never silent: its
- * row shows the choice, says it won't go in the report and the user can change it. Only while the user has not
- * answered it (a "Scammer's" answer keeps the token, and is never undone here).
- */
-export function preselect(inputs: ReviewInputs, s: ReviewState): ReviewState {
-  return buildBeats(inputs, s)
-    .suspects.filter((r) => r.caseNumber && r.choice === null && !(r.token && s.kept.includes(r.token)))
-    .reduce((acc, r) => chooseSuspect(acc, r, "not"), s);
 }
 
 /** The group answer for the rows nobody was unsure about; a Check this row always waits for its own answer. */

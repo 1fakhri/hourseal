@@ -39,7 +39,7 @@ export type ReceiptKey = (typeof RECEIPT_KEYS)[number];
 
 export const ACTORS = ["victim", "scammer", "bank", "other"] as const;
 // CASE: a slash-style case number is still listed for the user to decide (the scammer writes the chat, so the
-// tokenizer's reading of it decides nothing; the review asks, preselecting "Not the scammer's")
+// tokenizer's reading of it decides nothing; the review asks, never pre-answering)
 export const SUSPECT_KINDS = ["UPI", "ACC", "PH", "NAME", "CASE"] as const;
 export const CURRENCIES = ["INR", "IDR"] as const;
 

@@ -5,7 +5,9 @@ import { checkReferences, referenceContext } from "./validate";
 import { tokenizedFixture, tokenFor } from "./__fixtures__/fixtureChat";
 import { quoteSafe } from "./sanitize";
 import { chronologyText, eventText } from "@/lib/playbooks/render";
-import type { TokenMap } from "@/lib/privacy/tokenize";
+import { tokenize, type TokenMap } from "@/lib/privacy/tokenize";
+import { parseWhatsAppExport } from "@/lib/chat/parse";
+import { formatChatForAi } from "./prompt";
 import { displayTimeline } from "@/lib/review/buildFields";
 
 describe("rules extraction", () => {
@@ -33,6 +35,25 @@ describe("rules extraction", () => {
 
     expect(ExtractionResult.safeParse(out).success).toBe(true);
     expect(checkReferences(out, referenceContext({ country: "in", chat, receipt: {} }))).toBeNull();
+  });
+
+  it("a case number written with an account's digits never hides the account (commit review)", () => {
+    const map: TokenMap = new Map();
+    const raw = [
+      "20/11/26, 9:40 pm - Officer Sharma: FIR No. MCC/50100482916375 is registered against you.",
+      "20/11/26, 9:41 pm - Officer Sharma: Transfer 50000 to account 50100482916375 now.",
+    ].join("\n");
+    const parsed = parseWhatsAppExport(raw, { tz: "Asia/Kolkata" });
+    expect(parsed.messages).toHaveLength(2);
+    const r = tokenize(formatChatForAi(parsed.messages), { names: parsed.senders, existing: map });
+    const acc = tokenFor(map, "50100482916375");
+    const fir = tokenFor(map, "MCC/50100482916375");
+    expect(map.get(acc)?.kind).toBe("ACC");
+    expect(map.get(fir)?.kind).toBe("CASE");
+    const out = rulesExtract({ country: "in", chat: r.text, receipt: {} });
+    // the account stays a suspect; the case number is listed too, asked about (needsReview), never dropped
+    expect(out.suspects).toContainEqual(expect.objectContaining({ token: acc, kind: "ACC" }));
+    expect(out.suspects).toContainEqual(expect.objectContaining({ token: fir, kind: "CASE", needsReview: true }));
   });
 
   it("finds the Indonesian amounts and accounts (one from the request message, one stated by the victim)", () => {

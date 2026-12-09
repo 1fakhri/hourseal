@@ -297,8 +297,15 @@ export function buildReviewFields(
   };
 
   // ---- payments: one set of fields per chat payment; the receipt is matched to the one it belongs to ----
-  const chatTimesOf = (p: Pay) =>
-    p.at ? [p.at] : p.sourceIds.map((i) => byId.get(i)?.at).filter((t): t is string => !!t);
+  // what the chat itself says the time was: the cited messages' own times (UI gate 2, M5: a chat side is shown with the
+  // message stamped at its time, so it is never a time no cited message carries); the payment's own time when a cited
+  // message has it, or when no cited message has a time at all
+  const chatTimesOf = (p: Pay) => {
+    const own = p.sourceIds.map((i) => byId.get(i)?.at).filter((t): t is string => !!t);
+    if (!p.at) return own;
+    const at = Date.parse(p.at);
+    return !own.length || own.some((t) => Math.abs(Date.parse(t) - at) < 60_000) ? [p.at] : own;
+  };
   const refOf = (p: Pay) => (p.refToken ? resolve(p.refToken) : null);
   // what the chat itself says was paid: the amounts in the messages the payment cites (not the AI's figure,
   // which may be copied from the receipt); the AI's amount only when the cited messages state none

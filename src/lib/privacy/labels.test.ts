@@ -25,42 +25,65 @@ function request(country: "in" | "id") {
   return { req, map, receipt, victim, label };
 }
 
-describe("one person, one label (M1)", () => {
-  it("India: Meera Iyer has one label in the chat and on the receipt, though the receipt reads 'Meera lyer'", () => {
-    const { req, receipt, victim, label } = request("in");
-    expect(receipt?.payer?.value ?? receipt?.payerName?.value).toMatch(/^Meera [lI]yer$/);
+describe("one person, one label (M1), under the commit review's limits", () => {
+  it("India: the victim's chat name and the receipt's exact payer name share her label", () => {
+    const { req, victim, label } = request("in");
     const meera = label(victim)!;
     expect(meera).toMatch(/^\[NAME-\d+\]$/);
     expect(req.body.victimSender).toBe(meera);
-    const sentReceipt = Object.values(req.body.receipt);
-    expect(sentReceipt).toContain(meera);
-    // no second NAME label for her anywhere
-    const names = [...new Set([...JSON.stringify(req.body).matchAll(/\[NAME-\d+\]/g)].map((m) => m[0]))];
-    expect(names.filter((n) => n !== meera).every((n) => label("Meera lyer") !== n)).toBe(true);
-    expect(label("Meera lyer")).toBeUndefined();
+    // the same name exactly, any case or spacing, NFKC: one label
+    const map: TokenMap = new Map();
+    const links = { names: ["Meera Iyer"], senders: ["Meera Iyer"], victims: ["Meera Iyer"] };
+    const t1 = tokenize("Meera Iyer: hi", { names: ["Meera Iyer"], existing: map, links });
+    const t2 = tokenize("MEERA  IYER", { names: ["MEERA  IYER"], existing: map, links });
+    expect(t2.text).toBe(t1.spans[0].token);
   });
 
-  it("Indonesia: 'Ibu Dewi' in the scammer's message is Dewi Lestari's label", () => {
+  it("a look-alike of the victim's name never takes her label (security: 'Meera lyer', Cyrillic е, '1yer', 'Mee ra')", () => {
+    const victim = "Meera Iyer";
+    for (const fake of ["Meera lyer", "M\u0435era Iyer", "Meera 1yer", "Mee ra Iyer"]) {
+      const map: TokenMap = new Map();
+      const links = { names: [victim, fake], senders: [victim, fake], victims: [victim] };
+      const r = tokenize(`${victim}: hi\n${fake}: send money`, { names: [victim, fake], existing: map, links });
+      const [mine, theirs] = r.spans.filter((x) => x.kind === "NAME").map((x) => x.token);
+      expect(theirs, fake).not.toBe(mine);
+    }
+  });
+
+  it("the India receipt's OCR 'Meera lyer' is another label (a look-alike is never merged; noted as a concern)", () => {
+    const { receipt, victim, label } = request("in");
+    const payer = receipt?.payerName?.value ?? receipt?.payer?.value;
+    if (payer && payer !== victim) expect(label(payer)).not.toBe(label(victim));
+  });
+
+  it("a first name never links onto the victim; 'Ibu Dewi' in the scammer's message is its own label", () => {
     const { req, victim, label } = request("id");
     const dewi = label(victim)!;
-    expect(req.body.chat).toContain(`Ibu ${dewi}`);
-    expect(label("Dewi")).toBeUndefined();
+    expect(req.body.chat).not.toContain(`Ibu ${dewi}`);
+    expect(label("Dewi")).toBeDefined();
+    expect(label("Dewi")).not.toBe(dewi);
   });
 
-  it("a first name is linked only when one full name starts with it", () => {
-    const map: TokenMap = new Map();
-    const a = tokenize("Rahul Sethi: hi\nRahul Verma: hello\nAsk Rahul", { names: ["Rahul Sethi", "Rahul Verma"], existing: map });
-    const [sethi, verma, alone] = a.spans.map((s) => s.token);
-    expect(new Set([sethi, verma, alone]).size).toBe(3);
-    // and the other way round: a first name seen first takes the full name that follows
-    const b = tokenize("Hello Meera. Meera Iyer replied.", { names: ["Meera Iyer"] });
+  it("a first name links to its one full name only (never with links absent, never two senders, never two full names)", () => {
+    const links = { names: ["Rathore Singh"], senders: ["Meera Iyer"], victims: ["Meera Iyer"] };
+    const a = tokenize("Rathore Singh called. Inspector Rathore said pay.", { names: ["Rathore Singh"], links });
+    expect(a.text).toBe("[NAME-1] called. Inspector [NAME-1] said pay.");
+    const b = tokenize("Hello Rathore. Rathore Singh replied.", { names: ["Rathore Singh"], links });
     expect(b.text).toBe("Hello [NAME-1]. [NAME-1] replied.");
+    // no links given: no linking at all
+    expect(tokenize("Rathore Singh called. Inspector Rathore said pay.", { names: ["Rathore Singh"] }).text).toBe("[NAME-1] called. Inspector [NAME-2] said pay.");
+    // two full names share the word: no link
+    const two = { names: ["Rahul Sethi", "Rahul Verma"], senders: [], victims: [] };
+    const c = tokenize("Rahul Sethi: hi\nRahul Verma: hello\nAsk Rahul", { names: two.names, links: two });
+    expect(new Set(c.spans.map((x) => x.token)).size).toBe(3);
+    // a sender's own name is never linked to another sender's
+    const senders = { names: ["Rahul", "Rahul Sethi"], senders: ["Rahul", "Rahul Sethi"], victims: [] };
+    const d = tokenize("Rahul: hi\nRahul Sethi: hello", { names: senders.names, links: senders });
+    expect(new Set(d.spans.map((x) => x.token)).size).toBe(2);
   });
 
   it("the phone pane keeps each occurrence's own words", () => {
-    const { req } = request("id");
-    expect(req.chat.raws).toContain("Dewi");
-    expect(req.chat.raws).toContain("Dewi Lestari");
+    const { req } = request("in");
     expect(req.chat.raws!.length).toBe([...req.body.chat.matchAll(/\[[A-Z]+-\d+\]/g)].length);
   });
 });
@@ -85,6 +108,18 @@ describe("case numbers and references (M1, M2)", () => {
     const lp = tokenize("Nomor laporan LP/B/2026/1120/88 sudah dibuat", { names: [] });
     expect(lp.text).toBe("Nomor laporan [CASE-1] sudah dibuat");
     expect(lp.map.get("[CASE-1]")?.value).toBe("LP/B/2026/1120/88");
+  });
+
+  it("a CASE never takes an account's token: 'FIR No. MCC/50100482916375' and the bare account stay apart (security)", () => {
+    const map: TokenMap = new Map();
+    const r = tokenize("FIR No. MCC/50100482916375 is filed. Now transfer to 50100482916375 today.", { names: [], existing: map });
+    const kinds = r.spans.map((x) => [x.kind, x.token]);
+    expect(kinds.map(([k]) => k)).toEqual(["CASE", "ACC"]);
+    expect(kinds[0][1]).not.toBe(kinds[1][1]);
+    expect(map.get(kinds[1][1])?.value).toBe("50100482916375");
+    // in either order
+    const back = tokenize("Transfer to 50100482916375. FIR No. MCC/50100482916375.", { names: [] });
+    expect(back.spans.map((x) => x.kind)).toEqual(["ACC", "CASE"]);
   });
 
   it("the guard still holds on everything sent", () => {

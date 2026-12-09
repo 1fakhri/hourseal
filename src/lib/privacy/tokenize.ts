@@ -8,7 +8,9 @@ export type { Kind };
 export type TokenMap = Map<string, { kind: Kind; value: string; caseLike?: true }>;
 export type Span = { kind: Kind; token: string; start: number; end: number; raw: string };
 
-const DIGIT_KINDS = new Set<Kind>(["ACC", "UTR", "PH", "NIK", "OTP", "CASE", "REF"]);
+// CASE is not here: a case number is keyed by its whole prefixed form, so it never shares a token with an account,
+// a phone number or a reference written with the same digits (commit review, UI gate 2)
+const DIGIT_KINDS = new Set<Kind>(["ACC", "UTR", "PH", "NIK", "OTP", "REF"]);
 const ESC = "\u200B";
 // Group 1 is set for a literal token-shaped string that tokenize() escaped (zero-width space before "]"). Any
 // counter length, so an escaped literal with a long counter is restored too; only map entries are replaced.
@@ -20,17 +22,19 @@ const LITERAL_RE = new RegExp(String.raw`\[(?:${TOKEN_KIND_SRC})-\d+\u200B*\]`, 
 const escapeLiteral = (s: string) => s.replace(LITERAL_RE, (m) => m.replace(/\]$/, ESC + "]"));
 
 /**
- * A name as one person (UI gate 2, M1): lower case, one space, and the letters a receipt reader confuses read as one
- * ("Meera lyer" on the receipt is "Meera Iyer" in the chat: l, 1 and | read as i, rn as m, 0 as o).
+ * A name's identity: the exact name, case and white space folded, NFKC. Never a look-alike fold (commit review, UI
+ * gate 2): "Meera lyer", "Meera 1yer" or a Cyrillic "е" is another name, so a scammer's look-alike can never take the
+ * victim's label.
  */
 export function nameKey(value: string): string {
-  return normalizeName(value).replace(/[l1|]/g, "i").replace(/rn/g, "m").replace(/0/g, "o");
+  return normalizeName(value.normalize("NFKC"));
 }
 
 // Key by value, not kind: the same digits always share one token (first-seen kind wins).
 function keyOf(kind: Kind, value: string): string {
   if (DIGIT_KINDS.has(kind)) return "D|" + digitsOf(value);
   if (kind === "NAME") return "NAME|" + nameKey(value);
+  if (kind === "CASE") return "CASE|" + normalizeForMatch(value).toUpperCase().replace(/\s+/g, "");
   if (kind === "PAN") return "PAN|" + normalizeForMatch(value).toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (kind === "AADHAAR") {
     // a masked Aadhaar is keyed with its mask; a full one by its digits (the same digits may be an account elsewhere)
@@ -42,26 +46,36 @@ function keyOf(kind: Kind, value: string): string {
 }
 
 /**
- * One person, one label (UI gate 2, M1): a first name alone ("Ibu Dewi") takes the label of the one full name it
- * starts ("Dewi Lestari"), and a full name the label of the first name seen alone before it. Never when two full
- * names share that first word: then each keeps its own label.
+ * Who the names in this input are, for linking a first name to its full name (UI gate 2, M1). Without it, no name is
+ * ever linked.
  */
-function linkedName(raw: string, map: TokenMap): string | undefined {
+export type NameLinks = { names: string[]; senders: string[]; victims: string[] };
+
+/**
+ * One person, one label (UI gate 2, M1), under the commit review's limits: a first name alone ("Inspector Rathore"
+ * after "Rathore Singh") takes the label of the one full name in this input that starts with exactly that word, and a
+ * full name the label of that first name seen alone before it. Never onto the victim's own name or sender (a
+ * scammer's "Meera" is not the victim), never a sender's own name (two senders are two people), never when two full
+ * names share the word.
+ */
+function linkedName(raw: string, map: TokenMap, links: NameLinks | undefined): string | undefined {
+  if (!links) return undefined;
   const k = nameKey(raw);
-  const one = !k.includes(" ");
-  const first = k.split(" ")[0];
-  let hit: string | undefined;
-  let fulls = 0;
-  for (const [token, v] of map) {
-    if (v.kind !== "NAME") continue;
-    const vk = nameKey(v.value);
-    if (vk.includes(" ") && vk.split(" ")[0] === first) {
-      fulls++;
-      if (one) hit = token;
-    } else if (!one && vk === first) hit ??= token;
+  const senders = new Set(links.senders.map(nameKey));
+  const victims = new Set(links.victims.map(nameKey));
+  if (senders.has(k) || victims.has(k)) return undefined;
+  const words = k.split(" ");
+  const fulls = links.names.map(nameKey).filter((n) => n.includes(" ") && n.split(" ")[0] === words[0]);
+  if (new Set(fulls).size !== 1) return undefined;
+  const full = fulls[0];
+  if (victims.has(full)) return undefined;
+  if (words.length === 1) {
+    // the first name alone: the full name's label, once the full name has one
+    return [...map].find(([, v]) => v.kind === "NAME" && nameKey(v.value) === full)?.[0];
   }
-  // a full name links to its first name only while no other full name starts with that word
-  return fulls <= (one ? 1 : 0) ? hit : undefined;
+  // the full name itself: the label its first name got alone before it (never a sender's)
+  if (k !== full) return undefined;
+  return [...map].find(([, v]) => v.kind === "NAME" && nameKey(v.value) === words[0] && !senders.has(words[0]))?.[0];
 }
 
 /**
@@ -72,7 +86,7 @@ function linkedName(raw: string, map: TokenMap): string | undefined {
  */
 export function tokenize(
   text: string,
-  opts: { names: string[]; existing?: TokenMap; extra?: DetectOptions["extra"]; as?: "REF" },
+  opts: { names: string[]; existing?: TokenMap; extra?: DetectOptions["extra"]; as?: "REF"; links?: NameLinks },
 ): { text: string; map: TokenMap; spans: Span[] } {
   const map: TokenMap = opts.existing ?? new Map();
   const index = new Map<string, string>();
@@ -91,7 +105,7 @@ export function tokenize(
     const key = keyOf(d.kind, d.raw);
     let token = index.get(key);
     if (!token && d.kind === "NAME") {
-      token = linkedName(d.raw, map);
+      token = linkedName(d.raw, map, opts.links);
       if (token) index.set(key, token);
     }
     if (!token) {

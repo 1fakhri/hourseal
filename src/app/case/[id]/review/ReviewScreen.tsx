@@ -19,7 +19,6 @@ import {
   clearMismatch,
   confirmNumbers,
   confirmSuggested,
-  preselect,
   typeMismatch,
   undoNumbers,
   waitReason,
@@ -86,9 +85,7 @@ const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefe
 function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: CaseData }) {
   const router = useRouter();
   const inputs = useReviewInputs(c, data)!;
-  // a case number starts as "Not the scammer's" (UI gate 2, M2): shown preselected, the user can change it
-  const initial = useMemo(() => preselect(inputs, data.review), [inputs, data.review]);
-  const { state, commit, saveError, setSaveError } = useReviewState(c.id, initial, inputs);
+  const { state, commit, saveError, setSaveError } = useReviewState(c.id, data.review, inputs);
   const [manual, setManual] = useState<BeatId | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SourceRef | null>(null);

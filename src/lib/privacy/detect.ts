@@ -471,11 +471,12 @@ function detectNumbers(norm: string, base: string, text: string, out: Detection[
     const plus = raw.charCodeAt(0) === 43;
     const digits = raw.replace(/\D/g, "");
     const caseLike = isCaseNumberAt(norm, start);
-    // a case number written the way police write one ("FIR No. MCC/2026/11842": a slash inside the number) is a CASE
-    // token, its letter prefix ("MCC/") inside it (UI gate 2, M1). A bank account is never written with slashes, so
-    // "Case number 50100123456789" stays an account, asked about as a possible case number (the F3 hint).
-    if (caseLike && !plus && raw.includes("/")) {
-      const from = casePrefixStart(base, start);
+    // a case number written the way police write one ("FIR No. MCC/2026/11842": a slash inside it, or a letter prefix
+    // joined by one) is a CASE token, its prefix inside it (UI gate 2, M1). It is keyed by that whole form, so the same
+    // digits written bare elsewhere stay an account; "Case number 50100123456789" stays an account too, asked about as
+    // a possible case number (the F3 hint). Either way the user decides: a CASE token is still a suspect row.
+    const from = caseLike && !plus ? casePrefixStart(base, start) : start;
+    if (caseLike && !plus && (raw.includes("/") || from < start)) {
       out.push({ kind: "CASE", start: from, end, raw: text.slice(from, end), normalized: digits, caseLike: true });
       continue;
     }

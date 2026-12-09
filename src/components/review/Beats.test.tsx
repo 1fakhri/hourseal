@@ -8,7 +8,7 @@ import { buildAiRequest } from "@/lib/ai/request";
 import { parseWhatsAppExport } from "@/lib/chat/parse";
 import { parseReceipt, type OcrResult } from "@/lib/ocr/receipt";
 import type { TokenMap } from "@/lib/privacy/tokenize";
-import { buildBeats, chooseMismatch, chooseSuspect, clearMismatch, preselect, typeMismatch } from "@/lib/review/beats";
+import { buildBeats, chooseMismatch, chooseSuspect, clearMismatch, typeMismatch } from "@/lib/review/beats";
 import { choiceLines } from "@/app/case/[id]/report/ReportScreen";
 import type { LocalCase } from "@/lib/store/db";
 import { applyReview, emptyReviewState, overrideFor } from "@/lib/review/model";
@@ -51,28 +51,26 @@ describe("Who did you pay?", () => {
     expect(within(fir).getAllByText("Check this")).toHaveLength(1);
   });
 
-  it("the case number is preselected 'Not the scammer's', visibly, and the user can change it", () => {
+  it("the case number is asked, never pre-answered (commit review): the gate waits on it, the user decides", () => {
     const { inputs, ctx } = setup();
-    const s = preselect(inputs, emptyReviewState());
-    const beats = buildBeats(inputs, s);
+    const beats = buildBeats(inputs, emptyReviewState());
     const row = beats.suspects.find((x) => x.caseNumber)!;
-    expect(row).toMatchObject({ choice: "not", caseLike: true, caseNumber: { quote: "FIR No. MCC/2026/11842" } });
-    // the report leaves it out, and preselect never undoes the user's own answer
-    expect(applyReview(inputs, s).fields.some((f) => f.value === "MCC/2026/11842")).toBe(false);
-    const kept = chooseSuspect(s, row, "scammer");
-    expect(preselect(inputs, kept)).toEqual(kept);
-    expect(preselect(inputs, s)).toEqual(s);
+    expect(row).toMatchObject({ choice: null, check: true, caseLike: true, suggest: "not", caseNumber: { quote: "FIR No. MCC/2026/11842" } });
+    expect(beats.ready).toBe(false);
     const onChoose = vi.fn();
     render(<SuspectsBody rows={beats.suspects} ctx={ctx} onChoose={onChoose} onConfirmRest={() => {}} />);
     const fir = screen.getByText("MCC/2026/11842").closest("li")!;
     const group = within(fir).getByRole("group", { name: "Is MCC/2026/11842 the scammer's?" });
     const [yes, no] = within(group).getAllByRole("button");
-    expect(no).toHaveAttribute("aria-pressed", "true");
-    expect(yes).toHaveAttribute("aria-pressed", "false");
+    for (const b of [yes, no]) expect(b).toHaveAttribute("aria-pressed", "false");
+    expect(no).toHaveAccessibleName("Not the scammer's (likely)");
     for (const b of [yes, no]) expect(b.className).toContain("min-h-12");
-    expect(fir).toHaveTextContent("Won't go in your report.");
     fireEvent.click(yes);
     expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ caseLike: true }), "scammer");
+    // answering it (either way) is what lets the report through
+    const answered = chooseSuspect(emptyReviewState(), row, "not");
+    expect(buildBeats(inputs, answered).suspects.find((x) => x.caseNumber)!.choice).toBe("not");
+    expect(applyReview(inputs, answered).fields.some((f) => f.value === "MCC/2026/11842")).toBe(false);
   });
 
   it("an unanswered hint is part of the button's label, never a pill over its border (m3)", () => {

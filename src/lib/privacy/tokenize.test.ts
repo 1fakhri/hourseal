@@ -60,8 +60,8 @@ describe("tokenize", () => {
     const r = tokenize("Hello Meera, this is inspector Rathore. meera Iyer replied; Meerakshi did not.", {
       names: ["Meera Iyer", "Rathore Singh"],
     });
-    // the first name and the full name are one person: one label (UI gate 2, M1)
-    expect(r.text).toBe("Hello [NAME-1], this is inspector [NAME-2]. [NAME-1] replied; Meerakshi did not.");
+    // without the input's names and senders (links), a first name is never linked to a full name (commit review)
+    expect(r.text).toBe("Hello [NAME-1], this is inspector [NAME-2]. [NAME-3] replied; Meerakshi did not.");
     // first-name < 3 letters is not used alone
     expect(tokenize("Al went", { names: ["Al Pacino"] }).text).toBe("Al went");
   });
