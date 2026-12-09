@@ -13,7 +13,7 @@ import { indonesiaPlaybook } from "@/lib/playbooks/id";
 import { fillSeal as fillSealText, renderPlaybook } from "@/lib/playbooks/render";
 import type { RenderedPlaybook } from "@/lib/playbooks/types";
 import type { ReviewField } from "@/lib/review/buildFields";
-import { applyEdit, leaveStoryOut, readStory, storyGate } from "@/lib/review/beats";
+import { applyEdit, choiceWording, leaveStoryOut, readStory, storyGate, typedSideOf, type ChoiceWording } from "@/lib/review/beats";
 import { applyReview, overrideFor, stableKey } from "@/lib/review/model";
 import type { ScamType } from "@/lib/ai/schema";
 import { parseInput } from "@/components/review/FieldEdit";
@@ -60,18 +60,25 @@ export function fillSeal(text: string, pack: PackRecord | undefined, tz: string)
   return fillSealText(text, pack ? { verifyUrl: verifyUrlOf(pack.slug), tsaTime: pack.tsaTime, tsa: pack.tsa } : undefined, tz);
 }
 
-/** The user typed the value they chose ("Neither is right"): it is theirs, not the receipt's or the chat's. */
-const typedChoice = (f: ReviewField, edited: ReadonlySet<string>) => edited.has(f.id) && f.chose === (f.source.kind === "receipt" ? "receipt" : "chat");
+/** A value the user typed ("Neither is right") is theirs, not the receipt's or the chat's, used or set aside. */
+const CHOICE: Record<ChoiceWording, string> = {
+  receipt: p.choiceReceipt,
+  chat: p.choiceChat,
+  typedOverChat: p.choiceTyped,
+  typedOverReceipt: p.choiceTypedReceipt,
+  receiptOverTyped: p.choiceReceiptOverTyped,
+  chatOverTyped: p.choiceChatOverTyped,
+};
 
 /** "You used 49,999 from your receipt. The chat said 50,000." for each mismatch the user settled on the Check step. */
-function choiceLines(fields: ReviewField[], c: LocalCase, edited: ReadonlySet<string>): string[] {
+export function choiceLines(fields: ReviewField[], c: LocalCase, edited: ReadonlySet<string>): string[] {
   const show = (f: ReviewField, v: string) => (f.key === "payment.amount" ? formatAmount(v, c.country) : f.key === "payment.time" ? formatDayTime(v, c.tz) : v);
   return fields
     .filter((f) => f.chose && f.sides && f.key.startsWith("payment."))
     .map((f) => {
       const use = f.chose!;
       const other = use === "receipt" ? "chat" : "receipt";
-      const tpl = typedChoice(f, edited) ? p.choiceTyped : use === "receipt" ? p.choiceReceipt : p.choiceChat;
+      const tpl = CHOICE[choiceWording(use, typedSideOf(f, edited))];
       return fmt(tpl, { used: show(f, f.sides![use].value), other: show(f, f.sides![other].value) });
     });
 }
@@ -110,7 +117,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   // the story and the timeline come from the chat: when the user kept the receipt's differing amount, say so next to them
   const differing = fields.find((f) => f.key === "payment.amount" && f.chose === "receipt" && f.sides);
   const amountNote = differing
-    ? fmt(typedChoice(differing, edited) ? p.story.amountNoteTyped : p.story.amountNote, {
+    ? fmt(typedSideOf(differing, edited) === "receipt" ? p.story.amountNoteTyped : p.story.amountNote, {
         chat: formatAmount(differing.sides!.chat.value, c.country),
         used: formatAmount(differing.sides!.receipt.value, c.country),
       })

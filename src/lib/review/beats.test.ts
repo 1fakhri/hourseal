@@ -25,6 +25,7 @@ import {
   readStory,
   storyGate,
   typeMismatch,
+  choiceWording,
   undoNumbers,
   waitReason,
 } from "./beats";
@@ -229,6 +230,17 @@ describe("Neither is right (F4 M8)", () => {
     const after = buildBeats(inputs, s).mismatches.find((x) => x.kind === "amount")!;
     expect(after).toMatchObject({ typed: "receipt", chosen: "receipt", receipt: { value: "45000" } });
     expect(applyReview(inputs, s).fields.find((x) => x.key === "payment.amount")).toMatchObject({ value: "45000", confirmed: true });
+  });
+});
+
+describe("choiceWording: a typed value is always the user's own (P2 review I2)", () => {
+  it("names the typed side whether it was used or set aside", () => {
+    expect(choiceWording("receipt", null)).toBe("receipt");
+    expect(choiceWording("chat", null)).toBe("chat");
+    expect(choiceWording("receipt", "receipt")).toBe("typedOverChat");
+    expect(choiceWording("chat", "chat")).toBe("typedOverReceipt");
+    expect(choiceWording("chat", "receipt")).toBe("chatOverTyped");
+    expect(choiceWording("receipt", "chat")).toBe("receiptOverTyped");
   });
 });
 

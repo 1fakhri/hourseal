@@ -8,10 +8,12 @@ import { buildAiRequest } from "@/lib/ai/request";
 import { parseWhatsAppExport } from "@/lib/chat/parse";
 import { parseReceipt, type OcrResult } from "@/lib/ocr/receipt";
 import type { TokenMap } from "@/lib/privacy/tokenize";
-import { buildBeats, clearMismatch, typeMismatch } from "@/lib/review/beats";
+import { buildBeats, chooseMismatch, clearMismatch, typeMismatch } from "@/lib/review/beats";
+import { choiceLines } from "@/app/case/[id]/report/ReportScreen";
+import type { LocalCase } from "@/lib/store/db";
 import { applyReview, emptyReviewState, overrideFor } from "@/lib/review/model";
 import type { BeatCtx } from "./Beats";
-import { MismatchBody } from "./MismatchBeat";
+import { MismatchBody, Resolved } from "./MismatchBeat";
 import { SuspectsBody } from "./SuspectsBeat";
 
 const chatFx = (n: string) => readFileSync(resolve(process.cwd(), "src/lib/chat/__fixtures__", n), "utf8");
@@ -102,5 +104,24 @@ describe("Neither is right (F4 M8)", () => {
     expect(screen.queryByText(/^Your receipt says/)).toBeNull();
     expect(screen.getByText("What you entered")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Use ₹45,000 (yours)" })).toBeTruthy();
+  });
+
+  it("type, reopen, choose the chat: the set-aside value is still 'You had entered', not the receipt's (P2 review I2)", () => {
+    const { ctx, inputs } = setup();
+    const m = buildBeats(inputs, emptyReviewState()).mismatches.find((x) => x.kind === "amount")!;
+    const view = applyReview(inputs, emptyReviewState());
+    const f = view.fields.find((x) => x.key === "payment.amount")!;
+    const typed = typeMismatch(emptyReviewState(), overrideFor(f, "45000", view)!, m);
+    const s = chooseMismatch(clearMismatch(typed, m), m, "chat");
+    const after = buildBeats(inputs, s).mismatches.find((x) => x.kind === "amount")!;
+    expect(after).toMatchObject({ typed: "receipt", chosen: "chat" });
+    const { container } = render(<Resolved m={after} ctx={ctx} />);
+    expect(container.textContent).toBe("Using ₹50,000 from the chat. You had entered ₹45,000; we'll mention it in your report.");
+    expect(container.textContent).not.toMatch(/receipt/);
+    // the report's notice reads the same fields
+    const fields = applyReview(inputs, s).fields;
+    const lines = choiceLines(fields, { country: "in", tz: "Asia/Kolkata" } as LocalCase, applyReview(inputs, s).edited);
+    expect(lines).toContain("You used ₹50,000 from the chat. You had entered ₹45,000.");
+    expect(lines.join(" ")).not.toMatch(/receipt said/);
   });
 });

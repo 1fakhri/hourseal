@@ -7,7 +7,7 @@ import { Chats, PencilSimple, Receipt, UserCircle } from "@phosphor-icons/react/
 import { fmt, t } from "@/i18n";
 import { formatClock, formatDay, formatDayTime } from "@/lib/case/format";
 import { LOOKALIKE_REASON, type ReviewSource } from "@/lib/review/buildFields";
-import type { MismatchItem, Use } from "@/lib/review/beats";
+import { choiceWording, type ChoiceWording, type MismatchItem, type Use } from "@/lib/review/beats";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
 import { DoneLine, Nowrap, fmtNodes, type BeatCtx } from "./Beats";
@@ -25,11 +25,20 @@ function show(m: Pick<MismatchItem, "field" | "receipt" | "chat">, value: string
   return showValue(m.field.key, value, ctx.country, ctx.tz);
 }
 
+const RESOLVED: Record<ChoiceWording, string> = {
+  receipt: r.mismatch.resolvedReceipt,
+  chat: r.mismatch.resolvedChat,
+  typedOverChat: r.mismatch.resolvedTyped,
+  typedOverReceipt: r.mismatch.resolvedTypedReceipt,
+  receiptOverTyped: r.mismatch.resolvedReceiptOverTyped,
+  chatOverTyped: r.mismatch.resolvedChatOverTyped,
+};
+
 /** "Using ₹49,999 from your receipt. The chat said ₹50,000; …", the values never broken across lines. */
 export function Resolved({ m, ctx }: { m: MismatchItem; ctx: BeatCtx }) {
   const use = m.chosen ?? "receipt";
   const other: Use = use === "receipt" ? "chat" : "receipt";
-  const tpl = m.typed === use ? r.mismatch.resolvedTyped : use === "receipt" ? r.mismatch.resolvedReceipt : r.mismatch.resolvedChat;
+  const tpl = RESOLVED[choiceWording(use, m.typed)];
   return <>{fmtNodes(tpl, { used: <Nowrap>{show(m, m[use].value, ctx)}</Nowrap>, other: <Nowrap>{show(m, m[other].value, ctx)}</Nowrap> })}</>;
 }
 

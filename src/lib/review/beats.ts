@@ -85,7 +85,7 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
     .filter((f): f is ReviewField & { sides: NonNullable<ReviewField["sides"]> } => !!f.sides && f.key in KIND)
     .map((f) => {
       const key = keyOf(f);
-      return { field: f, key, kind: KIND[f.key as keyof typeof KIND], receipt: f.sides.receipt, chat: f.sides.chat, chosen: f.chose ?? null, typed: view.edited.has(f.id) ? sideOf(f) : null };
+      return { field: f, key, kind: KIND[f.key as keyof typeof KIND], receipt: f.sides.receipt, chat: f.sides.chat, chosen: f.chose ?? null, typed: typedSideOf(f, view.edited) };
     });
 
   // which beat a suspect belongs to is decided once, from the view without the user's answers (kept and removed
@@ -181,6 +181,19 @@ export function waitReason(b: Pick<Beats, "ready" | "gate">): string {
   if (kind === "numbers") return g.numbers;
   if (kind === "suspects") return n === 1 ? g.suspectsOne : fmt(g.suspects, { n });
   return g.other;
+}
+
+/** The side holding a value the user typed for this field (it replaces its own source's side), or null. */
+export const typedSideOf = (f: ReviewField, edited: ReadonlySet<string>): Use | null => (edited.has(f.id) ? sideOf(f) : null);
+
+/** The sentence a settled mismatch takes, from the side used and the side holding a typed value: a typed value is
+ *  always called the user's own, whether it was used or set aside. */
+export type ChoiceWording = Use | "typedOverChat" | "typedOverReceipt" | "receiptOverTyped" | "chatOverTyped";
+export function choiceWording(use: Use, typed: Use | null): ChoiceWording {
+  const other: Use = use === "receipt" ? "chat" : "receipt";
+  if (typed === use) return other === "chat" ? "typedOverChat" : "typedOverReceipt";
+  if (typed === other) return use === "receipt" ? "receiptOverTyped" : "chatOverTyped";
+  return use;
 }
 
 /** "Neither is right": the value the user typed is theirs, so it is also their choice (no second question). */
