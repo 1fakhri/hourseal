@@ -611,7 +611,7 @@ describe("H-1 (gate 2): what the model leaves out or picks alone comes back for 
 
 describe("fix round 1: the one receipt's model payment claims at most the one chat payment that receipt pairs with", () => {
   // the India demo's shape: receipt ₹49,999, chat ₹50,000; the model cites only the receipt
-  const receipt = { amount: "49999.00", currency: "INR", time: "2026-11-20T22:04:00+05:30", payee: UPI };
+  const receipt: Record<string, string> = { amount: "49999.00", currency: "INR", time: "2026-11-20T22:04:00+05:30", payee: UPI };
   const inputR = { country: "in" as const, chat, receipt };
   const chatPay = rulesExtract(inputR).payments.find((p) => p.sourceIds.some((i) => /^m\d+$/.test(i)))!;
   const fromReceipt = { amount: "49999.00", currency: "INR", toToken: UPI, sourceIds: ["receipt.amount", "receipt.time", "receipt.payee"] };
@@ -661,7 +661,7 @@ describe("fix round 1: the one receipt's model payment claims at most the one ch
     const ten = chat.replace(/₹\s?50,000(\.00)?/g, "₹10,000").replace(/Rs\.?\s?50,000/g, "Rs 10,000");
     const pay = rulesExtract({ ...inputR, chat: ten }).payments.filter((p) => p.sourceIds.some((i) => /^m\d+$/.test(i)));
     expect(pay.map((p) => p.amount)).toEqual(["10000"]);
-    const ps = await run([fromReceipt], { chat: ten, receipt: { ...receipt, time: pay[0].at } });
+    const ps = await run([fromReceipt], { chat: ten, receipt: { ...receipt, time: pay[0].at! } });
     expect(asked(ps)).toEqual(["10000"]);
   });
 
