@@ -153,6 +153,9 @@ export function composePayments(
     });
   };
   const idsOf = (r: Pay) => r.sourceIds.filter(isMsg);
+  // the victim's own message: a borrowed row's ids are [the scammer's request, the victim's "I have transferred"], and a
+  // reference only counts when the victim's message states it (re-check X3)
+  const victimIdsOf = (r: Pay) => (r.amountBorrowed ? idsOf(r).slice(-1) : idsOf(r));
   const cites = (m: Pay, r: Pay) => idsOf(r).some((i) => m.sourceIds.includes(i));
   // which model payment each rules row takes as its own (same amount, one to one, in the model's order)
   const taken = new Set<number>();
@@ -169,7 +172,7 @@ export function composePayments(
   const rows: Pay[] = rules.map((r) => {
     const ids = idsOf(r);
     const citing = model.filter((m) => cites(m, r));
-    const refToken = r.refToken ?? citing.map((m) => m.refToken).find((t) => stated(t, ids, REF_KINDS));
+    const refToken = r.refToken ?? citing.map((m) => m.refToken).find((t) => stated(t, victimIdsOf(r), REF_KINDS));
     const toToken = r.toToken ?? citing.map((m) => m.toToken).find((t) => stated(t, ids, TO_KINDS));
     const ask = r.amountBorrowed
       ? uniqAmounts([r.amount, ...(r.amountChoices ?? []), ...citing.filter((m) => m.currency === r.currency).map((m) => m.amount)])

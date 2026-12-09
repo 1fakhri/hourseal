@@ -396,3 +396,21 @@ describe("X1 (re-check): a borrowed row is always asked, and the receipt pairs w
     }
   });
 });
+describe("X3 (re-check): a reference counts only when the victim's own message states it", () => {
+  // the demo's request names ₹50,000 and the account; the victim's line names neither the amount nor the account
+  const raw = base
+    .replace("you must transfer your savings to the RBI safe custody account.", "you must transfer ₹50,000 to the RBI safe custody account.")
+    .replace("I have transferred ₹50,000 just now. UTR 418297365012", "I have transferred to rbi.safecustody@oksbi just now.");
+  for (const receipts of [["upi-receipt"], []]) {
+    it(`a model refToken 50100482916375 citing the victim's line keeps the account a suspect (receipts: ${receipts.length})`, async () => {
+      const { c, inputs } = await steered(raw, (c) => {
+        const acc = [...c.map].find(([, e]) => e.kind === "ACC" && e.value.includes("50100482916375"))![0];
+        return [{ amount: "50000", currency: "INR", refToken: acc, sourceIds: [c.mId("transferred to")] }];
+      }, { receipts });
+      expect(c.chatPays[0].amountBorrowed).toBe(true);
+      const v = applyReview(inputs, emptyReviewState());
+      expect(v.fields.filter((f) => f.key === "suspect.account").some((f) => f.value.includes("50100482916375"))).toBe(true);
+      expect(v.fields.filter((f) => f.key === "payment.ref").some((f) => f.value.includes("50100482916375"))).toBe(false);
+    });
+  }
+});

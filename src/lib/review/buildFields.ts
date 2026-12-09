@@ -216,7 +216,8 @@ export function pairReceipt(
   const cands = payments
     .map((p, i) => ({ p, i }))
     .filter(({ p, i }) => !taken.has(i) && p.origin !== "ai" && p.sourceIds.some(isMsg) && (!cur || !/^(INR|IDR)$/.test(cur) || p.currency === cur));
-  const texts = (p: Pay) => p.sourceIds.filter(isMsg).map((i) => byId.get(i)?.text ?? "");
+  // the victim's own message only: a borrowed row also carries the scammer's request (re-check X3)
+  const texts = (p: Pay) => (p.amountBorrowed ? p.sourceIds.filter(isMsg).slice(-1) : p.sourceIds.filter(isMsg)).map((i) => byId.get(i)?.text ?? "");
   const inTime = (p: Pay) => {
     const times = p.at ? [p.at] : p.sourceIds.map((i) => byId.get(i)?.at).filter((t): t is string => !!t);
     return !!r.time && crossCheckTime(r.time.value, times, 10, opts.tz).status === "ok";
