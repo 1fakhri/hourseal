@@ -445,7 +445,8 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
       )}
 
       {/* on phones the section dissolves into the page column, so its sticky bar can stay on screen while you scroll */}
-      <section aria-labelledby="extract-title" className="flex flex-col gap-4 max-md:contents">
+      {/* beside a wide What the AI sees panel the Extract button lines up with the panel's edge (UI gate 2, M6) */}
+      <section aria-labelledby="extract-title" className={cn("flex flex-col gap-4 max-md:contents", preview && "lg:w-[960px] lg:max-w-[calc(100vw-64px)] lg:self-center")}>
         <h2 id="extract-title" className="sr-only">
           {e.extract.cta}
         </h2>
