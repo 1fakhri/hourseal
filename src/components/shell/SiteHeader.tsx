@@ -32,7 +32,7 @@ export function SiteHeader({
     <header
       className={cn(
         sticky && "sticky top-0 z-30",
-        transparent ? "bg-transparent" : "border-b border-line bg-paper/95 backdrop-blur supports-[backdrop-filter]:bg-paper/85",
+        transparent ? "bg-transparent" : "border-b border-line bg-paper" /* opaque: nothing ghosts under it in a still (UI gate 2, M10) */,
       )}
     >
       <a

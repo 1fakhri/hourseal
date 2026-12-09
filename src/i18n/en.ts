@@ -383,6 +383,8 @@ export const en = {
     aiSees: {
       title: "What the AI sees",
       lead: "What stays on this phone, next to what the AI gets (dates and amounts shown your way). Account numbers, UPI IDs, phone numbers, ID numbers, codes and most names become labels like [UPI-1]. Those values never leave this phone.",
+      leadShort: "Real values stay here. The AI gets labels.",
+      whatsHidden: "What's hidden?",
       phonePane: "On your phone",
       sentPane: "Sent to the AI",
       chatPhone: "Your chat on this phone",

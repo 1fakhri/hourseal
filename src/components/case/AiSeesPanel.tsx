@@ -249,23 +249,50 @@ export function AiSeesPanel({
           </span>
           <div className="flex flex-col gap-1">
             <h2 id="ai-sees-title">{a.title}</h2>
-            <p className="text-small text-ink-secondary">{a.lead}</p>
+            {/* on a phone one line, so the first bubbles are in the first screen (UI gate 2, M11) */}
+            <p className="text-small text-ink-secondary md:hidden">{a.leadShort}</p>
+            <p className="hidden text-small text-ink-secondary md:block">{a.lead}</p>
           </div>
         </div>
-        {/* ticks up as the labels arrive: always the number of details visibly hidden */}
-        {distinct > 0 && shown > 0 && (
-          <span data-testid="ai-hidden-count" className="shrink-0 rounded-full bg-info-wash px-3 py-1 text-small font-medium tabular-nums text-info">
+        {/* ticks up as the labels arrive: always the number of details visibly hidden. Its place is held from the
+            first frame, so nothing moves when it appears (M11) */}
+        {distinct > 0 && (
+          <span
+            data-testid={shown > 0 ? "ai-hidden-count" : undefined}
+            aria-hidden={shown > 0 ? undefined : true}
+            className={cn("hidden shrink-0 rounded-full bg-info-wash px-3 py-1 text-small font-medium tabular-nums text-info md:inline", shown > 0 ? "" : "invisible")}
+          >
             {counter}
           </span>
         )}
       </div>
 
       {!empty && (
-        <ul className="flex flex-col gap-1 text-small text-ink-secondary">
-          {done && distinct > 0 && <li>{fmt(a.hiddenKinds, { list: kindList })}</li>}
+        // wide screens: the notes as a list, the hidden kinds' line held in place before it fills in (M11)
+        <ul className="hidden flex-col gap-1 text-small text-ink-secondary md:flex">
+          {distinct > 0 && <li className={done ? undefined : "invisible"} aria-hidden={done ? undefined : true}>{fmt(a.hiddenKinds, { list: kindList })}</li>}
           <li>{a.notHidden}</li>
           {windowed && <li>{fmt(a.windowed, windowed)}</li>}
         </ul>
+      )}
+
+      {!empty && (
+        // phones: the counter and "What's hidden?" beside the toggle, the notes behind the disclosure (M11)
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 md:hidden">
+          {distinct > 0 && (
+            <span data-testid={shown > 0 ? "ai-hidden-count-phone" : undefined} className={cn("text-small font-medium tabular-nums text-info", shown > 0 ? "" : "invisible")}>
+              {counter}
+            </span>
+          )}
+          <details className="group text-small text-ink-secondary">
+            <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium text-accent-ink">{a.whatsHidden}</summary>
+            <ul className="flex flex-col gap-1 pb-2">
+              {distinct > 0 && <li>{fmt(a.hiddenKinds, { list: kindList })}</li>}
+              <li>{a.notHidden}</li>
+              {windowed && <li>{fmt(a.windowed, windowed)}</li>}
+            </ul>
+          </details>
+        </div>
       )}
 
       {!empty && (
