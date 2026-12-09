@@ -83,7 +83,7 @@ describe("rules extraction", () => {
     expect(scammer.actor).toBe("scammer");
     // the sender's own name (a token here, the name on the phone)
     expect(scammer.summary).toMatch(/^\[NAME-\d+\] wrote: “Madam, this is Inspector /);
-    for (const e of out.timeline) expect(e.summary).toMatch(/^(?:I|\[[A-Z]+-\d+\]|They) wrote: “.*”$/s);
+    for (const e of out.timeline) expect(e.summary).toMatch(/^(?:I|\[[A-Z]+-\d+\]|They) wrote: “.*”$/);
     expect(checkReferences(out, referenceContext({ country: "in", chat, receipt: {} }))).toBeNull();
   });
 
