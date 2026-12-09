@@ -170,7 +170,9 @@ export function NumbersBody({
           />
         )}
         {row.ask && typing === f.id && (
-          <InlineEdit
+          // on the flagged wash an editor sits on the surface (its help text and border keep AA in dark)
+          <div className="rounded-control bg-surface p-3">
+            <InlineEdit
             f={f}
             initial=""
             label={r.numbers.enterAmount}
@@ -183,10 +185,12 @@ export function NumbersBody({
               return null;
             }}
             onCancel={() => setTyping(null)}
-          />
+            />
+          </div>
         )}
         {(empty || fixing === f.id) && (
-          <InlineEdit
+          <div className={cn(row.flagged && !confirmed && "rounded-control bg-surface p-3")}>
+            <InlineEdit
             f={f}
             initial={f.key === "victim.bank" ? "" : displayValue(f, ctx.country, ctx.tz)}
             label={f.key === "victim.bank" ? r.bank.add : undefined}
@@ -201,7 +205,8 @@ export function NumbersBody({
               return err;
             }}
             onCancel={empty ? undefined : () => setFixing(null)}
-          />
+            />
+          </div>
         )}
       </li>
     );
