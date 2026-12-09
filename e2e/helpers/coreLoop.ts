@@ -159,10 +159,11 @@ export async function answerCheck(page: Page) {
     await expect(open).toHaveCount(1);
     const beat = await open.getAttribute("data-beat");
     if (beat === "mismatch") {
-      const n = await page.locator("[data-mismatch]").count();
+      // one mismatch shows at a time ("1 of 2"): wait for this one to go, not for the count to drop
+      const kind = await open.locator("[data-mismatch]").first().getAttribute("data-mismatch");
       const use = open.getByRole("button", { name: /^Use .+ \(receipt\)$/ });
       await use.click();
-      await expect(page.locator("[data-mismatch]")).toHaveCount(Math.max(0, n - 1));
+      await expect(page.locator(`[data-mismatch="${kind}"]`)).toHaveCount(0);
     } else if (beat === "numbers") {
       await open.getByRole("button", { name: /^Yes, these (?:match my receipt|are right)$/ }).click();
       await expect(page.locator('section[data-beat="numbers"]')).toHaveAttribute("data-state", "done");
@@ -173,7 +174,8 @@ export async function answerCheck(page: Page) {
         const key = await row.getAttribute("data-suspect");
         const caseLike = (await row.getByText("This may be a case number").count()) > 0;
         await row.getByRole("button", { name: caseLike ? /^Not the scammer's/ : /^Scammer's/ }).click();
-        await expect(page.locator(`[data-suspect="${key}"]`)).not.toHaveAttribute("data-choice", "none");
+        // answered (or the beat folded: that was the last answer it needed)
+        await expect(page.locator(`[data-suspect="${key}"][data-choice="none"]`)).toHaveCount(0);
       } else {
         await open.getByRole("button", { name: "Yes, these are the scammer's" }).click();
         await expect(page.locator('[data-suspect][data-choice="none"]')).toHaveCount(0);
