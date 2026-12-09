@@ -3,12 +3,12 @@
 // group. Flagged rows come first, each with its reason; on wide screens the receipt sits beside the list (the chosen
 // row's number ringed) and the rows run in two columns, each transfer its own small group.
 import { useState, type ReactNode } from "react";
-import { CaretRight, Chats, Check, CheckCircle, PencilSimple, Receipt, UserCircle } from "@phosphor-icons/react/dist/ssr";
+import { CaretRight, Chats, Check, CheckCircle, PencilSimple, Receipt, UserCircle, Warning } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import type { ReceiptSlot } from "@/lib/case/data";
 import type { Bbox } from "@/lib/ocr/receipt";
 import { LOOKALIKE_REASON } from "@/lib/review/buildFields";
-import { numberGroups, type NumberRow, type PayChoice } from "@/lib/review/beats";
+import { gapLine, numberGroups, type MismatchItem, type NumberRow, type PayChoice } from "@/lib/review/beats";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
 import { Choices, TwoWay, labelOf, sourceRef, valueClass, type BeatCtx } from "./Beats";
@@ -43,8 +43,11 @@ export function NumbersBody({
   onSelect,
   onPay,
   onAmount,
+  gaps = [],
 }: {
   rows: NumberRow[];
+  /** settled mismatches whose value the receipt does not show (UI gate 2, M15): a note each, never hidden */
+  gaps?: MismatchItem[];
   /** every row is from the receipt and none is flagged: "These match your receipt" */
   allFromReceipt: boolean;
   done: boolean;
@@ -244,6 +247,12 @@ export function NumbersBody({
   return (
     <div className="flex flex-col gap-4">
       <p className="text-small text-ink-secondary">{fromChat ? r.numbers.leadMixed : allFromReceipt ? r.numbers.lead : r.numbers.leadFlagged}</p>
+      {gaps.map((m) => (
+        <p key={m.key} data-receipt-gap={m.kind} className="flex items-start gap-2 rounded-control border border-check/50 bg-check-wash px-3 py-2.5 text-small text-ink">
+          <Warning size={20} aria-hidden="true" className="mt-0.5 text-check" />
+          <span>{gapLine(m, ctx.country, ctx.tz)}</span>
+        </p>
+      ))}
       <div className={cn("grid items-start gap-5", shownSrc && "lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]")}>
         {shownSrc && (
           // desktop: the receipt beside the list, the chosen row's number ringed

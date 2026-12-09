@@ -473,6 +473,8 @@ export const en = {
       noImage: "The receipt picture isn't on this phone any more.",
       seeReceipt: "See the whole receipt",
     },
+    differs: "{what} differs from your receipt: you used {used}; your receipt says {receipt}. Your report says so.",
+    differsWhat: { amount: "The amount", time: "The time", ref: "The reference" },
     numbers: {
       // one name for the beat in every state (UI gate 2, M7)
       title: "Check the numbers",

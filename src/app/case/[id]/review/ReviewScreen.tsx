@@ -233,6 +233,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           >
             <NumbersBody
               rows={beats.numbers}
+              gaps={beats.mismatches.filter((m) => m.differs)}
               allFromReceipt={beats.allFromReceipt}
               done={beats.done.numbers}
               ctx={ctx}

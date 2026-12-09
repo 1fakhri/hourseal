@@ -13,7 +13,7 @@ import { indonesiaPlaybook } from "@/lib/playbooks/id";
 import { fillSeal as fillSealText, renderPlaybook } from "@/lib/playbooks/render";
 import type { RenderedPlaybook } from "@/lib/playbooks/types";
 import type { ReviewField } from "@/lib/review/buildFields";
-import { applyEdit, choiceWording, leaveStoryOut, readStory, storyGate, typedSideOf, type ChoiceWording } from "@/lib/review/beats";
+import { applyEdit, buildBeats, choiceWording, gapLine, leaveStoryOut, readStory, storyGate, typedSideOf, type ChoiceWording } from "@/lib/review/beats";
 import { applyReview, overrideFor, stableKey } from "@/lib/review/model";
 import type { ScamType } from "@/lib/ai/schema";
 import { parseInput } from "@/components/review/FieldEdit";
@@ -110,6 +110,11 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   const story = storyGate(c.country === "in" ? indiaPlaybook : indonesiaPlaybook, fields);
   const edited = useMemo(() => (inputs ? applyReview(inputs, review.state).edited : new Set<string>()), [inputs, review.state]);
   const choices = choiceLines(fields, c, edited);
+  // a settled value the receipt does not show stays visible here too (UI gate 2, M15)
+  const gaps = useMemo(
+    () => (inputs ? buildBeats(inputs, review.state).mismatches.filter((m) => m.differs).map((m) => gapLine(m, c.country, c.tz)) : []),
+    [inputs, review.state, c.country, c.tz],
+  );
   const pack = currentPack(data);
   const sealedCurrent = c.status === "sealed" && !!pack;
   // the story or a detail changed after sealing: offer the next version (the sealed one stays valid)
@@ -158,6 +163,11 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
               <li key={l}>{l}</li>
             ))}
           </ul>
+          {gaps.map((g) => (
+            <p key={g} data-receipt-gap className="mt-1.5 font-medium">
+              {g}
+            </p>
+          ))}
         </Notice>
       )}
 

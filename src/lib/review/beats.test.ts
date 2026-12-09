@@ -14,11 +14,13 @@ import { BLANK } from "@/lib/playbooks/render";
 import { runExtraction } from "@/lib/ai/extract";
 import { ModelOutput, SCAM_TYPES, type ExtractionResult } from "@/lib/ai/schema";
 import { formatMoney } from "@/lib/checks/crossChecks";
+import { formatAmount } from "@/lib/case/format";
 import { t } from "@/i18n";
 import { CASE_LIKE_REASON, LEFT_OUT_REASON, SCAM_TYPE_REASON, type ReviewField } from "./buildFields";
 type Payment = ExtractionResult["payments"][number];
 import { applyReview, emptyReviewState, normalizeReviewState, overrideFor, reportGate, stableKey, type ReviewInputs, type ReviewState } from "./model";
 import {
+  gapLine,
   applyEdit,
   buildBeats,
   chooseAmount,
@@ -275,6 +277,26 @@ describe("Neither is right (F4 M8)", () => {
     const after = buildBeats(inputs, s).mismatches.find((x) => x.kind === "amount")!;
     expect(after).toMatchObject({ typed: "receipt", chosen: "receipt", receipt: { value: "45000" } });
     expect(applyReview(inputs, s).fields.find((x) => x.key === "payment.amount")).toMatchObject({ value: "45000", confirmed: true });
+  });
+});
+
+describe("a value the receipt does not show stays visible (UI gate 2, M15)", () => {
+  const receiptAmount = (inputs: ReviewInputs) => inputs.receipts[0].fields.amount!.value;
+  it("the receipt's own amount when the chat's or a typed amount is used; nothing when the receipt's is", () => {
+    const inputs = india();
+    const m = buildBeats(inputs, emptyReviewState()).mismatches.find((x) => x.kind === "amount")!;
+    expect(m.differs).toBeUndefined(); // not settled yet: the mismatch itself is the question
+    const chat = buildBeats(inputs, chooseMismatch(emptyReviewState(), m, "chat")).mismatches.find((x) => x.kind === "amount")!;
+    expect(Number(chat.differs)).toBe(Number(receiptAmount(inputs)));
+    expect(gapLine(chat, "in", "Asia/Kolkata")).toBe(
+      `The amount differs from your receipt: you used ${formatAmount(chat.field.value, "in")}; your receipt says ${formatAmount(chat.differs!, "in")}. Your report says so.`,
+    );
+    expect(buildBeats(inputs, chooseMismatch(emptyReviewState(), m, "receipt")).mismatches.find((x) => x.kind === "amount")!.differs).toBeUndefined();
+    // typed over the receipt's side: the receipt's own value still shows
+    const view = applyReview(inputs, emptyReviewState());
+    const f = view.fields.find((x) => x.key === "payment.amount")!;
+    const typed = buildBeats(inputs, typeMismatch(emptyReviewState(), overrideFor(f, "45000", view)!, m)).mismatches.find((x) => x.kind === "amount")!;
+    expect(Number(typed.differs)).toBe(Number(receiptAmount(inputs)));
   });
 });
 
