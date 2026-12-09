@@ -115,7 +115,7 @@ export function composePayments(x: ExtractionResult, messages: ChatMessage[], ma
   const byId = new Map(messages.map((m) => [m.id, m]));
   const stated = (tok: string | undefined, ids: string[], kinds: Set<string>) => {
     const e = tok ? map.get(tok) : undefined;
-    if (!e || !kinds.has(e.kind)) return false;
+    if (!e || !kinds.has(e.kind) || !e.value.trim()) return false;
     const d = digitsOf(e.value);
     return ids.some((i) => {
       const t = byId.get(i)?.text ?? "";

@@ -303,7 +303,9 @@ export function buildReviewFields(
   const hasReceiptPay = !!(r?.amount || r?.time || r?.ref);
 
   const matched = opts.receiptPay ?? pairReceipt(x.payments, r, opts);
-  const allChatRefs = x.payments
+  // the chat's references (a row only the AI reported does not count: it cannot hide the receipt's mismatch)
+  const allChatRefs = (x.payments as Pay[])
+    .filter((p) => p.origin !== "ai")
     .map(refOf)
     .filter((v): v is string => !!v && !unresolved(v))
     .map(digitsOf);
