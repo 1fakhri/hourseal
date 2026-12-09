@@ -41,7 +41,7 @@ export const en = {
     steps: [
       {
         title: "Add your WhatsApp chat and receipt",
-        body: "Export the chat with the scammer and add a screenshot of the payment. Account numbers, ID numbers, codes and names are hidden before anything leaves your phone.",
+        body: "Export the chat with the scammer and add a screenshot of the payment. Account numbers, UPI IDs, phone numbers, codes and most names are hidden before anything leaves your phone.",
       },
       {
         title: "Check what we found",
@@ -226,7 +226,7 @@ export const en = {
       label: "Next step",
       evidence: {
         heading: "Your WhatsApp chat and a payment screenshot",
-        body: "About two minutes. Account numbers, ID numbers, codes and names are hidden before anything leaves your phone.",
+        body: "About two minutes. Account numbers, UPI IDs, phone numbers, codes and most names are hidden before anything leaves your phone.",
         cta: "Add your evidence",
       },
       review: {
@@ -291,12 +291,12 @@ export const en = {
         "When you seal your evidence, only fingerprints of your files are stored, so anyone can check them later.",
       ],
       more: "Read the full privacy note",
-      short: "Your files stay on this phone. Numbers and names are hidden before the AI step.",
+      short: "Your files stay on this phone. Numbers and most names are hidden before the AI step.",
       shortMore: "Show what we do with your data",
       note: [
         "On this phone: your chat, your screenshots, the text we read from them and the details you confirm. They are stored in this browser and removed when you delete the case.",
-        "Sent for the AI step: the chat with account and card numbers, UPI IDs, phone numbers, email addresses, ID numbers (Aadhaar, PAN, NIK), one-time codes, bank and reference codes, and the names of the people in the chat (and names after a title such as Mr, Inspector or Ibu) replaced by labels, and the receipt details as labels. The AI provider never gets those values. Still sent as written: the wording of each message, amounts, dates, and any other name we can't recognise as one. Our server does not keep the text.",
-        "Stored on our server: a case number with the country, and for each sealed pack the files' fingerprints (SHA-256), the timestamp and a random link. No names, numbers or files.",
+        "Sent for the AI step: the chat with account and card numbers, UPI IDs, phone numbers, email addresses, ID numbers (Aadhaar, PAN, NIK), one-time codes, bank and reference codes, and the names of the people in the chat (and names after a title such as Mr, Inspector or Ibu) replaced by labels, and the receipt details as labels. The AI provider never gets those values. Still sent as written: the wording of each message, amounts, dates, and any other name we can't recognise as one. A long number (9 digits or more) or an @handle is never sent to the AI, except in amounts of money, dates and times. Our server does not keep the text.",
+        "Stored on our server: a case number with the country, and for each sealed pack the files' fingerprints (SHA-256), the timestamp and a random link. Our sign-in service also keeps an anonymous account for you, with the IP address and browser of each session. No names, numbers or files.",
         "Nothing is filed for you. You copy the answers into the official forms yourself.",
       ],
     },
@@ -378,7 +378,7 @@ export const en = {
     },
     aiSees: {
       title: "What the AI sees",
-      lead: "What stays on this phone, next to what the AI gets (dates and amounts shown your way). Account numbers, UPI IDs, phone numbers, ID numbers, codes and names become labels like [UPI-1]. The real values never leave this phone.",
+      lead: "What stays on this phone, next to what the AI gets (dates and amounts shown your way). Account numbers, UPI IDs, phone numbers, ID numbers, codes and most names become labels like [UPI-1]. Those values never leave this phone.",
       phonePane: "On your phone",
       sentPane: "Sent to the AI",
       chatPhone: "Your chat on this phone",

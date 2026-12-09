@@ -230,7 +230,7 @@ test("evidence minors: how-to open with tabs, fingerprint on expand, consent fol
   await page.reload();
   const short = page.locator('[data-consent="short"]');
   await expect(short).toBeVisible();
-  await expect(short.locator(":scope > summary")).toHaveText(/^Your files stay on this phone\. Numbers and names are hidden before the AI step\./);
+  await expect(short.locator(":scope > summary")).toHaveText(/^Your files stay on this phone\. Numbers and most names are hidden before the AI step\./);
   await short.locator(":scope > summary").click();
   await expect(short.getByText("Your chat and screenshots stay on this phone. We never upload them.")).toBeVisible();
 });
