@@ -336,7 +336,7 @@ test.describe("mobile", () => {
     // mobile review: "See source" opens the source in a sheet
     await noScroll("review");
     await useReceiptForEveryMismatch(page);
-    await page.locator('section[data-beat="numbers"]').getByRole("button", { name: /^See source for/ }).first().click();
+    await page.locator('section[data-beat="numbers"]').locator("[data-source-row]").first().click();
     const sheet = page.getByRole("dialog");
     await expect(sheet).toBeVisible();
     await noScroll("review source sheet");

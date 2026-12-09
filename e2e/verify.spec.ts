@@ -122,7 +122,9 @@ test('shows the TSA time and name and the "What this proves / what it doesn\'t" 
   await expect(page.getByText("Timestamp confirmed")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId("proves-heading")).toHaveClass(/text-ok/);
   await expect(page.getByText("The signature was checked in your browser")).toBeVisible();
-  await expect(page.getByTestId("tsa-time")).toHaveText(utcText(v1.tsaTime));
+  // the sealer's local time first, the same moment in UTC under it (UI gate 2, m12)
+  await expect(page.getByTestId("tsa-time")).toHaveText(/^\d{1,2} \w{3} \d{4}, \d{1,2}:\d{2} [AP]M\s*\S.* time$/);
+  await expect(page.getByTestId("tsa-time-utc")).toContainText(utcText(v1.tsaTime));
   await expect(page.getByTestId("tsa-name")).toHaveText(/^(FreeTSA|DigiCert), an independent timestamp authority$/);
   await expect(page.getByTestId("tsa-cn")).toHaveText(v1.tsa);
   await expect(page.getByRole("heading", { name: "What this proves, and what it doesn't" })).toBeVisible();

@@ -135,13 +135,13 @@ export function NumbersBody({
           <button
             type="button"
             data-source-row
-            aria-label={fmt(r.seeSourceLabel, { label })}
-            aria-describedby={`${f.id}-v`}
             onClick={see}
             className="group flex min-h-12 w-full min-w-0 items-center gap-3 px-4 py-2.5 text-left transition-colors duration-150 hover:bg-subtle/60"
           >
-            <span id={`${f.id}-v`} className="flex min-w-0 flex-1 flex-col gap-0.5">
+            {/* the visible label and value are the name (WCAG 2.5.3); what the tap does is said after them */}
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               {head}
+              <span className="sr-only">{r.seeSourceHint}</span>
             </span>
             <CaretRight size={20} aria-hidden="true" className={cn("shrink-0 text-ink-secondary transition-transform duration-150 group-hover:translate-x-0.5", on && "text-accent-ink")} />
           </button>

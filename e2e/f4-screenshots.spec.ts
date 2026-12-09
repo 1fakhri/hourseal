@@ -75,7 +75,7 @@ test("India demo: every Check state and the report's story card", async ({ page 
 
   // "See source" on a phone: the sheet
   await page.setViewportSize({ width: 390, height: 844 });
-  await beat(page, "numbers").getByRole("button", { name: /^See source for/ }).first().click();
+  await beat(page, "numbers").locator("[data-source-row]").first().click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/${PREFIX}-source-sheet-390.png` });

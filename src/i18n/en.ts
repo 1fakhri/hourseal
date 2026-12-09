@@ -560,6 +560,7 @@ export const en = {
     refId: "Reference number (Nomor referensi)",
     seeSource: "See source",
     seeSourceLabel: "See source for {label}",
+    seeSourceHint: ", see where it came from",
     close: "Close",
     edit: "Edit",
     editLabel: "Edit {label}",
