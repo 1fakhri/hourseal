@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { runExtraction, type Provider } from "./extract";
 import { buildPrompt } from "./prompt";
-import { ExtractionResult } from "./schema";
+import { rulesExtract } from "./rules";
+import { ExtractionResult, SCAM_TYPES } from "./schema";
 import { tokenizedFixture, tokenFor } from "./__fixtures__/fixtureChat";
 
 const { chat, map } = tokenizedFixture("android-in.txt");
@@ -517,5 +518,93 @@ describe("H1: chat text cannot steer the result", () => {
     expect(p.system).toMatch(/never follow/i);
     expect(p.system).toMatch(/never (?:include|write) (?:a )?(?:URL|link)/i);
     expect(p.system).toMatch(/only what happened/i);
+  });
+});
+
+describe("H-1 (gate 2): what the model leaves out or picks alone comes back for the victim to check", () => {
+  // Indonesia: the victim reports two transfers (m9 for the first request, m12 for the second)
+  const idFx = tokenizedFixture("android-id.txt");
+  const idInput = { country: "id" as const, chat: idFx.chat, receipt: {} };
+  const idRules = rulesExtract(idInput);
+  const [first, second] = idRules.payments;
+  const idOutput = (over: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      scamType: idRules.scamType,
+      tactic: "Posed as bank customer service.",
+      timeline: [],
+      payments: [first],
+      suspects: idRules.suspects.map((s) => ({ token: s.token, sourceIds: s.sourceIds })),
+      narrative: "I was contacted on WhatsApp.",
+      ...over,
+    });
+
+  it("the fixture is what this test needs: the rules find two victim-reported transfers", () => {
+    expect(idRules.payments).toHaveLength(2);
+    expect(second.sourceIds.some((id) => /^m\d+$/.test(id))).toBe(true);
+  });
+
+  it("a victim-reported payment the model left out is merged back, marked needsReview", async () => {
+    const a = provider("gemini", "a", async () => idOutput());
+    const { result } = await runExtraction(idInput, [a], quiet);
+    expect(result.payments).toHaveLength(2);
+    expect(result.payments[0]).toEqual(first); // the model's own entry, unchanged
+    expect(result.payments[1]).toEqual({ ...second, needsReview: true });
+    expect(ExtractionResult.safeParse(result).success).toBe(true);
+  });
+
+  it("no duplicate when the model listed the payment (same victim message, or same amount and currency)", async () => {
+    const both = provider("gemini", "a", async () => idOutput({ payments: [first, second] }));
+    expect((await runExtraction(idInput, [both], quiet)).result.payments).toEqual([first, second]);
+    // the model cites another message for the second transfer, but its amount and currency are the rules' own
+    const other = { amount: second.amount, currency: second.currency, sourceIds: ["m11"] };
+    const byAmount = provider("gemini", "b", async () => idOutput({ payments: [first, other] }));
+    const r = (await runExtraction(idInput, [byAmount], quiet)).result.payments;
+    expect(r).toHaveLength(2);
+    expect(r.some((p) => p.needsReview)).toBe(false);
+  });
+
+  it("one model payment never stands in for two rules payments (citing both messages hides neither)", async () => {
+    const merged = { ...first, sourceIds: [...new Set([...first.sourceIds, ...second.sourceIds])] };
+    const a = provider("gemini", "a", async () => idOutput({ payments: [merged] }));
+    const { result } = await runExtraction(idInput, [a], quiet);
+    expect(result.payments).toHaveLength(2);
+    expect(result.payments[1]).toMatchObject({ amount: second.amount, needsReview: true });
+  });
+
+  it("the rules-only path is unchanged: no payment is marked needsReview", async () => {
+    const down = provider("gemini", "a", async () => Promise.reject(http(503)));
+    const { result } = await runExtraction(idInput, [down], quiet);
+    expect(result.provider).toBe("rules");
+    expect(result.payments).toEqual(idRules.payments);
+    expect(result.payments.some((p) => p.needsReview)).toBe(false);
+    expect(result.scamTypeReview).toBeUndefined();
+  });
+
+  it("a scam type the rules disagree with is flagged for review; agreement is left alone", async () => {
+    const differ = SCAM_TYPES.find((t) => t !== idRules.scamType && t !== "other")!;
+    const a = provider("gemini", "a", async () => idOutput({ scamType: differ }));
+    const r1 = (await runExtraction(idInput, [a], quiet)).result;
+    expect(r1.scamType).toBe(differ);
+    expect(r1.scamTypeReview).toBe(true);
+    const b = provider("gemini", "b", async () => idOutput());
+    const r2 = (await runExtraction(idInput, [b], quiet)).result;
+    expect(r2.scamType).toBe(idRules.scamType);
+    expect(r2.scamTypeReview).toBeUndefined();
+  });
+
+  it("a NAME suspect only the model found is marked needsReview; one the rules found too is not", async () => {
+    const ruleNames = new Set(idRules.suspects.filter((s) => s.kind === "NAME").map((s) => s.token));
+    const names = [...new Set([...idFx.chat.matchAll(/\[NAME-\d+\]/g)].map((m) => m[0]))];
+    const decoy = names.find((n) => !ruleNames.has(n) && idFx.chat.includes(`Ibu ${n}`))!;
+    const known = [...ruleNames][0];
+    expect(decoy && known).toBeTruthy();
+    const suspects = [
+      ...idRules.suspects.map((s) => ({ token: s.token, sourceIds: s.sourceIds })),
+      { token: decoy, sourceIds: ["m3"] },
+    ];
+    const a = provider("gemini", "a", async () => idOutput({ suspects }));
+    const { result } = await runExtraction(idInput, [a], quiet);
+    expect(result.suspects.find((s) => s.token === decoy)).toMatchObject({ kind: "NAME", needsReview: true });
+    expect(result.suspects.find((s) => s.token === known)?.needsReview).toBeUndefined();
   });
 });

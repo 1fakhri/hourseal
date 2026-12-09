@@ -105,6 +105,9 @@ export const ModelOutput = z.object({
         toToken: tokenOf("UPI", "ACC", "PH").optional(),
         refToken: tokenOf("UTR", "ACC").optional(),
         sourceIds: SourceIds,
+        // a victim-reported payment the deterministic rules found and the model left out (extract.ts): the victim
+        // keeps or removes it
+        needsReview: z.literal(true).optional(),
       }),
     )
     .max(20),
@@ -130,6 +133,8 @@ export const ExtractionResult = ModelOutput.extend({
   provider: z.enum(PROVIDERS),
   // receipt identifier fields that were not tokens and so were not sent to the AI (route sets it)
   droppedFields: z.array(z.enum(RECEIPT_KEYS)).optional(),
+  // the model's scam type differs from the deterministic rules' guess: the victim checks it (extract.ts)
+  scamTypeReview: z.literal(true).optional(),
 });
 export type ExtractionResult = z.infer<typeof ExtractionResult>;
 

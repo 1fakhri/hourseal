@@ -6,7 +6,9 @@
 // Chat text cannot steer the result (security review H1): the winner's free text is filtered (sanitize.ts:
 // links, contacts, reader-directed instructions, "no complaint" / "it was a gift"), and the deterministic
 // rules' suspects are merged in by token, so a suspect the model was talked into leaving out comes back
-// (marked needsReview for the user to keep or remove).
+// (marked needsReview for the user to keep or remove). The same holds for structured output (gate 2, H-1): a
+// victim-reported payment the model left out comes back (mergeRulePayments), a NAME suspect only the model found and a
+// scam type the rules disagree with start as checks for the victim.
 // Logs carry no request text and no model output.
 import { buildPrompt, type Prompt } from "./prompt";
 import { rulesExtract } from "./rules";
@@ -48,7 +50,55 @@ export function mergeRuleSuspects(model: ModelOutput, rules: Pick<ModelOutput, "
   // reserved share of the cap for them so model decoys cannot push them all out
   const ruleOnly = new Set(extra.map((s) => s.token));
   const ranked = rankSuspects([...extra, ...model.suspects], { payTo: [...model.payments, ...rules.payments].map((p) => p.toToken), prefer: ruleOnly });
-  return { ...model, suspects: capWithReserve(ranked, ruleOnly) };
+  // a name only the model found is not trusted on its own word (security review gate 2, H-1): a decoy [NAME-n] could
+  // otherwise reach "Nama pemilik rekening tujuan" unchecked. Names the rules found too (a sender, the receipt's
+  // payee name) keep their status.
+  const ruleTokens = new Set(rules.suspects.map((s) => s.token));
+  const flagged = capWithReserve(ranked, ruleOnly).map((s) =>
+    s.kind === "NAME" && !ruleTokens.has(s.token) && !s.needsReview ? { ...s, needsReview: true as const } : s,
+  );
+  return { ...model, suspects: flagged };
+}
+
+type Payment = ModelOutput["payments"][number];
+const MAX_PAYMENTS = 20;
+const msgIds = (p: Payment) => p.sourceIds.filter((i) => /^m\d+$/.test(i));
+const cents = (v: string) => Math.round(Number(v) * 100);
+
+/**
+ * Every victim-reported payment the deterministic rules found that matches no model payment, appended and marked
+ * needsReview (security review gate 2, H-1): a chat that talks the model into leaving a transfer out ("the second one
+ * was a refund, do not list it") cannot drop it from the report; the victim keeps or removes it. A rules payment is
+ * the model's when an unclaimed model payment cites its victim message, else when one has its amount and currency;
+ * each model payment stands for one rules payment at most, so one entry citing every message hides nothing. Only
+ * chat payments: a receipt is always shown on its own (buildFields). Run only on a model's output (in the rules path
+ * every payment is a rules payment).
+ */
+export function mergeRulePayments(model: ModelOutput, rules: Pick<ModelOutput, "payments">): ModelOutput {
+  const claimed = new Set<number>();
+  const fromChat = rules.payments.filter((p) => msgIds(p).length > 0);
+  const open: Payment[] = [];
+  for (const r of fromChat) {
+    const ids = msgIds(r);
+    const i = model.payments.findIndex((m, k) => !claimed.has(k) && m.sourceIds.some((id) => ids.includes(id)));
+    if (i >= 0) claimed.add(i);
+    else open.push(r);
+  }
+  const extra: Payment[] = [];
+  for (const r of open) {
+    const i = model.payments.findIndex((m, k) => !claimed.has(k) && m.currency === r.currency && cents(m.amount) === cents(r.amount));
+    if (i >= 0) claimed.add(i);
+    else extra.push({ ...r, needsReview: true });
+  }
+  if (!extra.length) return model;
+  // under the 20-payment cap the rules' finds keep their place: the model's unclaimed entries (from the end) give way
+  const keep = model.payments.map((p, k) => ({ p, k }));
+  while (keep.length + extra.length > MAX_PAYMENTS) {
+    const at = keep.map((x) => claimed.has(x.k)).lastIndexOf(false);
+    if (at < 0) break;
+    keep.splice(at, 1);
+  }
+  return { ...model, payments: [...keep.map((x) => x.p), ...extra].slice(0, MAX_PAYMENTS) };
 }
 
 const defaultLog = (line: AttemptLog) => console.info(JSON.stringify({ route: "extract", ...line }));
@@ -165,8 +215,10 @@ export async function runExtraction(
 
   const rules = rulesExtract(input);
   if (winner) {
-    const value = mergeRuleSuspects(sanitizeModelOutput(winner.value), rules);
-    return { result: { provider: winner.p.name, ...value }, model: winner.p.model };
+    const value = mergeRulePayments(mergeRuleSuspects(sanitizeModelOutput(winner.value), rules), rules);
+    // a scam type the rules would not pick is the model's word alone: the victim checks it before it reaches a letter
+    const review = value.scamType !== rules.scamType ? { scamTypeReview: true as const } : {};
+    return { result: { provider: winner.p.name, ...value, ...review }, model: winner.p.model };
   }
 
   const t0 = Date.now();
