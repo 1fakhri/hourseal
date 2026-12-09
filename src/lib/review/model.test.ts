@@ -10,6 +10,7 @@ import { renderPlaybook } from "@/lib/playbooks/render";
 import { indonesiaPlaybook } from "@/lib/playbooks/id";
 import { indiaPlaybook } from "@/lib/playbooks/in";
 import type { ExtractionResult } from "@/lib/ai/schema";
+import type { ReceiptFields } from "@/lib/ocr/receipt";
 import {
   applyReview,
   buildFieldsForReceipts,
@@ -73,12 +74,22 @@ describe("mergeSameRefPayments", () => {
         { amount: "100", currency: "INR", refToken: "[UTR-9]", sourceIds: ["receipt.amount"] },
       ],
     };
-    const m = mergeSameRefPayments(x);
+    const map: TokenMap = new Map([
+      ["[UTR-1]", { kind: "UTR", value: "418297365012" }],
+      ["[UTR-9]", { kind: "UTR", value: "900000000009" }],
+    ]);
+    const msg = (id: string, text: string) => ({ id, line: 1, at: "2026-11-20T22:05:00+05:30", sender: "Meera Iyer", text, attachments: [], system: false });
+    const receipts = [{ fileId: "r1", fields: { ref: { value: "418297365012", conf: 95 } } as ReceiptFields }];
+    const messages = [msg("m9", "I have transferred ₹50,000 just now. UTR 418297365012")];
+    const m = mergeSameRefPayments(x, receipts, messages, map);
     expect(m.payments).toHaveLength(2);
     expect(m.payments[0]).toMatchObject({ amount: "50000", toToken: "[UPI-1]", refToken: "[UTR-1]" });
     expect(m.payments[0].sourceIds).toEqual(["m9", "receipt.amount", "receipt.ref"]);
     expect(m.payments[1].amount).toBe("100");
     expect(x.payments).toHaveLength(3); // input untouched
+    // H-1 (fix round 2): only through the receipt's own reference, stated in a message the twin cites
+    expect(mergeSameRefPayments(x, receipts, [msg("m9", "I have transferred ₹50,000 just now.")], map).payments).toHaveLength(3);
+    expect(mergeSameRefPayments(x, [{ fileId: "r1", fields: {} as ReceiptFields }], messages, map).payments).toHaveLength(3);
   });
 });
 
@@ -285,7 +296,7 @@ describe("India review (rules provider)", () => {
 describe("Indonesia: two receipts, two accounts", () => {
   it("backs each payment with its own receipt and renders one IASC form per suspect account", () => {
     const inputs = indonesia();
-    const fields = buildFieldsForReceipts(mergeSameRefPayments(inputs.x), inputs.receipts, inputs.map, inputs.opts);
+    const fields = buildFieldsForReceipts(mergeSameRefPayments(inputs.x, inputs.receipts, inputs.opts.messages!, inputs.map), inputs.receipts, inputs.map, inputs.opts);
     const amounts = fields.filter((f) => f.key === "payment.amount");
     expect(amounts.map((f) => [f.value, f.status, f.source.kind === "receipt" ? f.source.fileId : null])).toEqual([
       ["2500000", "ok", "r1"],
@@ -396,7 +407,7 @@ describe("Indonesia: two receipts, two accounts", () => {
     const split = buildFieldsForReceipts(inputs.x, inputs.receipts, inputs.map, inputs.opts).filter((f) => f.key === "payment.amount");
     expect(split).toHaveLength(2);
     expect(split.some((f) => f.status === "mismatch")).toBe(false); // the ₹50,000 vs ₹49,999 conflict is hidden
-    const merged = buildFieldsForReceipts(mergeSameRefPayments(inputs.x), inputs.receipts, inputs.map, inputs.opts).filter((f) => f.key === "payment.amount");
+    const merged = buildFieldsForReceipts(mergeSameRefPayments(inputs.x, inputs.receipts, inputs.opts.messages!, inputs.map), inputs.receipts, inputs.map, inputs.opts).filter((f) => f.key === "payment.amount");
     expect(merged).toHaveLength(1);
     expect(merged[0]).toMatchObject({ status: "mismatch", source: { kind: "receipt", fileId: "r1" } });
   });

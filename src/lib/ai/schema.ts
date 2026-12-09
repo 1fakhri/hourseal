@@ -48,6 +48,18 @@ const TOKEN_RE = new RegExp(`^${TOKEN_SRC}$`);
 export const MAX_CHAT_CHARS = 12_000;
 /** Model timelines are cut to this many events (the prompt asks for at most this many). */
 export const MAX_MODEL_TIMELINE = 15;
+
+/**
+ * How far a chat amount may be from a receipt's and still be that receipt's payment when nothing but the receipt pairs
+ * them: 0.1% of the receipt, at least one unit of the currency. ₹49,999 vs ₹50,000 pairs (a typo or a rounded figure);
+ * ₹10,000 vs ₹49,999 never does. Used by the server merge (extract.ts) and the review's backstop (model.ts).
+ */
+export const RECEIPT_TOLERANCE = 0.001;
+export function closeToReceipt(v: string, receipt: string): boolean {
+  const a = Math.round(Number(v) * 100);
+  const b = Math.round(Number(receipt) * 100);
+  return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= Math.max(100, Math.abs(b) * RECEIPT_TOLERANCE);
+}
 const MAX_RECEIPT_CHARS = 200;
 
 // ---- request ----
@@ -145,6 +157,9 @@ export const ExtractionResult = ModelOutput.extend({
   droppedFields: z.array(z.enum(RECEIPT_KEYS)).optional(),
   // the model's scam type differs from the deterministic rules' guess: the victim checks it (extract.ts)
   scamTypeReview: z.literal(true).optional(),
+  // the deterministic rules' victim-reported chat payments (set by runExtraction on a model's result; a model's output
+  // is parsed as ModelOutput, which drops it): every one maps to a distinct final payment (ensureRulePayments, H-1)
+  rulePayments: z.array(ModelOutput.shape.payments.element).max(20).optional(),
 });
 export type ExtractionResult = z.infer<typeof ExtractionResult>;
 

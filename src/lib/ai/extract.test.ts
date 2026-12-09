@@ -638,6 +638,13 @@ describe("fix round 1: the one receipt's model payment claims at most the one ch
     expect(asked(ps)).toHaveLength(1);
   });
 
+  it("fix round 2: receipt-only entries with the chat's exact amounts claim nothing by amount (loop 2)", async () => {
+    const two = `${chat}\n${line("m98", "10:30", "I have transferred ₹20,000 more.")}`;
+    const ps = await run([{ ...fromReceipt, amount: "20000" }, { ...fromReceipt, amount: "50000" }], { chat: two });
+    // only the one receipt pairing (the ₹50,000 entry is within 0.1% of the ₹49,999 receipt): the ₹20,000 comes back
+    expect(asked(ps)).toEqual(["20000"]);
+  });
+
   it("the model's own at and refToken are ignored for the pairing", async () => {
     // the receipt has no time and no reference, and two chat payments stay open: nothing the receipt says pairs them
     const two = `${chat}\n${line("m98", "10:30", "I have transferred ₹20,000 more.")}`;

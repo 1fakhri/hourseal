@@ -13,7 +13,7 @@
 import { buildPrompt, type Prompt } from "./prompt";
 import { rulesExtract } from "./rules";
 import { sanitizeModelOutput } from "./sanitize";
-import type { ExtractionInput, ExtractionResult, ModelOutput } from "./schema";
+import { closeToReceipt, type ExtractionInput, type ExtractionResult, type ModelOutput } from "./schema";
 import { parseModelOutput, referenceContext } from "./validate";
 import { capWithReserve, rankSuspects } from "./rank";
 
@@ -64,17 +64,7 @@ type Payment = ModelOutput["payments"][number];
 const MAX_PAYMENTS = 20;
 const msgIds = (p: Payment) => p.sourceIds.filter((i) => /^m\d+$/.test(i));
 const cents = (v: string) => Math.round(Number(v) * 100);
-/**
- * How far a chat amount may be from the receipt's and still be the receipt's payment when only the time (or nothing
- * else) pairs them: 0.1% of the receipt, at least one unit of the currency. ₹49,999 vs ₹50,000 pairs (a typo or a
- * rounded figure); ₹10,000 vs ₹49,999 never does.
- */
-const RECEIPT_TOLERANCE = 0.001;
-const closeTo = (v: string, receipt: string) => {
-  const a = cents(v);
-  const b = cents(receipt);
-  return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= Math.max(100, Math.abs(b) * RECEIPT_TOLERANCE);
-};
+const closeTo = closeToReceipt;
 const receiptOnly = (p: Payment) => p.sourceIds.length > 0 && p.sourceIds.every((i) => i.startsWith("receipt."));
 /** Two times within 10 minutes (the review's receipt-to-chat time check). */
 const near = (a?: string, b?: string) => {
@@ -109,7 +99,8 @@ export function mergeRulePayments(
   }
   const stillOpen: Payment[] = [];
   for (const r of open) {
-    const i = model.payments.findIndex((m, k) => !claimed.has(k) && m.currency === r.currency && cents(m.amount) === cents(r.amount));
+    // a receipt-only model payment never claims a chat payment by amount: only the single receipt pairing below may
+    const i = model.payments.findIndex((m, k) => !claimed.has(k) && !receiptOnly(m) && m.currency === r.currency && cents(m.amount) === cents(r.amount));
     if (i >= 0) claimed.add(i);
     else stillOpen.push(r);
   }
@@ -117,7 +108,7 @@ export function mergeRulePayments(
   // receipt pairs with, so the chat's ₹50,000 next to the receipt's ₹49,999 is one payment seen twice, not a second one.
   // Bounded against a steered model: one receipt, so at most ONE model payment stands for it and claims at most one
   // chat payment; the pairing reads only the receipt's own values (its reference, time and amount), never the model's
-  // `at` or `refToken`; a time or lone pairing needs the chat amount within RECEIPT_TOLERANCE of the receipt's. The
+  // `at` or `refToken`; a time or lone pairing needs the chat amount within RECEIPT_TOLERANCE (schema.ts) of the receipt's. The
   // paired model payment takes the chat payment's message ids, so the review still cross-checks the chat's amount
   // against the receipt's (a mismatch is asked, not dropped).
   const payments = model.payments.map((p) => ({ ...p, sourceIds: [...p.sourceIds] }));
@@ -271,7 +262,10 @@ export async function runExtraction(
     const value = mergeRulePayments(mergeRuleSuspects(sanitizeModelOutput(winner.value), rules), rules, input.receipt);
     // a scam type the rules would not pick is the model's word alone: the victim checks it before it reaches a letter
     const review = value.scamType !== rules.scamType ? { scamTypeReview: true as const } : {};
-    return { result: { provider: winner.p.name, ...value, ...review }, model: winner.p.model };
+    // the rules' chat payments travel with the result: the review checks its final payment list against them, after
+    // every merge (ensureRulePayments, the H-1 backstop)
+    const rulePayments = rules.payments.filter((p) => msgIds(p).length > 0).slice(0, MAX_PAYMENTS);
+    return { result: { provider: winner.p.name, ...value, ...review, ...(rulePayments.length ? { rulePayments } : {}) }, model: winner.p.model };
   }
 
   const t0 = Date.now();
