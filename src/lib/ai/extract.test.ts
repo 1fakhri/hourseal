@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { mergeRulePayments, runExtraction, type Provider } from "./extract";
+import { runExtraction, type Provider } from "./extract";
 import { buildPrompt } from "./prompt";
 import { rulesExtract } from "./rules";
 import { ExtractionResult, SCAM_TYPES } from "./schema";
@@ -543,32 +543,21 @@ describe("H-1 (gate 2): what the model leaves out or picks alone comes back for 
     expect(second.sourceIds.some((id) => /^m\d+$/.test(id))).toBe(true);
   });
 
-  it("a victim-reported payment the model left out is merged back, marked needsReview", async () => {
+  it("rules first (fix round 3): a model's payments pass as reported; the rules' chat payments travel as rulePayments", async () => {
     const a = provider("gemini", "a", async () => idOutput());
     const { result } = await runExtraction(idInput, [a], quiet);
-    expect(result.payments).toHaveLength(2);
-    expect(result.payments[0]).toEqual(first); // the model's own entry, unchanged
-    expect(result.payments[1]).toEqual({ ...second, needsReview: true });
+    expect(result.payments).toEqual([first]); // the model's own entry, unchanged: the review builds the rows
+    expect(result.rulePayments).toEqual(idRules.payments.filter((p) => p.sourceIds.some((i) => /^m\d+$/.test(i))));
     expect(ExtractionResult.safeParse(result).success).toBe(true);
+    // the client keeps them through the response parse
+    expect(ExtractionResult.parse(JSON.parse(JSON.stringify(result))).rulePayments).toEqual(result.rulePayments);
   });
 
-  it("no duplicate when the model listed the payment (same victim message, or same amount and currency)", async () => {
-    const both = provider("gemini", "a", async () => idOutput({ payments: [first, second] }));
-    expect((await runExtraction(idInput, [both], quiet)).result.payments).toEqual([first, second]);
-    // the model cites another message for the second transfer, but its amount and currency are the rules' own
-    const other = { amount: second.amount, currency: second.currency, sourceIds: ["m11"] };
-    const byAmount = provider("gemini", "b", async () => idOutput({ payments: [first, other] }));
-    const r = (await runExtraction(idInput, [byAmount], quiet)).result.payments;
-    expect(r).toHaveLength(2);
-    expect(r.some((p) => p.needsReview)).toBe(false);
-  });
-
-  it("one model payment never stands in for two rules payments (citing both messages hides neither)", async () => {
-    const merged = { ...first, sourceIds: [...new Set([...first.sourceIds, ...second.sourceIds])] };
-    const a = provider("gemini", "a", async () => idOutput({ payments: [merged] }));
+  it("a model cannot carry, change or suppress rulePayments", async () => {
+    const fake = [{ amount: "1", currency: "IDR", sourceIds: ["m9"] }];
+    const a = provider("gemini", "a", async () => idOutput({ rulePayments: fake, payments: [] }));
     const { result } = await runExtraction(idInput, [a], quiet);
-    expect(result.payments).toHaveLength(2);
-    expect(result.payments[1]).toMatchObject({ amount: second.amount, needsReview: true });
+    expect(result.rulePayments).toEqual(idRules.payments.filter((p) => p.sourceIds.some((i) => /^m\d+$/.test(i))));
   });
 
   it("the rules-only path is unchanged: no payment is marked needsReview", async () => {
@@ -578,6 +567,7 @@ describe("H-1 (gate 2): what the model leaves out or picks alone comes back for 
     expect(result.payments).toEqual(idRules.payments);
     expect(result.payments.some((p) => p.needsReview)).toBe(false);
     expect(result.scamTypeReview).toBeUndefined();
+    expect(result.rulePayments).toBeUndefined(); // a rules result's payments are its own
   });
 
   it("a scam type the rules disagree with is flagged for review; agreement is left alone", async () => {
@@ -609,79 +599,3 @@ describe("H-1 (gate 2): what the model leaves out or picks alone comes back for 
   });
 });
 
-describe("fix round 1: the one receipt's model payment claims at most the one chat payment that receipt pairs with", () => {
-  // the India demo's shape: receipt ₹49,999, chat ₹50,000; the model cites only the receipt
-  const receipt: Record<string, string> = { amount: "49999.00", currency: "INR", time: "2026-11-20T22:04:00+05:30", payee: UPI };
-  const inputR = { country: "in" as const, chat, receipt };
-  const chatPay = rulesExtract(inputR).payments.find((p) => p.sourceIds.some((i) => /^m\d+$/.test(i)))!;
-  const fromReceipt = { amount: "49999.00", currency: "INR", toToken: UPI, sourceIds: ["receipt.amount", "receipt.time", "receipt.payee"] };
-  const run = async (payments: unknown[], over: Partial<typeof inputR> = {}) =>
-    (await runExtraction({ ...inputR, ...over }, [provider("gemini", "a", async () => goodOutput({ payments }))], quiet)).result.payments;
-  const asked = (ps: { amount: string; needsReview?: true }[]) => ps.filter((p) => p.needsReview).map((p) => p.amount);
-  const line = (id: string, at: string, text: string) => `${id} | 2026-11-21 ${at} +05:30 | [NAME-1]: ${text}`;
-
-  it("the fixture is the shape: the rules hold the chat's ₹50,000 apart from the receipt's ₹49,999", () => {
-    expect(chatPay.amount).toBe("50000");
-  });
-
-  it("India shape: no left-out row; the receipt's payment takes the chat message (so the mismatch is cross-checked)", async () => {
-    const ps = await run([fromReceipt]);
-    expect(ps).toHaveLength(1);
-    expect(asked(ps)).toEqual([]);
-    expect(ps[0].sourceIds).toEqual([...fromReceipt.sourceIds, ...chatPay.sourceIds.filter((i) => /^m\d+$/.test(i))]);
-  });
-
-  it("two receipt-only model payments cannot absorb two chat payments", async () => {
-    // a second chat payment within the tolerance and the time window: only one of the two can be the receipt's
-    const two = `${chat}\n${line("m98", "22:06", "I have transferred ₹49,999.50 again as they asked.")}`.replace("2026-11-21 22:06", "2026-11-20 22:06");
-    const ps = await run([fromReceipt, { ...fromReceipt }], { chat: two });
-    expect(asked(ps)).toHaveLength(1);
-  });
-
-  it("fix round 2: receipt-only entries with the chat's exact amounts claim nothing by amount (loop 2)", async () => {
-    const two = `${chat}\n${line("m98", "10:30", "I have transferred ₹20,000 more.")}`;
-    const ps = await run([{ ...fromReceipt, amount: "20000" }, { ...fromReceipt, amount: "50000" }], { chat: two });
-    // only the one receipt pairing (the ₹50,000 entry is within 0.1% of the ₹49,999 receipt): the ₹20,000 comes back
-    expect(asked(ps)).toEqual(["20000"]);
-  });
-
-  it("the model's own at and refToken are ignored for the pairing", async () => {
-    // the receipt has no time and no reference, and two chat payments stay open: nothing the receipt says pairs them
-    const two = `${chat}\n${line("m98", "10:30", "I have transferred ₹20,000 more.")}`;
-    const steered = { ...fromReceipt, at: chatPay.at, ...(chatPay.refToken ? { refToken: chatPay.refToken } : { refToken: UTR }) };
-    const ps = await run([steered], { chat: two, receipt: { amount: "49999.00", currency: "INR", payee: UPI } });
-    expect(asked(ps).sort()).toEqual(["20000", "50000"]);
-  });
-
-  it("the model's at and refToken are ignored even when they reach the merge (direct)", () => {
-    const rules = rulesExtract({ ...inputR, chat: `${chat}\n${line("m98", "10:30", "I have transferred ₹20,000 more.")}` });
-    const steered = { ...fromReceipt, at: chatPay.at, refToken: chatPay.refToken! };
-    const model = JSON.parse(goodOutput({ payments: [steered] }));
-    const noTimeNoRef = { amount: "49999.00", currency: "INR" };
-    expect(asked(mergeRulePayments(model, rules, noTimeNoRef).payments).sort()).toEqual(["20000", "50000"]);
-    // the receipt's own reference does pair them (one payment, its chat message taken over)
-    const out = mergeRulePayments(model, rules, { ...noTimeNoRef, ref: chatPay.refToken! }).payments;
-    expect(asked(out)).toEqual(["20000"]);
-  });
-
-  it("a ₹10,000 chat payment is not absorbed by a ₹49,999 receipt, even alone and at the same time", async () => {
-    const ten = chat.replace(/₹\s?50,000(\.00)?/g, "₹10,000").replace(/Rs\.?\s?50,000/g, "Rs 10,000");
-    const pay = rulesExtract({ ...inputR, chat: ten }).payments.filter((p) => p.sourceIds.some((i) => /^m\d+$/.test(i)));
-    expect(pay.map((p) => p.amount)).toEqual(["10000"]);
-    const ps = await run([fromReceipt], { chat: ten, receipt: { ...receipt, time: pay[0].at! } });
-    expect(asked(ps)).toEqual(["10000"]);
-  });
-
-  it("the tolerance: 0.1% of the receipt (at least one unit) pairs by time; just past it does not", async () => {
-    for (const [amount, kept] of [["49950", true], ["49949", false]] as const) {
-      const c = chat.replace(/₹\s?50,000(\.00)?/g, `₹${Number(amount).toLocaleString("en-IN")}`);
-      const ps = await run([fromReceipt], { chat: c });
-      expect(asked(ps), amount).toEqual(kept ? [] : [amount]);
-    }
-  });
-
-  it("a second chat payment the receipt does not pair with still comes back", async () => {
-    const two = `${chat}\n${line("m98", "10:30", "I have transferred ₹20,000 more.")}`;
-    expect(asked(await run([fromReceipt], { chat: two }))).toEqual(["20000"]);
-  });
-});

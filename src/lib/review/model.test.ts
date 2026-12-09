@@ -9,15 +9,12 @@ import type { TokenMap } from "@/lib/privacy/tokenize";
 import { renderPlaybook } from "@/lib/playbooks/render";
 import { indonesiaPlaybook } from "@/lib/playbooks/id";
 import { indiaPlaybook } from "@/lib/playbooks/in";
-import type { ExtractionResult } from "@/lib/ai/schema";
-import type { ReceiptFields } from "@/lib/ocr/receipt";
 import {
   applyReview,
   buildFieldsForReceipts,
   emptyReviewState,
   isoInZone,
-  anchorReceipts,
-  mergeSameRefPayments,
+  composePayments,
   normalizeAmountInput,
   overrideFor,
   removalKey,
@@ -59,39 +56,11 @@ function indonesia(): ReviewInputs {
 }
 const meta = (country: "in" | "id", tz: string) => ({ country, role: "victim" as const, tz, openedAt: "2026-11-20T17:00:00.000Z" });
 
-describe("mergeSameRefPayments", () => {
-  it("folds a receipt-only payment into the chat payment with the same UTR (one transaction, two sources)", () => {
-    const x: ExtractionResult = {
-      provider: "rules",
-      scamType: "other",
-      tactic: "t",
-      timeline: [],
-      narrative: "n",
-      suspects: [],
-      payments: [
-        { amount: "50000", currency: "INR", refToken: "[UTR-1]", toToken: "[UPI-1]", sourceIds: ["m9"] },
-        { amount: "49999.00", currency: "INR", refToken: "[UTR-1]", toToken: "[UPI-2]", sourceIds: ["receipt.amount", "receipt.ref"] },
-        { amount: "100", currency: "INR", refToken: "[UTR-9]", sourceIds: ["receipt.amount"] },
-      ],
-    };
-    const map: TokenMap = new Map([
-      ["[UTR-1]", { kind: "UTR", value: "418297365012" }],
-      ["[UTR-9]", { kind: "UTR", value: "900000000009" }],
-    ]);
-    const msg = (id: string, text: string) => ({ id, line: 1, at: "2026-11-20T22:05:00+05:30", sender: "Meera Iyer", text, attachments: [], system: false });
-    const receipts = [{ fileId: "r1", fields: { ref: { value: "418297365012", conf: 95 } } as ReceiptFields }];
-    const messages = [msg("m9", "I have transferred ₹50,000 just now. UTR 418297365012")];
-    const m = mergeSameRefPayments(x, receipts, messages, map);
-    expect(m.payments).toHaveLength(2);
-    expect(m.payments[0]).toMatchObject({ amount: "50000", toToken: "[UPI-1]", refToken: "[UTR-1]" });
-    expect(m.payments[0].sourceIds).toEqual(["m9", "receipt.amount", "receipt.ref"]);
-    expect(m.payments[1].amount).toBe("100");
-    expect(x.payments).toHaveLength(3); // input untouched
-    // H-1 (fix round 2): only through the receipt's own reference, stated in a message the twin cites
-    expect(mergeSameRefPayments(x, receipts, [msg("m9", "I have transferred ₹50,000 just now.")], map).payments).toHaveLength(3);
-    expect(mergeSameRefPayments(x, [{ fileId: "r1", fields: {} as ReceiptFields }], messages, map).payments).toHaveLength(3);
-  });
-});
+const without = <T extends object>(p: T, ...keys: (keyof T)[]): T => {
+  const c = { ...p };
+  for (const k of keys) delete c[k];
+  return c;
+};
 
 /** A Gemini-like extraction seen live: the receipt's amount, citing the chat message too, no destination. */
 function geminiLike(inputs: ReviewInputs): ReviewInputs {
@@ -99,7 +68,12 @@ function geminiLike(inputs: ReviewInputs): ReviewInputs {
   const utr = inputs.x.payments.find((p) => p.refToken)!.refToken!;
   return {
     ...inputs,
-    x: { ...inputs.x, provider: "gemini", payments: [{ amount: "49999", currency: "INR", at: "2026-11-20T21:41:00+05:30", refToken: utr, sourceIds: ["receipt.amount", "receipt.ref", m13.id] }] },
+    x: {
+      ...inputs.x,
+      provider: "gemini",
+      payments: [{ amount: "49999", currency: "INR", at: "2026-11-20T21:41:00+05:30", refToken: utr, sourceIds: ["receipt.amount", "receipt.ref", m13.id] }],
+      rulePayments: inputs.x.payments.filter((p) => p.sourceIds.some((i) => /^m\d+$/.test(i))),
+    },
   };
 }
 
@@ -116,15 +90,17 @@ describe("the chat's own figure and the receipt's payee", () => {
     expect(fields.find((f) => f.key === "payment.amount")).toMatchObject({ status: "mismatch", reason: "The receipt says ₹49,999; the chat says ₹50,000" });
   });
 
+  // rules first: a rules row's payee is the rules' own reading; one with none takes the receipt's (assignPayees)
+  const noPayee = (g: ReviewInputs): ReviewInputs => ({ ...g, x: { ...g.x, rulePayments: g.x.rulePayments!.map((p) => without(p, "toToken")) } });
   it("a payment with no destination takes the matched receipt's payee, so the call card names one payee (I5)", () => {
-    const { fields } = applyReview(geminiLike(india("Meera Iyer")), emptyReviewState());
+    const { fields } = applyReview(noPayee(geminiLike(india("Meera Iyer"))), emptyReviewState());
     const pb = renderPlaybook(indiaPlaybook, fields, meta("in", "Asia/Kolkata"));
     const lines = pb.callCard!.lines.map((l) => l.text);
     expect(lines[2]).toBe("I paid to UPI ID secure.helpdesk.mh@okaxis.");
   });
 
   it("a destination the model gave but did not list as a suspect becomes one, so the call card still names one payee", () => {
-    const g = geminiLike(india("Meera Iyer"));
+    const g = noPayee(geminiLike(india("Meera Iyer")));
     const upi = [...g.map].find(([, v]) => v.value === "secure.helpdesk.mh@okaxis")![0];
     g.x.payments[0].toToken = upi;
     g.x.suspects = g.x.suspects.filter((s) => s.token !== upi);
@@ -145,20 +121,27 @@ describe("the chat's own figure and the receipt's payee", () => {
   });
 });
 
-describe("anchorReceipts", () => {
-  it("when the AI reported no payment for the receipt's UTR, the chat message stating it becomes the chat side", () => {
+describe("rules first (fix round 3)", () => {
+  it("when the AI reported no payment, the rules' chat payment is the row and the receipt pairs with it by its UTR", () => {
     const inputs = india("Meera Iyer");
-    const none: ReviewInputs = { ...inputs, x: { ...inputs.x, payments: [] } };
-    const fields = applyReview(none, emptyReviewState()).fields;
-    const amount = fields.filter((f) => f.key === "payment.amount");
+    const chat = inputs.x.payments.filter((p) => p.sourceIds.some((i) => /^m\d+$/.test(i)));
+    const none: ReviewInputs = { ...inputs, x: { ...inputs.x, provider: "gemini", payments: [], rulePayments: chat } };
+    const amount = applyReview(none, emptyReviewState()).fields.filter((f) => f.key === "payment.amount");
     expect(amount).toHaveLength(1);
-    expect(amount[0]).toMatchObject({ status: "mismatch", reason: "The receipt says ₹49,999; the chat says ₹50,000" });
-    const a = anchorReceipts({ ...inputs.x, payments: [] }, inputs.receipts, inputs.opts.messages!, inputs.map, "in");
-    expect(a.payments).toHaveLength(1);
-    expect(a.payments[0]).toMatchObject({ amount: "50000", currency: "INR" });
-    expect(inputs.map.get(a.payments[0].refToken!)?.value).toBe("418297365012");
-    // a payment that already carries the UTR is left alone
-    expect(anchorReceipts(inputs.x, inputs.receipts, inputs.opts.messages!, inputs.map, "in").payments).toEqual(inputs.x.payments);
+    expect(amount[0]).toMatchObject({ status: "mismatch", reason: "The receipt says ₹49,999; the chat says ₹50,000", source: { kind: "receipt" } });
+    const rows = composePayments(none.x, inputs.opts.messages!, inputs.map).payments;
+    expect(rows).toEqual([{ ...chat[0], origin: "rules", needsReview: true }]);
+  });
+
+  it("a model's ref or payee token joins a rules row only when that row's own message states it", () => {
+    const inputs = india("Meera Iyer");
+    const chat = inputs.x.payments.filter((p) => p.sourceIds.some((i) => /^m\d+$/.test(i)));
+    const bare = chat.map((p) => without(p, "refToken", "toToken"));
+    const other = [...inputs.map].find(([, v]) => v.kind === "UPI" && !inputs.opts.messages!.find((m) => m.id === chat[0].sourceIds[0])!.text.includes(v.value))![0];
+    const model = [{ ...bare[0], amount: "1", at: "2026-11-20T09:00:00+05:30", refToken: chat[0].refToken, toToken: other, sourceIds: [...chat[0].sourceIds, "m3"] }];
+    const rows = composePayments({ ...inputs.x, provider: "gemini", payments: model, rulePayments: bare }, inputs.opts.messages!, inputs.map).payments;
+    // the amount, time and messages are the rules' own; the UTR is stated in m13 (kept), the other UPI ID is not (dropped)
+    expect(rows).toEqual([{ ...bare[0], refToken: chat[0].refToken, origin: "rules" }]);
   });
 });
 
@@ -296,7 +279,7 @@ describe("India review (rules provider)", () => {
 describe("Indonesia: two receipts, two accounts", () => {
   it("backs each payment with its own receipt and renders one IASC form per suspect account", () => {
     const inputs = indonesia();
-    const fields = buildFieldsForReceipts(mergeSameRefPayments(inputs.x, inputs.receipts, inputs.opts.messages!, inputs.map), inputs.receipts, inputs.map, inputs.opts);
+    const fields = buildFieldsForReceipts(composePayments(inputs.x, inputs.opts.messages!, inputs.map), inputs.receipts, inputs.map, inputs.opts);
     const amounts = fields.filter((f) => f.key === "payment.amount");
     expect(amounts.map((f) => [f.value, f.status, f.source.kind === "receipt" ? f.source.fileId : null])).toEqual([
       ["2500000", "ok", "r1"],
@@ -338,12 +321,13 @@ describe("Indonesia: two receipts, two accounts", () => {
   it("a receipt no payment claims is backed by the chat message stating its amount and its account (model returned one payment)", () => {
     const inputs = indonesia();
     const acc2 = inputs.x.payments.find((p) => p.amount === "1500000")!;
-    const x = { ...inputs.x, payments: [acc2] };
+    // rules first: the rules' payment the model left out is still its own row, backed by its receipt (no question)
+    const x = { ...inputs.x, provider: "gemini" as const, payments: [acc2], rulePayments: inputs.x.payments.filter((p) => p.sourceIds.some((i) => /^m\d+$/.test(i))) };
     const { fields } = applyReview({ ...inputs, x }, emptyReviewState());
     const amounts = fields.filter((f) => f.key === "payment.amount");
     expect(amounts.map((f) => [f.value, f.status, f.source.kind === "receipt" ? f.source.fileId : null])).toEqual([
-      ["1500000", "ok", "r2"],
       ["2500000", "ok", "r1"],
+      ["1500000", "ok", "r2"],
     ]);
     const pb = renderPlaybook(indonesiaPlaybook, fields, meta("id", "Asia/Jakarta"));
     expect(pb.forms).toHaveLength(2);
@@ -402,14 +386,11 @@ describe("Indonesia: two receipts, two accounts", () => {
     expect(fields.filter((f) => f.key === "suspect.account").map((f) => f.value)).toEqual(["7712 0098 341", "0231847562"]);
   });
 
-  it("one receipt: buildReviewFields as is; without the same-UTR merge the rules output splits the payment in two", () => {
+  it("one receipt: the rules output's receipt-only payment is the receipt itself: one row, the mismatch asked", () => {
     const inputs = india("Meera Iyer");
-    const split = buildFieldsForReceipts(inputs.x, inputs.receipts, inputs.map, inputs.opts).filter((f) => f.key === "payment.amount");
-    expect(split).toHaveLength(2);
-    expect(split.some((f) => f.status === "mismatch")).toBe(false); // the ₹50,000 vs ₹49,999 conflict is hidden
-    const merged = buildFieldsForReceipts(mergeSameRefPayments(inputs.x, inputs.receipts, inputs.opts.messages!, inputs.map), inputs.receipts, inputs.map, inputs.opts).filter((f) => f.key === "payment.amount");
-    expect(merged).toHaveLength(1);
-    expect(merged[0]).toMatchObject({ status: "mismatch", source: { kind: "receipt", fileId: "r1" } });
+    const rows = buildFieldsForReceipts(composePayments(inputs.x, inputs.opts.messages!, inputs.map), inputs.receipts, inputs.map, inputs.opts).filter((f) => f.key === "payment.amount");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: "mismatch", source: { kind: "receipt", fileId: "r1" } });
   });
 });
 

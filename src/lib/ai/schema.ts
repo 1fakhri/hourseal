@@ -52,7 +52,7 @@ export const MAX_MODEL_TIMELINE = 15;
 /**
  * How far a chat amount may be from a receipt's and still be that receipt's payment when nothing but the receipt pairs
  * them: 0.1% of the receipt, at least one unit of the currency. ₹49,999 vs ₹50,000 pairs (a typo or a rounded figure);
- * ₹10,000 vs ₹49,999 never does. Used by the server merge (extract.ts) and the review's backstop (model.ts).
+ * ₹10,000 vs ₹49,999 never does. Used by the review's receipt pairing (pairReceipt, buildFields.ts).
  */
 export const RECEIPT_TOLERANCE = 0.001;
 export function closeToReceipt(v: string, receipt: string): boolean {

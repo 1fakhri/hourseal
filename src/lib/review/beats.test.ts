@@ -11,7 +11,7 @@ import { renderPlaybook } from "@/lib/playbooks/render";
 import { indiaPlaybook } from "@/lib/playbooks/in";
 import { indonesiaPlaybook } from "@/lib/playbooks/id";
 import { BLANK } from "@/lib/playbooks/render";
-import { mergeRulePayments, runExtraction } from "@/lib/ai/extract";
+import { runExtraction } from "@/lib/ai/extract";
 import { SCAM_TYPES, type ExtractionResult } from "@/lib/ai/schema";
 import { formatMoney } from "@/lib/checks/crossChecks";
 import { t } from "@/i18n";
@@ -487,11 +487,11 @@ describe("H-1 (gate 2): what the AI left out or picked alone waits for the victi
     renderPlaybook(indonesiaPlaybook, fields, idMeta).letters.map((l) => l.text).join("\n").match(/Total kerugian: ([^\n]*)\./)?.[1];
   const money = (...xs: string[]) => formatMoney(String(xs.reduce((a, v) => a + Number(v), 0)), "id");
 
-  /** Indonesia with only the first receipt: the second transfer is chat-only; the model left it out, the rules brought it back. */
+  /** Indonesia with only the first receipt: the second transfer is chat-only; the model left it out, the rules have it. */
   function leftOut(): ReviewInputs {
     const i = indonesia();
-    const payments = i.x.payments.map((p, k) => (k === 1 ? { ...p, needsReview: true as const } : p));
-    return { ...i, x: { ...i.x, payments }, receipts: [i.receipts[0]] };
+    const chat = i.x.payments.filter((p) => p.sourceIds.some((id) => /^m\d+$/.test(id)));
+    return { ...i, x: { ...i.x, payments: [chat[0]], rulePayments: chat }, receipts: [i.receipts[0]] };
   }
 
   it("the left-out payment is a needs-check row with its reason; the Check gate and reportGate wait on it", () => {
@@ -500,7 +500,7 @@ describe("H-1 (gate 2): what the AI left out or picked alone waits for the victi
     const b = buildBeats(inputs, s);
     const rows = b.numbers.filter((r) => r.pay);
     expect(rows).toHaveLength(1);
-    expect(rows[0].field).toMatchObject({ key: "payment.amount", value: inputs.x.payments[1].amount, status: "needs-check", reason: LEFT_OUT_REASON });
+    expect(rows[0].field).toMatchObject({ key: "payment.amount", value: inputs.x.rulePayments![1].amount, status: "needs-check", reason: LEFT_OUT_REASON });
     expect(rows[0].pay!.choice).toBeNull();
     expect(b.done.numbers).toBe(false);
     expect(b.ready).toBe(false);
@@ -510,7 +510,7 @@ describe("H-1 (gate 2): what the AI left out or picked alone waits for the victi
 
   it("an unkept one is left out of the letter total; a kept one counts like any confirmed payment", () => {
     const inputs = leftOut();
-    const [p1, p2] = inputs.x.payments;
+    const [p1, p2] = inputs.x.rulePayments!;
     let s = finish(inputs);
     expect(totalOf(applyReview(inputs, s).fields)).toBe(money(p1.amount));
     const row = buildBeats(inputs, s).numbers.find((r) => r.pay)!;
@@ -598,13 +598,15 @@ describe("H-1 (gate 2): what the AI left out or picked alone waits for the victi
       narrative: "I was contacted on WhatsApp.",
     });
     const { result } = await runExtraction(req.body, [{ name: "gemini", model: "fake", generate: async () => reply }], { log: () => {} });
-    expect(result.payments.at(-1)).toMatchObject({ amount: rules.payments[1].amount, needsReview: true });
+    // rules first: the model's payments pass as reported, the rules' chat payments travel with them
+    expect(result.payments).toEqual([rules.payments[0]]);
+    expect(result.rulePayments).toContainEqual(rules.payments[1]);
     expect(result.scamTypeReview).toBe(true);
     expect(result.suspects.find((x) => x.token === decoy)?.needsReview).toBe(true);
 
     const inputs: ReviewInputs = { x: result, receipts: [{ fileId: "r1", fields: r1 }], map, opts: { tz: "Asia/Jakarta", country: "id", messages: parsed.messages } };
     const view = applyReview(inputs, emptyReviewState());
-    const pay = view.fields.find((f) => f.key === "payment.amount" && f.payIdx === result.payments.length - 1)!;
+    const pay = view.fields.find((f) => f.key === "payment.amount" && f.source.kind === "chat" && Number(f.value) === Number(rules.payments[1].amount))!;
     expect(pay).toMatchObject({ status: "needs-check", reason: LEFT_OUT_REASON });
     expect(view.needsReview.has(pay.id)).toBe(true);
     expect(view.fields.find((f) => f.key === "scam.type")).toMatchObject({ status: "needs-check", reason: SCAM_TYPE_REASON, confirmed: false });
@@ -766,50 +768,4 @@ describe("fix round 2: no steered model output loses a rules payment (H-1 backst
       expect(total).toBe(Number(req.body.receipt.amount) + 20000 + 5000);
     });
   }
-
-  it("property: 300 random steered outputs; every rules payment keeps a row of its own showing its amount", () => {
-    const { req, rules, chatPays, map, inputsOf, parsed } = setup();
-    const rAmt = req.body.receipt.amount!;
-    let seed = 20261210;
-    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
-    const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
-    const msgIds = parsed.messages.filter((m) => !m.system).map((m) => m.id);
-    const refs = [...map].filter(([, v]) => v.kind === "UTR" || v.kind === "ACC").map(([t]) => t);
-    const amounts = [...chatPays.map((p) => p.amount), rAmt, "1", "70000", "49950"];
-    const receiptIds = ["receipt.amount", "receipt.ref", "receipt.time"];
-    for (let c = 0; c < 300; c++) {
-      const n = Math.floor(rnd() * 6);
-      const payments: Payment[] = [];
-      for (let i = 0; i < n; i++) {
-        const own = pick(chatPays);
-        const ids = pick([
-          () => own.sourceIds,
-          () => [pick(msgIds)],
-          () => [pick(receiptIds)],
-          () => [...receiptIds.slice(0, 1 + Math.floor(rnd() * 3)), ...(rnd() < 0.5 ? own.sourceIds : [])],
-          () => [pick(msgIds), pick(msgIds)],
-        ])();
-        payments.push({
-          amount: rnd() < 0.5 ? own.amount : pick(amounts),
-          currency: "INR",
-          ...(rnd() < 0.6 ? { refToken: pick([req.body.receipt.ref!, ...refs]) } : {}),
-          ...(rnd() < 0.5 ? { at: pick([own.at!, chatPays[0].at!, "2026-11-20T21:41:00+05:30"]) } : {}),
-          sourceIds: [...new Set(ids)],
-        });
-      }
-      const model = { scamType: rules.scamType, tactic: rules.tactic, timeline: [], payments, suspects: rules.suspects, narrative: "n" };
-      const server = mergeRulePayments(model, rules, req.body.receipt);
-      const x: ExtractionResult = { ...server, provider: "gemini", rulePayments: chatPays };
-      const fields = amountRows(applyReview(inputsOf(x), emptyReviewState()).fields);
-      // each row: what it shows (its value, and the chat side of a mismatch) and the messages it cites
-      const rows = [...new Set(fields.map((f) => f.payIdx))].map((k) => fields.filter((f) => f.payIdx === k));
-      const shows = (row: ReviewField[], r: Payment) =>
-        row.some((f) => Number(f.value) === Number(r.amount) || Number(f.sides?.chat.value) === Number(r.amount) ||
-          (f.source.kind === "receipt" && f.status === "mismatch" && Math.abs(Number(f.value) - Number(r.amount)) <= Math.max(1, Number(rAmt) * 0.001)));
-      // a one-to-one assignment of rules payments to distinct rows that show them (brute force: 3 payments)
-      const ok = (j: number, used: Set<number>): boolean =>
-        j === chatPays.length || rows.some((row, k) => !used.has(k) && shows(row, chatPays[j]) && ok(j + 1, new Set([...used, k])));
-      expect(ok(0, new Set()), `case ${c}: ${JSON.stringify(payments)}`).toBe(true);
-    }
-  });
 });

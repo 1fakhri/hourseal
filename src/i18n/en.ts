@@ -496,6 +496,7 @@ export const en = {
       afterFix: "Saved. Confirm the numbers again when they look right.",
       // a victim-reported payment the AI left out (the rules found it): the victim keeps or removes it
       leftOut: "The AI left this payment out. Is it one of yours?",
+      aiOnly: "Only the AI found this payment. Is it one of yours?",
       keep: "Yes, it's mine",
       remove: "Not my payment",
       choiceLabel: "Is the payment of {value} yours?",
@@ -560,7 +561,7 @@ export const en = {
       suspects: "Answer for {n} more of the scammer's details.",
       suspectsOne: "Answer for 1 more of the scammer's details.",
       other: "Something above still needs your answer. Look for a highlighted row.",
-      leftOut: "Say whether the payment the AI left out is yours.",
+      leftOut: "Say whether each payment we asked about is yours.",
     },
     pane: {
       title: "Source",

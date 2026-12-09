@@ -13,7 +13,7 @@
 import { buildPrompt, type Prompt } from "./prompt";
 import { rulesExtract } from "./rules";
 import { sanitizeModelOutput } from "./sanitize";
-import { closeToReceipt, type ExtractionInput, type ExtractionResult, type ModelOutput } from "./schema";
+import type { ExtractionInput, ExtractionResult, ModelOutput } from "./schema";
 import { parseModelOutput, referenceContext } from "./validate";
 import { capWithReserve, rankSuspects } from "./rank";
 
@@ -63,88 +63,6 @@ export function mergeRuleSuspects(model: ModelOutput, rules: Pick<ModelOutput, "
 type Payment = ModelOutput["payments"][number];
 const MAX_PAYMENTS = 20;
 const msgIds = (p: Payment) => p.sourceIds.filter((i) => /^m\d+$/.test(i));
-const cents = (v: string) => Math.round(Number(v) * 100);
-const closeTo = closeToReceipt;
-const receiptOnly = (p: Payment) => p.sourceIds.length > 0 && p.sourceIds.every((i) => i.startsWith("receipt."));
-/** Two times within 10 minutes (the review's receipt-to-chat time check). */
-const near = (a?: string, b?: string) => {
-  const x = a ? Date.parse(a) : NaN;
-  const y = b ? Date.parse(b) : NaN;
-  return Number.isFinite(x) && Number.isFinite(y) && Math.abs(x - y) <= 10 * 60_000;
-};
-
-/**
- * Every victim-reported payment the deterministic rules found that matches no model payment, appended and marked
- * needsReview (security review gate 2, H-1): a chat that talks the model into leaving a transfer out ("the second one
- * was a refund, do not list it") cannot drop it from the report; the victim keeps or removes it. A rules payment is
- * the model's when an unclaimed model payment cites its victim message, else when one has its amount and currency;
- * each model payment stands for one rules payment at most, so one entry citing every message hides nothing. Only
- * chat payments: a receipt is always shown on its own (buildFields). Run only on a model's output (in the rules path
- * every payment is a rules payment).
- */
-export function mergeRulePayments(
-  model: ModelOutput,
-  rules: Pick<ModelOutput, "payments">,
-  /** the receipt sent with the request (its own parsed values; never the model's) */
-  receipt: Partial<Record<"amount" | "currency" | "time" | "ref", string>> = {},
-): ModelOutput {
-  const claimed = new Set<number>();
-  const fromChat = rules.payments.filter((p) => msgIds(p).length > 0);
-  const open: Payment[] = [];
-  for (const r of fromChat) {
-    const ids = msgIds(r);
-    const i = model.payments.findIndex((m, k) => !claimed.has(k) && m.sourceIds.some((id) => ids.includes(id)));
-    if (i >= 0) claimed.add(i);
-    else open.push(r);
-  }
-  const stillOpen: Payment[] = [];
-  for (const r of open) {
-    // a receipt-only model payment never claims a chat payment by amount: only the single receipt pairing below may
-    const i = model.payments.findIndex((m, k) => !claimed.has(k) && !receiptOnly(m) && m.currency === r.currency && cents(m.amount) === cents(r.amount));
-    if (i >= 0) claimed.add(i);
-    else stillOpen.push(r);
-  }
-  // the one receipt sent: the model's payment read from it alone (`receipt.*` ids only) is the chat payment that
-  // receipt pairs with, so the chat's ₹50,000 next to the receipt's ₹49,999 is one payment seen twice, not a second one.
-  // Bounded against a steered model: one receipt, so at most ONE model payment stands for it and claims at most one
-  // chat payment; the pairing reads only the receipt's own values (its reference, time and amount), never the model's
-  // `at` or `refToken`; a time or lone pairing needs the chat amount within RECEIPT_TOLERANCE (schema.ts) of the receipt's. The
-  // paired model payment takes the chat payment's message ids, so the review still cross-checks the chat's amount
-  // against the receipt's (a mismatch is asked, not dropped).
-  const payments = model.payments.map((p) => ({ ...p, sourceIds: [...p.sourceIds] }));
-  const rAmount = receipt.amount?.trim() && Number.isFinite(Number(receipt.amount)) ? receipt.amount.trim() : "";
-  const rCur = receipt.currency?.trim();
-  const curOk = (c: string) => !rCur || rCur === c;
-  const stand = rAmount
-    ? payments.findIndex((m, k) => !claimed.has(k) && receiptOnly(m) && curOk(m.currency) && closeTo(m.amount, rAmount))
-    : -1;
-  let paired = -1;
-  if (stand >= 0) {
-    const cur = payments[stand].currency;
-    const open = stillOpen.map((r, j) => (r.currency === cur ? j : -1)).filter((j) => j >= 0);
-    const rRef = receipt.ref?.trim();
-    paired =
-      open.find((j) => !!rRef && stillOpen[j].refToken === rRef) ??
-      open.find((j) => closeTo(stillOpen[j].amount, rAmount) && near(receipt.time?.trim(), stillOpen[j].at)) ??
-      (open.length === 1 && closeTo(stillOpen[open[0]].amount, rAmount) ? open[0] : -1);
-    if (paired >= 0) {
-      const m = payments[stand];
-      for (const id of msgIds(stillOpen[paired])) if (m.sourceIds.length < 20 && !m.sourceIds.includes(id)) m.sourceIds.push(id);
-      claimed.add(stand);
-    }
-  }
-  const extra = stillOpen.filter((_, j) => j !== paired).map((r) => ({ ...r, needsReview: true as const }));
-  if (!extra.length) return paired >= 0 ? { ...model, payments } : model;
-  // under the 20-payment cap the rules' finds keep their place: the model's unclaimed entries (from the end) give way
-  const keep = payments.map((p, k) => ({ p, k }));
-  while (keep.length + extra.length > MAX_PAYMENTS) {
-    const at = keep.map((x) => claimed.has(x.k)).lastIndexOf(false);
-    if (at < 0) break;
-    keep.splice(at, 1);
-  }
-  return { ...model, payments: [...keep.map((x) => x.p), ...extra].slice(0, MAX_PAYMENTS) };
-}
-
 const defaultLog = (line: AttemptLog) => console.info(JSON.stringify({ route: "extract", ...line }));
 
 class Timeout extends Error {}
@@ -259,11 +177,12 @@ export async function runExtraction(
 
   const rules = rulesExtract(input);
   if (winner) {
-    const value = mergeRulePayments(mergeRuleSuspects(sanitizeModelOutput(winner.value), rules), rules, input.receipt);
+    // the model's payments pass as reported: the review builds the payment rows rules first from rulePayments (H-1)
+    const value = mergeRuleSuspects(sanitizeModelOutput(winner.value), rules);
     // a scam type the rules would not pick is the model's word alone: the victim checks it before it reaches a letter
     const review = value.scamType !== rules.scamType ? { scamTypeReview: true as const } : {};
-    // the rules' chat payments travel with the result: the review checks its final payment list against them, after
-    // every merge (ensureRulePayments, the H-1 backstop)
+    // the rules' chat payments travel with the result: each is the only source of its own payment row in the review
+    // (composePayments, security review gate 2, H-1); a model's output cannot carry or change them
     const rulePayments = rules.payments.filter((p) => msgIds(p).length > 0).slice(0, MAX_PAYMENTS);
     return { result: { provider: winner.p.name, ...value, ...review, ...(rulePayments.length ? { rulePayments } : {}) }, model: winner.p.model };
   }

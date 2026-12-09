@@ -11,7 +11,7 @@ import { checkPhone } from "@/lib/checks/phone";
 import { checkUpi } from "@/lib/checks/upi";
 import { checkUtr } from "@/lib/checks/utr";
 import { REMOVED_NOTE, sanitizeDisplayed } from "@/lib/ai/sanitize";
-import { TOKEN_SRC, type ExtractionResult, type ReceiptKey, type ScamType } from "@/lib/ai/schema";
+import { closeToReceipt, TOKEN_SRC, type ExtractionResult, type ReceiptKey, type ScamType } from "@/lib/ai/schema";
 import type { ChatMessage } from "@/lib/chat/parse";
 import { KNOWN_BANKS, parseAmounts, type Bbox, type ReceiptFields } from "@/lib/ocr/receipt";
 import { detect, digitsOf } from "@/lib/privacy/detect";
@@ -69,6 +69,8 @@ export type BuildOptions = {
   country: CountryCode;
   messages?: ChatMessage[]; // lets a payment with no `at` take its time from its source messages
   receiptFileId?: string;
+  /** the payment this receipt belongs to (pairReceipt, one to one across receipts); computed here when unset */
+  receiptPay?: number;
 };
 
 type RF = NonNullable<ReceiptFields[keyof ReceiptFields]>;
@@ -98,6 +100,8 @@ export const LOOKALIKE_REASON = "We weren't sure we read the ₹ sign correctly.
 export const CASE_LIKE_REASON = "This may be a case number, not a bank account. Is it the scammer's?";
 /** A victim-reported payment the AI left out (the rules found it, extract.ts): the user keeps or removes it. */
 export const LEFT_OUT_REASON = t.review.numbers.leftOut;
+/** A payment only the AI reported (no victim message the rules read states it): the user keeps or removes it. */
+export const AI_ONLY_REASON = t.review.numbers.aiOnly;
 /** The AI's scam type differs from the rules' guess: read (confirmed) or changed at the report, like the story. */
 export const SCAM_TYPE_REASON = t.report.story.typeCheck;
 export const READ_REASON = "Read this before it goes in your report. Change anything that isn't right.";
@@ -170,7 +174,50 @@ const RECEIPT_LABELS: Record<ReceiptKey, string> = {
 const TOKEN_ANY = new RegExp(TOKEN_SRC);
 const unresolved = (v: string) => TOKEN_ANY.test(v);
 const cents = (s: string) => Math.round(Number(s) * 100);
-type Pay = ExtractionResult["payments"][number];
+/**
+ * A payment row. `origin` (set by the review model, composePayments): "rules" is a payment the deterministic rules
+ * read from the victim's own message, the row's only source of amount, time and messages; "ai" is one only the AI
+ * reported. Unset: a result from before rules-first rows (its own payments).
+ */
+export type Pay = ExtractionResult["payments"][number] & { origin?: "rules" | "ai" };
+
+/**
+ * Which payment a receipt belongs to, decided by the receipt's own values only (security review gate 2, H-1): a chat
+ * payment (never one only the AI reported) whose message states the receipt's reference; else the one whose amount is
+ * within 0.1% of the receipt's (the nearest); else, when it is the only one in that currency, the one within 10
+ * minutes of the receipt's time. A model's refToken or time never decides it. -1: the receipt stands on its own.
+ */
+export function pairReceipt(
+  payments: Pay[],
+  r: ReceiptFields | null,
+  opts: Pick<BuildOptions, "tz" | "messages">,
+  taken: ReadonlySet<number> = new Set(),
+): number {
+  if (!r || !(r.amount || r.time || r.ref)) return -1;
+  const byId = new Map((opts.messages ?? []).map((m) => [m.id, m]));
+  const cur = r.currency?.value;
+  const cands = payments
+    .map((p, i) => ({ p, i }))
+    .filter(({ p, i }) => !taken.has(i) && p.origin !== "ai" && p.sourceIds.some(isMsg) && (!cur || !/^(INR|IDR)$/.test(cur) || p.currency === cur));
+  const texts = (p: Pay) => p.sourceIds.filter(isMsg).map((i) => byId.get(i)?.text ?? "");
+  const ref = r.ref?.value ? digitsOf(r.ref.value) : "";
+  if (ref.length >= 6) {
+    const c = cands.find(({ p }) => texts(p).some((t) => digitsOf(t).includes(ref)));
+    if (c) return c.i;
+  }
+  const amt = r.amount?.value;
+  if (amt) {
+    const near = cands.filter(({ p }) => closeToReceipt(p.amount, amt));
+    if (near.length) return near.reduce((a, b) => (Math.abs(Number(b.p.amount) - Number(amt)) < Math.abs(Number(a.p.amount) - Number(amt)) ? b : a)).i;
+  }
+  if (r.time && cands.length === 1) {
+    const p = cands[0].p;
+    const times = p.at ? [p.at] : p.sourceIds.map((i) => byId.get(i)?.at).filter((t): t is string => !!t);
+    if (crossCheckTime(r.time.value, times, 10, opts.tz).status === "ok") return cands[0].i;
+  }
+  return -1;
+}
+const isMsg = (id: string) => /^m\d+$/.test(id);
 
 export function buildReviewFields(
   x: ExtractionResult,
@@ -232,6 +279,8 @@ export function buildReviewFields(
   // what the chat itself says was paid: the amounts in the messages the payment cites (not the AI's figure,
   // which may be copied from the receipt); the AI's amount only when the cited messages state none
   const chatAmountsOf = (p: Pay): string[] => {
+    // a rules row's chat side is the rules' own reading of the victim's message: nothing else is weighed against the receipt
+    if (p.origin === "rules") return [p.amount];
     const stated = p.sourceIds
       .filter((i) => /^m\d+$/.test(i))
       .flatMap((i) => parseAmounts(byId.get(i)?.text ?? "", opts.country === "id" ? "ID" : "IN"))
@@ -251,29 +300,9 @@ export function buildReviewFields(
   const amountSrc = (p: Pay, v: string) =>
     msgOf(p, (m) => parseAmounts(m.text, opts.country === "id" ? "ID" : "IN").some((a) => a.currency === p.currency && cents(a.value) === cents(v)));
   const timeSrc = (p: Pay, v: string) => msgOf(p, (m) => m.at === v);
-  const cur = r?.currency?.value;
-  const sameCur = (p: Pay) => !cur || !/^(INR|IDR)$/.test(cur) || p.currency === cur;
   const hasReceiptPay = !!(r?.amount || r?.time || r?.ref);
 
-  let matched = -1;
-  if (hasReceiptPay) {
-    const rRef = r?.ref ? digitsOf(r.ref.value) : "";
-    let best = 0;
-    x.payments.forEach((p, i) => {
-      if (!sameCur(p)) return;
-      let score = 0;
-      const pr = refOf(p);
-      if (rRef && pr && !unresolved(pr) && digitsOf(pr) === rRef) score += 4;
-      if (r?.amount && cents(r.amount.value) === cents(p.amount)) score += 2;
-      if (r?.time && crossCheckTime(r.time.value, chatTimesOf(p), 10, opts.tz).status === "ok") score += 1;
-      if (score > best) {
-        best = score;
-        matched = i;
-      }
-    });
-    const cands = x.payments.map((p, i) => (sameCur(p) ? i : -1)).filter((i) => i >= 0);
-    if (matched < 0 && cands.length === 1) matched = cands[0];
-  }
+  const matched = opts.receiptPay ?? pairReceipt(x.payments, r, opts);
   const allChatRefs = x.payments
     .map(refOf)
     .filter((v): v is string => !!v && !unresolved(v))
@@ -291,7 +320,7 @@ export function buildReviewFields(
         ? note(withOcr(p ? crossCheckAmount(ra.value, chatAmountsOf(p), opts.country) : { status: "ok" }, ra))
         : { status: "needs-check", reason: "Only the chat states this amount; no receipt backs it." };
       // a payment the AI left out, with no receipt to show it: asked about first (a receipt-backed one is shown anyway)
-      if (p?.needsReview && !ra) check = worse({ status: "needs-check", reason: LEFT_OUT_REASON }, check);
+      if (p?.needsReview && !ra) check = worse({ status: "needs-check", reason: p.origin === "ai" ? AI_ONLY_REASON : LEFT_OUT_REASON }, check);
       const sides = ra && p && check.other ? { receipt: { value: ra.value, source: recSrc(ra) }, chat: { value: check.other, source: amountSrc(p, check.other) } } : undefined;
       add("payment.amount", ra?.value ?? p!.amount, ra ? recSrc(ra) : src, check, { payIdx: idx, ...(sides ? { sides } : {}) });
     }

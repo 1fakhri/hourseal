@@ -131,8 +131,9 @@ describe("buildReviewFields", () => {
   it("unknown Indonesian bank is needs-check and uses Rp in the reason", () => {
     const id = { tz: "Asia/Jakarta", country: "id" as const };
     const fs = buildReviewFields(
-      base({ payments: [{ amount: "2000000", currency: "IDR", sourceIds: ["m12"] }] }),
-      receipt({ amount: f("2500000"), currency: f("IDR"), bank: f("Bank Nusantara"), time: null, ref: null }),
+      // paired by the receipt's own time (the only chat payment, within 10 minutes): rules-first pairing (H-1)
+      base({ payments: [{ amount: "2000000", currency: "IDR", at: "2026-11-20T22:05:00+07:00", sourceIds: ["m12"] }] }),
+      receipt({ amount: f("2500000"), currency: f("IDR"), bank: f("Bank Nusantara"), time: f("2026-11-20T22:07:00+07:00"), ref: null }),
       map,
       id,
     );

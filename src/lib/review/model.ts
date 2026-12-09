@@ -1,24 +1,22 @@
 // The review screen's model, on top of buildReviewFields (which it never changes):
-//  - mergeSameRefPayments: a receipt-only payment that carries the same UTR token as a chat payment is
-//    the same transaction seen twice; it is folded into the chat payment so a differing amount shows as a
-//    mismatch on one payment instead of two unrelated payments.
+//  - composePayments: the payment rows, rules first (security review gate 2, H-1): one per payment the rules read
+//    from the victim's own messages, with its own amount, time and messages; a payment only the AI reported is
+//    its own row, asked; the receipt pairs with a rules row by its own values (pairReceipt in buildFields).
 //  - buildFieldsForReceipts: buildReviewFields takes one receipt; with several (Indonesia: one per transfer)
 //    it runs once per receipt and keeps, for each payment and each suspect, the run whose receipt belongs to it.
 //    Each receipt's payee name becomes that account's holder name, and an account paid from a receipt points
 //    at that receipt, so the playbook pairs bank, account and holder by source (one IASC form per pair).
 //  - assignPayees: a payment with no destination takes its receipt's payee, so the report names one payee.
-//  - anchorReceipts: a receipt whose UTR the chat states next to an amount gets that chat message as its chat
-//    side even when the AI reported no payment for it, so the cross-check never depends on the model's output.
 //  - applyReview: the user's edits (as overrides of the inputs, so every deterministic check re-runs),
 //    removed suspects, kept suspects and confirmations (by keys that survive a rebuild) -> the fields.
 // Pure: nothing here touches storage or the network.
-import { closeToReceipt, SCAM_TYPES, type ExtractionResult, type ScamType } from "@/lib/ai/schema";
+import { SCAM_TYPES, type ExtractionResult, type ScamType } from "@/lib/ai/schema";
 import { zoneOffsetMs, type CountryCode } from "@/lib/checks/crossChecks";
-import { parseAmounts, type ReceiptFields } from "@/lib/ocr/receipt";
+import type { ReceiptFields } from "@/lib/ocr/receipt";
 import type { ChatMessage } from "@/lib/chat/parse";
 import { digitsOf } from "@/lib/privacy/detect";
 import type { TokenMap } from "@/lib/privacy/tokenize";
-import { AI_TEXT, buildReviewFields, type BuildOptions, type FieldKey, type ReviewField } from "./buildFields";
+import { AI_TEXT, buildReviewFields, pairReceipt, type BuildOptions, type FieldKey, type Pay, type ReviewField } from "./buildFields";
 
 export type ReceiptInput = { fileId: string; fields: ReceiptFields };
 export type ReviewInputs = {
@@ -82,179 +80,74 @@ export const READ_AT_REPORT = new Set<FieldKey>([...AI_TEXT, "scam.type"]);
 
 /** Where "Yes, it's mine" / "Not my payment" for a payment the AI left out is stored (kept / removed): its chat messages,
  *  which survive rebuilds and edits of its amount or time. */
-export function paymentKey(p: ExtractionResult["payments"][number]): string {
+export function paymentKey(p: Pay): string {
   const ids = p.sourceIds.filter(isMsg);
+  // a row only the AI reported is keyed by its amount too: two of them may cite the same message
+  if (p.origin === "ai") return `ai@${ids.join(",")}@${p.amount}${p.currency}`;
   return `payment@${ids.length ? ids.join(",") : `${p.amount}${p.currency}`}`;
 }
 
 const SUSPECT_LOOP = new Set<FieldKey>(["suspect.upi", "suspect.account", "suspect.phone", "suspect.name"]);
 const isMsg = (id: string) => /^m\d+$/.test(id);
-const onlyReceipt = (ids: string[]) => ids.length > 0 && ids.every((i) => i.startsWith("receipt."));
+const REF_KINDS = new Set(["UTR", "ACC"]);
+const TO_KINDS = new Set(["UPI", "ACC", "PH"]);
 
 /**
- * Folds a receipt-only payment into the chat payment of the same transaction. Only through a receipt's OWN reference
- * (security review gate 2, H-1): the shared refToken must be a reference read from a receipt, and a message the twin
- * cites must state it. A refToken the model chose is never enough (ensureRulePayments is the backstop either way).
+ * The payment rows, rules first (security review gate 2, H-1). Each payment the deterministic rules read from the
+ * victim's own messages (`rulePayments`, computed on the server; a rules result's own payments) is the only source of
+ * its row: amount, currency, time and messages come from it alone. A model payment citing that message may add a
+ * reference or payee token, and only one whose value that message itself states. A model payment citing no rules
+ * message is its own row, asked as "Only the AI found this payment" (keep / remove); one citing only the receipt is
+ * the receipt, which is always shown on its own. A rules row no model payment cites is asked as left out. The receipt
+ * pairs with a rules row by the receipt's own values (pairReceipt). A result from before rules-first rows (no
+ * rulePayments, a model's) keeps its own chat payments as its rows.
  */
-export function mergeSameRefPayments(x: ExtractionResult, receipts: ReceiptInput[], messages: ChatMessage[], map: TokenMap): ExtractionResult {
-  const payments = x.payments.map((p) => ({ ...p, sourceIds: [...p.sourceIds] }));
-  const refs = new Set(receipts.map((r) => (r.fields.ref?.value ? digitsOf(r.fields.ref.value) : "")).filter((d) => d.length >= 6));
+export function composePayments(x: ExtractionResult, messages: ChatMessage[], map: TokenMap): ExtractionResult {
+  const modelPath = !!x.rulePayments;
+  const origin: Pay["origin"] = modelPath || x.provider === "rules" ? "rules" : undefined;
+  const rules = (x.rulePayments ?? x.payments).filter((p) => p.sourceIds.some(isMsg));
+  const model = modelPath ? x.payments : [];
   const byId = new Map(messages.map((m) => [m.id, m]));
-  const states = (q: (typeof payments)[number], d: string) => q.sourceIds.some((i) => isMsg(i) && digitsOf(byId.get(i)?.text ?? "").includes(d));
-  const out: typeof payments = [];
-  for (const p of payments) {
-    const d = p.refToken ? digitsOf(map.get(p.refToken)?.value ?? "") : "";
-    const twin =
-      p.refToken && onlyReceipt(p.sourceIds) && refs.has(d)
-        ? payments.find((q) => q !== p && q.refToken === p.refToken && states(q, d))
-        : undefined;
-    if (!twin) {
-      out.push(p);
-      continue;
-    }
-    for (const id of p.sourceIds) if (!twin.sourceIds.includes(id) && twin.sourceIds.length < 20) twin.sourceIds.push(id);
-    twin.toToken ??= p.toToken;
-    twin.at ??= p.at;
-  }
-  return { ...x, payments: out };
-}
-
-
-/**
- * A receipt whose reference (UTR) the chat states next to an amount, but which no payment carries: the chat
- * message is the chat side of that payment (the AI may have left it out). Adds the reference to the payment
- * that cites the message, or adds the payment, so the receipt is cross-checked against what the chat says.
- */
-export function anchorReceipts(
-  x: ExtractionResult,
-  receipts: ReceiptInput[],
-  messages: ChatMessage[],
-  map: TokenMap,
-  country: CountryCode,
-): ExtractionResult {
-  if (!messages.length || !receipts.length) return x;
-  const c = country === "id" ? "ID" : "IN";
-  const cur = country === "id" ? "IDR" : "INR";
-  const payments = x.payments.map((p) => ({ ...p, sourceIds: [...p.sourceIds] }));
-  const tokenOf = (digits: string) => [...map].find(([, v]) => (v.kind === "UTR" || v.kind === "ACC") && digitsOf(v.value) === digits)?.[0];
-  for (const r of receipts) {
-    const ref = r.fields.ref?.value ? digitsOf(r.fields.ref.value) : "";
-    if (ref.length < 6) continue;
-    const token = tokenOf(ref);
-    if (!token) continue;
-    const m = messages.find((y) => !y.system && digitsOf(y.text).includes(ref) && parseAmounts(y.text, c).some((a) => a.currency === cur));
-    if (!m) continue;
-    const carrying = payments.find((p) => p.refToken && digitsOf(map.get(p.refToken)?.value ?? "") === ref);
-    if (carrying) {
-      // it cites only the receipt: the chat message stating the same UTR is its chat side too
-      if (!carrying.sourceIds.some(isMsg) && carrying.sourceIds.length < 20) carrying.sourceIds.push(m.id);
-      continue;
-    }
-    const citing = payments.find((p) => p.sourceIds.includes(m.id) && !p.refToken);
-    if (citing) {
-      citing.refToken = token;
-      continue;
-    }
-    const amount = parseAmounts(m.text, c).find((a) => a.currency === cur)!;
-    payments.push({ amount: amount.value, currency: cur, at: m.at, refToken: token, sourceIds: [m.id] });
-  }
-
-  // a receipt no payment claims (no shared reference, no payment of its amount to its account): the chat
-  // message that states both its amount and its account / UPI ID is that payment's chat side
-  const cents = (v: string) => Math.round(Number(v) * 100);
-  const destOf = (r: ReceiptInput) => [r.fields.account?.value, r.fields.payee?.value].filter((v): v is string => !!v && (digitsOf(v).length >= 6 || v.includes("@")));
-  const sameDest = (token: string | undefined, r: ReceiptInput) => {
-    const v = token ? map.get(token)?.value : undefined;
-    return !!v && destOf(r).some((d) => (digitsOf(d).length >= 6 ? digitsOf(d) === digitsOf(v) : d.toLowerCase() === v.toLowerCase()));
+  const stated = (tok: string | undefined, ids: string[], kinds: Set<string>) => {
+    const e = tok ? map.get(tok) : undefined;
+    if (!e || !kinds.has(e.kind)) return false;
+    const d = digitsOf(e.value);
+    return ids.some((i) => {
+      const t = byId.get(i)?.text ?? "";
+      return d.length >= 6 ? digitsOf(t).includes(d) : t.toLowerCase().includes(e.value.trim().toLowerCase());
+    });
   };
-  for (const r of receipts) {
-    const amt = r.fields.amount?.value;
-    if (!amt || r.fields.amount?.lookalike) continue;
-    const refD = r.fields.ref?.value ? digitsOf(r.fields.ref.value) : "";
-    const claimed = payments.some(
-      (p) =>
-        (refD.length >= 6 && p.refToken && digitsOf(map.get(p.refToken)?.value ?? "") === refD) ||
-        (cents(p.amount) === cents(amt) && (sameDest(p.toToken, r) || !p.toToken)),
-    );
-    if (claimed) continue;
-    const dests = destOf(r);
-    if (!dests.length) continue;
-    const m = messages.find(
-      (y) =>
-        !y.system &&
-        parseAmounts(y.text, c).some((a) => a.currency === cur && cents(a.value) === cents(amt)) &&
-        dests.some((d) => (digitsOf(d).length >= 6 ? digitsOf(y.text).includes(digitsOf(d)) : y.text.toLowerCase().includes(d.toLowerCase()))),
-    );
-    if (!m) continue;
-    const dest = dests
-      .map((d) => [...map].find(([, e]) => KINDS_TO.has(e.kind) && (digitsOf(d).length >= 6 ? digitsOf(e.value) === digitsOf(d) : e.value.toLowerCase() === d.toLowerCase()))?.[0])
-      .find((t): t is string => !!t);
-    payments.push({ amount: amt, currency: cur, at: r.fields.time?.value ?? m.at, ...(dest ? { toToken: dest } : {}), sourceIds: [m.id] });
-  }
-  return { ...x, payments };
-}
-
-type Payment = ExtractionResult["payments"][number];
-const citesReceipt = (p: Payment) => p.sourceIds.some((i) => i.startsWith("receipt."));
-
-/**
- * The H-1 backstop (security review gate 2), run last on the payment list the review builds its fields from, after
- * every merge and fold: each payment the deterministic rules read from the victim's own messages maps one to one to a
- * distinct row. A row is a rules payment's only when it cites that payment's message, or when it is the one row read
- * from the receipt the AI saw and the rules payment is within 0.1% of that receipt's own amount (it then takes the
- * message, so the chat's figure is cross-checked). Two rules payments never share a row; one left without a row comes
- * back as a "left out" row (needsReview) for the victim to keep or remove. A model's refs, times and amounts never make
- * a match, and a matched row carries the chat's own amount (the rules' reading), not the model's.
- */
-export function ensureRulePayments(x: ExtractionResult, rules: Payment[], receipt?: ReceiptFields): ExtractionResult {
-  if (!rules.length) return x;
-  const payments = x.payments.map((p) => ({ ...p, sourceIds: [...p.sourceIds] }));
-  const msgsOf = (p: Payment) => p.sourceIds.filter(isMsg);
-  const adj = rules.map((r) => {
-    const ids = msgsOf(r);
-    return payments.flatMap((p, k) => (p.sourceIds.some((i) => ids.includes(i)) ? [k] : []));
+  const rows: Pay[] = rules.map((r) => {
+    const ids = r.sourceIds.filter(isMsg);
+    const citing = model.filter((m) => m.sourceIds.some((i) => ids.includes(i)));
+    const refToken = r.refToken ?? citing.map((m) => m.refToken).find((t) => stated(t, ids, REF_KINDS));
+    const toToken = r.toToken ?? citing.map((m) => m.toToken).find((t) => stated(t, ids, TO_KINDS));
+    return {
+      amount: r.amount,
+      currency: r.currency,
+      ...(r.at ? { at: r.at } : {}),
+      ...(toToken ? { toToken } : {}),
+      ...(refToken ? { refToken } : {}),
+      sourceIds: ids,
+      ...(origin ? { origin } : {}),
+      ...(modelPath && !citing.length ? { needsReview: true as const } : {}),
+    };
   });
-  // a maximum one-to-one matching (augmenting paths; at most 20 by 20)
-  const rowOf = rules.map(() => -1);
-  const ruleOf = new Map<number, number>();
-  const assign = (j: number, seen: Set<number>): boolean => {
-    for (const k of adj[j]) {
-      if (seen.has(k)) continue;
-      seen.add(k);
-      const o = ruleOf.get(k);
-      if (o === undefined || assign(o, seen)) {
-        ruleOf.set(k, j);
-        rowOf[j] = k;
-        return true;
-      }
-    }
-    return false;
-  };
-  rules.forEach((_, j) => assign(j, new Set()));
-  // the single receipt pairing, by the receipt's own amount
-  const rAmt = receipt?.amount?.value;
-  if (rAmt) {
-    const j = rules.findIndex((r, i) => rowOf[i] < 0 && closeToReceipt(r.amount, rAmt));
-    const k = payments.findIndex((p, i) => !ruleOf.has(i) && citesReceipt(p) && closeToReceipt(p.amount, rAmt));
-    if (j >= 0 && k >= 0) {
-      rowOf[j] = k;
-      ruleOf.set(k, j);
-      for (const id of msgsOf(rules[j])) if (!payments[k].sourceIds.includes(id)) payments[k].sourceIds.push(id);
-    }
-  }
-  // a matched row's own figure is the chat's (the rules' reading of the victim's message), never the model's: the
-  // row the receipt pairs with shows the receipt's figure anyway and is cross-checked against this one (a mismatch)
-  for (const [k, j] of ruleOf) {
-    payments[k].amount = rules[j].amount;
-    payments[k].currency = rules[j].currency;
-  }
-  const missing = rules.flatMap((r, j) => (rowOf[j] < 0 ? [{ ...r, sourceIds: [...r.sourceIds], needsReview: true as const }] : []));
-  return { ...x, payments: [...payments, ...missing] };
+  const ruleMsgs = new Set(rules.flatMap((r) => r.sourceIds.filter(isMsg)));
+  const aiRows: Pay[] = model
+    .filter((m) => m.sourceIds.some(isMsg) && !m.sourceIds.some((i) => ruleMsgs.has(i)))
+    .map((m) => ({
+      amount: m.amount,
+      currency: m.currency,
+      ...(m.at ? { at: m.at } : {}),
+      ...(m.toToken ? { toToken: m.toToken } : {}),
+      ...(m.refToken ? { refToken: m.refToken } : {}),
+      sourceIds: m.sourceIds.filter(isMsg),
+      origin: "ai" as const,
+      needsReview: true as const,
+    }));
+  return { ...x, payments: [...rows, ...aiRows] };
 }
-
-/** The rules' chat payments a result is checked against: sent with a model's result; a rules result is its own. */
-export const rulePaymentsOf = (x: ExtractionResult): Payment[] =>
-  x.rulePayments ?? (x.provider === "rules" ? x.payments.filter((p) => p.sourceIds.some(isMsg)) : []);
 
 const KINDS_TO = new Set(["UPI", "ACC", "PH"]);
 /**
@@ -363,10 +256,22 @@ export function buildFieldsForReceipts(
   /** names the user removed as suspects: a receipt's payee name equal to one is not re-added */
   removedNames: string[] = [],
 ): ReviewField[] {
+  // which payment each receipt belongs to: by the receipt's own values, one payment per receipt (H-1)
+  const taken = new Set<number>();
+  const pays = receipts.map((r) => {
+    const i = pairReceipt(x.payments, r.fields, opts, taken);
+    if (i >= 0) taken.add(i);
+    return i;
+  });
   if (receipts.length <= 1) {
-    return attachReceipts(buildReviewFields(x, receipts[0]?.fields ?? null, map, { ...opts, ...(receipts[0] ? { receiptFileId: receipts[0].fileId } : {}) }), x, receipts, removedNames);
+    return attachReceipts(
+      buildReviewFields(x, receipts[0]?.fields ?? null, map, { ...opts, ...(receipts[0] ? { receiptFileId: receipts[0].fileId, receiptPay: pays[0] } : {}) }),
+      x,
+      receipts,
+      removedNames,
+    );
   }
-  const runs = receipts.map((r) => buildReviewFields(x, r.fields, map, { ...opts, receiptFileId: r.fileId }));
+  const runs = receipts.map((r, k) => buildReviewFields(x, r.fields, map, { ...opts, receiptFileId: r.fileId, receiptPay: pays[k] }));
   const n = x.payments.length;
 
   // which payment each receipt belongs to (first claim wins; a second claim becomes its own payment)
@@ -443,10 +348,8 @@ function clone<T>(v: T): T {
 
 export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewView {
   const messages = inputs.opts.messages ?? [];
-  const merged = mergeSameRefPayments(inputs.x, inputs.receipts, messages, inputs.map);
-  const anchored = anchorReceipts(merged, inputs.receipts, messages, inputs.map, inputs.opts.country);
-  // last, on the list the fields are built from: no rules payment is lost (H-1 backstop)
-  const x = clone(ensureRulePayments(assignPayees(anchored, inputs.receipts, inputs.map), rulePaymentsOf(inputs.x), inputs.receipts[0]?.fields));
+  // the payment rows, rules first (H-1); then a receipt's payee for a row with none
+  const x = clone(assignPayees(composePayments(inputs.x, messages, inputs.map), inputs.receipts, inputs.map));
   const map: TokenMap = new Map([...inputs.map].map(([k, v]) => [k, { ...v }]));
   const receipts = clone(inputs.receipts);
 
