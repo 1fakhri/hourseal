@@ -608,3 +608,28 @@ describe("H-1 (gate 2): what the model leaves out or picks alone comes back for 
     expect(result.suspects.find((s) => s.token === known)?.needsReview).toBeUndefined();
   });
 });
+
+describe("fix round 1: a receipt-backed model payment claims the chat payment its receipt pairs with", () => {
+  // the India demo's shape: receipt ₹49,999, chat ₹50,000, no shared UTR; the model cites only the receipt
+  const receipt = { amount: "49999.00", currency: "INR", time: "2026-11-20T22:04:00+05:30", payee: UPI };
+  const inputR = { country: "in" as const, chat, receipt };
+  const rules = rulesExtract(inputR);
+  const fromReceipt = { amount: "49999.00", currency: "INR", toToken: UPI, sourceIds: ["receipt.amount", "receipt.time", "receipt.payee"] };
+
+  it("the fixture is the shape: the rules hold the chat's ₹50,000 and the receipt's ₹49,999 apart", () => {
+    expect(rules.payments.map((p) => p.amount).sort()).toEqual(["49999.00", "50000"]);
+  });
+
+  it("no extra left-out row for the chat side of the receipt's payment", async () => {
+    const a = provider("gemini", "a", async () => goodOutput({ payments: [fromReceipt] }));
+    const { result } = await runExtraction(inputR, [a], quiet);
+    expect(result.payments).toEqual([fromReceipt]);
+  });
+
+  it("a second chat payment the receipt does not pair with still comes back", async () => {
+    const two = `${chat}\nm98 | 2026-11-21 10:30 +05:30 | [NAME-1]: I have transferred ₹20,000 more.`;
+    const a = provider("gemini", "a", async () => goodOutput({ payments: [fromReceipt] }));
+    const { result } = await runExtraction({ ...inputR, chat: two }, [a], quiet);
+    expect(result.payments.filter((p) => p.needsReview).map((p) => p.amount)).toEqual(["20000"]);
+  });
+});

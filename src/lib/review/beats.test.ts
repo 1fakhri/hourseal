@@ -622,3 +622,29 @@ describe("H-1 (gate 2): what the AI left out or picked alone waits for the victi
     expect(g.ready).toBe(true);
   });
 });
+
+describe("fix round 1: the India demo's shape (receipt ₹49,999, chat ₹50,000, the model citing only the receipt)", () => {
+  it("no left-out row, and the letter total counts the payment once", async () => {
+    const parsed = parseWhatsAppExport(chatFx("android-in.txt"), { tz: "Asia/Kolkata" });
+    const receipt = parseReceipt(ocr("upi-receipt.ocr.json"), "IN");
+    const map: TokenMap = new Map();
+    const req = buildAiRequest({ caseId: CASE, country: "in", messages: parsed.messages, senders: parsed.senders, receipts: [receipt], victim: "Meera Iyer", map });
+    const rules = rulesExtract(req.body);
+    const chatPay = rules.payments.find((p) => p.sourceIds.some((i) => /^m\d+$/.test(i)))!;
+    const amount = req.body.receipt.amount!;
+    expect(Number(amount)).not.toBe(Number(chatPay.amount)); // the planted mismatch
+    // what the model reports: the receipt's payment alone, no shared reference with the chat
+    const fromReceipt = { amount, currency: "INR", ...(chatPay.toToken ? { toToken: chatPay.toToken } : {}), sourceIds: ["receipt.amount", "receipt.time"] };
+    const reply = JSON.stringify({ scamType: rules.scamType, tactic: "Posed as police.", timeline: [], payments: [fromReceipt], suspects: rules.suspects.map((s) => ({ token: s.token, sourceIds: s.sourceIds })), narrative: "I was contacted on WhatsApp." });
+    const { result } = await runExtraction(req.body, [{ name: "gemini", model: "fake", generate: async () => reply }], { log: () => {} });
+    expect(result.payments.some((p) => p.needsReview)).toBe(false);
+
+    const inputs: ReviewInputs = { x: result, receipts: [{ fileId: "r1", fields: receipt }], map, opts: { tz: "Asia/Kolkata", country: "in", messages: parsed.messages } };
+    expect(buildBeats(inputs, emptyReviewState()).numbers.some((r) => r.pay)).toBe(false);
+    const fields = applyReview(inputs, finish(inputs)).fields;
+    const amounts = fields.filter((f) => f.key === "payment.amount");
+    expect(amounts).toHaveLength(1);
+    const letter = renderPlaybook(indiaPlaybook, fields, meta("in", "Asia/Kolkata")).letters.map((l) => l.text).join("\n");
+    expect(letter.match(/cheated of (.+?) in total/)?.[1]).toBe(formatMoney(amounts[0].value, "in"));
+  });
+});

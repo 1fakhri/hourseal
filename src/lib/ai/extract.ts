@@ -64,6 +64,13 @@ type Payment = ModelOutput["payments"][number];
 const MAX_PAYMENTS = 20;
 const msgIds = (p: Payment) => p.sourceIds.filter((i) => /^m\d+$/.test(i));
 const cents = (v: string) => Math.round(Number(v) * 100);
+const receiptOnly = (p: Payment) => p.sourceIds.length > 0 && p.sourceIds.every((i) => i.startsWith("receipt."));
+/** Two times within 10 minutes (the review's receipt-to-chat time check). */
+const near = (a?: string, b?: string) => {
+  const x = a ? Date.parse(a) : NaN;
+  const y = b ? Date.parse(b) : NaN;
+  return Number.isFinite(x) && Number.isFinite(y) && Math.abs(x - y) <= 10 * 60_000;
+};
 
 /**
  * Every victim-reported payment the deterministic rules found that matches no model payment, appended and marked
@@ -74,7 +81,12 @@ const cents = (v: string) => Math.round(Number(v) * 100);
  * chat payments: a receipt is always shown on its own (buildFields). Run only on a model's output (in the rules path
  * every payment is a rules payment).
  */
-export function mergeRulePayments(model: ModelOutput, rules: Pick<ModelOutput, "payments">): ModelOutput {
+export function mergeRulePayments(
+  model: ModelOutput,
+  rules: Pick<ModelOutput, "payments">,
+  /** the receipt sent with the request: a receipt-only model payment carries its time and reference */
+  receipt: Partial<Record<"time" | "ref", string>> = {},
+): ModelOutput {
   const claimed = new Set<number>();
   const fromChat = rules.payments.filter((p) => msgIds(p).length > 0);
   const open: Payment[] = [];
@@ -84,10 +96,24 @@ export function mergeRulePayments(model: ModelOutput, rules: Pick<ModelOutput, "
     if (i >= 0) claimed.add(i);
     else open.push(r);
   }
-  const extra: Payment[] = [];
+  const stillOpen: Payment[] = [];
   for (const r of open) {
     const i = model.payments.findIndex((m, k) => !claimed.has(k) && m.currency === r.currency && cents(m.amount) === cents(r.amount));
     if (i >= 0) claimed.add(i);
+    else stillOpen.push(r);
+  }
+  // a model payment read from the receipt alone is the chat payment its receipt pairs with, as the review's receipt
+  // matcher pairs them (same reference, else a time within 10 minutes, else the only pair left in that currency): the
+  // chat's ₹50,000 next to a receipt's ₹49,999 is one payment seen twice (asked as a mismatch), never a second one
+  const extra: Payment[] = [];
+  for (const r of stillOpen) {
+    const cands = model.payments.map((m, k) => (!claimed.has(k) && receiptOnly(m) && m.currency === r.currency ? k : -1)).filter((k) => k >= 0);
+    const lone = cands.length === 1 && stillOpen.filter((x) => x.currency === r.currency).length === 1;
+    const i =
+      cands.find((k) => !!r.refToken && (model.payments[k].refToken ?? receipt.ref?.trim()) === r.refToken) ??
+      cands.find((k) => near(model.payments[k].at ?? receipt.time?.trim(), r.at)) ??
+      (lone ? cands[0] : undefined);
+    if (i !== undefined) claimed.add(i);
     else extra.push({ ...r, needsReview: true });
   }
   if (!extra.length) return model;
@@ -215,7 +241,7 @@ export async function runExtraction(
 
   const rules = rulesExtract(input);
   if (winner) {
-    const value = mergeRulePayments(mergeRuleSuspects(sanitizeModelOutput(winner.value), rules), rules);
+    const value = mergeRulePayments(mergeRuleSuspects(sanitizeModelOutput(winner.value), rules), rules, input.receipt);
     // a scam type the rules would not pick is the model's word alone: the victim checks it before it reaches a letter
     const review = value.scamType !== rules.scamType ? { scamTypeReview: true as const } : {};
     return { result: { provider: winner.p.name, ...value, ...review }, model: winner.p.model };

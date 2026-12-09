@@ -135,8 +135,13 @@ export function anchorReceipts(
     if (!token) continue;
     const m = messages.find((y) => !y.system && digitsOf(y.text).includes(ref) && parseAmounts(y.text, c).some((a) => a.currency === cur));
     if (!m) continue;
-    const carrying = payments.find((p) => p.refToken && digitsOf(map.get(p.refToken)?.value ?? "") === ref);
+    // the payment read from this receipt alone (the AI saw only the first receipt: its `receipt.*` ids), with no
+    // reference of its own, is the one that carries it: not a second payment
+    const carrying =
+      payments.find((p) => p.refToken && digitsOf(map.get(p.refToken)?.value ?? "") === ref) ??
+      (r === receipts[0] ? payments.find((p) => !p.refToken && onlyReceipt(p.sourceIds)) : undefined);
     if (carrying) {
+      carrying.refToken ??= token;
       // it cites only the receipt: the chat message stating the same UTR is its chat side too
       if (!carrying.sourceIds.some(isMsg) && carrying.sourceIds.length < 20) carrying.sourceIds.push(m.id);
       continue;
