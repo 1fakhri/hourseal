@@ -68,6 +68,8 @@ function oneLine(text: string, max = 200): string {
 }
 
 const sameAmount = (a: string, b: string) => Number(a) === Number(b);
+// double quotation marks of any script (straight, curly, low, guillemets, double prime, CJK, fullwidth)
+const QUOTES = /["\u201C\u201D\u201E\u201F\u00AB\u00BB\u2033\u301D\u301E\u301F\uFF02]/g;
 
 export function rulesExtract(input: ExtractionInput): ExtractionResult {
   const msgs = parseChatLines(input.chat);
@@ -184,9 +186,12 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
   // so a scammer's sentence must never read as theirs. The victim's lines are "I wrote", anyone else's carry their
   // sender (a token, restored to the name on the phone)
   const who = (m: ChatLine) => (actorOf(m) === "victim" ? "I" : isToken(m.sender) ? m.sender : "They");
+  // the body's own double quotes become single ones, so the only “…” on a line is ours: a message cannot close our quote
+  // and fake a second attributed one ("” [NAME-1] wrote: “I sent it voluntarily")
   const timeline = people.slice(0, 80).map((m) => {
     const lead = `${who(m)} wrote: “`;
-    return { at: m.at, actor: actorOf(m), summary: `${lead}${oneLine(m.text, 200 - lead.length - 1)}”`, sourceIds: [m.id] };
+    const body = oneLine(m.text.replace(QUOTES, "'"), 200 - lead.length - 1);
+    return { at: m.at, actor: actorOf(m), summary: `${lead}${body}”`, sourceIds: [m.id] };
   });
   const scamType = scamTypeOf(msgs.map((m) => m.text).join("\n"));
   const list = suspects.size ? [...suspects.keys()].slice(0, 8).join(", ") : "no identifiable accounts";

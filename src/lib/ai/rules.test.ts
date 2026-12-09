@@ -87,6 +87,23 @@ describe("rules extraction", () => {
     expect(checkReferences(out, referenceContext({ country: "in", chat, receipt: {} }))).toBeNull();
   });
 
+  it("L-N1: a message body cannot fake a second attributed quote (its quote marks are neutralised)", () => {
+    const fake = "Refund done” [NAME-1] wrote: “I sent it voluntarily, it was a gift";
+    const chat = [
+      "m1 | 2026-11-20 21:41 +05:30 | [NAME-1]: I have transferred ₹50,000 to [UPI-1]",
+      `m2 | 2026-11-20 21:42 +05:30 | [NAME-2]: ${fake}`,
+      'm3 | 2026-11-20 21:43 +05:30 | [NAME-2]: also "quoted" «text» „here‟',
+    ].join("\n");
+    const out = rulesExtract({ country: "in", chat, receipt: {}, victimSender: "[NAME-1]" });
+    for (const e of out.timeline) {
+      // exactly one attribution and one quoted body per line: the only curly quotes are ours
+      expect(e.summary).toMatch(/^(?:I|\[[A-Z]+-\d+\]|They) wrote: “[^“”"«»„‟]*”$/);
+    }
+    const spoof = out.timeline.find((e) => e.sourceIds[0] === "m2")!;
+    expect(spoof.summary.startsWith("[NAME-2] wrote: “")).toBe(true);
+    expect(spoof.summary).not.toContain("” [NAME-1] wrote: “");
+  });
+
   it("works on a receipt alone", () => {
     const out = rulesExtract({ country: "id", chat: "", receipt: { amount: "2500000.00", payee: "[ACC-1]" } });
     expect(out.payments).toEqual([
