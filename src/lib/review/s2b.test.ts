@@ -259,3 +259,15 @@ describe("S2b item 4: up to 60 payments protected, and a notice above that", () 
   });
 });
 
+describe("S2b item 5: only a verified reference hides a suspect account", () => {
+  it("an AI-only row whose refToken is the scammer's account (50100482916375) never removes it from the suspects", () => {
+    const c = setup(base);
+    const acc = [...c.map].find(([, e]) => e.kind === "ACC" && e.value.includes("50100482916375"))![0];
+    const suspectsOf = (pays: ExtractionResult["payments"]) =>
+      applyReview(c.inputsOf({ ...c.rules, provider: "gemini", payments: pays, rulePayments: c.chatPays }), emptyReviewState()).fields.filter((f) => f.key === "suspect.account").map((f) => f.value);
+    const honest = [{ amount: "50000", currency: "INR" as const, sourceIds: [c.mId("₹50,000 just")] }];
+    expect(suspectsOf(honest).some((v) => v.includes("50100482916375"))).toBe(true);
+    const steeredPays = [...honest, { amount: "1", currency: "INR" as const, refToken: acc, sourceIds: [c.mId("Verification pending")] }];
+    expect(suspectsOf(steeredPays).some((v) => v.includes("50100482916375"))).toBe(true);
+  });
+});

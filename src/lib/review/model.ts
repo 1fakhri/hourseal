@@ -440,9 +440,14 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
   }
   // a scam type the user chose themselves is no longer the AI's word alone
   if (state.overrides.some((o) => o.t === "scamType")) delete x.scamTypeReview;
-  // a token that is a payment's reference (a long receipt reference number is tokenized as ACC) is not a
-  // suspect account, whatever the model listed
-  const refs = new Set(x.payments.map((p) => p.refToken).filter((t): t is string => !!t));
+  // a token that is a payment's reference (a long receipt reference number is tokenized as ACC) is not a suspect
+  // account; only a verified reference counts (S2b item 5): a receipt's own, or one a rules row's own message states
+  // (a row only the AI reported never takes a suspect away, nor does a payment the user said is not theirs)
+  const receiptRefs = receipts.map((r) => digitsOf(r.fields.ref?.value ?? "")).filter((d) => d.length >= 6);
+  const refs = new Set(
+    (x.payments as Pay[]).filter((p) => p.origin === "rules" && p.refToken && !state.removed.includes(paymentKey(p))).map((p) => p.refToken!),
+  );
+  for (const [tok, e] of map) if (REF_KINDS.has(e.kind) && receiptRefs.includes(digitsOf(e.value))) refs.add(tok);
   x.suspects = x.suspects.filter((s) => !state.removed.includes(s.token) && !(refs.has(s.token) && s.kind === "ACC" && !x.payments.some((p) => p.toToken === s.token)));
 
   const removedNames = state.removed.flatMap((k) => [inputs.map.get(k), map.get(k)]).filter((v) => v?.kind === "NAME").map((v) => v!.value);
