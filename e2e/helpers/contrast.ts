@@ -125,7 +125,22 @@ export async function textUnderActions(page: Page): Promise<string[]> {
     const out: string[] = [];
     const visible = (el: Element) => (el as HTMLElement).checkVisibility?.() !== false && !el.closest("[hidden],[aria-hidden=true],.sr-only");
     for (const li of document.querySelectorAll("main li")) {
-      const actions = [...li.querySelectorAll("button, a[href], [role=button]")].filter(visible).map((a) => a.getBoundingClientRect());
+      // what an action paints: its box when it has a fill or a border, else its icon and words (a 48 px hit area
+      // may overlap plain text on purpose)
+      const painted = (a: Element): DOMRect[] => {
+        const cs = getComputedStyle(a);
+        if (cs.backgroundColor !== "rgba(0, 0, 0, 0)" || parseFloat(cs.borderTopWidth) > 0) return [a.getBoundingClientRect()];
+        const out: DOMRect[] = [...a.querySelectorAll("svg")].map((x) => x.getBoundingClientRect());
+        const w = document.createTreeWalker(a, NodeFilter.SHOW_TEXT);
+        for (let n = w.nextNode(); n; n = w.nextNode()) {
+          if (!n.textContent!.trim() || n.parentElement!.closest(".sr-only")) continue;
+          const r = document.createRange();
+          r.selectNodeContents(n);
+          out.push(...r.getClientRects());
+        }
+        return out;
+      };
+      const actions = [...li.querySelectorAll("button, a[href], [role=button]")].filter(visible).flatMap(painted);
       if (!actions.length) continue;
       const walk = document.createTreeWalker(li, NodeFilter.SHOW_TEXT);
       for (let n = walk.nextNode(); n; n = walk.nextNode()) {

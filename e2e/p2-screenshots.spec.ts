@@ -59,19 +59,19 @@ test("the landing still (beat 1 of Check)", async ({ page }) => {
 test("the receipt reader's first download, with progress", async ({ page }) => {
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 1440, height: 900 });
-  // slow enough to see the progress line (the reader is cached after the first run, so a fresh context)
+  // slow enough to see the progress line (a fresh context: the reader is not cached yet)
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Network.enable");
+  // DevTools "Fast 3G" from the start (a throttle changed mid-download releases what Chrome already holds)
+  await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 562.5, downloadThroughput: 188_743, uploadThroughput: 86_400 });
   await startDemo(page, "India");
-  await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 300, downloadThroughput: 25_000, uploadThroughput: 25_000 });
   const line = page.getByText(/Getting the receipt reader ready/);
   await expect(line).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("progressbar", { name: "Receipt reader download" })).toBeVisible();
   // the size named is the whole first download (models and engine), about 3.4 MB for India
   await expect(line).toContainText(/of 3\.[3-5] MB/);
   await shot(page, "evidence-reader", page.getByRole("list", { name: "Your files" }));
-  // the rest on Fast 3G: the line keeps moving (no long stall at 99%), then "Starting the receipt reader…"
-  await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 562.5, downloadThroughput: 188_743, uploadThroughput: 86_400 });
+  // the line keeps moving (no long stall at 99%), then "Starting the receipt reader…"
   const list = page.getByRole("list", { name: "Your files" });
   const t0 = Date.now();
   let last = "";
@@ -114,6 +114,12 @@ test("Neither is right: the typed amount is yours", async ({ page }) => {
   await expect(m.getByText("What you entered", { exact: true })).toBeVisible();
   await expect(m.getByText(/^You entered ₹45,000\. The chat says ₹50,000\.$/)).toBeVisible();
   await shot(page, "typed-reopened", m);
+  // the chat's side chosen instead: the typed value is still the user's own, never "Your receipt said"
+  await m.getByRole("button", { name: /^Use ₹50,000 \(chat\)$/ }).click();
+  await expect(m).toHaveAttribute("data-state", "done");
+  await expect(m.getByText(/Using ₹50,000 from the chat\. You had entered ₹45,000/).first()).toBeVisible();
+  await expect(m.getByText(/Your receipt said ₹45,000/)).toHaveCount(0);
+  await shot(page, "typed-chat");
 });
 
 test("after sealing, a changed story offers the next version", async ({ page }) => {

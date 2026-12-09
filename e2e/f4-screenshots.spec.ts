@@ -57,7 +57,7 @@ test("India demo: every Check state and the report's story card", async ({ page 
   await page.setViewportSize({ width: 1440, height: 900 });
   const id = await startDemo(page, "India");
   await demoFilesReady(page, 2);
-  await extract(page, id);
+  const provider = await extract(page, id);
   await expect(beat(page, "mismatch")).toHaveAttribute("data-state", "open");
   await shot(page, "mismatch");
   await page.emulateMedia({ colorScheme: "dark" });
@@ -111,6 +111,9 @@ test("India demo: every Check state and the report's story card", async ({ page 
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   const card = page.getByRole("region", { name: "Read this before it goes in your report" });
   await expect(card).toBeVisible();
+  // the AI's story card needs the AI: with the rules fallback (a run kept off the AI quota) the Check frames are it;
+  // the rules story card has its own test below
+  if (provider === "rules") return;
   await shot(page, "report");
   await card.scrollIntoViewIfNeeded();
   await card.screenshot({ path: `${OUT}/${PREFIX}-report-story-card-1440.png` });
