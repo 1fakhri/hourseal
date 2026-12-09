@@ -10,7 +10,7 @@ import { LOOKALIKE_REASON, type ReviewSource } from "@/lib/review/buildFields";
 import { choiceWording, type ChoiceWording, type MismatchItem, type Use } from "@/lib/review/beats";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
-import { DoneLine, Nowrap, fmtNodes, type BeatCtx } from "./Beats";
+import { DoneLine, Nowrap, fmtNodes, labelOf, type BeatCtx } from "./Beats";
 import { InlineEdit, MONO, showValue } from "./FieldEdit";
 import { ChatBubble, ReceiptCrop } from "./Sources";
 
@@ -78,7 +78,17 @@ export function MismatchBody({
           </Button>
         }
       >
-        {typed ? <p className="text-small text-ink-secondary">{r.mismatch.typedNote}</p> : <SourceVisual src={m[use].source} value={m[use].value} ctx={ctx} />}
+        {typed ? (
+          <p className="text-small text-ink-secondary">{r.mismatch.typedNote}</p>
+        ) : (
+          <SourceVisual
+            src={m[use].source}
+            value={m[use].value}
+            ctx={ctx}
+            time={m.kind === "time"}
+            onSee={() => ctx.see({ id: m.field.id, label: labelOf(m.field, ctx.country), source: m[use].source, value: m[use].value, display: value })}
+          />
+        )}
       </Side>
     );
   };
@@ -174,9 +184,23 @@ function Side({ icon, title, value, mono, note, action, children }: { icon: Reac
   );
 }
 
-function SourceVisual({ src, value, ctx }: { src: ReviewSource; value: string; ctx: BeatCtx }) {
+/**
+ * Where a side's value came from. The receipt: three rows around the ringed one on wide screens; on a phone only the
+ * ringed row, zoomed to body size, and the row opens the whole receipt in the source sheet (UI gate 2, M4).
+ */
+function SourceVisual({ src, value, ctx, time, onSee }: { src: ReviewSource; value: string; ctx: BeatCtx; time: boolean; onSee: () => void }) {
   if (src.kind === "receipt") {
-    return <ReceiptCrop slot={ctx.receipts.find((s) => s.fileId === src.fileId)} url={ctx.urls.get(src.fileId)} bbox={src.bbox} />;
+    const slot = ctx.receipts.find((s) => s.fileId === src.fileId);
+    const url = ctx.urls.get(src.fileId);
+    return (
+      <>
+        <ReceiptCrop slot={slot} url={url} bbox={src.bbox} className="hidden md:block" />
+        <button type="button" onClick={onSee} aria-label={r.mismatch.seeReceipt} className="group flex min-h-12 w-full flex-col gap-1.5 rounded-control text-left md:hidden">
+          <ReceiptCrop slot={slot} url={url} bbox={src.bbox} row />
+          <span className="text-small font-medium text-accent-ink">{r.mismatch.seeReceipt}</span>
+        </button>
+      </>
+    );
   }
   if (src.kind === "chat") {
     // context: the nearest earlier message with words in it (not a "<Media omitted>" line), at most 3 back
@@ -187,7 +211,7 @@ function SourceVisual({ src, value, ctx }: { src: ReviewSource; value: string; c
       .reverse()
       .map((i) => ctx.byId.get(i)!)
       .find((m) => !m.system && !/^\s*<[^>]*omitted>\s*$/i.test(m.text) && m.text.trim().length > 8);
-    return <ChatBubble m={ctx.byId.get(src.messageId)} before={prev} value={value} tz={ctx.tz} />;
+    return <ChatBubble m={ctx.byId.get(src.messageId)} before={prev} value={value} tz={ctx.tz} time={time} />;
   }
   return <p className="text-small text-ink-secondary">{r.pane.none}</p>;
 }

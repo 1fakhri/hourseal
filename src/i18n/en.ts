@@ -471,6 +471,7 @@ export const en = {
       what: { amount: "amount", time: "time", ref: "reference" },
       hardToRead: "The ₹ sign on your receipt was hard to read. Look at the picture to be sure of the amount.",
       noImage: "The receipt picture isn't on this phone any more.",
+      seeReceipt: "See the whole receipt",
     },
     numbers: {
       // one name for the beat in every state (UI gate 2, M7)
