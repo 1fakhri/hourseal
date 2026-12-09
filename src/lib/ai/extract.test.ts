@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { runExtraction, type Provider } from "./extract";
+import { mergeRulePayments, runExtraction, type Provider } from "./extract";
 import { buildPrompt } from "./prompt";
 import { rulesExtract } from "./rules";
 import { ExtractionResult, SCAM_TYPES } from "./schema";
@@ -609,27 +609,72 @@ describe("H-1 (gate 2): what the model leaves out or picks alone comes back for 
   });
 });
 
-describe("fix round 1: a receipt-backed model payment claims the chat payment its receipt pairs with", () => {
-  // the India demo's shape: receipt ₹49,999, chat ₹50,000, no shared UTR; the model cites only the receipt
+describe("fix round 1: the one receipt's model payment claims at most the one chat payment that receipt pairs with", () => {
+  // the India demo's shape: receipt ₹49,999, chat ₹50,000; the model cites only the receipt
   const receipt = { amount: "49999.00", currency: "INR", time: "2026-11-20T22:04:00+05:30", payee: UPI };
   const inputR = { country: "in" as const, chat, receipt };
-  const rules = rulesExtract(inputR);
+  const chatPay = rulesExtract(inputR).payments.find((p) => p.sourceIds.some((i) => /^m\d+$/.test(i)))!;
   const fromReceipt = { amount: "49999.00", currency: "INR", toToken: UPI, sourceIds: ["receipt.amount", "receipt.time", "receipt.payee"] };
+  const run = async (payments: unknown[], over: Partial<typeof inputR> = {}) =>
+    (await runExtraction({ ...inputR, ...over }, [provider("gemini", "a", async () => goodOutput({ payments }))], quiet)).result.payments;
+  const asked = (ps: { amount: string; needsReview?: true }[]) => ps.filter((p) => p.needsReview).map((p) => p.amount);
+  const line = (id: string, at: string, text: string) => `${id} | 2026-11-21 ${at} +05:30 | [NAME-1]: ${text}`;
 
-  it("the fixture is the shape: the rules hold the chat's ₹50,000 and the receipt's ₹49,999 apart", () => {
-    expect(rules.payments.map((p) => p.amount).sort()).toEqual(["49999.00", "50000"]);
+  it("the fixture is the shape: the rules hold the chat's ₹50,000 apart from the receipt's ₹49,999", () => {
+    expect(chatPay.amount).toBe("50000");
   });
 
-  it("no extra left-out row for the chat side of the receipt's payment", async () => {
-    const a = provider("gemini", "a", async () => goodOutput({ payments: [fromReceipt] }));
-    const { result } = await runExtraction(inputR, [a], quiet);
-    expect(result.payments).toEqual([fromReceipt]);
+  it("India shape: no left-out row; the receipt's payment takes the chat message (so the mismatch is cross-checked)", async () => {
+    const ps = await run([fromReceipt]);
+    expect(ps).toHaveLength(1);
+    expect(asked(ps)).toEqual([]);
+    expect(ps[0].sourceIds).toEqual([...fromReceipt.sourceIds, ...chatPay.sourceIds.filter((i) => /^m\d+$/.test(i))]);
+  });
+
+  it("two receipt-only model payments cannot absorb two chat payments", async () => {
+    // a second chat payment within the tolerance and the time window: only one of the two can be the receipt's
+    const two = `${chat}\n${line("m98", "22:06", "I have transferred ₹49,999.50 again as they asked.")}`.replace("2026-11-21 22:06", "2026-11-20 22:06");
+    const ps = await run([fromReceipt, { ...fromReceipt }], { chat: two });
+    expect(asked(ps)).toHaveLength(1);
+  });
+
+  it("the model's own at and refToken are ignored for the pairing", async () => {
+    // the receipt has no time and no reference, and two chat payments stay open: nothing the receipt says pairs them
+    const two = `${chat}\n${line("m98", "10:30", "I have transferred ₹20,000 more.")}`;
+    const steered = { ...fromReceipt, at: chatPay.at, ...(chatPay.refToken ? { refToken: chatPay.refToken } : { refToken: UTR }) };
+    const ps = await run([steered], { chat: two, receipt: { amount: "49999.00", currency: "INR", payee: UPI } });
+    expect(asked(ps).sort()).toEqual(["20000", "50000"]);
+  });
+
+  it("the model's at and refToken are ignored even when they reach the merge (direct)", () => {
+    const rules = rulesExtract({ ...inputR, chat: `${chat}\n${line("m98", "10:30", "I have transferred ₹20,000 more.")}` });
+    const steered = { ...fromReceipt, at: chatPay.at, refToken: chatPay.refToken! };
+    const model = JSON.parse(goodOutput({ payments: [steered] }));
+    const noTimeNoRef = { amount: "49999.00", currency: "INR" };
+    expect(asked(mergeRulePayments(model, rules, noTimeNoRef).payments).sort()).toEqual(["20000", "50000"]);
+    // the receipt's own reference does pair them (one payment, its chat message taken over)
+    const out = mergeRulePayments(model, rules, { ...noTimeNoRef, ref: chatPay.refToken! }).payments;
+    expect(asked(out)).toEqual(["20000"]);
+  });
+
+  it("a ₹10,000 chat payment is not absorbed by a ₹49,999 receipt, even alone and at the same time", async () => {
+    const ten = chat.replace(/₹\s?50,000(\.00)?/g, "₹10,000").replace(/Rs\.?\s?50,000/g, "Rs 10,000");
+    const pay = rulesExtract({ ...inputR, chat: ten }).payments.filter((p) => p.sourceIds.some((i) => /^m\d+$/.test(i)));
+    expect(pay.map((p) => p.amount)).toEqual(["10000"]);
+    const ps = await run([fromReceipt], { chat: ten, receipt: { ...receipt, time: pay[0].at } });
+    expect(asked(ps)).toEqual(["10000"]);
+  });
+
+  it("the tolerance: 0.1% of the receipt (at least one unit) pairs by time; just past it does not", async () => {
+    for (const [amount, kept] of [["49950", true], ["49949", false]] as const) {
+      const c = chat.replace(/₹\s?50,000(\.00)?/g, `₹${Number(amount).toLocaleString("en-IN")}`);
+      const ps = await run([fromReceipt], { chat: c });
+      expect(asked(ps), amount).toEqual(kept ? [] : [amount]);
+    }
   });
 
   it("a second chat payment the receipt does not pair with still comes back", async () => {
-    const two = `${chat}\nm98 | 2026-11-21 10:30 +05:30 | [NAME-1]: I have transferred ₹20,000 more.`;
-    const a = provider("gemini", "a", async () => goodOutput({ payments: [fromReceipt] }));
-    const { result } = await runExtraction({ ...inputR, chat: two }, [a], quiet);
-    expect(result.payments.filter((p) => p.needsReview).map((p) => p.amount)).toEqual(["20000"]);
+    const two = `${chat}\n${line("m98", "10:30", "I have transferred ₹20,000 more.")}`;
+    expect(asked(await run([fromReceipt], { chat: two }))).toEqual(["20000"]);
   });
 });

@@ -640,7 +640,13 @@ describe("fix round 1: the India demo's shape (receipt ₹49,999, chat ₹50,000
     expect(result.payments.some((p) => p.needsReview)).toBe(false);
 
     const inputs: ReviewInputs = { x: result, receipts: [{ fileId: "r1", fields: receipt }], map, opts: { tz: "Asia/Kolkata", country: "in", messages: parsed.messages } };
-    expect(buildBeats(inputs, emptyReviewState()).numbers.some((r) => r.pay)).toBe(false);
+    const beats = buildBeats(inputs, emptyReviewState());
+    expect(beats.numbers.some((r) => r.pay)).toBe(false);
+    // the chat's figure is still put to the victim: the mismatch beat holds the receipt's and the chat's amounts
+    const before = applyReview(inputs, emptyReviewState()).fields.find((f) => f.key === "payment.amount")!;
+    expect(before.status).toBe("mismatch");
+    expect([Number(before.sides!.receipt.value), Number(before.sides!.chat.value)]).toEqual([Number(amount), Number(chatPay.amount)]);
+    expect(beats.mismatches.map((m) => m.field.key)).toEqual(["payment.amount", "payment.time"]); // as the demo plants them
     const fields = applyReview(inputs, finish(inputs)).fields;
     const amounts = fields.filter((f) => f.key === "payment.amount");
     expect(amounts).toHaveLength(1);

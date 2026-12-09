@@ -64,6 +64,17 @@ type Payment = ModelOutput["payments"][number];
 const MAX_PAYMENTS = 20;
 const msgIds = (p: Payment) => p.sourceIds.filter((i) => /^m\d+$/.test(i));
 const cents = (v: string) => Math.round(Number(v) * 100);
+/**
+ * How far a chat amount may be from the receipt's and still be the receipt's payment when only the time (or nothing
+ * else) pairs them: 0.1% of the receipt, at least one unit of the currency. ₹49,999 vs ₹50,000 pairs (a typo or a
+ * rounded figure); ₹10,000 vs ₹49,999 never does.
+ */
+const RECEIPT_TOLERANCE = 0.001;
+const closeTo = (v: string, receipt: string) => {
+  const a = cents(v);
+  const b = cents(receipt);
+  return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= Math.max(100, Math.abs(b) * RECEIPT_TOLERANCE);
+};
 const receiptOnly = (p: Payment) => p.sourceIds.length > 0 && p.sourceIds.every((i) => i.startsWith("receipt."));
 /** Two times within 10 minutes (the review's receipt-to-chat time check). */
 const near = (a?: string, b?: string) => {
@@ -84,8 +95,8 @@ const near = (a?: string, b?: string) => {
 export function mergeRulePayments(
   model: ModelOutput,
   rules: Pick<ModelOutput, "payments">,
-  /** the receipt sent with the request: a receipt-only model payment carries its time and reference */
-  receipt: Partial<Record<"time" | "ref", string>> = {},
+  /** the receipt sent with the request (its own parsed values; never the model's) */
+  receipt: Partial<Record<"amount" | "currency" | "time" | "ref", string>> = {},
 ): ModelOutput {
   const claimed = new Set<number>();
   const fromChat = rules.payments.filter((p) => msgIds(p).length > 0);
@@ -102,23 +113,39 @@ export function mergeRulePayments(
     if (i >= 0) claimed.add(i);
     else stillOpen.push(r);
   }
-  // a model payment read from the receipt alone is the chat payment its receipt pairs with, as the review's receipt
-  // matcher pairs them (same reference, else a time within 10 minutes, else the only pair left in that currency): the
-  // chat's ₹50,000 next to a receipt's ₹49,999 is one payment seen twice (asked as a mismatch), never a second one
-  const extra: Payment[] = [];
-  for (const r of stillOpen) {
-    const cands = model.payments.map((m, k) => (!claimed.has(k) && receiptOnly(m) && m.currency === r.currency ? k : -1)).filter((k) => k >= 0);
-    const lone = cands.length === 1 && stillOpen.filter((x) => x.currency === r.currency).length === 1;
-    const i =
-      cands.find((k) => !!r.refToken && (model.payments[k].refToken ?? receipt.ref?.trim()) === r.refToken) ??
-      cands.find((k) => near(model.payments[k].at ?? receipt.time?.trim(), r.at)) ??
-      (lone ? cands[0] : undefined);
-    if (i !== undefined) claimed.add(i);
-    else extra.push({ ...r, needsReview: true });
+  // the one receipt sent: the model's payment read from it alone (`receipt.*` ids only) is the chat payment that
+  // receipt pairs with, so the chat's ₹50,000 next to the receipt's ₹49,999 is one payment seen twice, not a second one.
+  // Bounded against a steered model: one receipt, so at most ONE model payment stands for it and claims at most one
+  // chat payment; the pairing reads only the receipt's own values (its reference, time and amount), never the model's
+  // `at` or `refToken`; a time or lone pairing needs the chat amount within RECEIPT_TOLERANCE of the receipt's. The
+  // paired model payment takes the chat payment's message ids, so the review still cross-checks the chat's amount
+  // against the receipt's (a mismatch is asked, not dropped).
+  const payments = model.payments.map((p) => ({ ...p, sourceIds: [...p.sourceIds] }));
+  const rAmount = receipt.amount?.trim() && Number.isFinite(Number(receipt.amount)) ? receipt.amount.trim() : "";
+  const rCur = receipt.currency?.trim();
+  const curOk = (c: string) => !rCur || rCur === c;
+  const stand = rAmount
+    ? payments.findIndex((m, k) => !claimed.has(k) && receiptOnly(m) && curOk(m.currency) && closeTo(m.amount, rAmount))
+    : -1;
+  let paired = -1;
+  if (stand >= 0) {
+    const cur = payments[stand].currency;
+    const open = stillOpen.map((r, j) => (r.currency === cur ? j : -1)).filter((j) => j >= 0);
+    const rRef = receipt.ref?.trim();
+    paired =
+      open.find((j) => !!rRef && stillOpen[j].refToken === rRef) ??
+      open.find((j) => closeTo(stillOpen[j].amount, rAmount) && near(receipt.time?.trim(), stillOpen[j].at)) ??
+      (open.length === 1 && closeTo(stillOpen[open[0]].amount, rAmount) ? open[0] : -1);
+    if (paired >= 0) {
+      const m = payments[stand];
+      for (const id of msgIds(stillOpen[paired])) if (m.sourceIds.length < 20 && !m.sourceIds.includes(id)) m.sourceIds.push(id);
+      claimed.add(stand);
+    }
   }
-  if (!extra.length) return model;
+  const extra = stillOpen.filter((_, j) => j !== paired).map((r) => ({ ...r, needsReview: true as const }));
+  if (!extra.length) return paired >= 0 ? { ...model, payments } : model;
   // under the 20-payment cap the rules' finds keep their place: the model's unclaimed entries (from the end) give way
-  const keep = model.payments.map((p, k) => ({ p, k }));
+  const keep = payments.map((p, k) => ({ p, k }));
   while (keep.length + extra.length > MAX_PAYMENTS) {
     const at = keep.map((x) => claimed.has(x.k)).lastIndexOf(false);
     if (at < 0) break;
