@@ -183,6 +183,27 @@ export function waitReason(b: Pick<Beats, "ready" | "gate">): string {
   return g.other;
 }
 
+/** The receipt a field was read from (its own source, or its receipt side), if any. */
+const fileOf = (f: ReviewField): string | undefined =>
+  f.source.kind === "receipt" ? f.source.fileId : f.sides?.receipt.source.kind === "receipt" ? f.sides.receipt.source.fileId : undefined;
+
+/**
+ * The numbers by transfer when there are several (Indonesia: one receipt per transfer). A paid-to detail (account,
+ * bank, name) goes with the transfer whose receipt it was read from, so no row of one transfer sits beside another's;
+ * what no receipt ties to a transfer is the rest.
+ */
+export function numberGroups(rows: NumberRow[]): { transfers: { payIdx: number; rows: NumberRow[] }[]; rest: NumberRow[] } {
+  const pays = [...new Set(rows.filter((x) => x.field.payIdx !== undefined).map((x) => x.field.payIdx!))];
+  if (pays.length < 2) return { transfers: [], rest: rows };
+  const payOfFile = new Map<string, number>();
+  for (const x of rows) {
+    const id = fileOf(x.field);
+    if (x.field.payIdx !== undefined && id && !payOfFile.has(id)) payOfFile.set(id, x.field.payIdx);
+  }
+  const payOf = (x: NumberRow) => x.field.payIdx ?? payOfFile.get(fileOf(x.field) ?? "");
+  return { transfers: pays.map((p) => ({ payIdx: p, rows: rows.filter((x) => payOf(x) === p) })), rest: rows.filter((x) => payOf(x) === undefined) };
+}
+
 /** The side holding a value the user typed for this field (it replaces its own source's side), or null. */
 export const typedSideOf = (f: ReviewField, edited: ReadonlySet<string>): Use | null => (edited.has(f.id) ? sideOf(f) : null);
 

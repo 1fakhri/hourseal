@@ -26,6 +26,7 @@ import {
   storyGate,
   typeMismatch,
   choiceWording,
+  numberGroups,
   undoNumbers,
   waitReason,
 } from "./beats";
@@ -160,6 +161,28 @@ describe("flagged numbers are not called a match (F4 M3)", () => {
     expect(id.numbers.filter((x) => x.flagged).map((x) => x.field.key)).toEqual(["suspect.account"]);
     expect(id.allFromReceipt).toBe(false);
     expect(buildBeats(india(), emptyReviewState()).allFromReceipt).toBe(true);
+  });
+});
+
+describe("numberGroups: each transfer's paid-to details stay with it (P2 review I3)", () => {
+  it("Indonesia: every row of a transfer, paid-to rows included, comes from that transfer's own receipt", () => {
+    const b = buildBeats(indonesia(), emptyReviewState());
+    const g = numberGroups(b.numbers);
+    expect(g.transfers).toHaveLength(2);
+    const fileOf = (x: (typeof b.numbers)[number]) => (x.field.source.kind === "receipt" ? x.field.source.fileId : x.field.sides?.receipt.source.kind === "receipt" ? x.field.sides.receipt.source.fileId : undefined);
+    for (const t of g.transfers) {
+      const files = new Set(t.rows.map(fileOf).filter(Boolean));
+      expect(files.size).toBe(1);
+      // the account, bank and name the money went to are in the transfer's own group
+      expect(t.rows.some((x) => x.field.key === "suspect.account")).toBe(true);
+    }
+    expect(g.transfers[0].rows.map(fileOf)[0]).not.toBe(g.transfers[1].rows.map(fileOf)[0]);
+    // nothing read from a receipt is left to pair across transfers
+    expect(g.rest.filter((x) => fileOf(x))).toEqual([]);
+  });
+  it("one transfer: no groups, every row in the rest", () => {
+    const b = buildBeats(india(), emptyReviewState());
+    expect(numberGroups(b.numbers)).toEqual({ transfers: [], rest: b.numbers });
   });
 });
 

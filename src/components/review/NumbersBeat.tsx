@@ -8,7 +8,7 @@ import { fmt, t } from "@/i18n";
 import type { ReceiptSlot } from "@/lib/case/data";
 import type { Bbox } from "@/lib/ocr/receipt";
 import { LOOKALIKE_REASON } from "@/lib/review/buildFields";
-import type { NumberRow } from "@/lib/review/beats";
+import { numberGroups, type NumberRow } from "@/lib/review/beats";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
 import { IconAction, labelOf, sourceRef, valueClass, type BeatCtx } from "./Beats";
@@ -56,10 +56,11 @@ export function NumbersBody({
   const [saved, setSaved] = useState(false);
   // a row's origin chip shows only where it is not the receipt (or the user changed it): not on every row
   const fromChat = rows.some((x) => x.field.value.trim() && x.field.source.kind === "chat");
-  // transfers in their own small groups when there are several (Indonesia: one per receipt)
-  const pays = [...new Set(rows.filter((x) => x.field.payIdx !== undefined).map((x) => x.field.payIdx!))];
-  const transfers = pays.length > 1 ? pays.map((p, i) => ({ title: fmt(r.transfer, { n: i + 1 }), rows: flaggedFirst(rows.filter((x) => x.field.payIdx === p)) })) : [];
-  const rest = pays.length > 1 ? rows.filter((x) => x.field.payIdx === undefined) : rows;
+  // transfers in their own small groups when there are several (Indonesia: one per receipt), each with the paid-to
+  // details read from its own receipt
+  const groups = numberGroups(rows);
+  const transfers = groups.transfers.map((g, i) => ({ title: fmt(r.transfer, { n: i + 1 }), rows: flaggedFirst(g.rows) }));
+  const rest = groups.rest;
   // nothing is chosen until the user asks for a row's source: then its number is ringed on the receipt
   const sel = rows.find((x) => x.field.id === selected);
   const first = rows.find((x) => x.field.source.kind === "receipt");
