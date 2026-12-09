@@ -186,6 +186,9 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
         droppedText && <Notice tone="info">{droppedText}</Notice>
       )}
 
+      {/* more victim payments than the rules protect (S2b item 4): never dropped silently */}
+      {beats.over && <Notice tone="check">{r.overCap}</Notice>}
+
       {beats.steps.length > 0 && <BeatSteps steps={beats.steps} open={open} />}
 
       {/* the beats; finished beats next to each other fold into one card (one rule between them, no gap) */}
