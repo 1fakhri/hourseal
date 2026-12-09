@@ -10,6 +10,7 @@ import {
   TOKEN_SRC,
   type ExtractionInput,
   ExtractionResult,
+  MAX_AMOUNT_CHOICES,
   MAX_RULE_PAYMENTS,
   type ReceiptKey,
   type RulePayment,
@@ -108,15 +109,16 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
         .find((m) => actorOf(m) === "scammer" && ASK_RE.test(m.text) && amountsOf(m).length);
       amounts = source ? amountsOf(source) : [];
       if (amounts.length) {
-        // what the victim may have sent: every amount that request names, then those of the other requests since the
-        // victim's previous payment (latest first), in the borrowed amount's currency
+        // what the victim may have sent: every amount that request names and every amount any scammer message names
+        // since the victim's previous payment, in the borrowed amount's currency, largest first so a large real amount
+        // is never crowded out by small ones (re-check X2)
         const from = k > 0 ? msgs.indexOf(victimMsgs[k - 1]) + 1 : 0;
-        const asks = msgs
-          .slice(from, at)
-          .reverse()
-          .filter((m) => m !== source && actorOf(m) === "scammer" && ASK_RE.test(m.text));
-        const all = distinct([...amounts, ...asks.flatMap(amountsOf)].filter((a) => a.currency === amounts[0].currency));
-        choices = all.map((a) => a.value).slice(0, 8);
+        const named = msgs.slice(from, at).filter((m) => m !== source && actorOf(m) === "scammer");
+        const all = distinct([...amounts, ...named.flatMap(amountsOf)].filter((a) => a.currency === amounts[0].currency));
+        choices = all
+          .sort((a, b) => centsOf(b.value) - centsOf(a.value))
+          .map((a) => a.value)
+          .slice(0, MAX_AMOUNT_CHOICES);
       }
     }
     if (!amounts.length) return;

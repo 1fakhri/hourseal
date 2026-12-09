@@ -175,7 +175,7 @@ export function composePayments(
     const refToken = r.refToken ?? citing.map((m) => m.refToken).find((t) => stated(t, victimIdsOf(r), REF_KINDS));
     const toToken = r.toToken ?? citing.map((m) => m.toToken).find((t) => stated(t, ids, TO_KINDS));
     const ask = r.amountBorrowed
-      ? uniqAmounts([r.amount, ...(r.amountChoices ?? []), ...citing.filter((m) => m.currency === r.currency).map((m) => m.amount)])
+      ? uniqAmounts([r.amount, ...(r.amountChoices ?? []), ...citing.filter((m) => m.currency === r.currency).map((m) => m.amount)]).sort((a, b) => cents(b) - cents(a))
       : undefined;
     return {
       amount: r.amount,

@@ -167,7 +167,8 @@ describe("S2b item 1: an amount borrowed from another message is a visible quest
     ], { country: "id", receipts: [] });
     const asks = buildBeats(inputs, emptyReviewState()).numbers.filter((r) => r.ask);
     expect(asks).toHaveLength(1);
-    expect(asks[0].ask!.choices).toEqual(["2500000"]);
+    // every amount the scammer named before it, largest first (X2): the "suspicious transaction" figure too
+    expect(asks[0].ask!.choices).toEqual(["12500000", "2500000"]);
   });
 
   it("an answer is stored by the payment's key and survives a stored-state round trip; 'Not my payment' takes the row out", async () => {
@@ -415,6 +416,30 @@ describe("X3 (re-check): a reference counts only when the victim's own message s
     });
   }
 });
+describe("X2 (re-check): the amount question offers every amount the scammer named since the last payment, largest first", () => {
+  const head = `20/11/2026, 21:20 - Meera Iyer created this chat\n20/11/2026, 21:21 - Mumbai Cyber Cell: Madam, this is Inspector Rathore from Mumbai Cyber Cell. You are under digital arrest.\n`;
+  it("small decoys never crowd out the large amount; at most 12", () => {
+    // the real request first, then twelve small "fees", the latest one just before the amountless confirmation
+    let raw = head + "20/11/2026, 21:30 - Mumbai Cyber Cell: Pay Rs 2,40,000 tax to 9876543210@ybl.\n";
+    for (let i = 1; i <= 12; i++) raw += `20/11/2026, 21:${String(30 + i).padStart(2, "0")} - Mumbai Cyber Cell: Pay ₹${i * 100} fee now.\n`;
+    raw += "20/11/2026, 21:49 - Meera Iyer: I have transferred to 9876543210@ybl.\n";
+    const p = setup(raw, { receipts: [] }).chatPays[0];
+    expect(p).toMatchObject({ amount: "1200", amountBorrowed: true });
+    expect(p.amountChoices).toHaveLength(12);
+    expect(p.amountChoices!.slice(0, 3)).toEqual(["240000", "1200", "1100"]);
+  });
+  it("amounts in scammer messages that are not requests count too, latest payment's window only", () => {
+    const raw = head +
+      "20/11/2026, 21:30 - Mumbai Cyber Cell: Transfer Rs 9,000 to 9876543210@ybl now.\n" +
+      "20/11/2026, 21:35 - Meera Iyer: I have transferred ₹9,000.\n" +
+      "20/11/2026, 21:40 - Mumbai Cyber Cell: The penalty is Rs 2,40,000.\n" +
+      "20/11/2026, 21:44 - Mumbai Cyber Cell: Now pay ₹1 to confirm the link.\n" +
+      "20/11/2026, 21:49 - Meera Iyer: I have transferred to 9876543210@ybl.\n";
+    const p = setup(raw, { receipts: [] }).chatPays.find((q) => q.amountBorrowed)!;
+    expect(p.amountChoices).toEqual(["240000", "1"]);
+  });
+});
+
 describe("X5 (re-check): a one-sender chat is never read with that sender as the victim until the user says so", () => {
   it("the picker does not start on the only sender", () => {
     expect(initialVictim(["Mumbai Cyber Cell"], undefined)).toBeUndefined();

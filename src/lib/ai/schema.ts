@@ -142,6 +142,8 @@ export type ModelOutput = z.infer<typeof ModelOutput>;
 
 /** The rules protect up to this many of the victim's own chat payments (server-computed, not model output: H-1, S2b). */
 export const MAX_RULE_PAYMENTS = 60;
+/** "How much did you send here?" offers at most this many amounts, largest first (re-check X2). */
+export const MAX_AMOUNT_CHOICES = 12;
 const Amount = ModelOutput.shape.payments.element.shape.amount;
 /**
  * A payment the deterministic rules read (rulesExtract). Only the rules set these extra fields; a model's output is
@@ -153,7 +155,7 @@ const Amount = ModelOutput.shape.payments.element.shape.amount;
  */
 export const RulePayment = ModelOutput.shape.payments.element.extend({
   amountBorrowed: z.literal(true).optional(),
-  amountChoices: z.array(Amount).max(8).optional(),
+  amountChoices: z.array(Amount).max(MAX_AMOUNT_CHOICES).optional(),
   part: z.number().int().min(1).max(20).optional(),
 });
 export type RulePayment = z.infer<typeof RulePayment>;
