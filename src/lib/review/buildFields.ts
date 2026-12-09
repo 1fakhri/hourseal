@@ -118,15 +118,27 @@ export const READ_REASON = "Read this before it goes in your report. Change anyt
  * The model's timeline as displayed: tokens restored, and each summary filtered like the story (a rules timeline
  * quotes the chat, so only links and contact details are removed from it). `removed`: something was taken out.
  */
+// what an export writes for a file, a deleted or a missing message: never chronology text (UI gate 2, B3)
+const ARTEFACT =
+  /<attached:[^>]*>|<?\bMedia (?:omitted|tidak disertakan)\b>?|(?:\[removed\]|\S+)\s\(file attached\)|\bThis message was deleted\b|\bPesan ini (?:telah )?dihapus\b|\bYou deleted this message\b|\bAnda menghapus pesan ini\b|^null$/gi;
+
+/**
+ * The chronology as the user reads it, from the parsed messages: export artefacts (a media line, "<file> (file
+ * attached)", a deleted message) are dropped, a line left empty by that goes, and a one-time code is never written out:
+ * the event says a code was sent, `otp` (UI gate 2, B3).
+ */
 export function displayTimeline(x: Pick<ExtractionResult, "timeline" | "provider">, map: TokenMap) {
   const mode = x.provider === "rules" ? "quote" : "ai";
   let removed = false;
-  const events = x.timeline.map((e) => {
-    const r = sanitizeDisplayed(e.summary, map, mode);
+  const events = x.timeline.flatMap((e) => {
+    const otp = /\[OTP-\d+\]/.test(e.summary);
+    const r = sanitizeDisplayed(e.summary.replace(/\[OTP-\d+\]/g, " "), map, mode);
+    const text = r.text.replace(ARTEFACT, " ").replace(/\s+/g, " ").trim();
+    if (!text && !otp) return [];
     removed ||= r.removed;
     // the quoted line's sender, restored to the name on the phone (eventText allowlists it with the body)
     const by = e.by ? sanitizeDisplayed(e.by, map, mode).text : undefined;
-    return { ...e, summary: r.text, ...(by ? { by } : {}) };
+    return [{ ...e, summary: text, ...(by ? { by } : {}), ...(otp ? { otp: true as const } : {}) }];
   });
   return { events, removed };
 }

@@ -196,9 +196,9 @@ describe("rules extraction", () => {
         expect(at("m4")).toContain(country === "id" ? ": Saya menulis: “What? I have not sent" : ": I wrote: “What? I have not sent");
       }
     }
-    // a sender with no name token: "The other person wrote" / "Pihak lain menulis"
+    // a sender with no name token: "The other person wrote" / "Mereka menulis" (S2 carry-over)
     expect(eventText({ at: "x", actor: "scammer", quoted: true, summary: "hi" })).toBe("The other person wrote: “hi”");
-    expect(eventText({ at: "x", actor: "scammer", quoted: true, summary: "hi" }, { lang: "id" })).toBe("Pihak lain menulis: “hi”");
+    expect(eventText({ at: "x", actor: "scammer", quoted: true, summary: "hi" }, { lang: "id" })).toBe("Mereka menulis: “hi”");
   });
 
   it("L-N1: ordinary Indonesian and Hindi-transliterated text, with ' and ₹ / Rp amounts, reads as written", () => {

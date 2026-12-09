@@ -195,7 +195,15 @@ export async function answerCheck(page: Page) {
 }
 
 /** The report step's story card: read the story and the chronology (or, without the AI, write the story first). */
-export async function readStory(page: Page) {
+// each country's own story (UI gate 2, B3: an Indonesian case never carries the India story)
+const STORY = {
+  in: "It started when a man called me saying he was from the CBI. He said I was under digital arrest and made me pay.",
+  id: "Saya dihubungi orang yang mengaku CS Bank Nusantara. Ia meminta kode OTP lalu menyuruh saya mentransfer biaya verifikasi.",
+};
+
+export async function readStory(page: Page, country?: "in" | "id") {
+  // the report names IASC only on an Indonesian case
+  const c = country ?? ((await page.getByText(/IASC/).count()) ? "id" : "in");
   const card = page.getByRole("region", { name: "Read this before it goes in your report" });
   await expect(card).toBeVisible();
   const seal = page.getByRole("button", { name: "Seal my evidence pack" });
@@ -203,7 +211,7 @@ export async function readStory(page: Page) {
   await expect(seal).toBeEnabled(); // sealing never waits on the story: the seal covers the files, not the prose
   const write = card.getByRole("button", { name: "Save my story" });
   if (await write.count()) {
-    await card.getByLabel("What happened").fill("It started when a man called me saying he was from the CBI. He said I was under digital arrest and made me pay.");
+    await card.getByLabel("What happened").fill(STORY[c]);
     await write.click();
   }
   const read = card.getByRole("button", { name: /^I've read (?:it|the chronology)$/ });

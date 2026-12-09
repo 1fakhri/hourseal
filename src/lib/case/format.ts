@@ -153,6 +153,16 @@ export function formatWhenIdShort(value: string, tz: string): string {
   return `${Number(p.day)} ${ID_MONTHS_SHORT[Number(p.month) - 1]} ${p.year}, ${p.hour}.${p.minute}${zone ? ` ${zone}` : ""}`;
 }
 
+/** "20 Nov 2026 pukul 21.19 WIB" in the case's zone: a line of the Indonesian chronology (UI gate 2, B3). */
+export function formatChronoId(value: string, tz: string): string {
+  const ms = msOf(value, tz);
+  if (ms === null) return value;
+  const p = idParts(ms, tz);
+  const [d, m, y] = p.date.split(" ");
+  const zone = ID_ZONE[tz];
+  return `${d} ${ID_MONTHS_SHORT[ID_MONTHS.indexOf(m)]} ${y} pukul ${p.clock}${zone ? ` ${zone}` : ""}`;
+}
+
 /** "20 November 2026" in the case's zone (Indonesian). */
 export function formatDateId(value: string, tz: string): string {
   const ms = msOf(value, tz);

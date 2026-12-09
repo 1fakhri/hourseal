@@ -4,7 +4,7 @@
 // needs in `needs`, shown above it.
 import { quoteSafe } from "@/lib/ai/sanitize";
 import { formatMoney, parseTime } from "@/lib/checks/crossChecks";
-import { formatClock, formatDateId, formatWhen, formatWhenId, formatWhenIdShort } from "@/lib/case/format";
+import { formatChronoId, formatClock, formatDateId, formatWhen, formatWhenId, formatWhenIdShort } from "@/lib/case/format";
 import type { FieldKey, ReviewField } from "@/lib/review/buildFields";
 import { deadline } from "./deadlines";
 import type {
@@ -102,15 +102,27 @@ function fmtTime(value: string, meta: CaseMeta, style: "full" | "clock"): string
   const today = opened !== null && day(opened) === day(ms);
   return `${formatClock(iso, meta.tz)} ${today ? "today" : `on ${formatWhen(iso, meta.tz).split(",")[0]}`}`;
 }
-export type ChronologyEvent = { at: string; summary: string; actor?: string; quoted?: true; by?: string };
+export type ChronologyEvent = { at: string; summary: string; actor?: string; quoted?: true; by?: string; otp?: true };
 /** The letter's language. */
 export type ChronologyContext = { lang: "en" | "id" };
 export const chronologyContext = (_events: ChronologyEvent[], country: string): ChronologyContext => ({ lang: country === "id" ? "id" : "en" });
 // who wrote a quoted line, from the structured actor only: the victim is "I"; anyone else carries a fixed marker after
 // their name that no display name can fake or drop (a name that looks like "I" or the victim's still reads as another's)
 const WROTE = {
-  en: { me: "I wrote", other: (name: string) => (name ? `${name} (other person) wrote` : "The other person wrote"), empty: "(empty message)" },
-  id: { me: "Saya menulis", other: (name: string) => (name ? `${name} (pihak lain) menulis` : "Pihak lain menulis"), empty: "(pesan kosong)" },
+  en: {
+    me: "I wrote",
+    other: (name: string) => (name ? `${name} (other person) wrote` : "The other person wrote"),
+    empty: "(empty message)",
+    otpMe: "I sent the one-time code (OTP). The code is left out here.",
+    otpOther: (name: string) => `${name ? `${name} (other person)` : "The other person"} wrote a one-time code (OTP). The code is left out here.`,
+  },
+  id: {
+    me: "Saya menulis",
+    other: (name: string) => (name ? `${name} (pihak lain) menulis` : "Mereka menulis"),
+    empty: "(pesan kosong)",
+    otpMe: "Saya mengirimkan kode OTP. Kodenya tidak dicantumkan di sini.",
+    otpOther: (name: string) => `${name ? `${name} (pihak lain)` : "Mereka"} menuliskan kode OTP. Kodenya tidak dicantumkan di sini.`,
+  },
 } as const;
 /**
  * One chronology event as written, the one place the review screen, the letters and the forms get it from: a quoted
@@ -120,15 +132,21 @@ const WROTE = {
  * chat cannot bring a quote mark back.
  */
 export function eventText(e: ChronologyEvent, ctx: ChronologyContext = { lang: "en" }): string {
-  if (!e.quoted) return e.summary;
   const w = WROTE[ctx.lang];
+  // a one-time code is never written out (UI gate 2, B3): the line says one was sent
+  if (e.otp) return e.actor === "victim" ? w.otpMe : w.otpOther(e.actor === "victim" ? "" : quoteSafe(e.by ?? ""));
+  if (!e.quoted) return e.summary;
   const who = e.actor === "victim" ? w.me : w.other(quoteSafe(e.by ?? ""));
   return `${who}: “${quoteSafe(e.summary) || w.empty}”`;
 }
-/** The chronology as letters and forms carry it: one "20 Nov 2026, 9:41 PM: summary" line per event. */
+/**
+ * The chronology as letters and forms carry it: one line per event, "20 Nov 2026, 9:41 PM: summary" (India) or
+ * "20 Nov 2026 pukul 21.19 WIB: …" (Indonesia, written in Indonesian throughout: UI gate 2, B3).
+ */
 export const chronologyText = (events: ChronologyEvent[], tz: string, country = "in"): string => {
   const ctx = chronologyContext(events, country);
-  return events.map((e) => `${fmtTime(e.at, { tz } as CaseMeta, "full")}: ${eventText(e, ctx)}`).join("\n");
+  const when = (at: string) => (ctx.lang === "id" ? formatChronoId(at, tz) : fmtTime(at, { tz } as CaseMeta, "full"));
+  return events.map((e) => `${when(e.at)}: ${eventText(e, ctx)}`).join("\n");
 };
 
 // ---- payments, payees, accounts ----
