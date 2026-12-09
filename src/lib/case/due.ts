@@ -22,12 +22,23 @@ const rule = (id: string): DeadlineRule => {
   return r.rule;
 };
 
+/** The forms marked filed, 1-based, in order, without repeats. */
+export function toggleFiled(filed: readonly number[] | undefined, n: number): number[] {
+  const set = new Set(filed ?? []);
+  if (set.has(n)) set.delete(n);
+  else set.add(n);
+  return [...set].sort((a, b) => a - b);
+}
+
 export function caseDeadlines(c: LocalCase, now: Date = new Date()): DueItem[] {
   const d = t.due;
   const paidOrOpened = c.scamAt ?? c.openedAt;
   if (c.country === "id") {
     const due = deadline(paidOrOpened, { hours: 1 }, c.tz);
     const left = due.getTime() - now.getTime();
+    // marked filed (UI gate 2, M14): no countdown, the forms it covers
+    const filed = c.iascFiled ?? [];
+    if (filed.length) return [{ id: "iasc-1h", due: due.toISOString(), overdue: false, text: fmt(filed.length > 1 ? d.iascFiledMany : d.iascFiled, { list: filed.join(", ") }) }];
     return [
       left <= 0
         ? { id: "iasc-1h", due: due.toISOString(), overdue: true, text: d.iascOver }

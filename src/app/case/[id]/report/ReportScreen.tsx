@@ -22,6 +22,7 @@ import { useReviewInputs, useReviewState } from "@/components/review/useReview";
 import type { LocalCase, LocalFile } from "@/lib/store/db";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { CallCard } from "@/components/case/CallCard";
+import { IascPanel } from "@/components/case/IascCard";
 import { DueRow } from "@/components/case/DueRow";
 import { FormSteps, Letter } from "@/components/case/FormSteps";
 import { useNow } from "@/components/case/hooks";
@@ -137,6 +138,8 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   return (
     <>
       {rendered.callCard && <CallCard card={rendered.callCard} c={c} update={update} />}
+      {/* Indonesia's first-hour action, at parity with India's call card (UI gate 2, M14) */}
+      {c.country === "id" && <IascPanel c={c} update={update} forms={rendered.forms.length} />}
 
       {inputs && (
         <StoryCard

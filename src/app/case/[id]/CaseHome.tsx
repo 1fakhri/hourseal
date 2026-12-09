@@ -2,11 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
-  ArrowSquareOut,
   Check,
   CheckCircle,
   Phone,
-  ShieldCheck,
 } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { formatCaseTime } from "@/lib/case/clock";
@@ -16,9 +14,10 @@ import type { LocalCase } from "@/lib/store/db";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { ProgressRail, STEPS, stepIndex } from "@/components/case/ProgressRail";
 import { DueRow } from "@/components/case/DueRow";
-import { GoldenHourClock, useGoldenHour } from "@/components/case/GoldenHourClock";
+import { GoldenHourClock } from "@/components/case/GoldenHourClock";
 import { useNow } from "@/components/case/hooks";
 import { useCaseData } from "@/components/case/step";
+import { IascPanel } from "@/components/case/IascCard";
 import { Button } from "@/ui/Button";
 import { ButtonAnchor, ButtonLink } from "@/ui/ButtonLink";
 import { Panel } from "@/ui/Panel";
@@ -44,7 +43,7 @@ function Home({ c, update }: { c: LocalCase; update: CaseUpdate }) {
 
       <GoldenHourClock c={c} variant="hero" />
 
-      {c.country === "in" ? <CallPanel c={c} update={update} /> : <IascPanel c={c} />}
+      {c.country === "in" ? <CallPanel c={c} update={update} /> : <IascPanel c={c} update={update} />}
 
       <section aria-labelledby="progress-title" className="flex flex-col gap-4">
         <h2 id="progress-title" className="sr-only">
@@ -55,7 +54,7 @@ function Home({ c, update }: { c: LocalCase; update: CaseUpdate }) {
 
       <NextStep c={c} primary={!needsCall} />
 
-      {c.country === "in" && <DueList c={c} />}
+      <DueList c={c} />
 
       <Details c={c} />
     </>
@@ -152,36 +151,8 @@ function CallPanel({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   );
 }
 
-export function IascPanel({ c }: { c: LocalCase }) {
-  // the same per-second phase as the clock above it, so the title and the clock never disagree
-  const { now, g } = useGoldenHour(c);
-  const after = now > 0 && g.phase === "after";
-  return (
-    <section aria-labelledby="iasc-title" className="flex flex-col gap-5 rounded-panel border border-accent bg-accent-wash p-5 md:p-6">
-      <div className="flex items-start gap-4">
-        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-accent text-accent-on">
-          <ShieldCheck size={24} aria-hidden="true" />
-        </span>
-        <div className="flex flex-col gap-1">
-          <h2 id="iasc-title">{after ? h.iasc.titleAfter : h.iasc.title}</h2>
-          <p className="text-ink-secondary">{h.iasc.body}</p>
-        </div>
-      </div>
-      <ButtonAnchor
-        href="https://iasc.ojk.go.id"
-        target="_blank"
-        rel="noopener noreferrer"
-        variant="secondary"
-        size="lg"
-        className="w-full sm:w-auto sm:self-start"
-      >
-        {h.iasc.cta}
-        <ArrowSquareOut size={20} aria-hidden="true" />
-        <span className="sr-only">({h.iasc.external})</span>
-      </ButtonAnchor>
-    </section>
-  );
-}
+// the IASC card lives with the report's copy of it (UI gate 2, M14)
+export { IascPanel };
 
 function NextStep({ c, primary }: { c: LocalCase; primary: boolean }) {
   const i = stepIndex(c.status);

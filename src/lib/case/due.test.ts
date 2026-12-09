@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LocalCase } from "@/lib/store/db";
 import { deadline } from "@/lib/playbooks/deadlines";
-import { caseDeadlines, timeLeft } from "./due";
+import { caseDeadlines, timeLeft, toggleFiled } from "./due";
 
 const base: LocalCase = {
   id: "c1",
@@ -79,5 +79,18 @@ describe("caseDeadlines (Indonesia)", () => {
     const [late] = caseDeadlines(c, new Date("2026-11-27T12:00:00.000Z"));
     expect(late.text).toBe("The first hour has passed. Report to IASC now anyway: it still helps.");
     expect(late.overdue).toBe(true);
+  });
+});
+
+describe("Indonesia: the IASC item once filed (UI gate 2, M14)", () => {
+  it("drops the countdown and names the forms marked filed", () => {
+    const c = { id: "x", country: "id", role: "victim", tz: "Asia/Jakarta", openedAt: "2026-11-20T14:00:00.000Z", status: "report" } as LocalCase;
+    const now = new Date("2026-11-20T14:30:00.000Z");
+    expect(caseDeadlines(c, now)[0]).toMatchObject({ id: "iasc-1h", left: "30 min left" });
+    const one = { ...c, iascFiled: toggleFiled(undefined, 1) };
+    expect(caseDeadlines(one, now)).toEqual([expect.objectContaining({ id: "iasc-1h", text: "Reported to IASC: form 1 filed", overdue: false })]);
+    expect(caseDeadlines(one, now)[0].left).toBeUndefined();
+    expect(caseDeadlines({ ...c, iascFiled: toggleFiled([2], 1) }, now)[0].text).toBe("Reported to IASC: forms 1, 2 filed");
+    expect(toggleFiled([1, 2], 1)).toEqual([2]);
   });
 });

@@ -214,6 +214,13 @@ export const en = {
       body: "IASC, the Anti-Scam Centre run by OJK, works with banks to block the scammer's account. The sooner you report, the better the chance. We'll prepare every answer the form asks for.",
       cta: "Open the IASC website",
       external: "opens in a new tab",
+      titleFiled: "Reported to IASC",
+      timer: "Report within 60 minutes of your transfer if you can: the sooner IASC hears, the better the chance your money is held.",
+      timerAfter: "The first hour has passed. Report anyway: banks can still block what is left in the account.",
+      markFiled: "I've filed it",
+      filed: "Filed",
+      markFiledN: "I've filed form {n}",
+      filedN: "Filed form {n}",
     },
     rail: {
       label: "Your progress",
@@ -926,6 +933,8 @@ export const en = {
     bankOver: "The bank letter was due by {day}: send it now",
     iasc: "Report to IASC by {when}",
     iascOver: "The first hour has passed. Report to IASC now anyway: it still helps.",
+    iascFiled: "Reported to IASC: form {list} filed",
+    iascFiledMany: "Reported to IASC: forms {list} filed",
   },
 } as const;
 
