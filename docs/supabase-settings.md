@@ -1,6 +1,6 @@
 # Supabase project settings the app depends on
 
-These live in the Supabase project, not in this repo, so a fresh project does not get them from `supabase/migrations`. Set them in Dashboard > Authentication, or with the Management API (`PATCH /v1/projects/{ref}/config/auth`). Values below were read from the live project on 2026-11-30.
+These live in the Supabase project, not in this repo, so a fresh project does not get them from `supabase/migrations`. Set them in Dashboard > Authentication, or with the Management API (`PATCH /v1/projects/{ref}/config/auth`). Values below were read from the live project on 2026-11-30; the email provider and redirect list rows were changed through the Management API and read back on 2026-12-10.
 
 ## Authentication
 
@@ -12,9 +12,10 @@ These live in the Supabase project, not in this repo, so a fresh project does no
 | Access token lifetime (`jwt_exp`) | 3600 s | The server checks the session with `auth.getUser()` on every request, so a shorter or longer lifetime changes nothing for security; 1 hour keeps refreshes rare. |
 | Refresh token rotation (`refresh_token_rotation_enabled`) | on, reuse interval 10 s | Default. Protects a stolen refresh token. |
 | Allow new users to sign up (`disable_signup`) | false | Anonymous sign-in counts as a sign-up. |
+| Email provider (`external_email_enabled`) | **off** (since 2026-12-10) | The app has no email login (only `signInAnonymously`). Off, no magic link or password reset can be sent for this project at all (security review gate 2, L-N7). |
 | Confirm email (`mailer_autoconfirm`) | false (unused) | The app has no email login. |
 | Site URL (`site_url`) | `https://hourseal.vercel.app` | Only used by Supabase's own redirects; the app has no auth callbacks. |
-| Redirect allow list (`uri_allow_list`) | `https://hourseal.vercel.app/**`, `https://goldenhour-help.vercel.app/**`, `http://localhost:3000/**` | Same. |
+| Redirect allow list (`uri_allow_list`) | `https://hourseal.vercel.app/**`, `http://localhost:3000/**` | Same. The old `goldenhour-help.vercel.app/**` entry was removed on 2026-12-10 (gate 2, L-N7): a released domain left on the list could receive auth tokens. |
 | CAPTCHA (`security_captcha_enabled`) | **off** (known limit) | Turnstile or hCaptcha would stop scripted anonymous sign-ups but adds friction at the worst moment for a scam victim. The abuse that matters is capped elsewhere: `/api/case` (10 per session, 30 per IP per hour), a trigger of at most 50 cases per owner, and per-IP limits on the AI routes. |
 
 Privacy note: Supabase's auth audit log records the IP of each anonymous sign-in. The "no account" claim covers what the app stores, not the platform's own logs.
