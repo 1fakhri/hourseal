@@ -94,6 +94,22 @@ describe("POST /api/demo-case", () => {
   });
 });
 
+describe("L-N4 (gate 2): failures match /api/case", () => {
+  it("a failed insert is not refunded (the insert ran: the attempt counts)", async () => {
+    const { POST } = make({ createDemoCase: async () => { throw new Error("db"); } });
+    for (let i = 0; i < LIMITS.demo.session; i++) expect((await POST(post({ country: "in" }))).status).toBe(500);
+    expect((await POST(post({ country: "in" }))).status).toBe(429);
+  });
+
+  it("503 when the limiter store fails after the session lookup", async () => {
+    const real = createGuard((o) => new RateLimiterMemory(o));
+    const guarded = Object.assign(async () => { throw new Error("pool"); }, { pre: real.pre }) as unknown as DemoCaseDeps["guarded"];
+    const { POST, create } = make({ guarded });
+    expect((await POST(post({ country: "in" }))).status).toBe(503);
+    expect(create).not.toHaveBeenCalled();
+  });
+});
+
 describe("L8: per-IP charge before the session lookup", () => {
   it("an IP over the pre-auth budget is refused (429) without any session lookup", async () => {
     const lookup = vi.fn(async () => null);

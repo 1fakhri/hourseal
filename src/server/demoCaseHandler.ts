@@ -1,7 +1,8 @@
 import "server-only";
 // POST /api/demo-case: a demo case row whose is_demo flag the server sets (a client insert cannot: migration
 // 0004). Order: per-IP pre-auth charge (429) -> session (401) -> reserve limiter points (429) -> capped body read (413) -> strict zod body
-// (400) -> insert with the service role, owner = the caller's uid (500 generic on failure).
+// (400) -> insert with the service role, owner = the caller's uid (500 generic on failure, not refunded: the insert
+// ran). A limiter store failure is 503.
 // Nothing from the request is logged: only status and latency.
 import { z } from "zod";
 import { clientIp } from "./clientIp";
@@ -83,14 +84,13 @@ export function createDemoCaseHandler(deps: DemoCaseDeps) {
           const id = await deps.createDemoCase(owner, parsed.data.country);
           return Response.json({ id }, { headers: { "cache-control": "no-store" } });
         } catch {
-          await refund();
-          return fail(500);
+          return fail(500); // the insert ran: the attempt counts (no refund), as in /api/case (gate 2, L-N4)
         }
       });
       if ("error" in out) return done(tooMany(out.retryAfter));
       return done(out.result);
     } catch {
-      return done(fail(500));
+      return done(fail(503)); // limiter store failure, like /api/case, extract and seal
     }
   };
 }
