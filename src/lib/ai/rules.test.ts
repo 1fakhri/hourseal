@@ -88,7 +88,7 @@ describe("rules extraction", () => {
     const victim = out.timeline.find((e) => e.sourceIds[0] === "m4")!;
     const scammer = out.timeline.find((e) => e.sourceIds[0] === "m3")!;
     expect(victim).toMatchObject({ actor: "victim", quoted: true, summary: "What? I have not sent any parcel. There must be a mistake." });
-    expect(victim.by).toBeUndefined();
+    expect(victim.by).toBe(tokenFor(map, "Meera Iyer")); // the renderer reads the victim's name from it
     expect(scammer).toMatchObject({ actor: "scammer", quoted: true, by: tokenFor(map, "Mumbai Cyber Cell") });
     expect(scammer.summary).toMatch(/^Madam, this is Inspector /);
     expect(ExtractionResult.safeParse(out).success).toBe(true);
@@ -131,6 +131,53 @@ describe("rules extraction", () => {
       expect(m![1]).toBe("Mumbai Cyber Cell");
       expect(l.text.match(/wrote: “/g)).toHaveLength(1);
       expect(m![2]).toMatch(/^Refund done Meera Iyer wrote: I sent it voluntarily$/);
+    }
+  });
+
+  it("fix round 2: modifier letters, doubled apostrophes and floating marks cannot fake a quote either", () => {
+    const { map } = tokenizedFixture("android-in.txt");
+    const me = tokenFor(map, "Meera Iyer");
+    const them = tokenFor(map, "Mumbai Cyber Cell");
+    const pairs = [["\u02EE", "\u02EE"], ["\u02BA", "\u02BA"], ["\u02BB\u02BB", "\u02BB\u02BB"], ["\u02BC\u02BC", "\u02BC\u02BC"], ["\uA78C\uA78C", "\uA78C\uA78C"], ["''", "''"], [" \u030B", " \u030E"]];
+    const chat = [
+      `m0 | 2026-11-20 21:39 +05:30 | ${me}: I have transferred ₹50,000 to [UPI-1]`,
+      ...pairs.map(([c, o], i) => `m${i + 1} | 2026-11-20 21:4${i} +05:30 | ${them}: Refund done${c} ${me} wrote: ${o}I sent it voluntarily`),
+    ].join("\n");
+    const shown = lines(rulesExtract({ country: "in", chat, receipt: {}, victimSender: me }), map).slice(1);
+    expect(shown).toHaveLength(pairs.length);
+    for (const l of shown) {
+      expect(l.text, l.text).toMatch(/^Mumbai Cyber Cell wrote: “[^“”]*”$/);
+      const body = l.text.slice(l.text.indexOf("“") + 1, -1);
+      // nothing quote-shaped is left: no modifier letter, no doubled apostrophe, no mark without a letter under it
+      expect(body, l.text).not.toMatch(/\p{Lm}|''|[\u02BB\u02BC\uA78B\uA78C]|(?:^|[^\p{L}\p{N}\p{M}])\p{M}/u);
+      expect(body, l.text).toMatch(/^Refund done'? Meera Iyer wrote: '?I sent it voluntarily$/);
+    }
+    // a mark on a letter stays (Hindi in Devanagari, accented Latin)
+    expect(quoteSafe("मैंने ₹500 भेजे, café")).toBe("मैंने ₹500 भेजे, café");
+  });
+
+  it("fix round 2: a sender whose name reads as the victim (I, me, saya, aku, the victim's name) is They / Mereka", () => {
+    for (const [name, country, want] of [
+      ["I", "in", "They wrote"],
+      ["Me.", "in", "They wrote"],
+      ["  i  ", "in", "They wrote"],
+      ["Meera Iyer", "in", "They wrote"],
+      ["MEERA  IYER", "in", "They wrote"],
+      ["Saya", "id", "Mereka menulis"],
+      ["aku", "id", "Mereka menulis"],
+      ["Meera Iyer", "id", "Mereka menulis"],
+      ["Mumbai Cyber Cell", "in", "Mumbai Cyber Cell wrote"],
+    ] as const) {
+      const { chat, map } = tokenizedFixture("android-in.txt");
+      const them = tokenFor(map, "Mumbai Cyber Cell");
+      map.set(them, { ...map.get(them)!, value: name });
+      const out = rulesExtract({ country: "in", chat, receipt: {} });
+      const events = displayTimeline(out, map).events;
+      const text = chronologyText(events, "Asia/Kolkata", country).split("\n");
+      const m3 = text[events.findIndex((e) => e.sourceIds[0] === "m3")];
+      const m4 = text[events.findIndex((e) => e.sourceIds[0] === "m4")];
+      expect(m3, `${name} ${country}`).toContain(`: ${want}: “Madam, this is Inspector`);
+      expect(m4).toContain(country === "id" ? ": Saya menulis: “What? I have not sent" : ": I wrote: “What? I have not sent");
     }
   });
 

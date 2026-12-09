@@ -4,7 +4,12 @@ import type { ExtractionResult } from "@/lib/ai/schema";
 import type { ChatMessage } from "@/lib/chat/parse";
 import type { ReceiptFields } from "@/lib/ocr/receipt";
 import type { Manifest } from "@/lib/pack/manifest";
-import { eventText } from "@/lib/playbooks/render";
+import { chronologyContext, eventText, type ChronologyEvent } from "@/lib/playbooks/render";
+
+const timelineOf = (events: Array<ChronologyEvent & { actor: string }>, country: string) => {
+  const ctx = chronologyContext(events, country);
+  return events.map((e) => ({ at: e.at, actor: e.actor, summary: eventText(e, ctx) }));
+};
 import type { CaseMeta, RenderedPlaybook } from "@/lib/playbooks/types";
 import type { TokenMap } from "@/lib/privacy/tokenize";
 import { displayTimeline, type ReviewField } from "@/lib/review/buildFields";
@@ -139,7 +144,7 @@ export function caseMetaOf(c: LocalCase, extraction: ExtractionSlot | undefined,
     ...(c.calledAt ? { calledAt: c.calledAt } : {}),
     ...(first ? { chatStart: first } : {}),
     ...(extraction
-      ? { timeline: displayTimeline(extraction.result, map).events.map((e) => ({ at: e.at, actor: e.actor, summary: eventText(e) })) }
+      ? { timeline: timelineOf(displayTimeline(extraction.result, map).events, c.country) }
       : {}),
   };
 }

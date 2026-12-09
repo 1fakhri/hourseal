@@ -326,7 +326,18 @@ const QUOTE_UNSAFE = new RegExp(String.raw`(${TOKEN_SRC})|[^\p{L}\p{M}\p{N} .,!?
  * name is the scammer's to choose); the renderer writes who wrote it and the delimiters.
  */
 export function quoteSafe(text: string): string {
-  return text.replace(QUOTE_UNSAFE, (_, tok?: string) => tok ?? " ").replace(/\s+/g, " ").trim();
+  return (
+    text
+      // apostrophe-like letters, single or doubled (ʻʻ ʼʼ ꞌꞌ '' read as “ ”), become one plain apostrophe
+      .replace(/['\u02BB\u02BC\uA78B\uA78C]+/gu, "'")
+      // modifier letters (ˮ U+02EE, ʺ U+02BA and the rest of \p{Lm}) look like quote marks: never kept
+      .replace(/\p{Lm}/gu, " ")
+      .replace(QUOTE_UNSAFE, (_, tok?: string) => tok ?? " ")
+      // a combining mark with no letter or digit under it (a floating double stroke) becomes a space
+      .replace(/(^|[^\p{L}\p{N}\p{M}])\p{M}+/gu, "$1 ")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
 }
 
 export function sanitizeDisplayed(tokenized: string, map: TokenMap, mode: SanitizeMode = "ai"): Sanitized {

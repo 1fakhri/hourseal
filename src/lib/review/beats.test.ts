@@ -662,7 +662,7 @@ describe("fix round 1: a restored token cannot bring a quote mark back into the 
   const QUOTE_LIKE = /[\p{Pi}\p{Pf}"＂❝❞〝〞〟\u2E42«»]/u;
   // each line: "<time>: <who> wrote: “<body>”", with one opening and one closing quote, ours
   const oneAttributed = (text: string) => {
-    const lines = text.split("\n").filter((l) => l.includes(" wrote: “"));
+    const lines = text.split("\n").filter((l) => / (?:wrote|menulis): “/.test(l));
     expect(lines.length).toBeGreaterThan(0);
     for (const l of lines) {
       expect(l.match(/“/g), l).toHaveLength(1);
@@ -674,7 +674,7 @@ describe("fix round 1: a restored token cannot bring a quote mark back into the 
   };
   const poison = (inputs: ReviewInputs) => {
     // every non-victim sender's name token and every ID token, as the scammer would set them
-    const senders = new Set(inputs.x.timeline.map((e) => e.by).filter((b): b is string => !!b));
+    const senders = new Set(inputs.x.timeline.filter((e) => e.actor !== "victim").map((e) => e.by).filter((b): b is string => !!b));
     let i = 0;
     for (const [tok, v] of inputs.map) if (senders.has(tok) || v.kind !== "NAME") inputs.map.set(tok, { ...v, value: EVIL[i++ % EVIL.length] });
     expect(senders.size).toBeGreaterThan(0);

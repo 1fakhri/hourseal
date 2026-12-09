@@ -103,6 +103,19 @@ function fmtTime(value: string, meta: CaseMeta, style: "full" | "clock"): string
   return `${formatClock(iso, meta.tz)} ${today ? "today" : `on ${formatWhen(iso, meta.tz).split(",")[0]}`}`;
 }
 export type ChronologyEvent = { at: string; summary: string; actor?: string; quoted?: true; by?: string };
+/** The letter's language, and the victim's own sender names (their quoted lines' restored `by`). */
+export type ChronologyContext = { lang: "en" | "id"; self: string[] };
+export const chronologyContext = (events: ChronologyEvent[], country: string): ChronologyContext => ({
+  lang: country === "id" ? "id" : "en",
+  self: events.filter((e) => e.actor === "victim" && e.by).map((e) => e.by!),
+});
+const plainName = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+// a sender's display name that would read as the victim speaking ("I wrote", "Saya menulis")
+const SELF_WORDS = new Set(["i", "me", "myself", "saya", "aku"]);
+const WROTE = {
+  en: { me: "I", them: "They", verb: "wrote", empty: "(empty message)" },
+  id: { me: "Saya", them: "Mereka", verb: "menulis", empty: "(pesan kosong)" },
+} as const;
 /**
  * One chronology event as written, the one place the review screen, the letters and the forms get it from: a quoted
  * chat line (the rules chronology) gets its attribution here, from the structured fields, never from the text:
@@ -110,15 +123,20 @@ export type ChronologyEvent = { at: string; summary: string; actor?: string; quo
  * restored body and sender are allowlisted here (quoteSafe), after the tokens are restored: a name or ID from the
  * chat cannot bring a quote mark back.
  */
-export function eventText(e: ChronologyEvent): string {
+export function eventText(e: ChronologyEvent, ctx: ChronologyContext = { lang: "en", self: [] }): string {
   if (!e.quoted) return e.summary;
+  const w = WROTE[ctx.lang];
   const by = quoteSafe(e.by ?? "");
-  const who = e.actor === "victim" ? "I" : by || "They";
-  return `${who} wrote: “${quoteSafe(e.summary) || "(empty message)"}”`;
+  // another sender whose name reads as the victim ("I", "Saya", the victim's own name) is "They" / "Mereka"
+  const self = new Set([...SELF_WORDS, ...ctx.self.map((s) => plainName(quoteSafe(s)))].filter(Boolean));
+  const who = e.actor === "victim" ? w.me : by && !self.has(plainName(by)) ? by : w.them;
+  return `${who} ${w.verb}: “${quoteSafe(e.summary) || w.empty}”`;
 }
 /** The chronology as letters and forms carry it: one "20 Nov 2026, 9:41 PM: summary" line per event. */
-export const chronologyText = (events: ChronologyEvent[], tz: string): string =>
-  events.map((e) => `${fmtTime(e.at, { tz } as CaseMeta, "full")}: ${eventText(e)}`).join("\n");
+export const chronologyText = (events: ChronologyEvent[], tz: string, country = "in"): string => {
+  const ctx = chronologyContext(events, country);
+  return events.map((e) => `${fmtTime(e.at, { tz } as CaseMeta, "full")}: ${eventText(e, ctx)}`).join("\n");
+};
 
 // ---- payments, payees, accounts ----
 function buildPays(by: Map<string, ReviewField[]>): Pay[] {

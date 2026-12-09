@@ -435,7 +435,7 @@ export function buildReviewFields(
   const toRead = (removed: boolean): CheckResult => ({ status: "needs-check", reason: READ_REASON, ...(removed ? { notes: [REMOVED_NOTE] } : {}) });
   add("scam.narrative", story.text, textSrc, toRead(story.removed));
   const tl = displayTimeline(x, map);
-  if (tl.events.length) add("scam.timeline", chronologyText(tl.events, opts.tz), textSrc, toRead(tl.removed));
+  if (tl.events.length) add("scam.timeline", chronologyText(tl.events, opts.tz, opts.country), textSrc, toRead(tl.removed));
 
   if (x.droppedFields?.length) {
     const names = x.droppedFields.map((k) => RECEIPT_LABELS[k]).join(", ");
