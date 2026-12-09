@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, CaretDown, CaretUp, ChatsCircle, FileArrowUp, Flask, Lock, Receipt, SealCheck, ShieldCheck, Trash, X } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
@@ -8,6 +8,7 @@ import { ExtractionResult } from "@/lib/ai/schema";
 import { sha256Hex } from "@/lib/evidence/hash";
 import { extractionCurrent, orderedReceipts, type CaseData, type ChatSlot, type ExtractionSlot, type ReceiptSlot } from "@/lib/case/data";
 import { humanSize } from "@/lib/case/format";
+import { ocrLoad, onOcrLoad, preloadOcr, type OcrLoad } from "@/lib/ocr/ocr";
 import { asFile, checkImage, classify, foundKeys, mimeOf, readChat, readReceipt } from "@/lib/case/evidence";
 import { applyReview, emptyReviewState } from "@/lib/review/model";
 import { saveFields } from "@/lib/review/store";
@@ -27,6 +28,10 @@ import { cn } from "@/ui/cn";
 const e = t.evidence;
 
 const CONSENT_SEEN = "gh-consent-seen";
+
+const NOT_LOADING: OcrLoad = { loaded: 0, total: 0, ready: false };
+/** The receipt reader's first download (see preloadOcr), for the row that waits on it. */
+const useOcrLoad = () => useSyncExternalStore(onOcrLoad, ocrLoad, () => NOT_LOADING);
 
 export function EvidenceScreen({ id }: { id: string }) {
   return <CaseFrame id={id}>{(c, update) => <Evidence c={c} update={update} />}</CaseFrame>;
@@ -63,6 +68,12 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
   useEffect(() => {
     caseRef.current = c;
   }, [c]);
+  // the receipt reader downloads while the user picks files (not on a data saver, and not once a receipt is read)
+  const needsReader = initial.receipts.length === 0;
+  useEffect(() => {
+    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    if (needsReader && !saveData) preloadOcr(c.country === "id" ? ["eng", "ind"] : ["eng"]);
+  }, [needsReader, c.country]);
 
   const mutate = (f: (d: CaseData) => CaseData) => {
     ref.current = f(ref.current);
@@ -789,9 +800,22 @@ function FileRow({
 }) {
   const Icon = f.kind === "chat_export" ? ChatsCircle : Receipt;
   const [print, setPrint] = useState(false);
+  const reader = useOcrLoad();
   const printId = useId();
   let status: ReactNode = null;
-  if (reading) {
+  const downloading = reading && f.kind !== "chat_export" && !reader.ready && reader.total > 0;
+  if (downloading) {
+    // the first receipt waits on the reader's one-time download: say how far it is
+    const pct = Math.min(99, Math.floor((reader.loaded / reader.total) * 100));
+    status = (
+      <span className="flex items-center gap-2 text-ink-secondary">
+        <span role="progressbar" aria-label={e.files.readerLabel} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="relative h-[3px] w-16 overflow-hidden rounded-full bg-line">
+          <span className="absolute inset-y-0 left-0 rounded-full bg-accent-ink/70 transition-[width] duration-300" style={{ width: `${pct}%` }} />
+        </span>
+        {fmt(e.files.readerLoading, { pct, size: humanSize(reader.total) })}
+      </span>
+    );
+  } else if (reading) {
     status = (
       <span className="flex items-center gap-2 text-ink-secondary">
         <span aria-hidden="true" className="gh-progress relative h-[3px] w-16 overflow-hidden rounded-full text-accent-ink/70" />

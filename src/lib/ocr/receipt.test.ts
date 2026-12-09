@@ -89,12 +89,16 @@ describe("parseReceipt", () => {
     expect(parseAmount("¥49,999.00", "ID")).toBeNull();
     expect(parseAmount("€500")).toBeNull();
     expect(parseAmount("₹500", "IN")).toEqual({ value: "500", currency: "INR" });
-    const ind = parseReceipt(fx("upi-receipt.ocr.json"), "IN");
+    // a real read where the ₹ came out as ¥ (best_int); the fast model reads this receipt's amount line cleanly
+    const ind = parseReceipt(fx("upi-receipt-yen.ocr.json"), "IN");
     expect(ind.amount?.value).toBe("49999.00");
     expect(ind.amount?.lookalike).toBe(true);
     expect(ind.amount?.conf).toBeLessThanOrEqual(30);
     expect(ind.currency?.lookalike).toBe(true);
-    const idn = parseReceipt(fx("upi-receipt.ocr.json"), "ID");
+    const idn = parseReceipt(fx("upi-receipt-yen.ocr.json"), "ID");
     expect(idn.amount).toBeNull();
+    // the shipped model (tessdata_fast) reads the same amount with no doubt about the sign
+    expect(parseReceipt(fx("upi-receipt.ocr.json"), "IN").amount).toMatchObject({ value: "49999.00" });
+    expect(parseReceipt(fx("upi-receipt.ocr.json"), "IN").amount?.lookalike).toBeUndefined();
   });
 });

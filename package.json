@@ -43,8 +43,6 @@
     "@playwright/test": "1.65.1",
     "@tailwindcss/postcss": "4.3.5",
     "@tailwindcss/turbopack": "4.3.5",
-    "@tesseract.js-data/eng": "^1.0.0",
-    "@tesseract.js-data/ind": "^1.0.0",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.13",

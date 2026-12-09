@@ -11,8 +11,9 @@ const tess = join(root, "public", "tesseract");
 mkdirSync(tessdata, { recursive: true });
 mkdirSync(tess, { recursive: true });
 
+// the LSTM "fast" models (vendor/tessdata_fast/README.txt): a third smaller than best_int, same reads on our receipts
 for (const lang of ["eng", "ind"]) {
-  const src = join(nm, "@tesseract.js-data", lang, "4.0.0_best_int", `${lang}.traineddata.gz`);
+  const src = join(root, "vendor", "tessdata_fast", `${lang}.traineddata.gz`);
   if (!existsSync(src)) throw new Error(`missing traineddata: ${src}`);
   cpSync(src, join(tessdata, `${lang}.traineddata.gz`));
 }

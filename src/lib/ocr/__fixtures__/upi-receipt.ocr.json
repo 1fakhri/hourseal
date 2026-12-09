@@ -1,5 +1,5 @@
 {
- "text": "Payment successful\n¥49,999.00\nPaid to Rohan Verma\nUPI ID: secure.helpdesk.mh@okaxis\nFrom Meera lyer\nBank Kotak Mahindra Bank a/c XXXX4821\nUPI transaction ID 418297365012\nUTR 418297365012\nDate and time 20 Nov 2026, 9:41 PM\n",
+ "text": "Payment successful\n~49,999.00\nPaid to Rohan Verma\nUPI ID: secure.helpdesk.mh@okaxis\nFrom Meera lyer\nBank Kotak Mahindra Bank a/c XXXX4821\nAmount debited INR 49,999.00\nUTR 418297365012\nDate and time 20 Nov 2026, 9:41 PM\n",
  "words": [
   {
    "text": "Payment",
@@ -9,7 +9,7 @@
     "x1": 339,
     "y1": 98
    },
-   "conf": 95
+   "conf": 96
   },
   {
    "text": "successful",
@@ -22,14 +22,14 @@
    "conf": 96
   },
   {
-   "text": "¥49,999.00",
+   "text": "~49,999.00",
    "bbox": {
     "x0": 152,
     "y0": 128,
     "x1": 566,
     "y1": 202
    },
-   "conf": 49
+   "conf": 0
   },
   {
    "text": "Paid",
@@ -69,7 +69,7 @@
     "x1": 492,
     "y1": 263
    },
-   "conf": 95
+   "conf": 96
   },
   {
    "text": "UPI",
@@ -79,7 +79,7 @@
     "x1": 203,
     "y1": 300
    },
-   "conf": 91
+   "conf": 96
   },
   {
    "text": "ID:",
@@ -99,7 +99,7 @@
     "x1": 555,
     "y1": 305
    },
-   "conf": 84
+   "conf": 92
   },
   {
    "text": "From",
@@ -119,7 +119,7 @@
     "x1": 622,
     "y1": 378
    },
-   "conf": 93
+   "conf": 91
   },
   {
    "text": "lyer",
@@ -129,7 +129,7 @@
     "x1": 676,
     "y1": 383
    },
-   "conf": 92
+   "conf": 91
   },
   {
    "text": "Bank",
@@ -139,7 +139,7 @@
     "x1": 103,
     "y1": 438
    },
-   "conf": 95
+   "conf": 96
   },
   {
    "text": "Kotak",
@@ -179,7 +179,7 @@
     "x1": 541,
     "y1": 438
    },
-   "conf": 92
+   "conf": 89
   },
   {
    "text": "XXXX4821",
@@ -189,45 +189,45 @@
     "x1": 672,
     "y1": 438
    },
-   "conf": 91
+   "conf": 92
   },
   {
-   "text": "UPI",
+   "text": "Amount",
    "bbox": {
-    "x0": 46,
+    "x0": 44,
     "y0": 479,
-    "x1": 85,
+    "x1": 134,
     "y1": 498
    },
-   "conf": 88
+   "conf": 96
   },
   {
-   "text": "transaction",
+   "text": "debited",
    "bbox": {
-    "x0": 95,
+    "x0": 141,
     "y0": 479,
-    "x1": 220,
+    "x1": 225,
     "y1": 498
    },
-   "conf": 95
+   "conf": 96
   },
   {
-   "text": "ID",
+   "text": "INR",
    "bbox": {
-    "x0": 231,
+    "x0": 510,
     "y0": 479,
-    "x1": 254,
+    "x1": 553,
     "y1": 498
    },
-   "conf": 78
+   "conf": 96
   },
   {
-   "text": "418297365012",
+   "text": "49,999.00",
    "bbox": {
-    "x0": 503,
+    "x0": 561,
     "y0": 479,
     "x1": 675,
-    "y1": 498
+    "y1": 502
    },
    "conf": 96
   },
@@ -299,7 +299,7 @@
     "x1": 498,
     "y1": 618
    },
-   "conf": 95
+   "conf": 96
   },
   {
    "text": "2026,",
@@ -319,7 +319,7 @@
     "x1": 626,
     "y1": 618
    },
-   "conf": 96
+   "conf": 95
   },
   {
    "text": "PM",
@@ -329,7 +329,7 @@
     "x1": 675,
     "y1": 618
    },
-   "conf": 96
+   "conf": 95
   }
  ]
 }

@@ -30,9 +30,10 @@ const ocr = (n: string) => JSON.parse(readFileSync(resolve(process.cwd(), "src/l
 const CASE = "6f1c2b9e-4f0a-4c1e-9d2b-7a1e5c3d2f10";
 
 /** The device pipeline end to end, with the rules provider standing in for the model. */
-function india(victim?: string): ReviewInputs {
+// upi-receipt-yen: an older model's read of the same receipt, where the ₹ came out as ¥ (the lookalike case)
+function india(victim?: string, receiptFx = "upi-receipt.ocr.json"): ReviewInputs {
   const parsed = parseWhatsAppExport(chatFx("android-in.txt"), { tz: "Asia/Kolkata" });
-  const receipt = parseReceipt(ocr("upi-receipt.ocr.json"), "IN");
+  const receipt = parseReceipt(ocr(receiptFx), "IN");
   const map: TokenMap = new Map();
   const req = buildAiRequest({ caseId: CASE, country: "in", messages: parsed.messages, senders: parsed.senders, receipts: [receipt], victim, map });
   const x = rulesExtract(req.body);
@@ -152,7 +153,7 @@ describe("anchorReceipts", () => {
 
 describe("India review (rules provider)", () => {
   it("shows the receipt ₹49,999 vs chat ₹50,000 mismatch on one payment, with the OCR doubt as a note", () => {
-    const { fields } = applyReview(india("Meera Iyer"), emptyReviewState());
+    const { fields } = applyReview(india("Meera Iyer", "upi-receipt-yen.ocr.json"), emptyReviewState());
     const amounts = fields.filter((f) => f.key === "payment.amount");
     expect(amounts).toHaveLength(1);
     expect(amounts[0].status).toBe("mismatch");
