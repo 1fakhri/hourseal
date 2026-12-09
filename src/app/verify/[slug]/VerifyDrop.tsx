@@ -23,6 +23,7 @@ import { sha256Hex } from "@/lib/evidence/hash";
 import { manifestSha256 } from "@/lib/pack/manifest";
 import type { PublicPack } from "@/lib/verify/pack";
 import { formatSize, formatUtc, judgeFile, type Verdict as FileVerdict } from "@/lib/verify/match";
+import { packTitle, sealedLocal } from "@/lib/verify/title";
 import { proves, verdict, type Verdict, type VerdictKind } from "@/lib/verify/verdict";
 
 const k = t.verify;
@@ -175,6 +176,10 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
     <>
       <div className="flex flex-col gap-3">
         <h1>{k.title}</h1>
+        {/* the neutral case title (no personal data): the country, the kind of payment and when it was sealed */}
+        <p data-testid="pack-title" className="font-medium tabular-nums text-ink">
+          {packTitle(pack, stamp.state !== "failed")}
+        </p>
         <p className="text-ink-secondary">{k.lead}</p>
       </div>
 
@@ -304,6 +309,12 @@ function VerdictBanner({ v, onMore, disabled, ref }: { v: Verdict; onMore: () =>
         <Icon size={32} weight="duotone" aria-hidden="true" className={cn("mt-0.5 shrink-0", ink)} />
         <div className="flex min-w-0 flex-col gap-1">
           <h2 className={cn("text-[20px] leading-7 md:text-[22px] md:leading-8", ink)}>{v.headline}</h2>
+          {v.others?.map((o) => (
+            <p key={o.text} className={cn("flex items-center gap-2 font-medium", o.tone === "ok" ? "text-ok" : "text-ink")}>
+              {o.tone === "ok" ? <CheckCircle size={20} aria-hidden="true" className="shrink-0" /> : <Question size={20} aria-hidden="true" className="shrink-0 text-check" />}
+              {o.text}
+            </p>
+          ))}
           {v.detail && <p className="text-small text-ink">{v.detail}</p>}
         </div>
       </div>
@@ -341,9 +352,22 @@ function TimestampPanel({ pack, stamp }: { pack: PublicPack; stamp: Stamp }) {
         <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
           <div>
             <dt className="text-caption text-ink-secondary">{k.sealedAt}</dt>
-            <dd data-testid="tsa-time" className="mono font-medium">
-              {stamp.state === "ok" ? formatUtc(stamp.tsaTime) : <span className="text-ink-secondary">{k.checking}</span>}
+            {/* the sealer's local time first (m12), UTC as the fine print */}
+            <dd data-testid="tsa-time" className="font-medium tabular-nums">
+              {stamp.state === "ok" ? (
+                <>
+                  {sealedLocal({ manifest: pack.manifest, tsaTime: stamp.tsaTime }).time}
+                  <span className="ml-1.5 text-small font-normal text-ink-secondary">{sealedLocal(pack).zone}</span>
+                </>
+              ) : (
+                <span className="text-ink-secondary">{k.checking}</span>
+              )}
             </dd>
+            {stamp.state === "ok" && (
+              <dd data-testid="tsa-time-utc" className="text-caption tabular-nums text-ink-secondary">
+                {fmt(k.utcLine, { time: formatUtc(stamp.tsaTime) })}
+              </dd>
+            )}
           </div>
           <div>
             <dt className="text-caption text-ink-secondary">{k.authority}</dt>

@@ -17,16 +17,21 @@ describe("verdict", () => {
     expect(v.detail).toBe("Every sealed file matches.");
     expect(verdict({ ...base, unchanged: 1, matched: 1 })).toMatchObject({ headline: "1 file unchanged since sealing", detail: "1 sealed file not checked yet." });
   });
-  it("any different: a red verdict that names it, with both counts", () => {
+  it("any different: a red headline that says only that; the unchanged files on their own green line (M3)", () => {
     const v = verdict({ ...base, unchanged: 2, different: 1, matched: 2, names: ["edited.txt"] });
-    expect(v).toMatchObject({ kind: "different", headline: "2 files unchanged since sealing · 1 file is different" });
+    expect(v).toMatchObject({ kind: "different", headline: "1 file is different" });
+    expect(v.headline).not.toContain("·");
+    expect(v.others).toEqual([{ tone: "ok", text: "2 other files unchanged since sealing" }]);
+    expect(verdict({ ...base, unchanged: 1, different: 1, matched: 1 }).others).toEqual([{ tone: "ok", text: "1 other file unchanged since sealing" }]);
+    expect(verdict({ ...base, different: 1 }).others).toBeUndefined();
     expect(v.detail).toContain("edited.txt is not the file that was sealed");
     expect(verdict({ ...base, different: 2, names: ["a.png", "b.png"] }).headline).toBe("2 files are different");
     expect(verdict({ ...base, different: 2, names: ["a.png", "b.png"] }).detail).toContain("a.png and b.png are not the files that were sealed");
   });
   it("a file that could not be read is counted, never as different", () => {
     const v = verdict({ ...base, unchanged: 1, unreadable: 1, matched: 1 });
-    expect(v).toMatchObject({ kind: "unreadable", headline: "1 file unchanged since sealing · 1 file couldn't be read" });
+    expect(v).toMatchObject({ kind: "unreadable", headline: "1 file couldn't be read" });
+    expect(v.others).toEqual([{ tone: "ok", text: "1 other file unchanged since sealing" }]);
   });
   it("the seal failed: no green or red verdict, whatever the files say", () => {
     const v = verdict({ ...base, unchanged: 2, matched: 2, seal: "failed" });
