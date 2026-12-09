@@ -314,6 +314,19 @@ const TOKEN_G = new RegExp(TOKEN_SRC, "g");
 const tokenSpans = (text: string): Range[] => [...text.matchAll(TOKEN_G)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
 
 /** The text as displayed (tokens restored from the case's map), filtered; restored values are protected. */
+// a quoted chat body keeps only letters and marks (any script), digits, spaces, whole tokens and a small set of ASCII
+// punctuation plus the currency signs; everything else (every quotation mark, symbol, emoji) becomes a space
+const QUOTE_UNSAFE = new RegExp(String.raw`(${TOKEN_SRC})|[^\p{L}\p{M}\p{N} .,!?;:()\-'/%&+₹$]`, "gu");
+
+/**
+ * A chat message body as the rules chronology quotes it (security review gate 2, L-N1): an allowlist, not a list of
+ * quote marks, so no character can close the renderer's quote and fake a second attributed one. The renderer
+ * (`chronologyText`) writes who wrote it and the delimiters.
+ */
+export function quoteSafe(text: string): string {
+  return text.replace(QUOTE_UNSAFE, (_, tok?: string) => tok ?? " ").replace(/\s+/g, " ").trim();
+}
+
 export function sanitizeDisplayed(tokenized: string, map: TokenMap, mode: SanitizeMode = "ai"): Sanitized {
   const { text, spans } = detokenizeSpans(tokenized, map);
   const r = sanitizeFreeText(text, { mode, protect: spans });

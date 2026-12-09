@@ -101,9 +101,21 @@ function fmtTime(value: string, meta: CaseMeta, style: "full" | "clock"): string
   const today = opened !== null && day(opened) === day(ms);
   return `${formatClock(iso, meta.tz)} ${today ? "today" : `on ${formatWhen(iso, meta.tz).split(",")[0]}`}`;
 }
+export type ChronologyEvent = { at: string; summary: string; actor?: string; quoted?: true; by?: string };
+/**
+ * One chronology event as written: a quoted chat line (the rules chronology) gets its attribution here, from the
+ * structured fields, never from the text: "I wrote: “…”" for the victim, "<sender> wrote: “…”" else "They wrote: “…”"
+ * (security review gate 2, L-N1). Our own quote marks are taken out of the restored body and sender first.
+ */
+export function eventText(e: ChronologyEvent): string {
+  if (!e.quoted) return e.summary;
+  const plain = (s: string) => s.replace(/[“”]/g, "'");
+  const who = e.actor === "victim" ? "I" : e.by?.trim() ? plain(e.by.trim()) : "They";
+  return `${who} wrote: “${plain(e.summary)}”`;
+}
 /** The chronology as letters and forms carry it: one "20 Nov 2026, 9:41 PM: summary" line per event. */
-export const chronologyText = (events: Array<{ at: string; summary: string }>, tz: string): string =>
-  events.map((e) => `${fmtTime(e.at, { tz } as CaseMeta, "full")}: ${e.summary}`).join("\n");
+export const chronologyText = (events: ChronologyEvent[], tz: string): string =>
+  events.map((e) => `${fmtTime(e.at, { tz } as CaseMeta, "full")}: ${eventText(e)}`).join("\n");
 
 // ---- payments, payees, accounts ----
 function buildPays(by: Map<string, ReviewField[]>): Pay[] {

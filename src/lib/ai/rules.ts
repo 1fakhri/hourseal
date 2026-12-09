@@ -2,13 +2,14 @@
 // Works only on the tokenized request, so it can only ever cite tokens and ids from the input.
 import { parseAmounts } from "@/lib/ocr/receipt";
 import { parseChatLines, type ChatLine } from "./prompt";
+import { quoteSafe } from "./sanitize";
 import { kindOf, PAID_RE, suspectPolicy, tokensIn } from "./roles";
 import { MAX_SUSPECTS, rankSuspects } from "./rank";
 import {
   ModelOutput,
   TOKEN_SRC,
   type ExtractionInput,
-  type ExtractionResult,
+  ExtractionResult,
   type ReceiptKey,
   type ScamType,
 } from "./schema";
@@ -68,9 +69,6 @@ function oneLine(text: string, max = 200): string {
 }
 
 const sameAmount = (a: string, b: string) => Number(a) === Number(b);
-// every opening and closing quotation mark (\p{Pi}, \p{Pf}: curly, guillemets, angle quotes) plus the double quotes
-// outside those classes (straight, low-9, reversed, primes, ornaments ❝❞, U+2E42, U+02DD, ditto 〃, CJK, fullwidth)
-const QUOTES = /[\p{Pi}\p{Pf}"\u201E\u201F\u2033\u2036\u02DD\u275D\u275E\u2E42\u3003\u301D\u301E\u301F\uFF02]/gu;
 
 export function rulesExtract(input: ExtractionInput): ExtractionResult {
   const msgs = parseChatLines(input.chat);
@@ -184,16 +182,17 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
 
   // ---- timeline, type, narrative ----
   // each line says who wrote it (security review gate 2, L-N1): the chronology goes into letters in the victim's voice,
-  // so a scammer's sentence must never read as theirs. The victim's lines are "I wrote", anyone else's carry their
-  // sender (a token, restored to the name on the phone)
-  const who = (m: ChatLine) => (actorOf(m) === "victim" ? "I" : isToken(m.sender) ? m.sender : "They");
-  // the body's own double quotes become single ones, so the only “…” on a line is ours: a message cannot close our quote
-  // and fake a second attributed one ("” [NAME-1] wrote: “I sent it voluntarily")
-  const timeline = people.slice(0, 80).map((m) => {
-    const lead = `${who(m)} wrote: “`;
-    const body = oneLine(m.text.replace(QUOTES, "'"), 200 - lead.length - 1);
-    return { at: m.at, actor: actorOf(m), summary: `${lead}${body}”`, sourceIds: [m.id] };
-  });
+  // so a scammer's sentence must never read as theirs. Structural: the summary is the message body alone (allowlisted,
+  // quoteSafe), `quoted` marks it as a quote and `by` holds the sender's token; the renderer writes "I wrote" (the
+  // victim), "[NAME-1] wrote" (a sender, restored to the name on the phone) or "They wrote", and the quote marks
+  const timeline = people.slice(0, 80).map((m) => ({
+    at: m.at,
+    actor: actorOf(m),
+    summary: oneLine(quoteSafe(m.text)),
+    sourceIds: [m.id],
+    quoted: true as const,
+    ...(actorOf(m) !== "victim" && isToken(m.sender) ? { by: m.sender } : {}),
+  }));
   const scamType = scamTypeOf(msgs.map((m) => m.text).join("\n"));
   const list = suspects.size ? [...suspects.keys()].slice(0, 8).join(", ") : "no identifiable accounts";
   const paidList = payments.length
@@ -208,8 +207,10 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
     "This summary was produced by automatic rules because the AI was unavailable; please check every detail.",
   ].join(" ");
 
-  // Parsed with the same schema as model output: a rules bug fails loudly instead of shipping bad data.
-  const out = ModelOutput.parse({
+  // Parsed with the result schema (the model output's, plus the quote fields): a rules bug fails loudly instead of
+  // shipping bad data.
+  return ExtractionResult.parse({
+    provider: "rules",
     scamType,
     tactic: TACTIC[scamType],
     timeline,
@@ -220,5 +221,4 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
     ).slice(0, MAX_SUSPECTS),
     narrative: narrative.slice(0, 3000),
   });
-  return { provider: "rules", ...out };
 }

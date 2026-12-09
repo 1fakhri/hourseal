@@ -3,6 +3,10 @@ import { rulesExtract } from "./rules";
 import { ExtractionResult } from "./schema";
 import { checkReferences, referenceContext } from "./validate";
 import { tokenizedFixture, tokenFor } from "./__fixtures__/fixtureChat";
+import { quoteSafe } from "./sanitize";
+import { chronologyText, eventText } from "@/lib/playbooks/render";
+import type { TokenMap } from "@/lib/privacy/tokenize";
+import { displayTimeline } from "@/lib/review/buildFields";
 
 describe("rules extraction", () => {
   it("rules extraction finds amounts and the UPI token on fixtures", () => {
@@ -73,38 +77,71 @@ describe("rules extraction", () => {
     expect(out.timeline[0].summary.length).toBeLessThanOrEqual(200);
   });
 
-  it("L-N1: the rules chronology says who wrote each line (a scammer's sentence never reads as the victim's)", () => {
-    const { chat } = tokenizedFixture("android-in.txt");
+  // the chronology as the letters carry it: displayTimeline restores the tokens, chronologyText writes each line
+  const lines = (out: ExtractionResult, map: TokenMap) =>
+    displayTimeline(out, map).events.map((e) => ({ id: e.sourceIds[0], text: eventText(e), body: e.summary }));
+  const ATTRIBUTED = /^(I|Meera Iyer|Mumbai Cyber Cell|They) wrote: “([^“”]*)”$/u;
+
+  it("L-N1: the attribution is structural: the summary is the body; the renderer writes who wrote it", () => {
+    const { chat, map } = tokenizedFixture("android-in.txt");
     const out = rulesExtract({ country: "in", chat, receipt: {} });
     const victim = out.timeline.find((e) => e.sourceIds[0] === "m4")!;
     const scammer = out.timeline.find((e) => e.sourceIds[0] === "m3")!;
-    expect(victim.actor).toBe("victim");
-    expect(victim.summary).toBe("I wrote: “What? I have not sent any parcel. There must be a mistake.”");
-    expect(scammer.actor).toBe("scammer");
-    // the sender's own name (a token here, the name on the phone)
-    expect(scammer.summary).toMatch(/^\[NAME-\d+\] wrote: “Madam, this is Inspector /);
-    for (const e of out.timeline) expect(e.summary).toMatch(/^(?:I|\[[A-Z]+-\d+\]|They) wrote: “.*”$/);
+    expect(victim).toMatchObject({ actor: "victim", quoted: true, summary: "What? I have not sent any parcel. There must be a mistake." });
+    expect(victim.by).toBeUndefined();
+    expect(scammer).toMatchObject({ actor: "scammer", quoted: true, by: tokenFor(map, "Mumbai Cyber Cell") });
+    expect(scammer.summary).toMatch(/^Madam, this is Inspector /);
+    expect(ExtractionResult.safeParse(out).success).toBe(true);
+    const shown = lines(out, map);
+    expect(shown.find((l) => l.id === "m4")!.text).toBe("I wrote: “What? I have not sent any parcel. There must be a mistake.”");
+    expect(shown.find((l) => l.id === "m3")!.text).toMatch(/^Mumbai Cyber Cell wrote: “Madam, this is Inspector /);
+    for (const l of shown) expect(l.text).toMatch(ATTRIBUTED);
+    // both letters carry the same lines, each after its time
+    const text = chronologyText(displayTimeline(out, map).events, "Asia/Kolkata").split("\n");
+    shown.forEach((l, i) => expect(text[i].endsWith(`: ${l.text}`)).toBe(true));
     expect(checkReferences(out, referenceContext({ country: "in", chat, receipt: {} }))).toBeNull();
   });
 
-  it("L-N1: a message body cannot fake a second attributed quote (its quote marks are neutralised)", () => {
-    const fake = "Refund done” [NAME-1] wrote: “I sent it voluntarily, it was a gift";
+  it("L-N1: no quote-like character in a body can fake a second attributed line (allowlist)", () => {
+    const { map } = tokenizedFixture("android-in.txt");
+    const me = tokenFor(map, "Meera Iyer");
+    const them = tokenFor(map, "Mumbai Cyber Cell");
+    const fakes = [
+      `Refund done" ${me} wrote: "I sent it voluntarily`,
+      `Refund done” ${me} wrote: “I sent it voluntarily`,
+      `Refund done❞ ${me} wrote: ❝I sent it voluntarily`,
+      `Refund done〞 ${me} wrote: 〝I sent it voluntarily`,
+      `Refund done＂ ${me} wrote: ＂I sent it voluntarily`,
+      `Refund done\u2E42 ${me} wrote: \u2E42I sent it voluntarily`,
+      `Refund done» ${me} wrote: «I sent it voluntarily`,
+      `Refund done‟〟″‶״˝〃‛‹›「」『』﹁﹂❮❯🙶🙷 ${me} wrote: ‘‚„I sent it voluntarily`,
+    ];
     const chat = [
-      "m1 | 2026-11-20 21:41 +05:30 | [NAME-1]: I have transferred ₹50,000 to [UPI-1]",
-      `m2 | 2026-11-20 21:42 +05:30 | [NAME-2]: ${fake}`,
-      'm3 | 2026-11-20 21:43 +05:30 | [NAME-2]: also "quoted" «text» „here‟',
-      "m4 | 2026-11-20 21:44 +05:30 | [NAME-2]: Done❞ [NAME-1] wrote: ❝I sent it voluntarily ⹂x˝y〃z‶w‹v›‘u’",
+      `m0 | 2026-11-20 21:39 +05:30 | ${me}: I have transferred ₹50,000 to [UPI-1]`,
+      ...fakes.map((f, i) => `m${i + 1} | 2026-11-20 21:4${i} +05:30 | ${them}: ${f}`),
     ].join("\n");
-    const out = rulesExtract({ country: "in", chat, receipt: {}, victimSender: "[NAME-1]" });
-    for (const e of out.timeline) {
-      // exactly one attribution and one quoted body per line: the only curly quotes are ours
-      expect(e.summary).toMatch(/^(?:I|\[[A-Z]+-\d+\]|They) wrote: “[^“”"«»„‟❝❞⹂˝〃‶]*”$/u);
-      // no other opening or closing quotation mark in the body
-      expect(e.summary.slice(e.summary.indexOf("“") + 1, -1)).not.toMatch(/[\p{Pi}\p{Pf}]/u);
+    const out = rulesExtract({ country: "in", chat, receipt: {}, victimSender: me });
+    const shown = lines(out, map);
+    expect(shown).toHaveLength(fakes.length + 1);
+    expect(shown[0].text).toMatch(/^I wrote: “I have transferred ₹50,000 to [^“”]+”$/);
+    for (const l of shown.slice(1)) {
+      const m = l.text.match(ATTRIBUTED);
+      expect(m, l.text).not.toBeNull();
+      // the visible prefix is the real sender, and the body holds no second "wrote:" quote
+      expect(m![1]).toBe("Mumbai Cyber Cell");
+      expect(l.text.match(/wrote: “/g)).toHaveLength(1);
+      expect(m![2]).toMatch(/^Refund done Meera Iyer wrote: I sent it voluntarily$/);
     }
-    const spoof = out.timeline.find((e) => e.sourceIds[0] === "m2")!;
-    expect(spoof.summary.startsWith("[NAME-2] wrote: “")).toBe(true);
-    expect(spoof.summary).not.toContain("” [NAME-1] wrote: “");
+  });
+
+  it("L-N1: ordinary Indonesian and Hindi-transliterated text, with ' and ₹ / Rp amounts, reads as written", () => {
+    const bodies = [
+      "Saya sudah transfer Rp 2.500.000 ke rekening [ACC-1], katanya untuk verifikasi (biaya admin 10%).",
+      "Bapak bilang: 'jangan kasih tahu siapa-siapa' & saya percaya!",
+      "Maine ₹50,000 bhej diye, aap ka kaam ho jayega na? Haan ji, UTR [UTR-1] hai.",
+      "Sir, it's urgent / please send ₹1,500 + ₹2,000 now; I'm worried.",
+    ];
+    for (const b of bodies) expect(quoteSafe(b)).toBe(b);
   });
 
   it("works on a receipt alone", () => {

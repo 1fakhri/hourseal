@@ -130,6 +130,16 @@ export type ModelOutput = z.infer<typeof ModelOutput>;
 
 export const PROVIDERS = ["gemini", "groq", "rules"] as const;
 export const ExtractionResult = ModelOutput.extend({
+  // a rules chronology quotes the chat: `quoted` and the sender's token `by` are set by rulesExtract only (a model's
+  // output is parsed as ModelOutput, which drops them); the renderer writes the attribution from them (L-N1)
+  timeline: z
+    .array(
+      ModelOutput.shape.timeline.element.extend({
+        quoted: z.literal(true).optional(),
+        by: z.string().regex(new RegExp(`^${TOKEN_SRC}$`)).optional(),
+      }),
+    )
+    .max(80),
   provider: z.enum(PROVIDERS),
   // receipt identifier fields that were not tokens and so were not sent to the AI (route sets it)
   droppedFields: z.array(z.enum(RECEIPT_KEYS)).optional(),
