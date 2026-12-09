@@ -103,7 +103,7 @@ test("privacy: no request to any host but our origin + Supabase carries a raw id
   await checkAiSees(page, ["418297365012", "Rathore", "4821 XXXX 9034", "XXXX 9034"]);
   await extract(page, id);
 
-  const RAW = ["418297365012", "rbi.safecustody@oksbi", "50100482916375", "9876543210", "secure.helpdesk.mh@okaxis", "Meera", "Rohan Verma", "Rathore", "XXXX 9034"];
+  const RAW = ["418297365012", "rbi.safecustody@oksbi", "50100482916375", "7304918265", "mcc.verifydesk", "secure.helpdesk.mh@okaxis", "Meera", "Rohan Verma", "Rathore", "XXXX 9034"];
   const extracts = requests.filter((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/extract");
   expect(extracts.length).toBeGreaterThan(0);
   for (const r of requests) {

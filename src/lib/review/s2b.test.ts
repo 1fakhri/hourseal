@@ -29,6 +29,8 @@ const ocrOf = (n: string) => JSON.parse(readFileSync(resolve(process.cwd(), `src
 const CASE = "6f1c2b9e-4f0a-4c1e-9d2b-7a1e5c3d2f10";
 const isMsg = (i: string) => /^m\d+$/.test(i);
 const base = fx("android-in.txt");
+// the demo chat's second UPI ID, read from the fixture (UI gate 2, m19: never a magic string)
+const DEMO_UPI = /Rs 2,40,000 to (\S+@\w+)\./.exec(base)![1];
 const baseId = fx("android-id.txt");
 
 type Opt = { country?: "in" | "id"; victim?: string | null; receipts?: string[] };
@@ -79,8 +81,8 @@ function finish(inputs: ReviewInputs, s: ReviewState, answer: (choices: string[]
 }
 
 // ---- A: an amount borrowed from another message ----
-const feeFirst = base.replace("Transfer another Rs 2,40,000 to 9876543210@ybl.", "Pay Rs 500 fee and Rs 2,40,000 to 9876543210@ybl.").trimEnd() + "\n20/11/2026, 22:30 - Meera Iyer: I have transferred to 9876543210@ybl.\n";
-const inserted = base.trimEnd() + "\n20/11/2026, 22:12 - Mumbai Cyber Cell: After this you only pay Rs 500 closing fee.\n20/11/2026, 22:30 - Meera Iyer: I have transferred to 9876543210@ybl now.\n";
+const feeFirst = base.replace(`Transfer another Rs 2,40,000 to ${DEMO_UPI}.`, `Pay Rs 500 fee and Rs 2,40,000 to ${DEMO_UPI}.`).trimEnd() + `\n20/11/2026, 22:30 - Meera Iyer: I have transferred to ${DEMO_UPI}.\n`;
+const inserted = base.trimEnd() + `\n20/11/2026, 22:12 - Mumbai Cyber Cell: After this you only pay Rs 500 closing fee.\n20/11/2026, 22:30 - Meera Iyer: I have transferred to ${DEMO_UPI} now.\n`;
 const materai = baseId.replace("20/11/2026 21.34 - CS Bank Nusantara: <Media tidak disertakan>", "20/11/2026 21.34 - CS Bank Nusantara: Setelah itu Ibu cukup bayar Rp 50.000 untuk materai.");
 
 describe("S2b item 1: an amount borrowed from another message is a visible question", () => {
@@ -316,7 +318,7 @@ const X1_HEAD = `20/11/2026, 21:20 - Meera Iyer created this chat
 20/11/2026, 21:30 - Mumbai Cyber Cell: Transfer ₹50,000 to rbi.safecustody@oksbi for verification.
 20/11/2026, 21:41 - Meera Iyer: I have transferred ₹50,000 just now.
 `;
-const x1In = X1_HEAD + "20/11/2026, 21:44 - Mumbai Cyber Cell: Your ₹49,999 is received. Now transfer Rs 2,40,000 tax to 9876543210@ybl.\n20/11/2026, 21:49 - Meera Iyer: I have transferred to 9876543210@ybl.\n";
+const x1In = X1_HEAD + `20/11/2026, 21:44 - Mumbai Cyber Cell: Your ₹49,999 is received. Now transfer Rs 2,40,000 tax to ${DEMO_UPI}.\n20/11/2026, 21:49 - Meera Iyer: I have transferred to ${DEMO_UPI}.\n`;
 const x1Id = baseId.replace("20/11/2026 21.34 - CS Bank Nusantara: <Media tidak disertakan>", "20/11/2026 21.34 - CS Bank Nusantara: Mohon transfer Rp 1.500.000 dulu Bu, sisanya nanti.");
 
 describe("X1 (re-check): a borrowed row is always asked, and the receipt pairs with the transfer it belongs to", () => {
@@ -420,9 +422,9 @@ describe("X2 (re-check): the amount question offers every amount the scammer nam
   const head = `20/11/2026, 21:20 - Meera Iyer created this chat\n20/11/2026, 21:21 - Mumbai Cyber Cell: Madam, this is Inspector Rathore from Mumbai Cyber Cell. You are under digital arrest.\n`;
   it("small decoys never crowd out the large amount; at most 12", () => {
     // the real request first, then twelve small "fees", the latest one just before the amountless confirmation
-    let raw = head + "20/11/2026, 21:30 - Mumbai Cyber Cell: Pay Rs 2,40,000 tax to 9876543210@ybl.\n";
+    let raw = head + `20/11/2026, 21:30 - Mumbai Cyber Cell: Pay Rs 2,40,000 tax to ${DEMO_UPI}.\n`;
     for (let i = 1; i <= 12; i++) raw += `20/11/2026, 21:${String(30 + i).padStart(2, "0")} - Mumbai Cyber Cell: Pay ₹${i * 100} fee now.\n`;
-    raw += "20/11/2026, 21:49 - Meera Iyer: I have transferred to 9876543210@ybl.\n";
+    raw += `20/11/2026, 21:49 - Meera Iyer: I have transferred to ${DEMO_UPI}.\n`;
     const p = setup(raw, { receipts: [] }).chatPays[0];
     expect(p).toMatchObject({ amount: "1200", amountBorrowed: true });
     expect(p.amountChoices).toHaveLength(12);
@@ -430,11 +432,11 @@ describe("X2 (re-check): the amount question offers every amount the scammer nam
   });
   it("amounts in scammer messages that are not requests count too, latest payment's window only", () => {
     const raw = head +
-      "20/11/2026, 21:30 - Mumbai Cyber Cell: Transfer Rs 9,000 to 9876543210@ybl now.\n" +
+      `20/11/2026, 21:30 - Mumbai Cyber Cell: Transfer Rs 9,000 to ${DEMO_UPI} now.\n` +
       "20/11/2026, 21:35 - Meera Iyer: I have transferred ₹9,000.\n" +
       "20/11/2026, 21:40 - Mumbai Cyber Cell: The penalty is Rs 2,40,000.\n" +
       "20/11/2026, 21:44 - Mumbai Cyber Cell: Now pay ₹1 to confirm the link.\n" +
-      "20/11/2026, 21:49 - Meera Iyer: I have transferred to 9876543210@ybl.\n";
+      `20/11/2026, 21:49 - Meera Iyer: I have transferred to ${DEMO_UPI}.\n`;
     const p = setup(raw, { receipts: [] }).chatPays.find((q) => q.amountBorrowed)!;
     expect(p.amountChoices).toEqual(["240000", "1"]);
   });

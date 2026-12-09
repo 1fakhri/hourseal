@@ -51,10 +51,12 @@ async function shot(page: Page, name: string) {
   writeFileSync(SWEEP, JSON.stringify(sweep, null, 2));
 }
 
-const CHAT = readFileSync(resolve(__dirname, "../src/lib/chat/__fixtures__/android-in.txt"), "utf8")
-  .replace("Transfer another Rs 2,40,000 to 9876543210@ybl.", "Pay Rs 500 fee and Rs 2,40,000 to 9876543210@ybl.")
+const BASE = readFileSync(resolve(__dirname, "../src/lib/chat/__fixtures__/android-in.txt"), "utf8");
+// the demo chat's second UPI ID, read from the fixture (UI gate 2, m19)
+const DEMO_UPI = /Rs 2,40,000 to (\S+@\w+)\./.exec(BASE)![1];
+const CHAT = BASE.replace(`Transfer another Rs 2,40,000 to ${DEMO_UPI}.`, `Pay Rs 500 fee and Rs 2,40,000 to ${DEMO_UPI}.`)
   .trimEnd()
-  .concat("\n20/11/2026, 22:30 - Meera Iyer: I have transferred to 9876543210@ybl.\n");
+  .concat(`\n20/11/2026, 22:30 - Meera Iyer: I have transferred to ${DEMO_UPI}.\n`);
 
 /** The fixed extraction, through the real pipeline: an honest model that reads ₹50,000 and ₹2,40,000 (India), or
  *  (`rulesAsModel`) one that reports exactly the payments the rules read. */

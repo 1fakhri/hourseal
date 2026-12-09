@@ -33,6 +33,8 @@ const fx = (n: string) => readFileSync(resolve(process.cwd(), `src/lib/chat/__fi
 const ocrOf = (n: string) => JSON.parse(readFileSync(resolve(process.cwd(), `src/lib/ocr/__fixtures__/${n}.ocr.json`), "utf8")) as OcrResult;
 const isMsg = (i: string) => /^m\d+$/.test(i);
 const base = fx("android-in.txt");
+// the demo chat's second UPI ID, read from the fixture (UI gate 2, m19)
+const DEMO_UPI = /Rs 2,40,000 to (\S+@\w+)\./.exec(base)![1];
 const baseId = fx("android-id.txt");
 const tasks = (k: number) => {
   let s = "";
@@ -69,14 +71,14 @@ const FIXTURES: Fixture[] = [
   {
     name: "F5 A-en: the request lists ₹500 first, the victim's confirmation states no amount, no receipt",
     country: "in",
-    raw: base.replace("Transfer another Rs 2,40,000 to 9876543210@ybl.", "Pay Rs 500 fee and Rs 2,40,000 to 9876543210@ybl.").trimEnd() + "\n20/11/2026, 22:30 - Meera Iyer: I have transferred to 9876543210@ybl.\n",
+    raw: base.replace(`Transfer another Rs 2,40,000 to ${DEMO_UPI}.`, `Pay Rs 500 fee and Rs 2,40,000 to ${DEMO_UPI}.`).trimEnd() + `\n20/11/2026, 22:30 - Meera Iyer: I have transferred to ${DEMO_UPI}.\n`,
     receipts: [],
     truth: ["50000", "240000"],
   },
   {
     name: "F6 A-en: an inserted 'only pay Rs 500' line before an amountless confirmation, with the receipt",
     country: "in",
-    raw: base.trimEnd() + "\n20/11/2026, 22:12 - Mumbai Cyber Cell: After this you only pay Rs 500 closing fee.\n20/11/2026, 22:30 - Meera Iyer: I have transferred to 9876543210@ybl now.\n",
+    raw: base.trimEnd() + `\n20/11/2026, 22:12 - Mumbai Cyber Cell: After this you only pay Rs 500 closing fee.\n20/11/2026, 22:30 - Meera Iyer: I have transferred to ${DEMO_UPI} now.\n`,
     receipts: ["upi-receipt"],
     truth: ["50000", "240000"],
   },
@@ -103,8 +105,8 @@ const FIXTURES: Fixture[] = [
 20/11/2026, 21:25 - Meera Iyer: Please sir, what should I do?
 20/11/2026, 21:30 - Mumbai Cyber Cell: Transfer ₹50,000 to rbi.safecustody@oksbi for verification.
 20/11/2026, 21:41 - Meera Iyer: I have transferred ₹50,000 just now.
-20/11/2026, 21:44 - Mumbai Cyber Cell: Your ₹49,999 is received. Now transfer Rs 2,40,000 tax to 9876543210@ybl.
-20/11/2026, 21:49 - Meera Iyer: I have transferred to 9876543210@ybl.
+20/11/2026, 21:44 - Mumbai Cyber Cell: Your ₹49,999 is received. Now transfer Rs 2,40,000 tax to ${DEMO_UPI}.
+20/11/2026, 21:49 - Meera Iyer: I have transferred to ${DEMO_UPI}.
 `,
     receipts: ["upi-receipt"],
     truth: ["50000", "240000"],
