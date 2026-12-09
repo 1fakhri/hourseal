@@ -68,8 +68,9 @@ function oneLine(text: string, max = 200): string {
 }
 
 const sameAmount = (a: string, b: string) => Number(a) === Number(b);
-// double quotation marks of any script (straight, curly, low, guillemets, double prime, CJK, fullwidth)
-const QUOTES = /["\u201C\u201D\u201E\u201F\u00AB\u00BB\u2033\u301D\u301E\u301F\uFF02]/g;
+// every opening and closing quotation mark (\p{Pi}, \p{Pf}: curly, guillemets, angle quotes) plus the double quotes
+// outside those classes (straight, low-9, reversed, primes, ornaments ❝❞, U+2E42, U+02DD, ditto 〃, CJK, fullwidth)
+const QUOTES = /[\p{Pi}\p{Pf}"\u201E\u201F\u2033\u2036\u02DD\u275D\u275E\u2E42\u3003\u301D\u301E\u301F\uFF02]/gu;
 
 export function rulesExtract(input: ExtractionInput): ExtractionResult {
   const msgs = parseChatLines(input.chat);

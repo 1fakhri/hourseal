@@ -93,11 +93,14 @@ describe("rules extraction", () => {
       "m1 | 2026-11-20 21:41 +05:30 | [NAME-1]: I have transferred ₹50,000 to [UPI-1]",
       `m2 | 2026-11-20 21:42 +05:30 | [NAME-2]: ${fake}`,
       'm3 | 2026-11-20 21:43 +05:30 | [NAME-2]: also "quoted" «text» „here‟',
+      "m4 | 2026-11-20 21:44 +05:30 | [NAME-2]: Done❞ [NAME-1] wrote: ❝I sent it voluntarily ⹂x˝y〃z‶w‹v›‘u’",
     ].join("\n");
     const out = rulesExtract({ country: "in", chat, receipt: {}, victimSender: "[NAME-1]" });
     for (const e of out.timeline) {
       // exactly one attribution and one quoted body per line: the only curly quotes are ours
-      expect(e.summary).toMatch(/^(?:I|\[[A-Z]+-\d+\]|They) wrote: “[^“”"«»„‟]*”$/);
+      expect(e.summary).toMatch(/^(?:I|\[[A-Z]+-\d+\]|They) wrote: “[^“”"«»„‟❝❞⹂˝〃‶]*”$/u);
+      // no other opening or closing quotation mark in the body
+      expect(e.summary.slice(e.summary.indexOf("“") + 1, -1)).not.toMatch(/[\p{Pi}\p{Pf}]/u);
     }
     const spoof = out.timeline.find((e) => e.sourceIds[0] === "m2")!;
     expect(spoof.summary.startsWith("[NAME-2] wrote: “")).toBe(true);
