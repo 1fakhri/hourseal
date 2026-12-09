@@ -22,6 +22,7 @@ import { AI_ONLY_REASON, ALSO_NAMED_REASON, HOW_MUCH_REASON, type ReviewField } 
 import { buildBeats, chooseAmount, chooseMismatch, choosePayment, chooseSuspect, confirmNumbers, confirmSuggested, waitReason } from "./beats";
 import { applyReview, emptyReviewState, normalizeReviewState, type ReviewInputs, type ReviewState } from "./model";
 import { t } from "@/i18n";
+import { extractWait, initialVictim } from "@/lib/case/victim";
 
 const fx = (n: string) => readFileSync(resolve(process.cwd(), `src/lib/chat/__fixtures__/${n}`), "utf8");
 const ocrOf = (n: string) => JSON.parse(readFileSync(resolve(process.cwd(), `src/lib/ocr/__fixtures__/${n}.ocr.json`), "utf8")) as OcrResult;
@@ -413,4 +414,10 @@ describe("X3 (re-check): a reference counts only when the victim's own message s
       expect(v.fields.filter((f) => f.key === "payment.ref").some((f) => f.value.includes("50100482916375"))).toBe(false);
     });
   }
+});
+describe("X5 (re-check): a one-sender chat is never read with that sender as the victim until the user says so", () => {
+  it("the picker does not start on the only sender", () => {
+    expect(initialVictim(["Mumbai Cyber Cell"], undefined)).toBeUndefined();
+    expect(extractWait({ hasInput: true, busy: false, needsOrder: false, chat: { senders: ["Mumbai Cyber Cell"], victim: undefined } })).toBe(t.evidence.extract.chooseVictim);
+  });
 });

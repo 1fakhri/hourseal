@@ -151,8 +151,8 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
           }));
           return fail(fmt(e.errors.noMessages, { name: file.name }));
         }
-        // the earlier answer, the demo's victim ("This is me" from the start, no extra tap) or the only sender; the
-        // picker stays visible and changeable, and with nobody chosen extraction waits (S2b item 3)
+        // the earlier answer or the demo's victim ("This is me" from the start, no extra tap); never a lone sender
+        // (re-check X5): the picker stays visible and changeable, and with nobody chosen extraction waits (S2b item 3)
         const start = initialVictim(slot.senders, ref.current.chat?.victim, c.isDemo ? DEMO_VICTIM[c.country] : undefined);
         if (start) slot.victim = start;
         const next = mutate((d) => ({ ...d, chat: slot }));

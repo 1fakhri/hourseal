@@ -14,13 +14,14 @@ export function chosenVictim(chat: Pick<ChatSlot, "senders" | "victim"> | null |
 
 /**
  * Who the picker starts on when a chat is added: the user's earlier answer when that sender is in this chat; the demo's
- * victim (the demo flow gets no extra tap); the only sender when there is just one (shown, and changeable); else nobody,
- * and the user must choose. An earlier "I'd rather not say" (saved as "") no longer counts as an answer.
+ * victim (the demo flow gets no extra tap); else nobody, and the user must choose. Never the only sender of a one-sender
+ * chat (re-check X5): that is often the scammer (the victim answered by call), and a chosen victim's own names and
+ * accounts are left out of the suspects. An earlier "I'd rather not say" (saved as "") no longer counts as an answer.
  */
 export function initialVictim(senders: string[], prev: string | undefined, demoVictim?: string): string | undefined {
   if (prev && senders.includes(prev)) return prev;
   if (demoVictim && senders.includes(demoVictim)) return demoVictim;
-  return senders.length === 1 ? senders[0] : undefined;
+  return undefined;
 }
 
 /** Why "Extract the details" waits, in the user's words; null when it doesn't. */

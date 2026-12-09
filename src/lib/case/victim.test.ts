@@ -34,13 +34,15 @@ describe("S2b item 3: the victim is chosen before extraction", () => {
     expect(req("").body.victimSender).toBeUndefined();
   });
 
-  it("the picker starts on the earlier answer, the demo's victim, or the only sender; else nobody", () => {
+  it("the picker starts on the earlier answer or the demo's victim; else nobody, not even a chat's only sender", () => {
     expect(initialVictim(parsed.senders, "Meera Iyer")).toBe("Meera Iyer");
     expect(initialVictim(parsed.senders, "")).toBeUndefined();
     expect(initialVictim(parsed.senders, undefined)).toBeUndefined();
     expect(initialVictim(parsed.senders, undefined, DEMO_VICTIM.in)).toBe("Meera Iyer");
     expect(initialVictim(["Dewi Lestari", "CS Bank Nusantara"], undefined, DEMO_VICTIM.id)).toBe("Dewi Lestari");
-    expect(initialVictim(["Meera Iyer"], undefined)).toBe("Meera Iyer");
+    // X5: a one-sender chat is often the scammer's side only; the user taps who they are
+    expect(initialVictim(["Mumbai Cyber Cell"], undefined)).toBeUndefined();
+    expect(initialVictim(["Meera Iyer"], "Meera Iyer")).toBe("Meera Iyer");
     expect(initialVictim(parsed.senders, "Gone"), "a name not in this chat").toBeUndefined();
   });
 });
