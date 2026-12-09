@@ -62,7 +62,7 @@ export function SuspectsBody({
             </ul>
             <div className="flex flex-col gap-2 border-t border-line bg-subtle/40 p-3 sm:flex-row sm:items-center md:px-4">
               {restOpen > 0 ? (
-                <Button variant="secondary" size="lg" className="w-full border-accent-ink/40 sm:w-auto" onClick={onConfirmRest}>
+                <Button variant="secondary" size="lg" className="w-full border-accent-ink/40 max-sm:px-3 sm:w-auto" onClick={onConfirmRest}>
                   <CheckCircle size={20} aria-hidden="true" />
                   {r.suspects.confirmRest}
                 </Button>
@@ -106,11 +106,11 @@ function ChangeLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; onC
   const not = row.choice === "not";
   return (
     <li data-suspect={row.key} data-choice={row.choice ?? "none"} className="flex min-w-0 flex-col gap-2 px-4 py-1.5">
-      {/* phones: what it is beside the two actions, the value below at full width (never under an action);
-          wider: the value over what it is, the actions beside both lines */}
+      {/* phones: the value and what it is at full width (never under an action), the two actions under them at the
+          right; wider: the actions beside both lines */}
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
-        <span className={cn("col-span-2 row-start-2 min-w-0 text-[17px] font-semibold leading-7 md:col-span-1 md:row-start-1", not ? "text-ink-secondary line-through decoration-1" : "text-ink", valueClass(f.key, f.value))}>{value}</span>
-        <span role="group" aria-label={fmt(r.suspects.choiceLabel, { value })} className="col-start-2 row-start-1 -mr-2 flex shrink-0 items-center gap-1 md:row-span-2">
+        <span className={cn("col-span-2 min-w-0 text-[17px] font-semibold leading-7 md:col-span-1", not ? "text-ink-secondary line-through decoration-1" : "text-ink", valueClass(f.key, f.value))}>{value}</span>
+        <span role="group" aria-label={fmt(r.suspects.choiceLabel, { value })} className="col-span-2 row-start-3 -mr-2 flex shrink-0 items-center justify-end gap-1 md:col-span-1 md:col-start-2 md:row-span-2 md:row-start-1">
           {!not && !fixing && (
             <IconAction label={fmt(r.numbers.fixLabel, { label: labelOf(f, ctx.country) })} onClick={() => setFixing(true)}>
               <PencilSimple size={20} aria-hidden="true" />
@@ -129,7 +129,7 @@ function ChangeLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; onC
             {r.suspects.not}
           </button>
         </span>
-        <span className="col-start-1 row-start-1 min-w-0 text-caption text-ink-secondary md:row-start-2">
+        <span className="col-span-2 row-start-2 min-w-0 text-caption text-ink-secondary md:col-span-1">
           {labelOf(f, ctx.country)} · {seenText(f, ctx)}
         </span>
       </div>
@@ -165,6 +165,8 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
   const value = displayValue(f, ctx.country, ctx.tz);
   const not = row.choice === "not";
   const ask = row.check && row.choice === null;
+  // more than 16 characters: what fits beside two 48 px icons in a 390 px phone's row
+  const long = value.length > 16;
   const actions = (
     <>
       <IconAction label={fmt(r.seeSourceLabel, { label: labelOf(f, ctx.country) })} onClick={() => ctx.see(sourceRef(f, ctx))}>
@@ -185,13 +187,17 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
     >
       <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-4">
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* phones: what it is above the value; wider: beside it, one line less per row */}
-          <span className="flex flex-wrap items-center gap-x-2 text-small text-ink-secondary md:hidden">
-            {labelOf(f, ctx.country)}
-            <span aria-hidden="true">·</span>
-            <span>{seenText(f, ctx)}</span>
-          </span>
-          {/* a value too long to sit beside the two icons pushes them onto their own line (it is never painted under them) */}
+          {/* phones: what it is above the value; wider: beside it, one line less per row. A long value (a UPI ID)
+              gets its line to itself, the two icons beside what it is (as in the numbers) */}
+          <div className="flex items-center justify-between gap-2 md:hidden">
+            <span className="flex flex-wrap items-center gap-x-2 text-small text-ink-secondary">
+              {labelOf(f, ctx.country)}
+              <span aria-hidden="true">·</span>
+              <span>{seenText(f, ctx)}</span>
+            </span>
+            {long && <span className="-mr-3 flex shrink-0">{actions}</span>}
+          </div>
+          {/* a value still too long to sit beside the icons pushes them onto their own line (never painted under them) */}
           <div className="flex flex-wrap items-center justify-between gap-x-2">
             <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">
               <span className={cn("min-w-0 text-[17px] font-semibold leading-7", not ? "text-ink-secondary line-through decoration-1" : "text-ink", valueClass(f.key, f.value))}>{value}</span>
@@ -200,7 +206,7 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
               </span>
             </span>
             {/* phone: the two quiet actions as icons beside the value (48 px each) */}
-            <span className="-mr-3 ml-auto flex shrink-0 md:hidden">{actions}</span>
+            {!long && <span className="-mr-3 ml-auto flex shrink-0 md:hidden">{actions}</span>}
           </div>
           {row.question && row.choice === null && (
             <p className="text-small font-medium text-ink">

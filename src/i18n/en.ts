@@ -426,7 +426,7 @@ export const en = {
 
   review: {
     title: "Check what we found",
-    lead: "A few quick checks, then your report is ready.",
+    lead: "A few quick checks, then your report.",
     stepsLabel: "Check steps",
     steps: { mismatch: "Mismatch", numbers: "Numbers", suspects: "Who you paid" },
     stepState: { done: "done", current: "now", upcoming: "next" },
