@@ -146,6 +146,7 @@ test("the Indonesia demo: the receipt-backed amountless transfer is asked once, 
   const ask = numbers.getByRole("group", { name: "How much did you send here?" });
   await expect(ask).toHaveCount(1);
   await expect(ask.getByRole("button")).toHaveText(["Rp 2.500.000", "Rp 12.500.000", "Enter the amount"]);
+  await expect(numbers.getByText("How much did you send here? Your message doesn't say. The first choice is the amount on your receipt.")).toBeVisible();
   await expect(page.locator("#gate-why")).toHaveText("Choose how much you sent for each payment we asked about.");
   await shot(page, "id-amount");
   await ask.getByRole("button", { name: "Rp 2.500.000" }).click();

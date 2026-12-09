@@ -106,6 +106,8 @@ export const LEFT_OUT_REASON = t.review.numbers.leftOut;
 export const AI_ONLY_REASON = t.review.numbers.aiOnly;
 /** The victim's message states no amount (the rules took one from another message): the user says how much (S2b). */
 export const HOW_MUCH_REASON = t.review.numbers.howMuch;
+/** the same question when a receipt pairs with the row: its amount is offered first (re-check X1) */
+export const HOW_MUCH_RECEIPT_REASON = t.review.numbers.howMuchReceipt;
 /** A second amount the victim's own message names: the user says whether it is a payment of its own (S2b). */
 export const ALSO_NAMED_REASON = t.review.numbers.alsoNamed;
 /** The AI's scam type differs from the rules' guess: read (confirmed) or changed at the report, like the story. */
@@ -350,7 +352,7 @@ export function buildReviewFields(
       if (p?.needsReview && !ra)
         check = worse({ status: "needs-check", reason: p.origin === "ai" ? AI_ONLY_REASON : p.part ? ALSO_NAMED_REASON : LEFT_OUT_REASON }, check);
       const choices = p?.amountAsk ? (ra ? [ra.value, ...p.amountAsk.filter((v) => Number(v) !== Number(ra.value))] : p.amountAsk) : undefined;
-      if (asking) check = worse({ status: "needs-check", reason: HOW_MUCH_REASON }, check);
+      if (asking) check = worse({ status: "needs-check", reason: ra ? HOW_MUCH_RECEIPT_REASON : HOW_MUCH_REASON }, check);
       const sides = ra && p && check.other ? { receipt: { value: ra.value, source: recSrc(ra) }, chat: { value: check.other, source: amountSrc(p, check.other) } } : undefined;
       add("payment.amount", ra?.value ?? p!.amount, ra ? recSrc(ra) : src, check, { payIdx: idx, ...(sides ? { sides } : {}), ...(choices ? { choices } : {}) });
     }

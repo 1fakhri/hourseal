@@ -18,7 +18,7 @@ import { indiaPlaybook } from "@/lib/playbooks/in";
 import { indonesiaPlaybook } from "@/lib/playbooks/id";
 import { renderPlaybook } from "@/lib/playbooks/render";
 import type { TokenMap } from "@/lib/privacy/tokenize";
-import { AI_ONLY_REASON, ALSO_NAMED_REASON, HOW_MUCH_REASON, type ReviewField } from "./buildFields";
+import { AI_ONLY_REASON, ALSO_NAMED_REASON, HOW_MUCH_RECEIPT_REASON, HOW_MUCH_REASON, type ReviewField } from "./buildFields";
 import { buildBeats, chooseAmount, chooseMismatch, choosePayment, chooseSuspect, confirmNumbers, confirmSuggested, waitReason } from "./beats";
 import { applyReview, emptyReviewState, normalizeReviewState, type ReviewInputs, type ReviewState } from "./model";
 import { t } from "@/i18n";
@@ -148,7 +148,7 @@ describe("S2b item 1: an amount borrowed from another message is a visible quest
     expect(b.numbers.filter((r) => r.pay)).toHaveLength(0);
     const asks = b.numbers.filter((r) => r.ask);
     expect(asks).toHaveLength(1);
-    expect(asks[0].field).toMatchObject({ payIdx: 0, reason: HOW_MUCH_REASON, undecided: true });
+    expect(asks[0].field).toMatchObject({ payIdx: 0, reason: HOW_MUCH_RECEIPT_REASON, undecided: true });
     expect(asks[0].ask!.choices[0]).toBe("2500000");
     expect(b.mismatches).toHaveLength(0);
     // one tap on the receipt's amount: nothing else is asked, and the receipt backs the row
@@ -365,7 +365,7 @@ describe("X1 (re-check): a borrowed row is always asked, and the receipt pairs w
     // 21:43: paired, still asked, the receipt's amount first
     const near = buildBeats((await steered(lone("21:43"), () => [])).inputs, emptyReviewState());
     const ask = near.numbers.find((r) => r.ask)!;
-    expect(ask.field).toMatchObject({ payIdx: 0, source: { kind: "receipt" }, reason: HOW_MUCH_REASON });
+    expect(ask.field).toMatchObject({ payIdx: 0, source: { kind: "receipt" }, reason: HOW_MUCH_RECEIPT_REASON });
     expect(Number(ask.ask!.choices[0])).toBe(49999);
     expect(near.mismatches).toHaveLength(0);
   });

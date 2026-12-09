@@ -502,6 +502,7 @@ export const en = {
       aiOnly: "Only the AI found this payment. Is it one of yours?",
       // the victim's "paid" message states no amount: the amount came from another message (S2b)
       howMuch: "How much did you send here? Your message doesn't say, so we can't be sure.",
+      howMuchReceipt: "How much did you send here? Your message doesn't say. The first choice is the amount on your receipt.",
       enterAmount: "Enter the amount",
       enterHelp: "The amount you sent in this payment, in digits.",
       amountChoiceLabel: "How much did you send here?",
