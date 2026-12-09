@@ -6,12 +6,22 @@
 //     Nothing here ever marks a suspect "not the scammer's" by itself: only the user's choice removes one.
 // The story and the chronology are read at the report step (storyGate), where they are used.
 // Pure: state in, state out; nothing here touches storage.
+import { fmt, t } from "@/i18n";
 import type { Playbook } from "@/lib/playbooks/types";
 import { AI_TEXT, CASE_LIKE_REASON, type FieldKey, type ReviewField, type Side } from "./buildFields";
 import { applyReview, removalKey, sameTarget, stableKey, type Override, type ReviewInputs, type ReviewState, type ReviewView } from "./model";
 
 export type Use = "receipt" | "chat";
-export type MismatchItem = { field: ReviewField; key: string; kind: "amount" | "time" | "ref"; receipt: Side; chat: Side; chosen: Use | null };
+export type MismatchItem = {
+  field: ReviewField;
+  key: string;
+  kind: "amount" | "time" | "ref";
+  receipt: Side;
+  chat: Side;
+  chosen: Use | null;
+  /** the side that now holds the value the user typed ("Neither is right"), not what we read; null when nothing was typed */
+  typed: Use | null;
+};
 export type NumberRow = {
   field: ReviewField;
   key: string;
@@ -43,6 +53,7 @@ export type Beats = {
   rules: boolean;
   mismatches: MismatchItem[];
   numbers: NumberRow[];
+  /** every number is from the receipt (or the user) and none is flagged */
   allFromReceipt: boolean;
   suspects: SuspectRow[];
   done: Record<BeatId, boolean>;
@@ -53,11 +64,14 @@ export type Beats = {
   view: ReviewView;
 };
 
+/** the side a field's own source is (a typed value replaces that side's input) */
+const sideOf = (f: ReviewField): Use => (f.source.kind === "receipt" ? "receipt" : "chat");
+
 const SUSPECT = new Set<FieldKey>(["suspect.upi", "suspect.account", "suspect.phone", "suspect.name"]);
 const NUMBER = new Set<FieldKey>(["payment.amount", "payment.time", "payment.ref", "victim.account", "victim.bank", "suspect.bank"]);
 const KIND = { "payment.amount": "amount", "payment.time": "time", "payment.ref": "ref" } as const;
 
-export const payeeQuestion = (receiptValue: string) => `Your receipt shows the money went to ${receiptValue}. Is this one the scammer's too?`;
+export const payeeQuestion = (receiptValue: string) => fmt(t.review.suspects.payeeQuestion, { value: receiptValue });
 
 const inBeat2 = (f: ReviewField, view: ReviewView) =>
   !f.sides && (NUMBER.has(f.key) || (SUSPECT.has(f.key) && f.source.kind === "receipt" && !view.needsReview.has(f.id)));
@@ -71,7 +85,7 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
     .filter((f): f is ReviewField & { sides: NonNullable<ReviewField["sides"]> } => !!f.sides && f.key in KIND)
     .map((f) => {
       const key = keyOf(f);
-      return { field: f, key, kind: KIND[f.key as keyof typeof KIND], receipt: f.sides.receipt, chat: f.sides.chat, chosen: f.chose ?? null };
+      return { field: f, key, kind: KIND[f.key as keyof typeof KIND], receipt: f.sides.receipt, chat: f.sides.chat, chosen: f.chose ?? null, typed: view.edited.has(f.id) ? sideOf(f) : null };
     });
 
   // which beat a suspect belongs to is decided once, from the view without the user's answers (kept and removed
@@ -147,7 +161,8 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
     rules,
     mismatches,
     numbers,
-    allFromReceipt: numbers.every((r) => r.field.source.kind === "receipt" || !r.field.value.trim() || r.field.source.kind === "user"),
+    // "These match your receipt" only when nothing in the list is flagged (a flagged row is not a match yet)
+    allFromReceipt: numbers.every((r) => !r.field.value.trim() || ((r.field.source.kind === "receipt" || r.field.source.kind === "user") && !r.flagged)),
     suspects,
     done,
     steps,
@@ -155,6 +170,22 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
     gate: { kind: open, n },
     view,
   };
+}
+
+const g = t.review.gate;
+/** Why the primary waits, in the user's words; "" only when it doesn't. Never a silent disabled button. */
+export function waitReason(b: Pick<Beats, "ready" | "gate">): string {
+  if (b.ready) return "";
+  const { kind, n } = b.gate;
+  if (kind === "mismatch") return n > 1 ? fmt(g.mismatchMany, { n }) : g.mismatch;
+  if (kind === "numbers") return g.numbers;
+  if (kind === "suspects") return n === 1 ? g.suspectsOne : fmt(g.suspects, { n });
+  return g.other;
+}
+
+/** "Neither is right": the value the user typed is theirs, so it is also their choice (no second question). */
+export function typeMismatch(s: ReviewState, o: Override, m: Pick<MismatchItem, "key" | "field">): ReviewState {
+  return chooseMismatch(applyEdit(s, o, m.key), m, sideOf(m.field));
 }
 
 const add = (xs: string[], ...ys: string[]) => [...new Set([...xs, ...ys])];

@@ -171,7 +171,7 @@ export async function answerCheck(page: Page) {
         const row = ask.first();
         const key = await row.getAttribute("data-suspect");
         const caseLike = (await row.getByText("This may be a case number").count()) > 0;
-        await row.getByRole("button", { name: caseLike ? "Not the scammer's" : "Scammer's", exact: true }).click();
+        await row.getByRole("button", { name: caseLike ? /^Not the scammer's/ : /^Scammer's/ }).click();
         await expect(page.locator(`[data-suspect="${key}"]`)).not.toHaveAttribute("data-choice", "none");
       } else {
         await open.getByRole("button", { name: "Yes, these are the scammer's" }).click();

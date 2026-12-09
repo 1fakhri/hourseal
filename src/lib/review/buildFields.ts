@@ -89,6 +89,8 @@ const LABELS: Record<FieldKey, string> = {
 /** AI-written text that goes into the letters: read (confirmed) or edited by the user first. */
 export const AI_TEXT = new Set<FieldKey>(["scam.narrative", "scam.timeline"]);
 /** A suspect that looks like a police case or FIR number: listed, but the user decides. */
+/** The OCR read the currency sign as a lookalike glyph (¥ for ₹): the screens say it in their own words. */
+export const LOOKALIKE_REASON = "We weren't sure we read the ₹ sign correctly. Check the screenshot.";
 export const CASE_LIKE_REASON = "This may be a case number, not a bank account. Is it the scammer's?";
 export const READ_REASON = "Read this before it goes in your report. Change anything that isn't right.";
 
@@ -204,7 +206,7 @@ export function buildReviewFields(
   const recSrc = (f: RF): ReviewSource => ({ kind: "receipt", fileId, ...(f.bbox ? { bbox: f.bbox } : {}) });
   const lowOcr = (f: RF): CheckResult | null =>
     f.lookalike
-      ? { status: "needs-check", reason: "We weren't sure we read the ₹ sign correctly. Check the screenshot." }
+      ? { status: "needs-check", reason: LOOKALIKE_REASON }
       : f.conf !== undefined && f.conf <= LOW_CONF
         ? { status: "needs-check", reason: "The receipt text was hard to read. Check the screenshot." }
         : null;

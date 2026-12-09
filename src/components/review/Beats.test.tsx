@@ -8,9 +8,11 @@ import { buildAiRequest } from "@/lib/ai/request";
 import { parseWhatsAppExport } from "@/lib/chat/parse";
 import { parseReceipt, type OcrResult } from "@/lib/ocr/receipt";
 import type { TokenMap } from "@/lib/privacy/tokenize";
-import { buildBeats } from "@/lib/review/beats";
-import { emptyReviewState } from "@/lib/review/model";
-import { SuspectsBody, type BeatCtx } from "./Beats";
+import { buildBeats, clearMismatch, typeMismatch } from "@/lib/review/beats";
+import { applyReview, emptyReviewState, overrideFor } from "@/lib/review/model";
+import type { BeatCtx } from "./Beats";
+import { MismatchBody } from "./MismatchBeat";
+import { SuspectsBody } from "./SuspectsBeat";
 
 const chatFx = (n: string) => readFileSync(resolve(process.cwd(), "src/lib/chat/__fixtures__", n), "utf8");
 const ocr = (n: string) => JSON.parse(readFileSync(resolve(process.cwd(), "src/lib/ocr/__fixtures__", n), "utf8")) as OcrResult;
@@ -23,7 +25,7 @@ function setup() {
   const inputs = { x: { ...rulesExtract(req.body), provider: "gemini" as const }, receipts: [{ fileId: "r1", fields: receipt }], map, opts: { tz: "Asia/Kolkata", country: "in" as const, messages: parsed.messages } };
   const beats = buildBeats(inputs, emptyReviewState());
   const ctx: BeatCtx = { country: "in", tz: "Asia/Kolkata", byId: new Map(parsed.messages.map((m) => [m.id, m])), victim: "Meera Iyer", receipts: [], urls: new Map(), see: () => {}, edit: () => null };
-  return { beats, ctx };
+  return { beats, ctx, inputs };
 }
 
 describe("Who did you pay?", () => {
@@ -37,7 +39,7 @@ describe("Who did you pay?", () => {
     }
     const fir = screen.getByText("2026/11842").closest("li")!;
     // one question, pre-marked "Check this"
-    expect(within(fir).getAllByText(/\?$/).map((x) => x.textContent)).toEqual(["Check thisThis may be a case number, not a bank account. Is it the scammer's?"]);
+    expect(within(fir).getAllByText(/\?$/).map((x) => x.textContent)).toEqual(["Check this: This may be a case number, not a bank account. Is it the scammer's?"]);
     expect(within(fir).getAllByText("Check this")).toHaveLength(1);
   });
 
@@ -48,8 +50,9 @@ describe("Who did you pay?", () => {
     const fir = screen.getByText("2026/11842").closest("li")!;
     const group = within(fir).getByRole("group", { name: "Is 2026/11842 the scammer's?" });
     const [yes, no] = within(group).getAllByRole("button");
+    // the hint is read out too (F4 M7), on the side it points to, and never pressed
     expect(yes).toHaveAccessibleName("Scammer's");
-    expect(no).toHaveAccessibleName("Not the scammer's");
+    expect(no).toHaveAccessibleName(/^Not the scammer's,\s*Likely$/);
     for (const b of [yes, no]) {
       expect(b).toHaveAttribute("aria-pressed", "false");
       expect(b.className).toContain("min-h-12");
@@ -76,7 +79,28 @@ describe("Who did you pay?", () => {
     fireEvent.click(screen.getByRole("button", { name: "Change one" }));
     expect(screen.getAllByRole("group", { name: /the scammer's\?$/ })).toHaveLength(asked + rest.length);
     const row = screen.getByText(first).closest("li")!;
-    fireEvent.click(within(row).getByRole("button", { name: "Not the scammer's" }));
+    // "Change one" is one toggle per row (pressed: not the scammer's), not the full two-way choice again
+    const toggle = within(row).getByRole("button", { name: "Not the scammer's" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(within(row).queryByRole("button", { name: "Scammer's" })).toBeNull();
+    fireEvent.click(toggle);
     expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ key: rest[0].key }), "not");
+  });
+});
+
+describe("Neither is right (F4 M8)", () => {
+  it("a typed amount is 'You entered', never 'Your receipt says', and is offered as the user's own", () => {
+    const { ctx, inputs } = setup();
+    const m = buildBeats(inputs, emptyReviewState()).mismatches.find((x) => x.kind === "amount")!;
+    const view = applyReview(inputs, emptyReviewState());
+    const f = view.fields.find((x) => x.key === "payment.amount")!;
+    // typed, then reopened (cleared) so the choice shows again with the typed value on its side
+    const s = clearMismatch(typeMismatch(emptyReviewState(), overrideFor(f, "45000", view)!, m), m);
+    const items = buildBeats(inputs, s).mismatches;
+    render(<MismatchBody items={items} ctx={ctx} onChoose={() => {}} onClear={() => {}} onType={() => null} />);
+    expect(screen.getByText(/^You entered/).textContent).toBe("You entered ₹45,000. The chat says ₹50,000.");
+    expect(screen.queryByText(/^Your receipt says/)).toBeNull();
+    expect(screen.getByText("What you entered")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Use ₹45,000 (yours)" })).toBeTruthy();
   });
 });

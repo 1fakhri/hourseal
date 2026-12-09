@@ -53,6 +53,8 @@ export function Button({
       className={cn(
         buttonClass({ variant, size }),
         "disabled:cursor-not-allowed disabled:opacity-55 disabled:active:scale-100",
+        // dark: a faded accent fill reads as a live button; a waiting primary is a plain grey slab (loading keeps the accent)
+        variant === "primary" && disabled && !loading && "dark:disabled:bg-subtle dark:disabled:text-ink-secondary dark:disabled:opacity-100 dark:disabled:border-line",
         className,
       )}
       {...rest}

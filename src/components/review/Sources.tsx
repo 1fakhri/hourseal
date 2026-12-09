@@ -52,7 +52,7 @@ export function ChatBubble({ m, value, tz, before }: { m: ChatMessage | undefine
       {before && (
         <div className="flex flex-col gap-1 self-start rounded-[16px] rounded-tl-[6px] border border-line bg-subtle/60 px-4 py-2.5">
           <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-caption text-ink-secondary">
-            <span className="font-semibold">{before.system ? "WhatsApp" : before.sender}</span>
+            <span className="font-semibold">{before.system ? r.pane.system : before.sender}</span>
             <span className="mono">{formatWhen(before.at, tz)}</span>
           </span>
           <p className="line-clamp-3 whitespace-pre-wrap text-small text-ink-secondary [overflow-wrap:anywhere]">{before.text}</p>
@@ -67,10 +67,10 @@ function Bubble({ m, value, tz }: { m: ChatMessage; value: string; tz: string })
   return (
     <div className="flex flex-col gap-1.5 self-start rounded-[16px] rounded-tl-[6px] border border-line-strong/50 bg-paper px-4 py-3">
       <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-caption text-ink-secondary">
-        <span className="font-semibold text-ink">{m.system ? "WhatsApp" : m.sender}</span>
+        <span className="font-semibold text-ink">{m.system ? r.pane.system : m.sender}</span>
         <span className="mono">{formatWhen(m.at, tz)}</span>
       </span>
-      <p className="whitespace-pre-wrap text-[17px] leading-[26px] text-ink [overflow-wrap:anywhere] [&_mark]:rounded-[6px] [&_mark]:px-1 [&_mark]:outline-[3px] [&_mark]:outline-accent-ink">
+      <p className="whitespace-pre-wrap text-[17px] leading-[26px] text-ink [overflow-wrap:anywhere] [&_mark]:mx-1.5 [&_mark]:rounded-[6px] [&_mark]:px-1 [&_mark]:outline-[3px] [&_mark]:outline-accent-ink">
         <Highlighted text={m.text} value={value} />
       </p>
     </div>

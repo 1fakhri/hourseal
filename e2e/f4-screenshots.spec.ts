@@ -78,7 +78,7 @@ test("India demo: every Check state and the report's story card", async ({ page 
     const row = ask.first();
     const key = await row.getAttribute("data-suspect");
     const caseLike = (await row.getByText("This may be a case number").count()) > 0;
-    await row.getByRole("button", { name: caseLike ? "Not the scammer's" : "Scammer's", exact: true }).click();
+    await row.getByRole("button", { name: caseLike ? /^Not the scammer's/ : /^Scammer's/ }).click();
     await expect(page.locator(`[data-suspect="${key}"]`)).not.toHaveAttribute("data-choice", "none");
   }
   await shot(page, "suspects-answered");
@@ -104,7 +104,8 @@ test("India demo: every Check state and the report's story card", async ({ page 
   await page.waitForTimeout(400);
   await card.screenshot({ path: `${OUT}/f4-report-story-card-390.png` });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await card.getByRole("button", { name: "Show all" }).first().click().catch(() => {});
+  // the folded story opens with "Show all" (a missing button fails the run, not a silent skip)
+  await card.getByRole("button", { name: "Show all" }).first().click();
   await card.screenshot({ path: `${OUT}/f4-report-story-open-1440.png` });
   await card.getByRole("button", { name: "I've read it" }).click();
   await expect(card.getByText("Needs you")).toHaveCount(0);

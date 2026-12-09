@@ -140,7 +140,7 @@ function FieldLine({ f }: { f: RenderedField }) {
             ) : f.unread ? (
               <span>
                 {p.story.unread}{" "}
-                <a href="#story" className="text-accent-ink underline underline-offset-2">
+                <a href="#story" className="-my-3 inline-flex min-h-12 items-center text-accent-ink underline underline-offset-2">
                   {p.story.goRead}
                 </a>
               </span>

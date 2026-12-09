@@ -17,9 +17,12 @@ import {
   clearMismatch,
   confirmNumbers,
   confirmSuggested,
+  typeMismatch,
   undoNumbers,
+  waitReason,
   type BeatId,
   type Beats,
+  type MismatchItem,
 } from "@/lib/review/beats";
 import { overrideFor, stableKey, type ReviewState } from "@/lib/review/model";
 import { saveFields } from "@/lib/review/store";
@@ -27,7 +30,10 @@ import { saveJson, type LocalCase } from "@/lib/store/db";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { useImageUrls, type SourceRef } from "@/components/case/SourcePane";
 import { DataError, Notice, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
-import { BeatShell, BeatSteps, DoneLine, MismatchBody, NumbersBody, SuspectsBody, resolvedText, type BeatCtx } from "@/components/review/Beats";
+import { BeatShell, BeatSteps, DoneLine, type BeatCtx } from "@/components/review/Beats";
+import { MismatchBody, Resolved } from "@/components/review/MismatchBeat";
+import { NumbersBody } from "@/components/review/NumbersBeat";
+import { SuspectsBody } from "@/components/review/SuspectsBeat";
 import { parseInput } from "@/components/review/FieldEdit";
 import { SourceSheet } from "@/components/review/Sources";
 import { useReviewInputs, useReviewState } from "@/components/review/useReview";
@@ -118,7 +124,17 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
     return null;
   };
 
-  const ctx: BeatCtx = { country: c.country, tz: c.tz, byId, victim: data.chat?.victim ?? "", receipts, urls, see: setSheet, edit };
+  // "Neither is right": the typed value replaces that side and is chosen in the same step
+  const typeIn = (m: MismatchItem, raw: string): string | null => {
+    const [value, err] = parseInput(m.field, raw, c.country, c.tz);
+    if (err !== null) return err;
+    const o = overrideFor(m.field, value, beats.view);
+    if (!o) return null;
+    act(typeMismatch(state, o, m));
+    return null;
+  };
+
+  const ctx: BeatCtx = { country: c.country, tz: c.tz, byId, victim: data.chat?.victim ?? "", family: c.role === "family", receipts, urls, see: setSheet, edit };
   const stateOf = (id: BeatId) => (open === id ? "open" : beats.done[id] ? "done" : "upcoming");
   const nOf = (id: BeatId) => beats.steps.findIndex((s) => s.id === id) + 1;
 
@@ -136,7 +152,10 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
     }
   }
 
-  const dropped = (x.droppedFields ?? []).map((k) => `the ${(t.evidence.aiSees.receiptKeys[k] ?? k).toLowerCase()}`);
+  const dropped = (x.droppedFields ?? []).map((k) => fmt(r.droppedField, { field: (t.evidence.aiSees.receiptKeys[k] ?? k).toLowerCase() }));
+  const flagged = beats.view.fields.some((f) => f.status !== "ok" && f.value.trim());
+  const settled = beats.mismatches.length > 0 && beats.done.mismatch && open !== "mismatch";
+  const nNumbers = beats.numbers.filter((x) => x.field.value.trim()).length;
   const droppedText = dropped.length ? fmt(r.dropped, { fields: dropped.join(r.droppedOr) }) : null;
   const yes = beats.suspects.filter((s) => s.choice === "scammer").length;
   const no = beats.suspects.filter((s) => s.choice === "not").length;
@@ -158,7 +177,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
       {/* one banner: the AI fallback and what stayed on the phone */}
       {beats.rules ? (
         <Notice tone="check">
-          <p className="font-medium">{r.rules}</p>
+          <p className="font-medium">{flagged ? r.rulesFlagged : r.rules}</p>
           {droppedText && <p className="mt-1">{droppedText}</p>}
         </Notice>
       ) : (
@@ -171,14 +190,22 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
         <BeatShell
           id="mismatch"
           n={nOf("mismatch")}
-          title={beats.mismatches.length > 1 ? fmt(r.mismatch.titleMany, { n: beats.mismatches.length }) : r.mismatch.title}
+          title={
+            beats.mismatches.length > 1
+              ? fmt(settled ? r.mismatch.titleDoneMany : r.mismatch.titleMany, { n: beats.mismatches.length })
+              : settled
+                ? r.mismatch.titleDone
+                : r.mismatch.title
+          }
           state={stateOf("mismatch")}
           tone="hero"
           onOpen={() => setManual("mismatch")}
           summary={
             <div className="flex flex-col gap-1">
               {beats.mismatches.map((m) => (
-                <DoneLine key={m.key}>{resolvedText(m, ctx)}</DoneLine>
+                <DoneLine key={m.key}>
+                  <Resolved m={m} ctx={ctx} />
+                </DoneLine>
               ))}
             </div>
           }
@@ -191,6 +218,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
               setManual("mismatch");
               void commit(clearMismatch(state, m));
             }}
+            onType={typeIn}
           />
         </BeatShell>
       )}
@@ -203,7 +231,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           state={stateOf("numbers")}
           onOpen={() => setManual("numbers")}
           keepSummary={!open}
-          summary={<DoneLine>{fmt(r.numbers.summary, { n: beats.numbers.filter((x) => x.field.value.trim()).length })}</DoneLine>}
+          summary={<DoneLine>{nNumbers === 1 ? r.numbers.summaryOne : fmt(r.numbers.summary, { n: nNumbers })}</DoneLine>}
         >
           <NumbersBody
             rows={beats.numbers}
@@ -248,17 +276,9 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   );
 }
 
-function gateText(b: Beats): string {
-  const { kind, n } = b.gate;
-  if (kind === "mismatch") return n > 1 ? fmt(r.gate.mismatchMany, { n }) : r.gate.mismatch;
-  if (kind === "numbers") return r.gate.numbers;
-  if (kind === "suspects") return n === 1 ? r.gate.suspectsOne : fmt(r.gate.suspects, { n });
-  return "";
-}
-
 /** The one primary action, sticky at the bottom: disabled with the reason until every beat is done. */
 function Primary({ beats, going, onNext }: { beats: Beats; going: boolean; onNext: () => void }) {
-  const why = beats.ready ? "" : gateText(beats);
+  const why = waitReason(beats);
   return (
     <div
       data-sticky-bar

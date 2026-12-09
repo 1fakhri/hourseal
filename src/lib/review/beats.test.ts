@@ -24,7 +24,9 @@ import {
   leaveStoryOut,
   readStory,
   storyGate,
+  typeMismatch,
   undoNumbers,
+  waitReason,
 } from "./beats";
 
 const chatFx = (n: string) => readFileSync(resolve(process.cwd(), "src/lib/chat/__fixtures__", n), "utf8");
@@ -151,6 +153,30 @@ describe("gating", () => {
   });
 });
 
+describe("flagged numbers are not called a match (F4 M3)", () => {
+  it("a flagged row makes the beat the mixed one; with none flagged it is still 'These match your receipt'", () => {
+    const id = buildBeats(indonesia(), emptyReviewState());
+    expect(id.numbers.filter((x) => x.flagged).map((x) => x.field.key)).toEqual(["suspect.account"]);
+    expect(id.allFromReceipt).toBe(false);
+    expect(buildBeats(india(), emptyReviewState()).allFromReceipt).toBe(true);
+  });
+});
+
+describe("the primary always says why it waits", () => {
+  it("names the open beat, and still gives a reason when every beat is done but a field is not", () => {
+    const inputs = india();
+    let s = emptyReviewState();
+    let b = buildBeats(inputs, s);
+    expect(waitReason(b)).toBe("Choose which one is right for 2 details first.");
+    s = finish(inputs);
+    b = buildBeats(inputs, s);
+    expect(b.ready).toBe(true);
+    expect(waitReason(b)).toBe("");
+    // every beat done, yet the field-level gate still waits (an answer the beats don't show): never a silent disabled button
+    expect(waitReason({ ...b, ready: false, gate: { kind: null, n: 0 } })).toBe("Something above still needs your answer. Look for a highlighted row.");
+  });
+});
+
 describe("the mismatch choice", () => {
   it("receipt: the receipt's amount goes in the report, with what the chat said kept as a note", () => {
     const inputs = india();
@@ -189,6 +215,20 @@ describe("the mismatch choice", () => {
     const b = buildBeats(inputs, s);
     // 45,000 still differs from the chat's 50,000
     expect(b.mismatches.find((m) => m.kind === "amount")).toMatchObject({ chosen: null, receipt: { value: "45000" } });
+  });
+});
+
+describe("Neither is right (F4 M8)", () => {
+  it("a typed value is the user's own: marked typed, chosen in one step, never called the receipt's", () => {
+    const inputs = india();
+    const m = buildBeats(inputs, emptyReviewState()).mismatches[0];
+    expect(m.typed).toBeNull();
+    const view = applyReview(inputs, emptyReviewState());
+    const f = view.fields.find((x) => x.key === "payment.amount")!;
+    const s = typeMismatch(emptyReviewState(), overrideFor(f, "45000", view)!, m);
+    const after = buildBeats(inputs, s).mismatches.find((x) => x.kind === "amount")!;
+    expect(after).toMatchObject({ typed: "receipt", chosen: "receipt", receipt: { value: "45000" } });
+    expect(applyReview(inputs, s).fields.find((x) => x.key === "payment.amount")).toMatchObject({ value: "45000", confirmed: true });
   });
 });
 

@@ -4,7 +4,7 @@
 // In the AI fallback the story is the user's own words, started from a sentence starter.
 import { useState } from "react";
 import { BookOpenText, PencilSimple } from "@phosphor-icons/react/dist/ssr";
-import { t } from "@/i18n";
+import { fmt, t } from "@/i18n";
 import { REMOVED_NOTE } from "@/lib/ai/sanitize";
 import type { ReviewField } from "@/lib/review/buildFields";
 import { Notice } from "@/components/case/step";
@@ -158,7 +158,7 @@ function TextBlock({
       <div className="flex flex-wrap items-center justify-between gap-x-3">
         <h3 className="text-small font-semibold text-ink-secondary">{title}</h3>
         {!editing && (
-          <Button variant="ghost" className="-mr-2 px-3" aria-label={`${s.edit}: ${title}`} onClick={() => setEditing(true)}>
+          <Button variant="ghost" className="-mr-2 px-3" aria-label={fmt(s.editLabel, { title })} onClick={() => setEditing(true)}>
             <PencilSimple size={20} aria-hidden="true" />
             {s.edit}
           </Button>
