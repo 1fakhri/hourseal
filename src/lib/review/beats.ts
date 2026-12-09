@@ -36,7 +36,8 @@ export type NumberRow = {
   pay?: { key: string; choice: PayChoice | null };
   /** a payment whose amount the chat does not state (its amount row): "How much did you send here?" (S2b). `chosen`:
    *  the amount the user said, null until then; `removed`: they said it is not their payment */
-  ask?: { key: string; choices: string[]; chosen: string | null; removed: boolean };
+  /** `backed`: a receipt pairs with it, so "Not my payment" is not offered */
+  ask?: { key: string; choices: string[]; chosen: string | null; removed: boolean; backed: boolean };
 };
 export type PayChoice = "keep" | "remove";
 export type SuspectChoice = "scammer" | "not";
@@ -117,7 +118,7 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
         flagged: f.status !== "ok",
         filled: rules && f.source.kind === "receipt",
         ...(payKey ? { pay: { key: payKey, choice: state.kept.includes(payKey) ? ("keep" as const) : null } } : {}),
-        ...(askKey ? { ask: { key: askKey, choices: f.choices ?? [], chosen: state.amounts?.[askKey] ?? null, removed: false } } : {}),
+        ...(askKey ? { ask: { key: askKey, choices: f.choices ?? [], chosen: state.amounts?.[askKey] ?? null, removed: false, backed: f.source.kind === "receipt" } } : {}),
       };
     });
   // a payment the user said is not theirs: its amount row stays listed (as removed) so they can change their mind
@@ -128,8 +129,9 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
   }
   for (const [id, askKey] of full.asks) {
     const f = full.fields.find((y) => y.id === id);
-    if (!f || !state.removed.includes(askKey)) continue;
-    numbers.push({ field: f, key: stableKey(f, full), confirmed: false, edited: false, flagged: false, filled: false, ask: { key: askKey, choices: f.choices ?? [], chosen: null, removed: true } });
+    // a row a receipt backs is never taken out (applyReview), so it is never listed as removed
+    if (!f || !state.removed.includes(askKey) || f.source.kind === "receipt") continue;
+    numbers.push({ field: f, key: stableKey(f, full), confirmed: false, edited: false, flagged: false, filled: false, ask: { key: askKey, choices: f.choices ?? [], chosen: null, removed: true, backed: false } });
   }
 
   // suspects, the removed ones too (listed as "Not the scammer's" so the user can change their mind), and each

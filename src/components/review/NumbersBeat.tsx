@@ -159,7 +159,8 @@ export function NumbersBody({
             options={[
               ...row.ask.choices.map((v): [string, ReactNode] => [v, <span key={v} className="mono">{showValue("payment.amount", v, ctx.country, ctx.tz)}</span>]),
               ["type", row.ask.chosen !== null && !row.ask.choices.includes(row.ask.chosen) ? <span className="mono">{showValue("payment.amount", row.ask.chosen, ctx.country, ctx.tz)}</span> : r.numbers.enterAmount],
-              ["remove", r.numbers.remove],
+              // a receipt backs it: the money went somewhere, so only how much is asked
+              ...(row.ask.backed ? [] : [["remove", r.numbers.remove] as [string, ReactNode]]),
             ]}
             onChoose={(v) => {
               if (v === "type") return setTyping(f.id);

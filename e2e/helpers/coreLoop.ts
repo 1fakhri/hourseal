@@ -165,6 +165,15 @@ export async function answerCheck(page: Page) {
       await use.click();
       await expect(page.locator(`[data-mismatch="${kind}"]`)).toHaveCount(0);
     } else if (beat === "numbers") {
+      // "How much did you send here?" (an amountless "I have transferred"): the first choice, the receipt's amount
+      // when a receipt backs the row (the Indonesia demo's "Sudah saya transfer.")
+      const asks = open.getByRole("group", { name: "How much did you send here?" });
+      for (let k = 0; k < (await asks.count()); k++) {
+        const ask = asks.nth(k);
+        if (await ask.locator('button[aria-pressed="true"]').count()) continue;
+        await ask.getByRole("button").first().click();
+        await expect(ask.getByRole("button").first()).toHaveAttribute("aria-pressed", "true");
+      }
       await open.getByRole("button", { name: /^Yes, these (?:match my receipt|are right)$/ }).click();
       await expect(page.locator('section[data-beat="numbers"]')).toHaveAttribute("data-state", "done");
     } else if (beat === "suspects") {

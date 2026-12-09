@@ -280,9 +280,10 @@ describe("Indonesia: two receipts, two accounts", () => {
     const inputs = indonesia();
     const fields = buildFieldsForReceipts(composePayments(inputs.x, inputs.opts.messages!, inputs.map), inputs.receipts, inputs.map, inputs.opts);
     const amounts = fields.filter((f) => f.key === "payment.amount");
-    expect(amounts.map((f) => [f.value, f.status, f.source.kind === "receipt" ? f.source.fileId : null])).toEqual([
-      ["2500000", "ok", "r1"],
-      ["1500000", "ok", "r2"],
+    // the amountless "Sudah saya transfer." is asked even with its receipt (re-check X1), the receipt's amount first
+    expect(amounts.map((f) => [f.value, f.status, f.source.kind === "receipt" ? f.source.fileId : null, f.choices?.[0]])).toEqual([
+      ["2500000", "needs-check", "r1", "2500000"],
+      ["1500000", "ok", "r2", undefined],
     ]);
     const accounts = fields.filter((f) => f.key === "suspect.account");
     expect(accounts.map((f) => f.value)).toEqual(["7712 0098 341", "0231847562"]);
@@ -324,9 +325,10 @@ describe("Indonesia: two receipts, two accounts", () => {
     const x = { ...inputs.x, provider: "gemini" as const, payments: [acc2], rulePayments: inputs.x.payments.filter((p) => p.sourceIds.some((i) => /^m\d+$/.test(i))) };
     const { fields } = applyReview({ ...inputs, x }, emptyReviewState());
     const amounts = fields.filter((f) => f.key === "payment.amount");
-    expect(amounts.map((f) => [f.value, f.status, f.source.kind === "receipt" ? f.source.fileId : null])).toEqual([
-      ["2500000", "ok", "r1"],
-      ["1500000", "ok", "r2"],
+    // the amountless "Sudah saya transfer." is asked even with its receipt (re-check X1), the receipt's amount first
+    expect(amounts.map((f) => [f.value, f.status, f.source.kind === "receipt" ? f.source.fileId : null, f.choices?.[0]])).toEqual([
+      ["2500000", "needs-check", "r1", "2500000"],
+      ["1500000", "ok", "r2", undefined],
     ]);
     const pb = renderPlaybook(indonesiaPlaybook, fields, meta("id", "Asia/Jakarta"));
     expect(pb.forms).toHaveLength(2);

@@ -21,6 +21,7 @@ import { applyReview, emptyReviewState, normalizeReviewState, overrideFor, repor
 import {
   applyEdit,
   buildBeats,
+  chooseAmount,
   chooseMismatch,
   choosePayment,
   chooseSuspect,
@@ -73,8 +74,10 @@ function indonesia(victim: string = "Dewi Lestari"): ReviewInputs {
   };
 }
 
-/** Every beat answered the way a careful user would: the receipt's amount, the numbers confirmed, the case number not theirs. */
+/** Every beat answered the way a careful user would: the receipt's amount (offered first where the amount is asked), the
+ *  numbers confirmed, the case number not theirs. */
 function finish(inputs: ReviewInputs, s: ReviewState = emptyReviewState()): ReviewState {
+  s = answerAmounts(inputs, s);
   let b = buildBeats(inputs, s);
   for (const m of b.mismatches.filter((x) => !x.chosen)) s = chooseMismatch(s, m, "receipt");
   b = buildBeats(inputs, s);
@@ -82,6 +85,13 @@ function finish(inputs: ReviewInputs, s: ReviewState = emptyReviewState()): Revi
   b = buildBeats(inputs, s);
   for (const r of b.suspects.filter((x) => x.check)) s = chooseSuspect(s, r, r.caseLike ? "not" : "scammer");
   return confirmSuggested(s, buildBeats(inputs, s));
+}
+
+/** "How much did you send here?" answered with the first choice: the receipt's amount when one backs the row (the
+ *  Indonesia demo's amountless "Sudah saya transfer.", re-check X1). */
+function answerAmounts(inputs: ReviewInputs, s: ReviewState): ReviewState {
+  for (const r of buildBeats(inputs, s).numbers.filter((x) => x.ask && x.ask.chosen === null && !x.ask.removed)) s = chooseAmount(s, r, r.ask!.choices[0]);
+  return s;
 }
 
 describe("grouping into beats", () => {
@@ -169,7 +179,8 @@ describe("gating", () => {
 describe("flagged numbers are not called a match (F4 M3)", () => {
   it("a flagged row makes the beat the mixed one; with none flagged it is still 'These match your receipt'", () => {
     const id = buildBeats(indonesia(), emptyReviewState());
-    expect(id.numbers.filter((x) => x.flagged).map((x) => x.field.key)).toEqual(["suspect.account"]);
+    // the amountless "Sudah saya transfer." asks how much (re-check X1), and one account is unsure
+    expect(id.numbers.filter((x) => x.flagged).map((x) => x.field.key)).toEqual(["payment.amount", "suspect.account"]);
     expect(id.allFromReceipt).toBe(false);
     expect(buildBeats(india(), emptyReviewState()).allFromReceipt).toBe(true);
   });
@@ -354,7 +365,7 @@ describe("suspect choices", () => {
     const base = indonesia();
     // one suspect someone was unsure of (needsReview): a Check this row
     const inputs = { ...base, x: { ...base.x, suspects: base.x.suspects.map((x, i) => (i === 0 ? { ...x, needsReview: true as const } : x)) } };
-    let s = emptyReviewState();
+    let s = answerAmounts(inputs, emptyReviewState());
     let b = buildBeats(inputs, s);
     for (const m of b.mismatches) s = chooseMismatch(s, m, "receipt");
     s = confirmNumbers(s, buildBeats(inputs, s));

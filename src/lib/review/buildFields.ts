@@ -200,6 +200,9 @@ export type Pay = ExtractionResult["payments"][number] & {
  * payment (never one only the AI reported) whose message states the receipt's reference; else the one whose amount is
  * within 0.1% of the receipt's (the nearest); else, when it is the only one in that currency, the one within 10
  * minutes of the receipt's time. A model's refToken or time never decides it. -1: the receipt stands on its own.
+ * A borrowed amount is the scammer's figure, so it can be set to the receipt's exactly (re-check X1): a payment whose
+ * own message states its amount comes first, and a borrowed one pairs by amount only when the receipt's time is also
+ * within 10 minutes of the victim's message.
  */
 export function pairReceipt(
   payments: Pay[],
@@ -214,6 +217,10 @@ export function pairReceipt(
     .map((p, i) => ({ p, i }))
     .filter(({ p, i }) => !taken.has(i) && p.origin !== "ai" && p.sourceIds.some(isMsg) && (!cur || !/^(INR|IDR)$/.test(cur) || p.currency === cur));
   const texts = (p: Pay) => p.sourceIds.filter(isMsg).map((i) => byId.get(i)?.text ?? "");
+  const inTime = (p: Pay) => {
+    const times = p.at ? [p.at] : p.sourceIds.map((i) => byId.get(i)?.at).filter((t): t is string => !!t);
+    return !!r.time && crossCheckTime(r.time.value, times, 10, opts.tz).status === "ok";
+  };
   const ref = r.ref?.value ? digitsOf(r.ref.value) : "";
   if (ref.length >= 6) {
     const c = cands.find(({ p }) => texts(p).some((t) => digitsOf(t).includes(ref)));
@@ -221,14 +228,14 @@ export function pairReceipt(
   }
   const amt = r.amount?.value;
   if (amt) {
+    const nearest = (xs: typeof cands) => xs.reduce((a, b) => (Math.abs(Number(b.p.amount) - Number(amt)) < Math.abs(Number(a.p.amount) - Number(amt)) ? b : a)).i;
     const near = cands.filter(({ p }) => closeToReceipt(p.amount, amt));
-    if (near.length) return near.reduce((a, b) => (Math.abs(Number(b.p.amount) - Number(amt)) < Math.abs(Number(a.p.amount) - Number(amt)) ? b : a)).i;
+    const stated = near.filter(({ p }) => !p.amountBorrowed);
+    if (stated.length) return nearest(stated);
+    const timed = near.filter(({ p }) => inTime(p));
+    if (timed.length) return nearest(timed);
   }
-  if (r.time && cands.length === 1) {
-    const p = cands[0].p;
-    const times = p.at ? [p.at] : p.sourceIds.map((i) => byId.get(i)?.at).filter((t): t is string => !!t);
-    if (crossCheckTime(r.time.value, times, 10, opts.tz).status === "ok") return cands[0].i;
-  }
+  if (cands.length === 1 && inTime(cands[0].p)) return cands[0].i;
   return -1;
 }
 const isMsg = (id: string) => /^m\d+$/.test(id);
@@ -331,17 +338,18 @@ export function buildReviewFields(
       unmatchedNote ? worse(c, { status: "needs-check", reason: unmatchedNote, notes: [unmatchedNote] }) : c;
     // amount
     const ra = rec ? r!.amount : null;
+    // an amount the victim's message does not state is always asked (S2b, re-check X1): a receipt that pairs with it
+    // is offered first, and is weighed against the answer only once there is one
+    const asking = !!p?.amountAsk && !p.amountAnswered;
     if (ra || p) {
       let check: CheckResult = ra
-        ? note(withOcr(p ? crossCheckAmount(ra.value, chatAmountsOf(p), opts.country) : { status: "ok" }, ra))
+        ? note(withOcr(p && !asking ? crossCheckAmount(ra.value, chatAmountsOf(p), opts.country) : { status: "ok" }, ra))
         : { status: "needs-check", reason: "Only the chat states this amount; no receipt backs it." };
       // a payment the AI left out, with no receipt to show it: asked about first (a receipt-backed one is shown anyway)
       if (p?.needsReview && !ra)
         check = worse({ status: "needs-check", reason: p.origin === "ai" ? AI_ONLY_REASON : p.part ? ALSO_NAMED_REASON : LEFT_OUT_REASON }, check);
-      // an amount the victim's message does not state, with no receipt to show it: the user says how much (S2b); a
-      // receipt that pairs with it is the evidence instead (its own amount, or a mismatch against the borrowed one)
-      const choices = p?.amountAsk && !ra ? p.amountAsk : undefined;
-      if (choices && !p!.amountAnswered) check = worse({ status: "needs-check", reason: HOW_MUCH_REASON }, check);
+      const choices = p?.amountAsk ? (ra ? [ra.value, ...p.amountAsk.filter((v) => Number(v) !== Number(ra.value))] : p.amountAsk) : undefined;
+      if (asking) check = worse({ status: "needs-check", reason: HOW_MUCH_REASON }, check);
       const sides = ra && p && check.other ? { receipt: { value: ra.value, source: recSrc(ra) }, chat: { value: check.other, source: amountSrc(p, check.other) } } : undefined;
       add("payment.amount", ra?.value ?? p!.amount, ra ? recSrc(ra) : src, check, { payIdx: idx, ...(sides ? { sides } : {}), ...(choices ? { choices } : {}) });
     }

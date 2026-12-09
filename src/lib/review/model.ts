@@ -117,7 +117,9 @@ const TO_KINDS = new Set(["UPI", "ACC", "PH"]);
  *   amount (or, citing the receipt, the receipt's own amount, which the receipt row shows anyway); one stating another
  *   amount, or a second one for the same row, is its own row, asked as "Only the AI found this payment";
  * - a rules row whose amount was borrowed from another message asks how much was sent (`amountAsk`: the borrowed
- *   amount, the requests' amounts and every amount a model payment citing it states), unless a receipt pairs with it;
+ *   amount, the requests' amounts and every amount a model payment citing it states), even when a receipt pairs with it
+ *   (re-check X1: the scammer chooses the borrowed amount, so it can be set to the receipt's): the receipt's amount is
+ *   then offered first;
  * - a second amount one message names (`part`) is asked; a rules row no model payment cites is asked as left out.
  * A model payment citing no rules message is its own row, asked; one citing only the receipt is the receipt, which is
  * always shown on its own. The receipt pairs with a rules row by the receipt's own values (pairReceipt). Fails closed:
@@ -489,13 +491,14 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
   const removedPays = new Set<number>();
   const undecidedPays = new Set<number>();
   for (const f of built) {
-    if (f.key !== "payment.amount" || f.payIdx === undefined || f.source.kind === "receipt") continue;
+    if (f.key !== "payment.amount" || f.payIdx === undefined || (f.source.kind === "receipt" && !f.choices)) continue;
     const p = x.payments[f.payIdx] as Pay | undefined;
     const ask = !!p?.amountAsk && !!f.choices;
     if (!p || (!p.needsReview && !ask)) continue;
     const key = paymentKey(p);
     (ask ? asks : payKeys).set(f.id, key);
-    if (state.removed.includes(key)) removedPays.add(f.payIdx);
+    // a row a receipt backs is never "Not my payment": the receipt is the victim's own proof of a transfer
+    if (state.removed.includes(key) && f.source.kind !== "receipt") removedPays.add(f.payIdx);
     else if (ask ? !p.amountAnswered : !state.kept.includes(key)) {
       undecidedPays.add(f.payIdx);
       needsReview.add(f.id);

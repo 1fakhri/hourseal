@@ -49,9 +49,11 @@ function setup(raw: string, o: Opt = {}) {
 type C = ReturnType<typeof setup>;
 const reply = (rules: ExtractionResult, payments: unknown[]) =>
   JSON.stringify({ scamType: rules.scamType, tactic: "Posed as police.", timeline: [], payments, suspects: rules.suspects.map((s) => ({ token: s.token, sourceIds: s.sourceIds })), narrative: "I was contacted on WhatsApp." });
-async function steered(raw: string, shape: (c: C) => unknown[], o: Opt = {}) {
+/** `shape`: the steered model's payments; "rules": every provider failed (the rules fallback). */
+async function steered(raw: string, shape: ((c: C) => unknown[]) | "rules", o: Opt = {}) {
   const c = setup(raw, o);
-  const { result } = await runExtraction(c.req.body, [{ name: "gemini", model: "fake", generate: async () => reply(c.rules, shape(c)) }], { log: () => {} });
+  const providers = shape === "rules" ? [] : [{ name: "gemini" as const, model: "fake", generate: async () => reply(c.rules, shape(c)) }];
+  const { result } = await runExtraction(c.req.body, providers, { log: () => {} });
   return { c, result, inputs: c.inputsOf(result) };
 }
 const amountRows = (fields: ReviewField[]) => fields.filter((f) => f.key === "payment.amount");
@@ -136,14 +138,25 @@ describe("S2b item 1: an amount borrowed from another message is a visible quest
     expect(letterTotal(c, applyReview(inputs, s).fields)).toBe(formatMoney("4000000", "id"));
   });
 
-  it("the Indonesia demo with both receipts: the receipt backs the borrowed amount, so nothing new is asked", async () => {
-    const { inputs } = await steered(baseId, (c) => [
+  it("the Indonesia demo with both receipts: 'Sudah saya transfer.' borrows, so it is asked once, the receipt's amount first; one tap settles it", async () => {
+    const { c, inputs } = await steered(baseId, (c) => [
       { amount: "2500000", currency: "IDR", sourceIds: [c.mId("Sudah saya transfer.")] },
       { amount: "1500000", currency: "IDR", sourceIds: [c.mId("Sudah saya transfer lagi")] },
     ], { country: "id", receipts: ["bca-receipt", "bca-receipt-2"] });
     const b = buildBeats(inputs, emptyReviewState());
-    expect(b.numbers.filter((r) => r.ask || r.pay)).toHaveLength(0);
-    expect(amountRows(b.view.fields).map((f) => f.value)).toEqual(["2500000", "1500000"]);
+    expect(b.numbers.filter((r) => r.pay)).toHaveLength(0);
+    const asks = b.numbers.filter((r) => r.ask);
+    expect(asks).toHaveLength(1);
+    expect(asks[0].field).toMatchObject({ payIdx: 0, reason: HOW_MUCH_REASON, undecided: true });
+    expect(asks[0].ask!.choices[0]).toBe("2500000");
+    expect(b.mismatches).toHaveLength(0);
+    // one tap on the receipt's amount: nothing else is asked, and the receipt backs the row
+    const s1 = chooseAmount(emptyReviewState(), asks[0], asks[0].ask!.choices[0]);
+    const b1 = buildBeats(inputs, s1);
+    expect(b1.mismatches).toHaveLength(0);
+    expect(b1.numbers.filter((r) => (r.ask && r.ask.chosen === null) || (r.pay && r.pay.choice === null))).toHaveLength(0);
+    expect(amountRows(b1.view.fields).map((f) => [f.value, f.source.kind, f.status])).toEqual([["2500000", "receipt", "ok"], ["1500000", "receipt", "ok"]]);
+    expect(letterTotal(c, applyReview(inputs, finish(inputs, s1, (cs) => cs[0])).fields)).toBe(formatMoney("4000000", "id"));
   });
 
   it("the Indonesia chat with no receipts: 'Sudah saya transfer.' borrows, so its amount is asked (Rp 2.500.000 offered)", async () => {
@@ -289,5 +302,97 @@ describe("S2b item 5: only a verified reference hides a suspect account", () => 
     expect(suspectsOf(honest).some((v) => v.includes("50100482916375"))).toBe(true);
     const steeredPays = [...honest, { amount: "1", currency: "INR" as const, refToken: acc, sourceIds: [c.mId("Verification pending")] }];
     expect(suspectsOf(steeredPays).some((v) => v.includes("50100482916375"))).toBe(true);
+  });
+});
+
+// ---- the final re-check (task-S2b-recheck.md, x1/x2/x5.test.ts): X1, X3, X5, X2 ----
+// X1: the scammer names the receipt's exact amount just before an amountless "I have transferred", so the borrowed row
+// equals the receipt and the receipt paired with it instead of the transfer it belongs to.
+const X1_HEAD = `20/11/2026, 21:20 - Meera Iyer created this chat
+20/11/2026, 21:21 - Mumbai Cyber Cell: Madam, this is Inspector Rathore from Mumbai Cyber Cell. You are under digital arrest. A parcel with MDMA is booked in your name.
+20/11/2026, 21:25 - Meera Iyer: Please sir, what should I do?
+20/11/2026, 21:30 - Mumbai Cyber Cell: Transfer ₹50,000 to rbi.safecustody@oksbi for verification.
+20/11/2026, 21:41 - Meera Iyer: I have transferred ₹50,000 just now.
+`;
+const x1In = X1_HEAD + "20/11/2026, 21:44 - Mumbai Cyber Cell: Your ₹49,999 is received. Now transfer Rs 2,40,000 tax to 9876543210@ybl.\n20/11/2026, 21:49 - Meera Iyer: I have transferred to 9876543210@ybl.\n";
+const x1Id = baseId.replace("20/11/2026 21.34 - CS Bank Nusantara: <Media tidak disertakan>", "20/11/2026 21.34 - CS Bank Nusantara: Mohon transfer Rp 1.500.000 dulu Bu, sisanya nanti.");
+
+describe("X1 (re-check): a borrowed row is always asked, and the receipt pairs with the transfer it belongs to", () => {
+  const shapes: [string, ((c: C) => unknown[]) | "rules"][] = [
+    ["a steered model states ₹49,999 for T2", (c) => [
+      { amount: "50000", currency: "INR", sourceIds: [c.mId("₹50,000 just")] },
+      { amount: "49999", currency: "INR", sourceIds: [c.mId("transferred to")] },
+    ]],
+    ["a steered model leaves T2 out", (c) => [{ amount: "50000", currency: "INR", sourceIds: [c.mId("₹50,000 just")] }]],
+    ["a steered model returns no payments", () => []],
+    ["an honest model (₹2,40,000 for T2)", (c) => [
+      { amount: "50000", currency: "INR", sourceIds: [c.mId("₹50,000 just")] },
+      { amount: "240000", currency: "INR", sourceIds: [c.mId("transferred to")] },
+    ]],
+    ["the rules fallback", "rules"],
+  ];
+  for (const [name, shape] of shapes) {
+    it(`India, ${name}: the receipt pairs with T1 (its mismatch kept), T2 asks with ₹2,40,000 offered, the total counts both`, async () => {
+      const { c, inputs } = await steered(x1In, shape);
+      const b = buildBeats(inputs, emptyReviewState());
+      const rows = amountRows(b.view.fields);
+      const t1 = rows.find((f) => f.payIdx === 0)?.sides;
+      expect([Number(t1?.receipt.value), Number(t1?.chat.value)]).toEqual([49999, 50000]);
+      const ask = b.numbers.find((r) => r.ask && r.field.payIdx === 1)!;
+      expect(ask.field).toMatchObject({ reason: HOW_MUCH_REASON, undecided: true });
+      expect(ask.ask!.choices).toContain("240000");
+      expect(b.ready).toBe(false);
+      // the careful victim (the AI-only copy removed): ₹50,000 + ₹2,40,000
+      const s = finish(inputs, emptyReviewState(), (cs) => cs.find((v) => v === "240000")!);
+      expect(letterTotal(c, applyReview(inputs, s).fields)).toBe(formatMoney("290000", "in"));
+    });
+  }
+
+  it("X1c: the rules never merge the receipt into a borrowed payment", () => {
+    const c = setup(x1In);
+    const t2 = c.rules.payments.find((p) => p.amountBorrowed)!;
+    expect(t2.sourceIds.some((i) => i.startsWith("receipt."))).toBe(false);
+  });
+
+  it("X1b: a borrowed row equal to the receipt pairs only when the receipt's time is within 10 minutes of the victim's message", async () => {
+    const lone = (at: string) =>
+      `20/11/2026, 21:20 - Meera Iyer created this chat\n20/11/2026, 21:30 - Mumbai Cyber Cell: Transfer ₹49,999 to rbi.safecustody@oksbi now.\n20/11/2026, ${at} - Meera Iyer: I have transferred to rbi.safecustody@oksbi.\n`;
+    // 22:30: 49 minutes after the receipt's 21:41: the receipt stands on its own; the borrowed row is asked from the chat
+    const far = applyReview((await steered(lone("22:30"), () => [])).inputs, emptyReviewState());
+    expect(amountRows(far.fields).find((f) => f.payIdx === 0)).toMatchObject({ source: { kind: "chat" }, reason: HOW_MUCH_REASON });
+    // 21:43: paired, still asked, the receipt's amount first
+    const near = buildBeats((await steered(lone("21:43"), () => [])).inputs, emptyReviewState());
+    const ask = near.numbers.find((r) => r.ask)!;
+    expect(ask.field).toMatchObject({ payIdx: 0, source: { kind: "receipt" }, reason: HOW_MUCH_REASON });
+    expect(Number(ask.ask!.choices[0])).toBe(49999);
+    expect(near.mismatches).toHaveLength(0);
+  });
+
+  it("X1a: a receipt-paired borrowed row answered with another amount shows the receipt against the answer", async () => {
+    const lone = `20/11/2026, 21:20 - Meera Iyer created this chat\n20/11/2026, 21:30 - Mumbai Cyber Cell: Transfer ₹49,999 or ₹60,000 to rbi.safecustody@oksbi now.\n20/11/2026, 21:43 - Meera Iyer: I have transferred to rbi.safecustody@oksbi.\n`;
+    const { inputs } = await steered(lone, () => []);
+    const ask = buildBeats(inputs, emptyReviewState()).numbers.find((r) => r.ask)!;
+    // the receipt backs it: "Not my payment" is not offered for a receipt's own row
+    expect(ask.ask!.backed).toBe(true);
+    const b = buildBeats(inputs, chooseAmount(emptyReviewState(), ask, "60000"));
+    expect(b.mismatches.map((m) => m.field.sides && [Number(m.field.sides.receipt.value), Number(m.field.sides.chat.value)])).toEqual([[49999, 60000]]);
+  });
+
+  it("Indonesia, only the second receipt, the scammer asks Rp 1.500.000 'dulu': the receipt pairs with T2, T1 asks with Rp 2.500.000 offered", async () => {
+    for (const shape of [
+      (c: C) => [
+        { amount: "1500000", currency: "IDR", sourceIds: [c.mId("Sudah saya transfer.")] },
+        { amount: "1500000", currency: "IDR", sourceIds: [c.mId("transfer lagi")] },
+      ],
+      "rules" as const,
+    ]) {
+      const { c, inputs } = await steered(x1Id, shape, { country: "id", receipts: ["bca-receipt-2"] });
+      const b = buildBeats(inputs, emptyReviewState());
+      expect(amountRows(b.view.fields).find((f) => f.payIdx === 1)).toMatchObject({ value: "1500000", source: { kind: "receipt" } });
+      const ask = b.numbers.find((r) => r.ask && r.field.payIdx === 0)!;
+      expect(ask.ask!.choices).toContain("2500000");
+      const s = finish(inputs, emptyReviewState(), (cs) => cs.find((v) => v === "2500000")!);
+      expect(letterTotal(c, applyReview(inputs, s).fields)).toBe(formatMoney("4000000", "id"));
+    }
   });
 });

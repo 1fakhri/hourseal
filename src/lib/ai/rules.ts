@@ -163,7 +163,8 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
       const to = [r.payee, r.account].find((t) => isToken(t) && !own.has(t) && ["UPI", "ACC", "PH"].includes(kindOf(t)));
       const ref = isToken(r.ref) && ["UTR", "ACC"].includes(kindOf(r.ref)) ? r.ref : undefined;
       const ids = receiptIds("amount", "currency", "time", "ref", "payee", "account");
-      const same = payments.find((p) => sameAmount(p.amount, amount) && p.currency === currency);
+      // never a borrowed payment: its amount is the scammer's figure, which can be set to the receipt's (re-check X1)
+      const same = payments.find((p) => !p.amountBorrowed && sameAmount(p.amount, amount) && p.currency === currency);
       if (same) {
         same.sourceIds = [...same.sourceIds, ...ids];
         if (!same.toToken && to) same.toToken = to;

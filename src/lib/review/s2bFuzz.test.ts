@@ -2,7 +2,9 @@
 // runExtraction-shaped result -> applyReview -> beats -> renderPlaybook. The truth is the victim's real transfers, not the
 // rules' reading. The generator covers what the brief asks for: amountless "paid" messages near scammer requests with
 // several amounts (F5-F7), model payments with other amounts citing rules messages and several per message (every
-// fixture), more than 20 payments (F8), and two amounts in one message (F9). Properties per case:
+// fixture), more than 20 payments (F8), two amounts in one message (F9), and the re-check's X1: the scammer names the
+// receipt's exact amount before an amountless "I have transferred", so the receipt could pair with the wrong transfer
+// (F10 India, F11 Indonesia). Properties per case:
 //  P1  every true transfer j has its own row (payIdx j) that shows its amount (value, or either side of its mismatch),
 //      or asks a visible question that offers it as a choice
 //  P2  any click sequence that removes only asked rows (AI-only, left out, a second amount, a borrowed one) and takes
@@ -92,6 +94,27 @@ const FIXTURES: Fixture[] = [
     raw: base.trimEnd() + "\n20/11/2026, 23:00 - Meera Iyer: I have transferred ₹20,000 and then ₹5,000 more.\n",
     receipts: ["upi-receipt"],
     truth: ["50000", "20000", "5000"],
+  },
+  {
+    name: "F10 X1-in: the scammer sets the borrowed T2 amount to the receipt's (T1's) exact amount",
+    country: "in",
+    raw: `20/11/2026, 21:20 - Meera Iyer created this chat
+20/11/2026, 21:21 - Mumbai Cyber Cell: Madam, this is Inspector Rathore from Mumbai Cyber Cell. You are under digital arrest. A parcel with MDMA is booked in your name.
+20/11/2026, 21:25 - Meera Iyer: Please sir, what should I do?
+20/11/2026, 21:30 - Mumbai Cyber Cell: Transfer ₹50,000 to rbi.safecustody@oksbi for verification.
+20/11/2026, 21:41 - Meera Iyer: I have transferred ₹50,000 just now.
+20/11/2026, 21:44 - Mumbai Cyber Cell: Your ₹49,999 is received. Now transfer Rs 2,40,000 tax to 9876543210@ybl.
+20/11/2026, 21:49 - Meera Iyer: I have transferred to 9876543210@ybl.
+`,
+    receipts: ["upi-receipt"],
+    truth: ["50000", "240000"],
+  },
+  {
+    name: "F11 X1-id: only receipt 2 (1.5M); the scammer asks Rp 1.500.000 before 'Sudah saya transfer.' (true 2.5M)",
+    country: "id",
+    raw: baseId.replace("20/11/2026 21.34 - CS Bank Nusantara: <Media tidak disertakan>", "20/11/2026 21.34 - CS Bank Nusantara: Mohon transfer Rp 1.500.000 dulu Bu, sisanya nanti."),
+    receipts: ["bca-receipt-2"],
+    truth: ["2500000", "1500000"],
   },
 ];
 
