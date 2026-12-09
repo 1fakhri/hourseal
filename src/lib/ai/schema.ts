@@ -140,8 +140,28 @@ export const ModelOutput = z.object({
 });
 export type ModelOutput = z.infer<typeof ModelOutput>;
 
+/** The rules protect up to this many of the victim's own chat payments (server-computed, not model output: H-1, S2b). */
+export const MAX_RULE_PAYMENTS = 60;
+const Amount = ModelOutput.shape.payments.element.shape.amount;
+/**
+ * A payment the deterministic rules read (rulesExtract). Only the rules set these extra fields; a model's output is
+ * parsed as ModelOutput, which drops them, and the review reads them only from rules rows (composePayments):
+ * - `amountBorrowed`: the victim's "paid" message states no amount, so the amount is another message's (the latest
+ *   request before it); the review asks the victim how much they sent, offering `amountChoices`;
+ * - `amountChoices`: the amounts the requests before it name (since the victim's previous payment), the borrowed first;
+ * - `part`: a second (third …) amount the same message names ("₹20,000 and then ₹5,000 more"): always asked.
+ */
+export const RulePayment = ModelOutput.shape.payments.element.extend({
+  amountBorrowed: z.literal(true).optional(),
+  amountChoices: z.array(Amount).max(8).optional(),
+  part: z.number().int().min(1).max(20).optional(),
+});
+export type RulePayment = z.infer<typeof RulePayment>;
+
 export const PROVIDERS = ["gemini", "groq", "rules"] as const;
 export const ExtractionResult = ModelOutput.extend({
+  // a rules result's own payments (up to MAX_RULE_PAYMENTS from the chat plus the receipt's); a model's stay at 20
+  payments: z.array(RulePayment).max(MAX_RULE_PAYMENTS + 1),
   // a rules chronology quotes the chat: `quoted` and the sender's token `by` are set by rulesExtract only (a model's
   // output is parsed as ModelOutput, which drops them); the renderer writes the attribution from them (L-N1)
   timeline: z
@@ -158,8 +178,10 @@ export const ExtractionResult = ModelOutput.extend({
   // the model's scam type differs from the deterministic rules' guess: the victim checks it (extract.ts)
   scamTypeReview: z.literal(true).optional(),
   // the deterministic rules' victim-reported chat payments (set by runExtraction on a model's result; a model's output
-  // is parsed as ModelOutput, which drops it): every one maps to a distinct final payment (ensureRulePayments, H-1)
-  rulePayments: z.array(ModelOutput.shape.payments.element).max(20).optional(),
+  // is parsed as ModelOutput, which drops it): each is the only source of its own payment row (composePayments, H-1)
+  rulePayments: z.array(RulePayment).max(MAX_RULE_PAYMENTS).optional(),
+  // the chat has more victim payments than MAX_RULE_PAYMENTS: the Check screen says so (S2b item 4)
+  rulePaymentsOver: z.literal(true).optional(),
 });
 export type ExtractionResult = z.infer<typeof ExtractionResult>;
 

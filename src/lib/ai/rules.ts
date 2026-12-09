@@ -10,11 +10,13 @@ import {
   TOKEN_SRC,
   type ExtractionInput,
   ExtractionResult,
+  MAX_RULE_PAYMENTS,
   type ReceiptKey,
+  type RulePayment,
   type ScamType,
 } from "./schema";
 
-type Payment = ModelOutput["payments"][number];
+type Payment = RulePayment;
 type Suspect = ModelOutput["suspects"][number];
 
 const TOKEN_G = new RegExp(TOKEN_SRC, "g");
@@ -84,12 +86,20 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
     m.system || victim === undefined ? "other" : m.sender === victim ? "victim" : "scammer";
 
   // ---- payments from the chat ----
+  // Each victim "paid" message is a payment; the review never settles its amount silently when the message itself does
+  // not state it (security review gate 2, H-1, S2b): a borrowed amount is marked and asked, and a second amount the same
+  // message names is its own payment, asked.
   const payments: Payment[] = [];
   const victimMsgs = victim === undefined ? [] : paidMsgs.filter((m) => m.sender === victim);
-  for (const paid of victimMsgs) {
+  const centsOf = (v: string) => Math.round(Number(v) * 100);
+  const distinct = (xs: ReturnType<typeof amountsOf>) =>
+    xs.filter((a, i) => xs.findIndex((b) => b.currency === a.currency && centsOf(b.value) === centsOf(a.value)) === i);
+  let chatPayments = 0;
+  victimMsgs.forEach((paid, k) => {
     const at = msgs.indexOf(paid);
-    let amounts = amountsOf(paid);
+    let amounts = distinct(amountsOf(paid));
     let source: ChatLine | undefined;
+    let choices: string[] | undefined;
     if (!amounts.length) {
       // "Sudah saya transfer." — the amount is in the latest request before it.
       source = msgs
@@ -97,8 +107,19 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
         .reverse()
         .find((m) => actorOf(m) === "scammer" && ASK_RE.test(m.text) && amountsOf(m).length);
       amounts = source ? amountsOf(source) : [];
+      if (amounts.length) {
+        // what the victim may have sent: every amount that request names, then those of the other requests since the
+        // victim's previous payment (latest first), in the borrowed amount's currency
+        const from = k > 0 ? msgs.indexOf(victimMsgs[k - 1]) + 1 : 0;
+        const asks = msgs
+          .slice(from, at)
+          .reverse()
+          .filter((m) => m !== source && actorOf(m) === "scammer" && ASK_RE.test(m.text));
+        const all = distinct([...amounts, ...asks.flatMap(amountsOf)].filter((a) => a.currency === amounts[0].currency));
+        choices = all.map((a) => a.value).slice(0, 8);
+      }
     }
-    if (!amounts.length) continue;
+    if (!amounts.length) return;
     const before = msgs.slice(0, at).reverse();
     const dest =
       [paid, ...(source ? [source] : []), ...before.filter((m) => actorOf(m) === "scammer")]
@@ -109,6 +130,8 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
         )
         .at(0);
     const ref = tokensIn(paid.text).find((t) => kindOf(t) === "UTR");
+    chatPayments++;
+    if (payments.length >= MAX_RULE_PAYMENTS) return;
     const a = amounts[0];
     payments.push({
       amount: a.value,
@@ -117,8 +140,16 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
       ...(dest ? { toToken: dest } : {}),
       ...(ref ? { refToken: ref } : {}),
       sourceIds: source ? [source.id, paid.id] : [paid.id],
+      ...(source ? { amountBorrowed: true as const, amountChoices: choices! } : {}),
     });
-  }
+    // the victim's own message names more amounts ("₹20,000 and then ₹5,000 more"): each is a payment of its own
+    if (!source)
+      amounts.slice(1, 20).forEach((b, i) => {
+        chatPayments++;
+        if (payments.length >= MAX_RULE_PAYMENTS) return;
+        payments.push({ amount: b.value, currency: b.currency, at: paid.at, ...(dest ? { toToken: dest } : {}), sourceIds: [paid.id], part: i + 1 });
+      });
+  });
 
   // ---- payment from the receipt ----
   const r = input.receipt;
@@ -214,7 +245,8 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
     scamType,
     tactic: TACTIC[scamType],
     timeline,
-    payments: payments.slice(0, 20),
+    payments,
+    ...(chatPayments > MAX_RULE_PAYMENTS ? { rulePaymentsOver: true as const } : {}),
     suspects: rankSuspects(
       [...suspects.values()].map((s) => (review.has(s.token) || unsureAcc.has(s.token) ? { ...s, needsReview: true as const } : s)),
       { payTo: payments.map((p) => p.toToken) },

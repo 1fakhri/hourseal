@@ -497,6 +497,13 @@ export const en = {
       // a victim-reported payment the AI left out (the rules found it): the victim keeps or removes it
       leftOut: "The AI left this payment out. Is it one of yours?",
       aiOnly: "Only the AI found this payment. Is it one of yours?",
+      // the victim's "paid" message states no amount: the amount came from another message (S2b)
+      howMuch: "How much did you send here? Your message doesn't say, so we can't be sure.",
+      enterAmount: "Enter the amount",
+      enterHelp: "The amount you sent in this payment, in digits.",
+      amountChoiceLabel: "How much did you send here?",
+      // a second amount the victim's own message names
+      alsoNamed: "Your message names more than one amount. Is this a separate payment of yours?",
       keep: "Yes, it's mine",
       remove: "Not my payment",
       choiceLabel: "Is the payment of {value} yours?",
@@ -562,7 +569,9 @@ export const en = {
       suspectsOne: "Answer for 1 more of the scammer's details.",
       other: "Something above still needs your answer. Look for a highlighted row.",
       leftOut: "Say whether each payment we asked about is yours.",
+      amount: "Choose how much you sent for each payment we asked about.",
     },
+    overCap: "This chat has more than 60 payments. We checked the first 60; add any others by hand.",
     pane: {
       title: "Source",
       empty: "Choose a field to see where it came from.",

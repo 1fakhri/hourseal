@@ -141,7 +141,9 @@ describe("rules first (fix round 3)", () => {
     const model = [{ ...bare[0], amount: "1", at: "2026-11-20T09:00:00+05:30", refToken: chat[0].refToken, toToken: other, sourceIds: [...chat[0].sourceIds, "m3"] }];
     const rows = composePayments({ ...inputs.x, provider: "gemini", payments: model, rulePayments: bare }, inputs.opts.messages!, inputs.map).payments;
     // the amount, time and messages are the rules' own; the UTR is stated in m13 (kept), the other UPI ID is not (dropped)
-    expect(rows).toEqual([{ ...bare[0], refToken: chat[0].refToken, origin: "rules" }]);
+    expect(rows[0]).toEqual({ ...bare[0], refToken: chat[0].refToken, origin: "rules" });
+    // its ₹1 differs from the rules' amount: its own row only the AI reported, asked (S2b item 2), never dropped
+    expect(rows.slice(1)).toMatchObject([{ amount: "1", origin: "ai", needsReview: true }]);
   });
 });
 

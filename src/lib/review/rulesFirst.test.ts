@@ -86,7 +86,10 @@ describe("rules first: the re-review's reproductions (C1-C3)", () => {
     expect(c.chatPays.map((p) => p.amount)).toEqual(["50000", "20000"]);
     const fields = applyReview(inputs, emptyReviewState()).fields;
     eachShownByItsOwnRow(fields, c.chatPays);
-    expect(amountRows(fields)).toHaveLength(2); // no row only the AI found: both model rows cite rules messages
+    // the first model row matches the ₹20,000 (its amount); the second cites m13 but states ₹20,000, not ₹50,000: its own
+    // row only the AI reported, asked (S2b item 2), never dropped
+    expect(amountRows(fields)).toHaveLength(3);
+    expect(amountRows(fields).find((f) => f.payIdx === 2)).toMatchObject({ value: "20000", reason: AI_ONLY_REASON });
   });
 
   it("C2: one model row citing [m20k (early), m13] with the receipt's ref and time: no look-alike row; ₹20,000 is counted", async () => {

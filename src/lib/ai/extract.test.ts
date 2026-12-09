@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { runExtraction, type Provider } from "./extract";
 import { buildPrompt } from "./prompt";
 import { rulesExtract } from "./rules";
-import { ExtractionResult, SCAM_TYPES } from "./schema";
+import { ExtractionResult, ModelOutput, SCAM_TYPES } from "./schema";
 import { tokenizedFixture, tokenFor } from "./__fixtures__/fixtureChat";
 
 const { chat, map } = tokenizedFixture("android-in.txt");
@@ -546,7 +546,8 @@ describe("H-1 (gate 2): what the model leaves out or picks alone comes back for 
   it("rules first (fix round 3): a model's payments pass as reported; the rules' chat payments travel as rulePayments", async () => {
     const a = provider("gemini", "a", async () => idOutput());
     const { result } = await runExtraction(idInput, [a], quiet);
-    expect(result.payments).toEqual([first]); // the model's own entry, unchanged: the review builds the rows
+    // the model's own entry, unchanged (its output never carries the rules' own fields, S2b): the review builds the rows
+    expect(result.payments).toEqual([ModelOutput.shape.payments.element.parse(first)]);
     expect(result.rulePayments).toEqual(idRules.payments.filter((p) => p.sourceIds.some((i) => /^m\d+$/.test(i))));
     expect(ExtractionResult.safeParse(result).success).toBe(true);
     // the client keeps them through the response parse

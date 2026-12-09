@@ -44,8 +44,11 @@ export type ReviewState = {
   kept: string[]; // suspect tokens the user said are the scammer's
   /** a mismatch's stable key -> the side the user chose (saved before F4: absent; a confirmed mismatch then means the receipt) */
   choices: Record<string, "receipt" | "chat">;
+  /** a payment's key (paymentKey) -> the amount the user said they sent, for a row that asked "How much did you send
+   *  here?" (saved before S2b: absent) */
+  amounts?: Record<string, string>;
 };
-export const emptyReviewState = (): ReviewState => ({ overrides: [], confirmed: [], removed: [], kept: [], choices: {} });
+export const emptyReviewState = (): ReviewState => ({ overrides: [], confirmed: [], removed: [], kept: [], choices: {}, amounts: {} });
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 /** A stored review state of any age (or none, or damaged) as the current shape: missing parts default to empty. */
@@ -54,12 +57,16 @@ export function normalizeReviewState(raw: unknown): ReviewState {
   const choices: ReviewState["choices"] = {};
   if (o.choices && typeof o.choices === "object" && !Array.isArray(o.choices))
     for (const [k, v] of Object.entries(o.choices as Record<string, unknown>)) if (v === "receipt" || v === "chat") choices[k] = v;
+  const amounts: Record<string, string> = {};
+  if (o.amounts && typeof o.amounts === "object" && !Array.isArray(o.amounts))
+    for (const [k, v] of Object.entries(o.amounts as Record<string, unknown>)) if (typeof v === "string" && /^\d{1,13}(?:\.\d{1,2})?$/.test(v)) amounts[k] = v;
   return {
     overrides: Array.isArray(o.overrides) ? (o.overrides as Override[]).filter((x) => !!x && typeof x === "object" && "t" in x) : [],
     confirmed: strings(o.confirmed),
     removed: strings(o.removed),
     kept: strings(o.kept),
     choices,
+    amounts,
   };
 }
 
@@ -75,6 +82,10 @@ export type ReviewView = {
   edited: Set<string>;
   /** a payment the AI left out (its amount field id) -> the key its keep / remove is stored under (paymentKey) */
   payKeys: Map<string, string>;
+  /** a payment whose amount the chat does not state (its amount field id) -> its key; the user says how much (S2b) */
+  asks: Map<string, string>;
+  /** the chat has more victim payments than the rules protect (MAX_RULE_PAYMENTS): the Check screen says so */
+  over: boolean;
 };
 
 /** Texts the user reads (confirms) at the report, not in the Check beats: the AI's story and chronology, and a scam type
@@ -85,9 +96,10 @@ export const READ_AT_REPORT = new Set<FieldKey>([...AI_TEXT, "scam.type"]);
  *  which survive rebuilds and edits of its amount or time. */
 export function paymentKey(p: Pay): string {
   const ids = p.sourceIds.filter(isMsg);
-  // a row only the AI reported is keyed by its amount too: two of them may cite the same message
-  if (p.origin === "ai") return `ai@${ids.join(",")}@${p.amount}${p.currency}`;
-  return `payment@${ids.length ? ids.join(",") : `${p.amount}${p.currency}`}`;
+  // a row only the AI reported is keyed by its amount too: two of them may cite the same message (and two alike by
+  // their order); a second amount of one message by its place in it
+  if (p.origin === "ai") return `ai@${ids.join(",")}@${p.amount}${p.currency}${p.aiSeq ? `#${p.aiSeq}` : ""}`;
+  return `payment@${ids.length ? ids.join(",") : `${p.amount}${p.currency}`}${p.part ? `#${p.part}` : ""}`;
 }
 
 const SUSPECT_LOOP = new Set<FieldKey>(["suspect.upi", "suspect.account", "suspect.phone", "suspect.name"]);
@@ -99,18 +111,34 @@ const TO_KINDS = new Set(["UPI", "ACC", "PH"]);
  * The payment rows, rules first (security review gate 2, H-1). Each payment the deterministic rules read from the
  * victim's own messages (`rulePayments`, computed on the server; a rules result's own payments) is the only source of
  * its row: amount, currency, time and messages come from it alone. A model payment citing that message may add a
- * reference or payee token, and only one whose value that message itself states. A model payment citing no rules
- * message is its own row, asked as "Only the AI found this payment" (keep / remove); one citing only the receipt is
- * the receipt, which is always shown on its own. A rules row no model payment cites is asked as left out. The receipt
- * pairs with a rules row by the receipt's own values (pairReceipt). Fails closed: any result but the rules' own is a
- * model's; one stored without rulePayments (before this round) has them recomputed on the device from the tokenized
- * input it was extracted from, and when that is not stored either, every model payment is a row only the AI found.
+ * reference or payee token, and only one whose value that message itself states. The review never settles an amount or
+ * a payment silently when the evidence disagrees or is indirect (S2b):
+ * - a model payment that cites a rules row's message is matched to it (one to one) only when it states that row's
+ *   amount (or, citing the receipt, the receipt's own amount, which the receipt row shows anyway); one stating another
+ *   amount, or a second one for the same row, is its own row, asked as "Only the AI found this payment";
+ * - a rules row whose amount was borrowed from another message asks how much was sent (`amountAsk`: the borrowed
+ *   amount, the requests' amounts and every amount a model payment citing it states), unless a receipt pairs with it;
+ * - a second amount one message names (`part`) is asked; a rules row no model payment cites is asked as left out.
+ * A model payment citing no rules message is its own row, asked; one citing only the receipt is the receipt, which is
+ * always shown on its own. The receipt pairs with a rules row by the receipt's own values (pairReceipt). Fails closed:
+ * any result but the rules' own is a model's; one stored without rulePayments (before fix round 3) has them recomputed
+ * on the device from the tokenized input it was extracted from, and when that is not stored either, every model
+ * payment is a row only the AI found.
  */
-export function composePayments(x: ExtractionResult, messages: ChatMessage[], map: TokenMap, input?: ExtractionInput): ExtractionResult {
+export function composePayments(
+  x: ExtractionResult,
+  messages: ChatMessage[],
+  map: TokenMap,
+  input?: ExtractionInput,
+  /** the receipts' own amounts: a model figure copied from one is not a payment of its own */
+  receiptAmounts: string[] = [],
+): ExtractionResult {
   const modelPath = x.provider !== "rules";
   const origin = "rules" as const;
-  const own = (ps: Pay[]) => ps.filter((p) => p.sourceIds.some(isMsg));
-  const rules = !modelPath ? own(x.payments) : x.rulePayments ? own(x.rulePayments) : input ? own(rulesExtract(input).payments) : [];
+  const own = <P extends Pay>(ps: P[]) => ps.filter((p) => p.sourceIds.some(isMsg));
+  const recomputed = modelPath && !x.rulePayments && input ? rulesExtract(input) : undefined;
+  const rules = !modelPath ? own(x.payments) : x.rulePayments ? own(x.rulePayments) : recomputed ? own(recomputed.payments) : [];
+  const over = !!(x.rulePaymentsOver ?? recomputed?.rulePaymentsOver);
   const model = modelPath ? x.payments : [];
   const byId = new Map(messages.map((m) => [m.id, m]));
   const stated = (tok: string | undefined, ids: string[], kinds: Set<string>) => {
@@ -122,11 +150,28 @@ export function composePayments(x: ExtractionResult, messages: ChatMessage[], ma
       return d.length >= 6 ? digitsOf(t).includes(d) : t.toLowerCase().includes(e.value.trim().toLowerCase());
     });
   };
+  const idsOf = (r: Pay) => r.sourceIds.filter(isMsg);
+  const cites = (m: Pay, r: Pay) => idsOf(r).some((i) => m.sourceIds.includes(i));
+  // which model payment each rules row takes as its own (same amount, one to one, in the model's order)
+  const taken = new Set<number>();
+  const matched = new Set<number>();
+  model.forEach((m, mi) => {
+    if (!m.sourceIds.some(isMsg)) return;
+    const sameAmount = (r: Pay) =>
+      cents(m.amount) === cents(r.amount) || (m.sourceIds.some(isReceiptId) && receiptAmounts.some((a) => cents(a) === cents(m.amount)));
+    const j = rules.findIndex((r, j) => !taken.has(j) && r.currency === m.currency && cites(m, r) && sameAmount(r));
+    if (j < 0) return;
+    taken.add(j);
+    matched.add(mi);
+  });
   const rows: Pay[] = rules.map((r) => {
-    const ids = r.sourceIds.filter(isMsg);
-    const citing = model.filter((m) => m.sourceIds.some((i) => ids.includes(i)));
+    const ids = idsOf(r);
+    const citing = model.filter((m) => cites(m, r));
     const refToken = r.refToken ?? citing.map((m) => m.refToken).find((t) => stated(t, ids, REF_KINDS));
     const toToken = r.toToken ?? citing.map((m) => m.toToken).find((t) => stated(t, ids, TO_KINDS));
+    const ask = r.amountBorrowed
+      ? uniqAmounts([r.amount, ...(r.amountChoices ?? []), ...citing.filter((m) => m.currency === r.currency).map((m) => m.amount)])
+      : undefined;
     return {
       amount: r.amount,
       currency: r.currency,
@@ -135,24 +180,40 @@ export function composePayments(x: ExtractionResult, messages: ChatMessage[], ma
       ...(refToken ? { refToken } : {}),
       sourceIds: ids,
       origin,
-      ...(modelPath && !citing.length ? { needsReview: true as const } : {}),
+      ...(r.part ? { part: r.part } : {}),
+      ...(ask ? { amountBorrowed: true as const, amountAsk: ask } : {}),
+      ...((modelPath && !citing.length) || r.part ? { needsReview: true as const } : {}),
     };
   });
-  const ruleMsgs = new Set(rules.flatMap((r) => r.sourceIds.filter(isMsg)));
+  const seen = new Map<string, number>();
   const aiRows: Pay[] = model
-    .filter((m) => m.sourceIds.some(isMsg) && !m.sourceIds.some((i) => ruleMsgs.has(i)))
-    .map((m) => ({
-      amount: m.amount,
-      currency: m.currency,
-      ...(m.at ? { at: m.at } : {}),
-      ...(m.toToken ? { toToken: m.toToken } : {}),
-      ...(m.refToken ? { refToken: m.refToken } : {}),
-      sourceIds: m.sourceIds.filter(isMsg),
-      origin: "ai" as const,
-      needsReview: true as const,
-    }));
-  return { ...x, payments: [...rows, ...aiRows] };
+    .filter((m, mi) => !matched.has(mi) && m.sourceIds.some(isMsg))
+    .map((m) => {
+      const row: Pay = {
+        amount: m.amount,
+        currency: m.currency,
+        ...(m.at ? { at: m.at } : {}),
+        ...(m.toToken ? { toToken: m.toToken } : {}),
+        ...(m.refToken ? { refToken: m.refToken } : {}),
+        sourceIds: m.sourceIds.filter(isMsg),
+        origin: "ai" as const,
+        needsReview: true as const,
+      };
+      // two alike (same messages and amount) are two rows, each with its own keep / remove
+      const k = paymentKey(row);
+      const n = seen.get(k) ?? 0;
+      seen.set(k, n + 1);
+      return n ? { ...row, aiSeq: n } : row;
+    });
+  const { rulePaymentsOver: _o, ...rest } = x;
+  void _o;
+  return { ...rest, payments: [...rows, ...aiRows], ...(over ? { rulePaymentsOver: true as const } : {}) };
 }
+
+const cents = (v: string) => Math.round(Number(v) * 100);
+const isReceiptId = (id: string) => id.startsWith("receipt.");
+/** Amounts once each (by value), in order. */
+const uniqAmounts = (xs: string[]) => xs.filter((a, i) => xs.findIndex((b) => cents(b) === cents(a)) === i);
 
 const KINDS_TO = new Set(["UPI", "ACC", "PH"]);
 /**
@@ -354,7 +415,14 @@ function clone<T>(v: T): T {
 export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewView {
   const messages = inputs.opts.messages ?? [];
   // the payment rows, rules first (H-1); then a receipt's payee for a row with none
-  const x = clone(assignPayees(composePayments(inputs.x, messages, inputs.map, inputs.input), inputs.receipts, inputs.map));
+  const receiptAmounts = inputs.receipts.map((r) => r.fields.amount?.value).filter((v): v is string => !!v);
+  const x = clone(assignPayees(composePayments(inputs.x, messages, inputs.map, inputs.input, receiptAmounts), inputs.receipts, inputs.map));
+  // "How much did you send here?": the amount the user chose is the row's (S2b)
+  const amounts = state.amounts ?? {};
+  for (const p of x.payments as Pay[]) {
+    const v = p.amountAsk ? amounts[paymentKey(p)] : undefined;
+    if (v) Object.assign(p, { amount: v, amountAnswered: true });
+  }
   const map: TokenMap = new Map([...inputs.map].map(([k, v]) => [k, { ...v }]));
   const receipts = clone(inputs.receipts);
 
@@ -409,17 +477,21 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
   }
   // a payment the AI left out (gate 2, H-1) with no receipt showing it waits for the user's keep / remove, by its amount
   // row; "Not my payment" takes all its rows out
+  // a payment whose amount the chat does not state waits for "How much did you send here?" (S2b) the same way; its
+  // "Not my payment" takes it out too
   const payKeys = new Map<string, string>();
+  const asks = new Map<string, string>();
   const removedPays = new Set<number>();
   const undecidedPays = new Set<number>();
   for (const f of built) {
     if (f.key !== "payment.amount" || f.payIdx === undefined || f.source.kind === "receipt") continue;
-    const p = x.payments[f.payIdx];
-    if (!p?.needsReview) continue;
+    const p = x.payments[f.payIdx] as Pay | undefined;
+    const ask = !!p?.amountAsk && !!f.choices;
+    if (!p || (!p.needsReview && !ask)) continue;
     const key = paymentKey(p);
-    payKeys.set(f.id, key);
+    (ask ? asks : payKeys).set(f.id, key);
     if (state.removed.includes(key)) removedPays.add(f.payIdx);
-    else if (!state.kept.includes(key)) {
+    else if (ask ? !p.amountAnswered : !state.kept.includes(key)) {
       undecidedPays.add(f.payIdx);
       needsReview.add(f.id);
     }
@@ -431,7 +503,7 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
   );
   // a mismatch always waits for the user's choice of side (a time is otherwise not asked about)
   const needsConfirm = new Set(kept.filter((f) => (!f.confirmed || !!f.sides) && f.key !== "victim.bank").map((f) => f.id));
-  const view: ReviewView = { fields: kept, tokens, needsConfirm, needsReview, edited: new Set(), payKeys };
+  const view: ReviewView = { fields: kept, tokens, needsConfirm, needsReview, edited: new Set(), payKeys, asks, over: !!x.rulePaymentsOver };
 
   const fields = kept.map((f) => {
     const o = state.overrides.find((y) => y.t === "field" && y.id === f.id) as Extract<Override, { t: "field" }> | undefined;

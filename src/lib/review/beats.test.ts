@@ -12,7 +12,7 @@ import { indiaPlaybook } from "@/lib/playbooks/in";
 import { indonesiaPlaybook } from "@/lib/playbooks/id";
 import { BLANK } from "@/lib/playbooks/render";
 import { runExtraction } from "@/lib/ai/extract";
-import { SCAM_TYPES, type ExtractionResult } from "@/lib/ai/schema";
+import { ModelOutput, SCAM_TYPES, type ExtractionResult } from "@/lib/ai/schema";
 import { formatMoney } from "@/lib/checks/crossChecks";
 import { t } from "@/i18n";
 import { CASE_LIKE_REASON, LEFT_OUT_REASON, SCAM_TYPE_REASON, type ReviewField } from "./buildFields";
@@ -467,7 +467,7 @@ describe("story at the report", () => {
 describe("old stores", () => {
   it("a review saved before F4 loads safely: missing parts default, a confirmed mismatch kept the receipt", () => {
     expect(normalizeReviewState(undefined)).toEqual(emptyReviewState());
-    expect(normalizeReviewState({ confirmed: "x", removed: [1, "a"], kept: null, choices: { k: "both", j: "chat" } })).toEqual({ overrides: [], confirmed: [], removed: ["a"], kept: [], choices: { j: "chat" } });
+    expect(normalizeReviewState({ confirmed: "x", removed: [1, "a"], kept: null, choices: { k: "both", j: "chat" } })).toEqual({ overrides: [], confirmed: [], removed: ["a"], kept: [], choices: { j: "chat" }, amounts: {} });
     const inputs = india();
     const view = applyReview(inputs, emptyReviewState());
     const amount = view.fields.find((f) => f.key === "payment.amount")!;
@@ -602,8 +602,9 @@ describe("H-1 (gate 2): what the AI left out or picked alone waits for the victi
       narrative: "I was contacted on WhatsApp.",
     });
     const { result } = await runExtraction(req.body, [{ name: "gemini", model: "fake", generate: async () => reply }], { log: () => {} });
-    // rules first: the model's payments pass as reported, the rules' chat payments travel with them
-    expect(result.payments).toEqual([rules.payments[0]]);
+    // rules first: the model's payments pass as reported (its output never carries the rules' own fields, S2b), the
+    // rules' chat payments travel with them
+    expect(result.payments).toEqual([ModelOutput.shape.payments.element.parse(rules.payments[0])]);
     expect(result.rulePayments).toContainEqual(rules.payments[1]);
     expect(result.scamTypeReview).toBe(true);
     expect(result.suspects.find((x) => x.token === decoy)?.needsReview).toBe(true);

@@ -61,6 +61,8 @@ export type ReviewField = {
   /** still waiting for the user's keep / remove (a payment the AI left out, a suspect someone was unsure of): never in
    *  a letter or a form until decided (applyReview sets it, renderPlaybook leaves it out) */
   undecided?: true;
+  /** a payment amount the chat does not state: the amounts the user can choose from ("How much did you send here?") */
+  choices?: string[];
 };
 export type Side = { value: string; source: ReviewSource };
 
@@ -102,6 +104,10 @@ export const CASE_LIKE_REASON = "This may be a case number, not a bank account. 
 export const LEFT_OUT_REASON = t.review.numbers.leftOut;
 /** A payment only the AI reported (no victim message the rules read states it): the user keeps or removes it. */
 export const AI_ONLY_REASON = t.review.numbers.aiOnly;
+/** The victim's message states no amount (the rules took one from another message): the user says how much (S2b). */
+export const HOW_MUCH_REASON = t.review.numbers.howMuch;
+/** A second amount the victim's own message names: the user says whether it is a payment of its own (S2b). */
+export const ALSO_NAMED_REASON = t.review.numbers.alsoNamed;
 /** The AI's scam type differs from the rules' guess: read (confirmed) or changed at the report, like the story. */
 export const SCAM_TYPE_REASON = t.report.story.typeCheck;
 export const READ_REASON = "Read this before it goes in your report. Change anything that isn't right.";
@@ -179,7 +185,15 @@ const cents = (s: string) => Math.round(Number(s) * 100);
  * read from the victim's own message, the row's only source of amount, time and messages; "ai" is one only the AI
  * reported. Unset: a result from before rules-first rows (its own payments).
  */
-export type Pay = ExtractionResult["payments"][number] & { origin?: "rules" | "ai" };
+export type Pay = ExtractionResult["payments"][number] & {
+  origin?: "rules" | "ai";
+  /** a rules row whose amount was borrowed: what the user may choose from (composePayments) */
+  amountAsk?: string[];
+  /** the user chose its amount (applyReview) */
+  amountAnswered?: true;
+  /** the second (third …) row only the AI reported with the same messages and amount */
+  aiSeq?: number;
+};
 
 /**
  * Which payment a receipt belongs to, decided by the receipt's own values only (security review gate 2, H-1): a chat
@@ -236,7 +250,7 @@ export function buildReviewFields(
     value: string,
     source: ReviewSource,
     check: CheckResult = { status: "ok" },
-    extra: { code?: string; payIdx?: number; payIdxs?: number[]; sides?: ReviewField["sides"] } = {},
+    extra: { code?: string; payIdx?: number; payIdxs?: number[]; sides?: ReviewField["sides"]; choices?: string[] } = {},
   ) => {
     if (unresolved(value) && !AI_TEXT.has(key)) {
       check = worse(check, {
@@ -322,9 +336,14 @@ export function buildReviewFields(
         ? note(withOcr(p ? crossCheckAmount(ra.value, chatAmountsOf(p), opts.country) : { status: "ok" }, ra))
         : { status: "needs-check", reason: "Only the chat states this amount; no receipt backs it." };
       // a payment the AI left out, with no receipt to show it: asked about first (a receipt-backed one is shown anyway)
-      if (p?.needsReview && !ra) check = worse({ status: "needs-check", reason: p.origin === "ai" ? AI_ONLY_REASON : LEFT_OUT_REASON }, check);
+      if (p?.needsReview && !ra)
+        check = worse({ status: "needs-check", reason: p.origin === "ai" ? AI_ONLY_REASON : p.part ? ALSO_NAMED_REASON : LEFT_OUT_REASON }, check);
+      // an amount the victim's message does not state, with no receipt to show it: the user says how much (S2b); a
+      // receipt that pairs with it is the evidence instead (its own amount, or a mismatch against the borrowed one)
+      const choices = p?.amountAsk && !ra ? p.amountAsk : undefined;
+      if (choices && !p!.amountAnswered) check = worse({ status: "needs-check", reason: HOW_MUCH_REASON }, check);
       const sides = ra && p && check.other ? { receipt: { value: ra.value, source: recSrc(ra) }, chat: { value: check.other, source: amountSrc(p, check.other) } } : undefined;
-      add("payment.amount", ra?.value ?? p!.amount, ra ? recSrc(ra) : src, check, { payIdx: idx, ...(sides ? { sides } : {}) });
+      add("payment.amount", ra?.value ?? p!.amount, ra ? recSrc(ra) : src, check, { payIdx: idx, ...(sides ? { sides } : {}), ...(choices ? { choices } : {}) });
     }
     // time
     const rt = rec ? r!.time : null;

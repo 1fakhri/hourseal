@@ -34,6 +34,9 @@ export type NumberRow = {
   filled: boolean;
   /** a payment the AI left out (its amount row): the user says it is theirs or not; a removed one stays listed */
   pay?: { key: string; choice: PayChoice | null };
+  /** a payment whose amount the chat does not state (its amount row): "How much did you send here?" (S2b). `chosen`:
+   *  the amount the user said, null until then; `removed`: they said it is not their payment */
+  ask?: { key: string; choices: string[]; chosen: string | null; removed: boolean };
 };
 export type PayChoice = "keep" | "remove";
 export type SuspectChoice = "scammer" | "not";
@@ -62,8 +65,11 @@ export type Beats = {
   done: Record<BeatId, boolean>;
   steps: Array<{ id: BeatId; done: boolean }>;
   ready: boolean;
-  /** the first beat still open and how many answers it needs (`leftOut`: of them, payments the AI left out) */
-  gate: { kind: BeatId | null; n: number; leftOut?: number };
+  /** the first beat still open and how many answers it needs (`leftOut`: of them, payments asked about; `amounts`: of
+   *  those, amounts the user must say) */
+  gate: { kind: BeatId | null; n: number; leftOut?: number; amounts?: number };
+  /** the chat has more payments than the rules protect: the Check screen says so */
+  over: boolean;
   view: ReviewView;
 };
 
@@ -102,6 +108,7 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
       const key = keyOf(f);
       const edited = view.edited.has(f.id);
       const payKey = view.payKeys.get(f.id);
+      const askKey = view.asks.get(f.id);
       return {
         field: f,
         key,
@@ -110,6 +117,7 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
         flagged: f.status !== "ok",
         filled: rules && f.source.kind === "receipt",
         ...(payKey ? { pay: { key: payKey, choice: state.kept.includes(payKey) ? ("keep" as const) : null } } : {}),
+        ...(askKey ? { ask: { key: askKey, choices: f.choices ?? [], chosen: state.amounts?.[askKey] ?? null, removed: false } } : {}),
       };
     });
   // a payment the user said is not theirs: its amount row stays listed (as removed) so they can change their mind
@@ -117,6 +125,11 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
     const f = full.fields.find((y) => y.id === id);
     if (!f || !state.removed.includes(payKey)) continue;
     numbers.push({ field: f, key: stableKey(f, full), confirmed: false, edited: false, flagged: false, filled: false, pay: { key: payKey, choice: "remove" } });
+  }
+  for (const [id, askKey] of full.asks) {
+    const f = full.fields.find((y) => y.id === id);
+    if (!f || !state.removed.includes(askKey)) continue;
+    numbers.push({ field: f, key: stableKey(f, full), confirmed: false, edited: false, flagged: false, filled: false, ask: { key: askKey, choices: f.choices ?? [], chosen: null, removed: true } });
   }
 
   // suspects, the removed ones too (listed as "Not the scammer's" so the user can change their mind), and each
@@ -147,8 +160,9 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
       };
     });
 
-  const filled = numbers.filter((r) => r.field.value.trim() && r.pay?.choice !== "remove");
-  const leftOut = numbers.filter((r) => r.pay && r.pay.choice === null).length;
+  const filled = numbers.filter((r) => r.field.value.trim() && r.pay?.choice !== "remove" && !r.ask?.removed);
+  const amounts = numbers.filter((r) => r.ask && r.ask.chosen === null && !r.ask.removed).length;
+  const leftOut = numbers.filter((r) => r.pay && r.pay.choice === null).length + amounts;
   const done: Record<BeatId, boolean> = {
     mismatch: mismatches.every((m) => m.chosen),
     numbers: filled.every((r) => r.confirmed) && leftOut === 0,
@@ -180,7 +194,8 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
     done,
     steps,
     ready: !open && fieldsDone,
-    gate: { kind: open, n, ...(open === "numbers" && leftOut ? { leftOut } : {}) },
+    gate: { kind: open, n, ...(open === "numbers" && leftOut ? { leftOut } : {}), ...(open === "numbers" && amounts ? { amounts } : {}) },
+    over: view.over,
     view,
   };
 }
@@ -191,7 +206,7 @@ export function waitReason(b: Pick<Beats, "ready" | "gate">): string {
   if (b.ready) return "";
   const { kind, n } = b.gate;
   if (kind === "mismatch") return n > 1 ? fmt(g.mismatchMany, { n }) : g.mismatch;
-  if (kind === "numbers") return b.gate.leftOut ? g.leftOut : g.numbers;
+  if (kind === "numbers") return b.gate.amounts ? g.amount : b.gate.leftOut ? g.leftOut : g.numbers;
   if (kind === "suspects") return n === 1 ? g.suspectsOne : fmt(g.suspects, { n });
   return g.other;
 }
@@ -257,14 +272,25 @@ export function applyEdit(s: ReviewState, o: Override, key: string): ReviewState
 
 /** "Yes, these match my receipt": every number in the group is confirmed by the user. */
 export function confirmNumbers(s: ReviewState, b: Pick<Beats, "numbers">): ReviewState {
-  return { ...s, confirmed: add(s.confirmed, ...b.numbers.filter((r) => r.field.value.trim() && r.pay?.choice !== "remove").map((r) => r.key)) };
+  return { ...s, confirmed: add(s.confirmed, ...b.numbers.filter((r) => r.field.value.trim() && r.pay?.choice !== "remove" && !r.ask?.removed).map((r) => r.key)) };
 }
 
-/** A payment the AI left out: "Yes, it's mine" (it then counts like any other) or "Not my payment" (out of the report). */
-export function choosePayment(s: ReviewState, r: Pick<NumberRow, "pay">, choice: PayChoice): ReviewState {
-  if (!r.pay) return s;
-  const k = r.pay.key;
-  return choice === "keep" ? { ...s, kept: add(s.kept, k), removed: drop(s.removed, k) } : { ...s, removed: add(s.removed, k), kept: drop(s.kept, k) };
+/** A payment asked about: "Yes, it's mine" (it then counts like any other) or "Not my payment" (out of the report; an
+ *  amount the user chose for it is dropped too). */
+export function choosePayment(s: ReviewState, r: Pick<NumberRow, "pay" | "ask">, choice: PayChoice): ReviewState {
+  const k = r.pay?.key ?? r.ask?.key;
+  if (!k) return s;
+  if (choice === "keep") return { ...s, kept: add(s.kept, k), removed: drop(s.removed, k) };
+  const { [k]: _gone, ...amounts } = s.amounts ?? {};
+  void _gone;
+  return { ...s, removed: add(s.removed, k), kept: drop(s.kept, k), amounts };
+}
+
+/** "How much did you send here?": the amount the user chose (or typed) is the payment's, and it is theirs. */
+export function chooseAmount(s: ReviewState, r: Pick<NumberRow, "ask">, value: string): ReviewState {
+  if (!r.ask) return s;
+  const k = r.ask.key;
+  return { ...s, amounts: { ...s.amounts, [k]: value }, kept: add(s.kept, k), removed: drop(s.removed, k) };
 }
 
 export function undoNumbers(s: ReviewState, b: Pick<Beats, "numbers">): ReviewState {

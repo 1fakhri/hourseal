@@ -2,7 +2,7 @@
 // Beat 2, "These match your receipt": the numbers read from the receipt (and the payee it names), confirmed as a
 // group. Flagged rows come first, each with its reason; on wide screens the receipt sits beside the list (the chosen
 // row's number ringed) and the rows run in two columns, each transfer its own small group.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Chats, Check, CheckCircle, FileMagnifyingGlass, PencilSimple, Receipt, UserCircle } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import type { ReceiptSlot } from "@/lib/case/data";
@@ -11,8 +11,8 @@ import { LOOKALIKE_REASON } from "@/lib/review/buildFields";
 import { numberGroups, type NumberRow, type PayChoice } from "@/lib/review/beats";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
-import { IconAction, TwoWay, labelOf, sourceRef, valueClass, type BeatCtx } from "./Beats";
-import { InlineEdit, displayValue } from "./FieldEdit";
+import { Choices, IconAction, TwoWay, labelOf, sourceRef, valueClass, type BeatCtx } from "./Beats";
+import { InlineEdit, displayValue, parseInput, showValue } from "./FieldEdit";
 import { Chip } from "./Sources";
 
 const r = t.review;
@@ -42,6 +42,7 @@ export function NumbersBody({
   selected,
   onSelect,
   onPay,
+  onAmount,
 }: {
   rows: NumberRow[];
   /** every row is from the receipt and none is flagged: "These match your receipt" */
@@ -54,8 +55,12 @@ export function NumbersBody({
   onSelect: (id: string) => void;
   /** a payment the AI left out: the user's "Yes, it's mine" / "Not my payment" */
   onPay: (row: NumberRow, c: PayChoice) => void;
+  /** a payment whose amount the chat does not state: the amount the user chose or typed */
+  onAmount: (row: NumberRow, amount: string) => void;
 }) {
   const [fixing, setFixing] = useState<string | null>(null);
+  // "Enter the amount" open for this row (its field id)
+  const [typing, setTyping] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   // a row's origin chip shows only where it is not the receipt (or the user changed it): not on every row
   const fromChat = rows.some((x) => x.field.value.trim() && x.field.source.kind === "chat");
@@ -73,10 +78,12 @@ export function NumbersBody({
   const line = (row: NumberRow, wide = false) => {
     const f = row.field;
     const empty = !f.value.trim();
-    const removed = row.pay?.choice === "remove";
+    const removed = row.pay?.choice === "remove" || !!row.ask?.removed;
     const confirmed = done && !empty && !removed;
-    // a payment the AI left out keeps its question until the user answers it
-    const asking = !!row.pay && row.pay.choice === null;
+    // a payment asked about keeps its question until the user answers it
+    const asking = (!!row.pay && row.pay.choice === null) || (!!row.ask && row.ask.chosen === null && !row.ask.removed);
+    // "How much did you send here?": no amount is shown until the user says one
+    const unsaid = !!row.ask && row.ask.chosen === null && !row.ask.removed;
     const on = sel?.field.id === f.id;
     const shown = displayValue(f, ctx.country, ctx.tz);
     // a long value (a UPI ID) never breaks: on phones it takes its own line under the label and the actions
@@ -100,7 +107,7 @@ export function NumbersBody({
             {labelOf(f, ctx.country)}
             {!empty && (confirmed || row.edited || row.filled || f.source.kind !== "receipt") && originChip(row, confirmed)}
           </span>
-          {!empty && (
+          {!empty && !unsaid && (
             <span
               className={cn(
                 "col-start-1 row-start-2 min-w-0 text-[17px] font-semibold leading-7",
@@ -124,13 +131,15 @@ export function NumbersBody({
                   <FileMagnifyingGlass size={20} aria-hidden="true" />
                 </IconAction>
               </span>
-              <IconAction label={fmt(r.numbers.fixLabel, { label: labelOf(f, ctx.country) })} text={r.numbers.fix} textClass="hidden lg:inline xl:hidden" onClick={() => setFixing(f.id)}>
-                <PencilSimple size={20} aria-hidden="true" />
-              </IconAction>
+              {!row.ask && (
+                <IconAction label={fmt(r.numbers.fixLabel, { label: labelOf(f, ctx.country) })} text={r.numbers.fix} textClass="hidden lg:inline xl:hidden" onClick={() => setFixing(f.id)}>
+                  <PencilSimple size={20} aria-hidden="true" />
+                </IconAction>
+              )}
             </div>
           )}
         </div>
-        {row.flagged && !confirmed && f.reason && (!row.pay || asking) && <p className="text-small font-medium text-check">{plainReason(f.reason)}</p>}
+        {row.flagged && !confirmed && f.reason && (!(row.pay || row.ask) || asking) && <p className="text-small font-medium text-check">{plainReason(f.reason)}</p>}
         {removed && <p className="text-small text-ink-secondary">{r.numbers.removedNote}</p>}
         {row.pay && (
           <TwoWay
@@ -141,6 +150,39 @@ export function NumbersBody({
               ["remove", r.numbers.remove],
             ]}
             onChoose={(c) => onPay(row, c)}
+          />
+        )}
+        {row.ask && (
+          <Choices
+            label={r.numbers.amountChoiceLabel}
+            value={row.ask.removed ? "remove" : row.ask.chosen === null ? (typing === f.id ? "type" : null) : row.ask.choices.includes(row.ask.chosen) ? row.ask.chosen : "type"}
+            options={[
+              ...row.ask.choices.map((v): [string, ReactNode] => [v, <span key={v} className="mono">{showValue("payment.amount", v, ctx.country, ctx.tz)}</span>]),
+              ["type", row.ask.chosen !== null && !row.ask.choices.includes(row.ask.chosen) ? <span className="mono">{showValue("payment.amount", row.ask.chosen, ctx.country, ctx.tz)}</span> : r.numbers.enterAmount],
+              ["remove", r.numbers.remove],
+            ]}
+            onChoose={(v) => {
+              if (v === "type") return setTyping(f.id);
+              setTyping(null);
+              if (v === "remove") onPay(row, "remove");
+              else onAmount(row, v);
+            }}
+          />
+        )}
+        {row.ask && typing === f.id && (
+          <InlineEdit
+            f={f}
+            initial=""
+            label={r.numbers.enterAmount}
+            help={r.numbers.enterHelp}
+            onSave={(raw) => {
+              const [v, err] = parseInput(f, raw, ctx.country, ctx.tz);
+              if (err !== null) return err;
+              setTyping(null);
+              onAmount(row, v);
+              return null;
+            }}
+            onCancel={() => setTyping(null)}
           />
         )}
         {(empty || fixing === f.id) && (
@@ -168,7 +210,7 @@ export function NumbersBody({
   // their reason) and long values (a UPI ID never breaks) take a whole row, the rest pair up, and an odd one out
   // takes the last row
   const list = (xs: NumberRow[], cols = true) => {
-    const long = (x: NumberRow) => x.flagged || !!x.pay || displayValue(x.field, ctx.country, ctx.tz).length > 20;
+    const long = (x: NumberRow) => x.flagged || !!x.pay || !!x.ask || displayValue(x.field, ctx.country, ctx.tz).length > 20;
     const pairs = xs.filter((x) => !long(x));
     const order = cols ? [...xs.filter((x) => x.flagged), ...pairs, ...xs.filter((x) => long(x) && !x.flagged)] : xs;
     const last = pairs.length % 2 ? pairs.at(-1) : undefined;

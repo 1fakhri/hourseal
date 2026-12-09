@@ -13,7 +13,7 @@
 import { buildPrompt, type Prompt } from "./prompt";
 import { rulesExtract } from "./rules";
 import { sanitizeModelOutput } from "./sanitize";
-import type { ExtractionInput, ExtractionResult, ModelOutput } from "./schema";
+import { MAX_RULE_PAYMENTS, type ExtractionInput, type ExtractionResult, type ModelOutput } from "./schema";
 import { parseModelOutput, referenceContext } from "./validate";
 import { capWithReserve, rankSuspects } from "./rank";
 
@@ -61,7 +61,6 @@ export function mergeRuleSuspects(model: ModelOutput, rules: Pick<ModelOutput, "
 }
 
 type Payment = ModelOutput["payments"][number];
-const MAX_PAYMENTS = 20;
 const msgIds = (p: Payment) => p.sourceIds.filter((i) => /^m\d+$/.test(i));
 const defaultLog = (line: AttemptLog) => console.info(JSON.stringify({ route: "extract", ...line }));
 
@@ -184,8 +183,10 @@ export async function runExtraction(
     // the rules' chat payments travel with the result: each is the only source of its own payment row in the review
     // (composePayments, security review gate 2, H-1); a model's output cannot carry or change them
     // always set on a model's result, [] when the rules found none: its absence never reads as "no model path"
-    const rulePayments = rules.payments.filter((p) => msgIds(p).length > 0).slice(0, MAX_PAYMENTS);
-    return { result: { provider: winner.p.name, ...value, ...review, rulePayments }, model: winner.p.model };
+    // up to MAX_RULE_PAYMENTS of them (server-computed, not model output); past that the Check screen says so (S2b)
+    const rulePayments = rules.payments.filter((p) => msgIds(p).length > 0).slice(0, MAX_RULE_PAYMENTS);
+    const over = rules.rulePaymentsOver ? { rulePaymentsOver: true as const } : {};
+    return { result: { provider: winner.p.name, ...value, ...review, rulePayments, ...over }, model: winner.p.model };
   }
 
   const t0 = Date.now();
