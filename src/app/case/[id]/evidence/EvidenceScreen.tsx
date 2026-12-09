@@ -803,8 +803,17 @@ function FileRow({
   const reader = useOcrLoad();
   const printId = useId();
   let status: ReactNode = null;
-  const downloading = reading && f.kind !== "chat_export" && !reader.ready && reader.total > 0;
-  if (downloading) {
+  const downloading = reading && f.kind !== "chat_export" && !reader.ready && reader.total > 0 && reader.loaded < reader.total;
+  const starting = reading && f.kind !== "chat_export" && !reader.ready && reader.total > 0 && !downloading;
+  if (starting) {
+    // every byte is in: the reader starts up (a moment, no bytes to count)
+    status = (
+      <span className="flex items-center gap-2 text-ink-secondary">
+        <span aria-hidden="true" className="gh-progress relative h-[3px] w-16 overflow-hidden rounded-full text-accent-ink/70" />
+        {e.files.readerStarting}
+      </span>
+    );
+  } else if (downloading) {
     // the first receipt waits on the reader's one-time download: say how far it is
     const pct = Math.min(99, Math.floor((reader.loaded / reader.total) * 100));
     status = (

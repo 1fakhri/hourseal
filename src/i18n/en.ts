@@ -340,6 +340,7 @@ export const en = {
       readingReceipt: "Reading the receipt on this phone…",
       readerLoading: "Getting the receipt reader ready, one time only ({pct}% of {size})…",
       readerLabel: "Receipt reader download",
+      readerStarting: "Starting the receipt reader…",
       chatRead: "{n} messages · {senders}",
       chatMedia: "{n} photos or files inside the export were not added. Add payment screenshots on their own.",
       receiptRead: "Read: {found}",

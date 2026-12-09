@@ -67,7 +67,31 @@ test("the receipt reader's first download, with progress", async ({ page }) => {
   const line = page.getByText(/Getting the receipt reader ready/);
   await expect(line).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("progressbar", { name: "Receipt reader download" })).toBeVisible();
+  // the size named is the whole first download (models and engine), about 3.4 MB for India
+  await expect(line).toContainText(/of 3\.[3-5] MB/);
   await shot(page, "evidence-reader", page.getByRole("list", { name: "Your files" }));
+  // the rest on Fast 3G: the line keeps moving (no long stall at 99%), then "Starting the receipt reader…"
+  await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 562.5, downloadThroughput: 188_743, uploadThroughput: 86_400 });
+  const list = page.getByRole("list", { name: "Your files" });
+  const t0 = Date.now();
+  let last = "";
+  let since = t0;
+  let stall = 0;
+  const phases: string[] = [];
+  for (;;) {
+    const text = (await list.textContent()) ?? "";
+    const now = (text.match(/\((\d+)% of/) || [])[1] ?? (/Starting the receipt reader/.test(text) ? "starting" : /Reading/.test(text) ? "reading" : "done");
+    if (now !== last) {
+      if (last && last !== "starting" && last !== "reading") stall = Math.max(stall, Date.now() - since);
+      phases.push(`${now}@${Date.now() - t0}`);
+      last = now;
+      since = Date.now();
+    }
+    if (now === "done" || Date.now() - t0 > 120_000) break;
+    await page.waitForTimeout(250);
+  }
+  console.log(`reader phases: ${phases.join(" ")}; longest wait on one percent: ${stall} ms`);
+  expect(stall).toBeLessThan(3_000);
   await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   await demoFilesReady(page, 2);
 });

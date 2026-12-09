@@ -45,7 +45,7 @@ export async function addEvidence(page: Page, id: string, files: string[], me: s
   const list = page.getByRole("list", { name: "Your files" });
   await expect(list.getByRole("listitem")).toHaveCount(files.length);
   // OCR runs on the device: wait until every receipt says what it read
-  await expect(list.getByText(/Reading|Getting the receipt reader/)).toHaveCount(0, { timeout: OCR_WAIT_MS });
+  await expect(list.getByText(/Reading|Getting the receipt reader|Starting the receipt reader/)).toHaveCount(0, { timeout: OCR_WAIT_MS });
   await page.getByRole("radio", { name: me }).check();
 }
 
@@ -239,5 +239,5 @@ export async function startDemo(page: Page, tile: "India" | "Indonesia", { fresh
 export async function demoFilesReady(page: Page, count: number) {
   const list = page.getByRole("list", { name: "Your files" });
   await expect(list.getByRole("listitem")).toHaveCount(count, { timeout: 30_000 });
-  await expect(list.getByText(/Reading|Getting the receipt reader/)).toHaveCount(0, { timeout: OCR_WAIT_MS });
+  await expect(list.getByText(/Reading|Getting the receipt reader|Starting the receipt reader/)).toHaveCount(0, { timeout: OCR_WAIT_MS });
 }

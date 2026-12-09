@@ -15,11 +15,33 @@ const CACHE = "tessdata-fast";
 /** gzipped bytes, for progress when the server does not say (a compressed response) */
 const SIZE: Record<OcrLang, number> = { eng: 1_976_309, ind: 609_600 };
 
-/** The first-time download of the reader, for the screens: bytes of the models, and whether the reader is ready. */
+/**
+ * The reader's engine (public/tesseract): the variant the worker would pick itself (getCore.js), named exactly so the
+ * worker loads the file we prefetched. `raw` is the file's size (what a decoded response counts up to), `wire` about
+ * what it costs to download (gzip), the size the screens show.
+ */
+const CORE = {
+  "tesseract-core-relaxedsimd-lstm.wasm.js": { raw: 3_905_767, wire: 1_457_906 },
+  "tesseract-core-simd-lstm.wasm.js": { raw: 3_899_472, wire: 1_456_421 },
+  "tesseract-core-lstm.wasm.js": { raw: 3_896_484, wire: 1_455_603 },
+} as const;
+type CoreFile = keyof typeof CORE;
+export async function coreFile(): Promise<CoreFile> {
+  const { relaxedSimd, simd } = await import("wasm-feature-detect");
+  if (await relaxedSimd()) return "tesseract-core-relaxedsimd-lstm.wasm.js";
+  if (await simd()) return "tesseract-core-simd-lstm.wasm.js";
+  return "tesseract-core-lstm.wasm.js";
+}
+
+/**
+ * The first-time download of the reader, for the screens: bytes of the models and the engine together (as downloaded),
+ * and whether the reader is ready. Once every byte is in, the reader still starts up (a short second phase).
+ */
 export type OcrLoad = { loaded: number; total: number; ready: boolean };
 let load: OcrLoad = { loaded: 0, total: 0, ready: false };
 const listeners = new Set<() => void>();
-const got = new Map<OcrLang, { loaded: number; total: number }>();
+type Part = OcrLang | "core";
+const got = new Map<Part, { loaded: number; total: number }>();
 function report(ready = load.ready) {
   let loaded = 0;
   let total = 0;
@@ -62,43 +84,60 @@ function cached(lang: OcrLang): Promise<boolean> {
 }
 
 /**
- * Download a model with progress (ocrLoad) into the browser's HTTP cache, where the reader's own request finds it
- * (a revalidation, not a second download). Skipped when Tesseract has it saved. One download per model per page.
- * Resolves to the bytes counted (0 when it was saved already).
+ * Download one part into the browser's HTTP cache, where the reader's own request finds it (a revalidation, not a
+ * second download), counting progress in download bytes. A compressed response is read decoded, so it counts up to
+ * the file's `raw` size and shows as the same share of `wire`. Resolves to the bytes read.
  */
-const fetching = new Map<OcrLang, Promise<number>>();
-export function model(lang: OcrLang): Promise<number> {
-  let p = fetching.get(lang);
+async function download(part: Part, url: string, raw: number, wire: number): Promise<number> {
+  got.set(part, { loaded: 0, total: wire });
+  report();
+  const res = await fetch(url);
+  if (!res.ok || !res.body) throw new Error(`Could not download the receipt reader (${res.status}).`);
+  const sent = Number(res.headers.get("content-length"));
+  const plain = !res.headers.get("content-encoding") && sent > 0;
+  const [full, shown] = plain ? [sent, sent] : [raw, wire];
+  if (shown !== wire) got.set(part, { loaded: 0, total: shown });
+  let loaded = 0;
+  const reader = res.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    loaded += value.length;
+    got.set(part, { loaded: Math.round((Math.min(loaded, full) / full) * shown), total: shown });
+    report();
+  }
+  got.set(part, { loaded: shown, total: shown });
+  report();
+  return loaded;
+}
+
+/** One download per part per page; a failed one is tried again next time. */
+const fetching = new Map<Part, Promise<number>>();
+function once(part: Part, start: () => Promise<number>): Promise<number> {
+  let p = fetching.get(part);
   if (!p) {
-    p = (async () => {
-      got.set(lang, { loaded: 0, total: SIZE[lang] });
-      report();
-      if (await cached(lang)) {
-        got.set(lang, { loaded: SIZE[lang], total: SIZE[lang] });
-        report();
-        return 0;
-      }
-      const res = await fetch(`${window.location.origin}/tessdata/${lang}.traineddata.gz`);
-      if (!res.ok || !res.body) throw new Error(`Could not download the receipt reader (${res.status}).`);
-      const sent = Number(res.headers.get("content-length"));
-      const total = !res.headers.get("content-encoding") && sent > 0 ? sent : SIZE[lang];
-      let loaded = 0;
-      const reader = res.body.getReader();
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        loaded += value.length;
-        got.set(lang, { loaded: Math.min(loaded, total), total });
-        report();
-      }
-      got.set(lang, { loaded: total, total });
-      report();
-      return loaded;
-    })();
-    p.catch(() => fetching.delete(lang)); // a failed download is tried again next time
-    fetching.set(lang, p);
+    p = start();
+    p.catch(() => fetching.delete(part));
+    fetching.set(part, p);
   }
   return p;
+}
+
+/** A model, with progress (ocrLoad); skipped when Tesseract has it saved. Resolves to the bytes read (0 when saved). */
+export function model(lang: OcrLang): Promise<number> {
+  return once(lang, async () => {
+    if (await cached(lang)) {
+      got.set(lang, { loaded: SIZE[lang], total: SIZE[lang] });
+      report();
+      return 0;
+    }
+    return download(lang, `${window.location.origin}/tessdata/${lang}.traineddata.gz`, SIZE[lang], SIZE[lang]);
+  });
+}
+
+/** The engine, with progress, alongside the models (it is about 40% of a first load). */
+export function core(file: CoreFile): Promise<number> {
+  return once("core", () => download("core", `${window.location.origin}/tesseract/${file}`, CORE[file].raw, CORE[file].wire));
 }
 
 const run = createSerialEngine<Worker>({
@@ -106,13 +145,15 @@ const run = createSerialEngine<Worker>({
     const origin = window.location.origin;
     const langs = key.split("+") as OcrLang[];
     report(false);
-    // the models first (with progress), the reader's code alongside; a failed download still lets the reader try
-    const [{ createWorker }] = await Promise.all([import("tesseract.js"), Promise.all(langs.map((l) => model(l).catch(() => 0)))]);
+    // the models and the engine download side by side (with progress), the reader's code alongside; a failed
+    // download still lets the reader try on its own
+    const file = await coreFile().catch(() => "tesseract-core-lstm.wasm.js" as const);
+    const [{ createWorker }] = await Promise.all([import("tesseract.js"), core(file).catch(() => 0), ...langs.map((l) => model(l).catch(() => 0))]);
     const worker = await createWorker(langs, 1, {
       langPath: `${origin}/tessdata`,
       cachePath: CACHE,
       workerPath: `${origin}/tesseract/worker.min.js`,
-      corePath: `${origin}/tesseract`,
+      corePath: `${origin}/tesseract/${file}`,
       gzip: true,
     });
     report(true);
