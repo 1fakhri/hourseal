@@ -2,6 +2,7 @@
 // A value that is not there is never invented and never replaced by a UI string: a form field is left empty and
 // marked `missing` (the screen says what to do), and a document gets a blank line (BLANK) and lists what it
 // needs in `needs`, shown above it.
+import { quoteSafe } from "@/lib/ai/sanitize";
 import { formatMoney, parseTime } from "@/lib/checks/crossChecks";
 import { formatClock, formatDateId, formatWhen, formatWhenId, formatWhenIdShort } from "@/lib/case/format";
 import type { FieldKey, ReviewField } from "@/lib/review/buildFields";
@@ -103,15 +104,17 @@ function fmtTime(value: string, meta: CaseMeta, style: "full" | "clock"): string
 }
 export type ChronologyEvent = { at: string; summary: string; actor?: string; quoted?: true; by?: string };
 /**
- * One chronology event as written: a quoted chat line (the rules chronology) gets its attribution here, from the
- * structured fields, never from the text: "I wrote: “…”" for the victim, "<sender> wrote: “…”" else "They wrote: “…”"
- * (security review gate 2, L-N1). Our own quote marks are taken out of the restored body and sender first.
+ * One chronology event as written, the one place the review screen, the letters and the forms get it from: a quoted
+ * chat line (the rules chronology) gets its attribution here, from the structured fields, never from the text:
+ * "I wrote: “…”" for the victim, "<sender> wrote: “…”" else "They wrote: “…”" (security review gate 2, L-N1). The
+ * restored body and sender are allowlisted here (quoteSafe), after the tokens are restored: a name or ID from the
+ * chat cannot bring a quote mark back.
  */
 export function eventText(e: ChronologyEvent): string {
   if (!e.quoted) return e.summary;
-  const plain = (s: string) => s.replace(/[“”]/g, "'");
-  const who = e.actor === "victim" ? "I" : e.by?.trim() ? plain(e.by.trim()) : "They";
-  return `${who} wrote: “${plain(e.summary)}”`;
+  const by = quoteSafe(e.by ?? "");
+  const who = e.actor === "victim" ? "I" : by || "They";
+  return `${who} wrote: “${quoteSafe(e.summary) || "(empty message)"}”`;
 }
 /** The chronology as letters and forms carry it: one "20 Nov 2026, 9:41 PM: summary" line per event. */
 export const chronologyText = (events: ChronologyEvent[], tz: string): string =>

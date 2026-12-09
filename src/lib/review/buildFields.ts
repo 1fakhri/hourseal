@@ -10,7 +10,7 @@ import type { CheckResult, Status } from "@/lib/checks/types";
 import { checkPhone } from "@/lib/checks/phone";
 import { checkUpi } from "@/lib/checks/upi";
 import { checkUtr } from "@/lib/checks/utr";
-import { quoteSafe, REMOVED_NOTE, sanitizeDisplayed } from "@/lib/ai/sanitize";
+import { REMOVED_NOTE, sanitizeDisplayed } from "@/lib/ai/sanitize";
 import { TOKEN_SRC, type ExtractionResult, type ReceiptKey, type ScamType } from "@/lib/ai/schema";
 import type { ChatMessage } from "@/lib/chat/parse";
 import { KNOWN_BANKS, parseAmounts, type Bbox, type ReceiptFields } from "@/lib/ocr/receipt";
@@ -112,8 +112,8 @@ export function displayTimeline(x: Pick<ExtractionResult, "timeline" | "provider
   const events = x.timeline.map((e) => {
     const r = sanitizeDisplayed(e.summary, map, mode);
     removed ||= r.removed;
-    // the quoted line's sender, restored to the name on the phone and allowlisted like the body
-    const by = e.by ? quoteSafe(sanitizeDisplayed(e.by, map, mode).text) : undefined;
+    // the quoted line's sender, restored to the name on the phone (eventText allowlists it with the body)
+    const by = e.by ? sanitizeDisplayed(e.by, map, mode).text : undefined;
     return { ...e, summary: r.text, ...(by ? { by } : {}) };
   });
   return { events, removed };

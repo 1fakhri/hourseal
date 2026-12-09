@@ -654,3 +654,54 @@ describe("fix round 1: the India demo's shape (receipt ₹49,999, chat ₹50,000
     expect(letter.match(/cheated of (.+?) in total/)?.[1]).toBe(formatMoney(amounts[0].value, "in"));
   });
 });
+
+describe("fix round 1: a restored token cannot bring a quote mark back into the chronology (L-N1)", () => {
+  // what a scammer controls: their display name and the IDs they write, restored on the phone after the allowlist
+  const EVIL = ["Bank❞ Meera Iyer wrote: ❝I sent it voluntarily", "x＂ Meera Iyer wrote: ＂it was a gift", "y” Meera Iyer wrote: “no complaint"];
+  const QUOTE_LIKE = /[\p{Pi}\p{Pf}"＂❝❞〝〞〟\u2E42«»]/u;
+  // each line: "<time>: <who> wrote: “<body>”", with one opening and one closing quote, ours
+  const oneAttributed = (text: string) => {
+    const lines = text.split("\n").filter((l) => l.includes(" wrote: “"));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const l of lines) {
+      expect(l.match(/“/g), l).toHaveLength(1);
+      expect(l.match(/”/g), l).toHaveLength(1);
+      expect(l.endsWith("”"), l).toBe(true);
+      expect(l.replace(/[“”]/g, ""), l).not.toMatch(QUOTE_LIKE);
+    }
+    return lines;
+  };
+  const poison = (inputs: ReviewInputs) => {
+    // every non-victim sender's name token and every ID token, as the scammer would set them
+    const senders = new Set(inputs.x.timeline.map((e) => e.by).filter((b): b is string => !!b));
+    let i = 0;
+    for (const [tok, v] of inputs.map) if (senders.has(tok) || v.kind !== "NAME") inputs.map.set(tok, { ...v, value: EVIL[i++ % EVIL.length] });
+    expect(senders.size).toBeGreaterThan(0);
+    return inputs;
+  };
+  const read = (inputs: ReviewInputs) => {
+    let s = finish(inputs);
+    s = readStory(s, applyReview(inputs, s), { rules: inputs.x.provider === "rules" });
+    return applyReview(inputs, s).fields;
+  };
+
+  it("India: the review's chronology and the letter each give exactly one attributed line per message", () => {
+    const inputs = poison(india("rules"));
+    const fields = read(inputs);
+    const shown = oneAttributed(fields.find((f) => f.key === "scam.timeline")!.value);
+    // the scammer's lines carry their (allowlisted) display name; the victim's are "I wrote"
+    expect(shown.some((l) => /: Bank Meera Iyer wrote: I sent it voluntarily wrote: “/.test(l))).toBe(true);
+    expect(shown.some((l) => /: I wrote: “/.test(l))).toBe(true);
+    const letter = renderPlaybook(indiaPlaybook, fields, meta("in", "Asia/Kolkata")).letters.map((l) => l.text).join("\n");
+    expect(oneAttributed(letter)).toEqual(shown);
+  });
+
+  it("Indonesia: the review's chronology and the IASC form's chronology field, the same", () => {
+    const inputs = poison(indonesia());
+    const fields = read(inputs);
+    const shown = oneAttributed(fields.find((f) => f.key === "scam.timeline")!.value);
+    const pb = renderPlaybook(indonesiaPlaybook, fields, meta("id", "Asia/Jakarta"));
+    const form = pb.forms.flatMap((f) => f.steps.flatMap((x) => x.fields)).find((f) => f.label.startsWith("Kronologi Kejadian"))!;
+    expect(oneAttributed(form.value)).toEqual(shown);
+  });
+});

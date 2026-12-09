@@ -315,13 +315,15 @@ const tokenSpans = (text: string): Range[] => [...text.matchAll(TOKEN_G)].map((m
 
 /** The text as displayed (tokens restored from the case's map), filtered; restored values are protected. */
 // a quoted chat body keeps only letters and marks (any script), digits, spaces, whole tokens and a small set of ASCII
-// punctuation plus the currency signs; everything else (every quotation mark, symbol, emoji) becomes a space
-const QUOTE_UNSAFE = new RegExp(String.raw`(${TOKEN_SRC})|[^\p{L}\p{M}\p{N} .,!?;:()\-'/%&+₹$]`, "gu");
+// punctuation plus the currency signs, and @ _ (so a restored UPI ID or e-mail reads as it is); everything else (every
+// quotation mark, symbol, emoji) becomes a space
+const QUOTE_UNSAFE = new RegExp(String.raw`(${TOKEN_SRC})|[^\p{L}\p{M}\p{N} .,!?;:()\-'/%&+₹$@_]`, "gu");
 
 /**
  * A chat message body as the rules chronology quotes it (security review gate 2, L-N1): an allowlist, not a list of
- * quote marks, so no character can close the renderer's quote and fake a second attributed one. The renderer
- * (`chronologyText`) writes who wrote it and the delimiters.
+ * quote marks, so no character can close the renderer's quote and fake a second attributed one. Run on the tokenized
+ * body (rulesExtract) and again on the displayed text after the tokens are restored (`eventText`: a sender's display
+ * name is the scammer's to choose); the renderer writes who wrote it and the delimiters.
  */
 export function quoteSafe(text: string): string {
   return text.replace(QUOTE_UNSAFE, (_, tok?: string) => tok ?? " ").replace(/\s+/g, " ").trim();
