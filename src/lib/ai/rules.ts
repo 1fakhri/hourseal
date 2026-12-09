@@ -127,11 +127,11 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
       [paid, ...(source ? [source] : []), ...before.filter((m) => actorOf(m) === "scammer")]
         .flatMap((m) =>
           tokensIn(m.text).filter(
-            (t) => !own.has(t) && (kindOf(t) === "UPI" || (kindOf(t) === "ACC" && (m === paid || isSuspectAcc(m.text, t)))),
+            (t) => !own.has(t) && (kindOf(t) === "UPI" || ((kindOf(t) === "ACC" || kindOf(t) === "CASE") && (m === paid || isSuspectAcc(m.text, t)))),
           ),
         )
         .at(0);
-    const ref = tokensIn(paid.text).find((t) => kindOf(t) === "UTR");
+    const ref = tokensIn(paid.text).find((t) => kindOf(t) === "REF" || kindOf(t) === "UTR");
     chatPayments++;
     if (payments.length >= MAX_RULE_PAYMENTS) return;
     const a = amounts[0];
@@ -162,8 +162,8 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
       : parseAmounts(r.amount, input.country === "id" ? "ID" : "IN")[0]?.value;
     if (amount) {
       const currency = r.currency === "INR" || r.currency === "IDR" ? r.currency : country;
-      const to = [r.payee, r.account].find((t) => isToken(t) && !own.has(t) && ["UPI", "ACC", "PH"].includes(kindOf(t)));
-      const ref = isToken(r.ref) && ["UTR", "ACC"].includes(kindOf(r.ref)) ? r.ref : undefined;
+      const to = [r.payee, r.account].find((t) => isToken(t) && !own.has(t) && ["UPI", "ACC", "PH", "CASE"].includes(kindOf(t)));
+      const ref = isToken(r.ref) && ["REF", "UTR", "ACC"].includes(kindOf(r.ref)) ? r.ref : undefined;
       const ids = receiptIds("amount", "currency", "time", "ref", "payee", "account");
       // never a borrowed payment: its amount is the scammer's figure, which can be set to the receipt's (re-check X1)
       const same = payments.find((p) => !p.amountBorrowed && sameAmount(p.amount, amount) && p.currency === currency);
@@ -191,7 +191,7 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
   const unsureAcc = new Set<string>();
   const addSuspect = (token: string, id: string, unsure = false) => {
     const kind = kindOf(token) as Suspect["kind"];
-    if (!["UPI", "ACC", "PH", "NAME"].includes(kind) || own.has(token)) return;
+    if (!["UPI", "ACC", "PH", "NAME", "CASE"].includes(kind) || own.has(token)) return;
     const s = suspects.get(token);
     if (unsure && !s) unsureAcc.add(token);
     if (!unsure) unsureAcc.delete(token);
@@ -206,7 +206,7 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
     for (const t of tokensIn(m.text)) {
       const k = kindOf(t);
       if (k === "NAME") continue; // names in the text may be anyone, including the victim
-      addSuspect(t, m.id, k === "ACC" && !isSuspectAcc(m.text, t));
+      addSuspect(t, m.id, k === "CASE" || (k === "ACC" && !isSuspectAcc(m.text, t)));
     }
   }
   for (const key of ["payee", "account", "payeeName"] as const) {

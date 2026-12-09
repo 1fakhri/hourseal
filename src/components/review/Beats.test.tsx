@@ -8,7 +8,7 @@ import { buildAiRequest } from "@/lib/ai/request";
 import { parseWhatsAppExport } from "@/lib/chat/parse";
 import { parseReceipt, type OcrResult } from "@/lib/ocr/receipt";
 import type { TokenMap } from "@/lib/privacy/tokenize";
-import { buildBeats, chooseMismatch, clearMismatch, typeMismatch } from "@/lib/review/beats";
+import { buildBeats, chooseMismatch, chooseSuspect, clearMismatch, preselect, typeMismatch } from "@/lib/review/beats";
 import { choiceLines } from "@/app/case/[id]/report/ReportScreen";
 import type { LocalCase } from "@/lib/store/db";
 import { applyReview, emptyReviewState, overrideFor } from "@/lib/review/model";
@@ -34,7 +34,7 @@ function setup() {
 }
 
 describe("Who did you pay?", () => {
-  it("each suspect shows at most one question; the old 'AI wasn't sure... remove it' box is gone", () => {
+  it("each suspect shows at most one question; the case number is typed as one (UI gate 2, M2)", () => {
     const { beats, ctx } = setup();
     render(<SuspectsBody rows={beats.suspects} ctx={ctx} onChoose={() => {}} onConfirmRest={() => {}} />);
     expect(screen.queryByText(/remove it/i)).toBeNull();
@@ -42,28 +42,50 @@ describe("Who did you pay?", () => {
       const questions = within(li).queryAllByText(/\?$/);
       expect(questions.length).toBeLessThanOrEqual(1);
     }
-    const fir = screen.getByText("2026/11842").closest("li")!;
-    // one question, pre-marked "Check this"
+    // the whole case number, prefix and all, never "Scammer's bank account"
+    const fir = screen.getByText("MCC/2026/11842").closest("li")!;
+    expect(fir).toHaveTextContent("Looks like a case number (from “FIR No. MCC/2026/11842”)");
+    expect(fir).not.toHaveTextContent("Scammer's bank account");
+    // before the screen preselects it: one question, pre-marked "Check this"
     expect(within(fir).getAllByText(/\?$/).map((x) => x.textContent)).toEqual(["Check this: This may be a case number, not a bank account. Is it the scammer's?"]);
     expect(within(fir).getAllByText("Check this")).toHaveLength(1);
   });
 
-  it("the choice is two toggles, nothing pressed until the user answers; the hint only points", () => {
-    const { beats, ctx } = setup();
+  it("the case number is preselected 'Not the scammer's', visibly, and the user can change it", () => {
+    const { inputs, ctx } = setup();
+    const s = preselect(inputs, emptyReviewState());
+    const beats = buildBeats(inputs, s);
+    const row = beats.suspects.find((x) => x.caseNumber)!;
+    expect(row).toMatchObject({ choice: "not", caseLike: true, caseNumber: { quote: "FIR No. MCC/2026/11842" } });
+    // the report leaves it out, and preselect never undoes the user's own answer
+    expect(applyReview(inputs, s).fields.some((f) => f.value === "MCC/2026/11842")).toBe(false);
+    const kept = chooseSuspect(s, row, "scammer");
+    expect(preselect(inputs, kept)).toEqual(kept);
+    expect(preselect(inputs, s)).toEqual(s);
     const onChoose = vi.fn();
     render(<SuspectsBody rows={beats.suspects} ctx={ctx} onChoose={onChoose} onConfirmRest={() => {}} />);
-    const fir = screen.getByText("2026/11842").closest("li")!;
-    const group = within(fir).getByRole("group", { name: "Is 2026/11842 the scammer's?" });
+    const fir = screen.getByText("MCC/2026/11842").closest("li")!;
+    const group = within(fir).getByRole("group", { name: "Is MCC/2026/11842 the scammer's?" });
     const [yes, no] = within(group).getAllByRole("button");
-    // the hint is read out too (F4 M7), on the side it points to, and never pressed
+    expect(no).toHaveAttribute("aria-pressed", "true");
+    expect(yes).toHaveAttribute("aria-pressed", "false");
+    for (const b of [yes, no]) expect(b.className).toContain("min-h-12");
+    expect(fir).toHaveTextContent("Won't go in your report.");
+    fireEvent.click(yes);
+    expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ caseLike: true }), "scammer");
+  });
+
+  it("an unanswered hint is part of the button's label, never a pill over its border (m3)", () => {
+    const { beats, ctx } = setup();
+    const fir = beats.suspects.find((x) => x.caseNumber)!;
+    render(<SuspectsBody rows={[{ ...fir, caseNumber: undefined }]} ctx={ctx} onChoose={() => {}} onConfirmRest={() => {}} />);
+    const group = screen.getByRole("group", { name: /the scammer's\?$/ });
+    const [yes, no] = within(group).getAllByRole("button");
     expect(yes).toHaveAccessibleName("Scammer's");
-    expect(no).toHaveAccessibleName(/^Not the scammer's,\s*Likely$/);
-    for (const b of [yes, no]) {
-      expect(b).toHaveAttribute("aria-pressed", "false");
-      expect(b.className).toContain("min-h-12");
-    }
-    fireEvent.click(no);
-    expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ caseLike: true }), "not");
+    expect(no).toHaveAccessibleName("Not the scammer's (likely)");
+    for (const b of [yes, no]) expect(b).toHaveAttribute("aria-pressed", "false");
+    // an account written after a case word is typed for what it may be
+    expect(screen.getAllByText(/Account or case number/).length).toBeGreaterThan(0);
   });
 
   it("only Check this rows get toggles; the rest is a short list behind one answer, and Change one opens each row", () => {

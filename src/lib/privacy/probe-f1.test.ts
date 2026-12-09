@@ -8,6 +8,7 @@ import { buildAiRequest, prepareChat } from "@/lib/ai/request";
 import { formatChatForAi } from "@/lib/ai/prompt";
 import { parseWhatsAppExport, type ChatMessage } from "@/lib/chat/parse";
 import { assertNoRawIdentifiers, detokenize, tokenize, type TokenMap } from "./tokenize";
+import { roundTripOf } from "./testing";
 
 const msg = (id: string, sender: string, text: string, min = 41): ChatMessage =>
   ({ id, line: 1, at: `2026-11-20T21:${min}:00+05:30`, sender, text, attachments: [], system: false }) as ChatMessage;
@@ -210,7 +211,8 @@ describe("the shipped demo chats (p5): names hidden, nothing over-redacted", () 
   });
   it("Indonesia: the senders only (not 'Mohon'), and the OTP", () => {
     const r = names("android-id.txt", "Asia/Jakarta", "id");
-    expect(r.names).toEqual(["CS Bank Nusantara", "Dewi", "Dewi Lestari"].sort());
+    // "Ibu Dewi" is Dewi Lestari: one label, so one map entry (UI gate 2, M1)
+    expect(r.names).toEqual(["CS Bank Nusantara", "Dewi Lestari"].sort());
     expect(r.otps).toEqual(["482915"]);
   });
 });
@@ -226,7 +228,7 @@ describe("fuzz (p2 alphabet, seeded): guard(tokenize(x)) never throws", () => {
       for (let i = 0; i < len; i++) s += A[Math.floor(rnd() * A.length)];
       const r = tokenize(s, { names: ["Rahul Verma", "Vikram"] });
       expect(() => assertNoRawIdentifiers(r.text), JSON.stringify(s)).not.toThrow();
-      expect(detokenize(r.text, r.map)).toBe(s);
+      expect(detokenize(r.text, r.map)).toBe(roundTripOf(s, r));
     }
     // about 1.3 s alone; a full parallel run can take it past vitest's 5 s default, so it gets its own budget
   }, 30_000);

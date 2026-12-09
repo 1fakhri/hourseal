@@ -2,6 +2,7 @@
 // human times and the receipt values in the country's format. Pure; it never changes what is sent.
 import { fmt, t } from "@/i18n";
 import { parseChatLines } from "@/lib/ai/prompt";
+import { TOKEN_SRC } from "@/lib/privacy/tokens";
 import type { CountryCode } from "@/lib/checks/crossChecks";
 import { formatAmount, formatClock, formatShortWhen, formatWhen } from "./format";
 
@@ -29,4 +30,22 @@ export function receiptValue(key: string, value: string, country: CountryCode, t
   if (key === "amount") return formatAmount(value, country);
   if (key === "time") return formatWhen(value, tz);
   return value;
+}
+
+const TOKEN_G = new RegExp(TOKEN_SRC, "g");
+/**
+ * "Hidden here": each distinct label once, counted by its kind, in what is sent (the chat and the receipt). The
+ * counts follow the tokenizer's kinds (UI gate 2, M1): a case number is a case number, never an account.
+ */
+export function hiddenByKind(texts: string[]): Map<string, number> {
+  const seen = new Set<string>();
+  const out = new Map<string, number>();
+  for (const s of texts)
+    for (const [tok] of s.matchAll(TOKEN_G)) {
+      if (seen.has(tok)) continue;
+      seen.add(tok);
+      const k = tok.slice(1, tok.lastIndexOf("-"));
+      out.set(k, (out.get(k) ?? 0) + 1);
+    }
+  return out;
 }

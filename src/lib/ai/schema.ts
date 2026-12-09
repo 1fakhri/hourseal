@@ -38,7 +38,9 @@ export const RECEIPT_KEYS = [
 export type ReceiptKey = (typeof RECEIPT_KEYS)[number];
 
 export const ACTORS = ["victim", "scammer", "bank", "other"] as const;
-export const SUSPECT_KINDS = ["UPI", "ACC", "PH", "NAME"] as const;
+// CASE: a slash-style case number is still listed for the user to decide (the scammer writes the chat, so the
+// tokenizer's reading of it decides nothing; the review asks, preselecting "Not the scammer's")
+export const SUSPECT_KINDS = ["UPI", "ACC", "PH", "NAME", "CASE"] as const;
 export const CURRENCIES = ["INR", "IDR"] as const;
 
 /** Every token kind tokenize() emits, and the one token pattern `[KIND-n]` (defined in src/lib/privacy/tokens). */
@@ -114,8 +116,8 @@ export const ModelOutput = z.object({
         amount: z.string().regex(/^\d{1,13}(?:\.\d{1,2})?$/),
         currency: z.enum(CURRENCIES),
         at: At.optional(),
-        toToken: tokenOf("UPI", "ACC", "PH").optional(),
-        refToken: tokenOf("UTR", "ACC").optional(),
+        toToken: tokenOf("UPI", "ACC", "PH", "CASE").optional(),
+        refToken: tokenOf("REF", "UTR", "ACC").optional(),
         sourceIds: SourceIds,
         // a victim-reported payment the deterministic rules found and the model left out (extract.ts): the victim
         // keeps or removes it

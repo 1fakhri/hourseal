@@ -50,6 +50,11 @@ export type SuspectRow = {
   /** pre-marked "Check this": the AI or the rules were unsure, it may be a case number, or the receipt names another payee */
   check: boolean;
   caseLike: boolean;
+  /**
+   * a case number the tokenizer read as one ([CASE-n], nobody paid it; UI gate 2 M2): typed as a case number, with the
+   * words it came with ("FIR No. MCC/2026/11842"), and preselected "Not the scammer's" (see preselect)
+   */
+  caseNumber?: { quote: string };
   /** the one question shown for a Check this row */
   question?: string;
   /** what the screen points at before the user answers (a hint, never an answer) */
@@ -149,6 +154,7 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
       const check = asked || !!g.sides;
       const question = g.sides ? payeeQuestion(g.sides.receipt.value) : asked ? g.reason : undefined;
       const said = (token !== undefined && state.kept.includes(token)) || (!asked && state.confirmed.includes(key));
+      const caseNumber = caseLike && token && inputs.map.get(token)?.kind === "CASE" ? { quote: caseQuote(f, inputs) } : undefined;
       return {
         field: f,
         key,
@@ -157,6 +163,7 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
         choice: removed ? "not" : said ? "scammer" : null,
         check,
         caseLike,
+        ...(caseNumber ? { caseNumber } : {}),
         ...(check && question ? { question } : {}),
         suggest: caseLike ? "not" : check ? null : "scammer",
       };
@@ -304,6 +311,36 @@ export function chooseSuspect(s: ReviewState, r: Pick<SuspectRow, "key" | "remov
   return choice === "scammer"
     ? { ...s, removed: drop(s.removed, r.removalKey), kept: add(s.kept, ...tokens), confirmed: add(s.confirmed, r.key) }
     : { ...s, removed: add(s.removed, r.removalKey), kept: drop(s.kept, ...tokens), confirmed: drop(s.confirmed, r.key) };
+}
+
+// the case keyword and its connector right before the number ("FIR No. ", "nomor laporan "), at most 24 characters back
+const CASE_WORDS = /(?:^|[^\p{L}\p{N}])((?:fir|case|complaint|acknowledge?ment|ack|laporan|lp)\b[^\n]{0,24})$/iu;
+
+/** "FIR No. MCC/2026/11842": the number with the words the chat wrote it with (else the number alone). */
+export function caseQuote(f: ReviewField, inputs: Pick<ReviewInputs, "opts">): string {
+  const src = f.source;
+  const text = src.kind === "chat" ? ((inputs.opts.messages ?? []).find((m) => m.id === src.messageId)?.text ?? "") : "";
+  const at = text.indexOf(f.value);
+  if (at < 0) return f.value;
+  const before = text.slice(Math.max(0, at - 32), at);
+  // the last case word before the number, not an earlier one ("this case. FIR No. " gives "FIR No. ")
+  let m: RegExpExecArray | null = null;
+  for (let i = before.length - 1; i >= 0 && !m; i--) {
+    const hit = CASE_WORDS.exec(before.slice(i));
+    if (hit && hit.index === 0) m = hit;
+  }
+  return m ? `${m[1]}${f.value}` : f.value;
+}
+
+/**
+ * UI gate 2, M2: a case number ([CASE-n] that nobody paid) starts as "Not the scammer's". Preselected, never silent: its
+ * row shows the choice, says it won't go in the report and the user can change it. Only while the user has not
+ * answered it (a "Scammer's" answer keeps the token, and is never undone here).
+ */
+export function preselect(inputs: ReviewInputs, s: ReviewState): ReviewState {
+  return buildBeats(inputs, s)
+    .suspects.filter((r) => r.caseNumber && r.choice === null && !(r.token && s.kept.includes(r.token)))
+    .reduce((acc, r) => chooseSuspect(acc, r, "not"), s);
 }
 
 /** The group answer for the rows nobody was unsure about; a Check this row always waits for its own answer. */

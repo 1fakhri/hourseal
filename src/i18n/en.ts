@@ -221,6 +221,8 @@ export const en = {
       done: "done",
       current: "current step",
       upcoming: "not started",
+      // phones, on a step screen: the rail as one line (UI gate 2, B2)
+      compact: "Step {n} of {total} · {name}",
     },
     next: {
       label: "Next step",
@@ -396,7 +398,7 @@ export const en = {
       windowed: "Your chat is long, so we send the part around the payment: the last {kept} of {total} messages.",
       empty: "Add your chat or a receipt to see exactly what the AI would get.",
       srDone: "Every identifier is now a label. {hidden}.",
-      kinds: { UPI: "UPI ID", IFSC: "IFSC code", ACC: "account or card number", UTR: "reference", PH: "phone number", NIK: "ID or card number", EMAIL: "email address", NAME: "name", OTP: "one-time code", AADHAAR: "Aadhaar number", PAN: "PAN number" } as Record<string, string>,
+      kinds: { UPI: "UPI ID", IFSC: "IFSC code", ACC: "account or card number", UTR: "reference", PH: "phone number", NIK: "ID or card number", EMAIL: "email address", NAME: "name", OTP: "one-time code", AADHAAR: "Aadhaar number", PAN: "PAN number", CASE: "case number", REF: "reference" } as Record<string, string>,
       receiptKeys: { amount: "Amount", currency: "Currency", time: "Time", ref: "Reference", payee: "Paid to", payer: "Paid from", bank: "Bank", account: "Account", payeeName: "Payee name", payerName: "Your name", payerBank: "Your bank", payerAccount: "Your account" } as Record<string, string>,
     },
     extract: {
@@ -430,10 +432,6 @@ export const en = {
   review: {
     title: "Check what we found",
     lead: "A few quick checks, then your report.",
-    stepsLabel: "Check steps",
-    steps: { mismatch: "Mismatch", numbers: "Numbers", suspects: "Who you paid" },
-    stepState: { done: "done", current: "now", upcoming: "next" },
-    stepsDone: "{done} of {total} done",
     rules: "The AI is busy, so we filled what we could from your receipt. Check each detail below.",
     rulesFlagged: "The AI is busy, so we filled what we could from your receipt. Check the highlighted ones first.",
     dropped: "We didn't send {fields} to the AI.",
@@ -442,8 +440,6 @@ export const en = {
     mismatch: {
       title: "One thing doesn't match",
       titleMany: "{n} things don't match",
-      titleDone: "Mismatch settled",
-      titleDoneMany: "{n} mismatches settled",
       counter: "{i} of {n}",
       lead: "Your receipt and your chat say different things. Choose the one that's right.",
       amount: "Your receipt says {receipt}. In the chat, you were asked for {chat}.",
@@ -477,8 +473,8 @@ export const en = {
       noImage: "The receipt picture isn't on this phone any more.",
     },
     numbers: {
-      title: "These match your receipt",
-      titleMixed: "Check these numbers",
+      // one name for the beat in every state (UI gate 2, M7)
+      title: "Check the numbers",
       lead: "We read these from your receipt. Look them over once.",
       leadMixed: "Some of these come from your chat, not your receipt. Look them over once.",
       leadFlagged: "We read these from your receipt. Check the highlighted ones, then look the rest over once.",
@@ -494,8 +490,10 @@ export const en = {
       chat: "From your chat",
       user: "You entered this",
       edited: "Edited by you",
-      fix: "Fix this",
-      fixLabel: "Fix this: {label}",
+      fix: "Edit",
+      fixLabel: "Edit {label}",
+      editToggle: "Something's wrong? Edit a number",
+      editDone: "Done editing",
       afterFix: "Saved. Confirm the numbers again when they look right.",
       // a victim-reported payment the AI left out (the rules found it): the victim keeps or removes it
       leftOut: "The AI left this payment out. Is it one of yours?",
@@ -522,7 +520,9 @@ export const en = {
       scammer: "Scammer's",
       not: "Not the scammer's",
       choiceLabel: "Is {value} the scammer's?",
-      likely: "Likely",
+      likelyLabel: "{label} (likely)",
+      caseNumber: "Looks like a case number (from “{quote}”)",
+      accountOrCase: "Account or case number",
       seenChat: "Chat, {time}",
       seenReceipt: "Receipt",
       seenUser: "You entered this",

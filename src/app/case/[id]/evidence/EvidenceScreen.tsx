@@ -42,7 +42,7 @@ function Evidence({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const d = useCaseData(c.id);
   return (
     <>
-      <StepHeader c={c} title={e.title} lead={e.lead} />
+      <StepHeader c={c} at="evidence" title={e.title} lead={e.lead} />
       {d.state === "loading" && <Skeleton label={t.step.loading} blocks={["h-36", "h-48", "h-24"]} />}
       {d.state === "error" && <DataError onRetry={d.retry} />}
       {d.state === "ready" && <Loaded key={d.version} c={c} update={update} initial={d.data} />}
@@ -440,6 +440,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
           tz={c.tz}
           victim={chosenVictim(data.chat)}
           dateAmbiguous={needsOrder}
+          raws={preview.chat.raws}
         />
       )}
 
@@ -758,7 +759,7 @@ function HowTo({ empty }: { empty: boolean }) {
           <ol className="flex flex-col gap-2 text-small text-ink">
             {active.steps.map((step, i) => (
               <li key={step} className="flex items-start gap-2.5">
-                <span aria-hidden="true" className="mono grid size-6 shrink-0 place-items-center rounded-full bg-subtle text-caption font-semibold text-ink-secondary">
+                <span aria-hidden="true" className="tabular-nums grid size-6 shrink-0 place-items-center rounded-full bg-subtle text-caption font-semibold text-ink-secondary">
                   {i + 1}
                 </span>
                 <span>{step}</span>
@@ -952,7 +953,7 @@ function DateOrder({ chat, onChoose }: { chat: ChatSlot; onChoose: (o: "dmy" | "
           >
             <span className="font-medium text-ink">{label}</span>
             <span className="text-small text-ink-secondary">
-              <span className="mono">
+              <span className="tabular-nums">
                 {a}/{b}
               </span>{" "}
               = {example}

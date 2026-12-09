@@ -8,7 +8,7 @@ export type { Kind };
 export type TokenMap = Map<string, { kind: Kind; value: string; caseLike?: true }>;
 export type Span = { kind: Kind; token: string; start: number; end: number; raw: string };
 
-const DIGIT_KINDS = new Set<Kind>(["ACC", "UTR", "PH", "NIK", "OTP"]);
+const DIGIT_KINDS = new Set<Kind>(["ACC", "UTR", "PH", "NIK", "OTP", "CASE", "REF"]);
 const ESC = "\u200B";
 // Group 1 is set for a literal token-shaped string that tokenize() escaped (zero-width space before "]"). Any
 // counter length, so an escaped literal with a long counter is restored too; only map entries are replaced.
@@ -19,10 +19,18 @@ const LITERAL_RE = new RegExp(String.raw`\[(?:${TOKEN_KIND_SRC})-\d+\u200B*\]`, 
 // Input that already looks like a token is escaped so it can never be mistaken for one of ours.
 const escapeLiteral = (s: string) => s.replace(LITERAL_RE, (m) => m.replace(/\]$/, ESC + "]"));
 
+/**
+ * A name as one person (UI gate 2, M1): lower case, one space, and the letters a receipt reader confuses read as one
+ * ("Meera lyer" on the receipt is "Meera Iyer" in the chat: l, 1 and | read as i, rn as m, 0 as o).
+ */
+export function nameKey(value: string): string {
+  return normalizeName(value).replace(/[l1|]/g, "i").replace(/rn/g, "m").replace(/0/g, "o");
+}
+
 // Key by value, not kind: the same digits always share one token (first-seen kind wins).
 function keyOf(kind: Kind, value: string): string {
   if (DIGIT_KINDS.has(kind)) return "D|" + digitsOf(value);
-  if (kind === "NAME") return "NAME|" + normalizeName(value);
+  if (kind === "NAME") return "NAME|" + nameKey(value);
   if (kind === "PAN") return "PAN|" + normalizeForMatch(value).toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (kind === "AADHAAR") {
     // a masked Aadhaar is keyed with its mask; a full one by its digits (the same digits may be an account elsewhere)
@@ -34,13 +42,37 @@ function keyOf(kind: Kind, value: string): string {
 }
 
 /**
+ * One person, one label (UI gate 2, M1): a first name alone ("Ibu Dewi") takes the label of the one full name it
+ * starts ("Dewi Lestari"), and a full name the label of the first name seen alone before it. Never when two full
+ * names share that first word: then each keeps its own label.
+ */
+function linkedName(raw: string, map: TokenMap): string | undefined {
+  const k = nameKey(raw);
+  const one = !k.includes(" ");
+  const first = k.split(" ")[0];
+  let hit: string | undefined;
+  let fulls = 0;
+  for (const [token, v] of map) {
+    if (v.kind !== "NAME") continue;
+    const vk = nameKey(v.value);
+    if (vk.includes(" ") && vk.split(" ")[0] === first) {
+      fulls++;
+      if (one) hit = token;
+    } else if (!one && vk === first) hit ??= token;
+  }
+  // a full name links to its first name only while no other full name starts with that word
+  return fulls <= (one ? 1 : 0) ? hit : undefined;
+}
+
+/**
  * Replaces identifiers with `[KIND-n]`. Map values hold the first raw occurrence so that
- * detokenize round-trips exactly. Pass `existing` to keep numbering and tokens stable across calls
- * (the map is extended in place). Spans index the original text.
+ * detokenize round-trips exactly (a linked first name reads back as the full name it shares a label with). Pass
+ * `existing` to keep numbering and tokens stable across calls (the map is extended in place). Spans index the
+ * original text. `as: "REF"`: the value is a reference (a receipt's reference row), so a long number in it is a REF.
  */
 export function tokenize(
   text: string,
-  opts: { names: string[]; existing?: TokenMap; extra?: DetectOptions["extra"] },
+  opts: { names: string[]; existing?: TokenMap; extra?: DetectOptions["extra"]; as?: "REF" },
 ): { text: string; map: TokenMap; spans: Span[] } {
   const map: TokenMap = opts.existing ?? new Map();
   const index = new Map<string, string>();
@@ -54,9 +86,14 @@ export function tokenize(
   const spans: Span[] = [];
   const parts: string[] = [];
   let p = 0;
-  for (const d of detect(text, { names: opts.names, extra: opts.extra })) {
+  for (const found of detect(text, { names: opts.names, extra: opts.extra })) {
+    const d = opts.as === "REF" && (found.kind === "ACC" || found.kind === "UTR") ? { ...found, kind: "REF" as const } : found;
     const key = keyOf(d.kind, d.raw);
     let token = index.get(key);
+    if (!token && d.kind === "NAME") {
+      token = linkedName(d.raw, map);
+      if (token) index.set(key, token);
+    }
     if (!token) {
       const n = (counters.get(d.kind) ?? 0) + 1;
       if (n > MAX_TOKEN_COUNTER) throw new Error("Too many identifiers to tokenize");

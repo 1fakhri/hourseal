@@ -217,9 +217,9 @@ export function parseReceipt(ocr: OcrResult, country: Country): ReceiptFields {
     // Identifiers: classify with the shared detector.
     for (const d of detect(ln.text)) {
       if (d.kind === "UPI" && !out.payee) out.payee = field(ln, d.start, d.end, d.normalized);
-      else if (d.kind === "UTR" || d.kind === "ACC") {
+      else if (d.kind === "REF" || d.kind === "UTR" || d.kind === "ACC") {
         // The detector says "a long number"; the row label says which kind (referensi, UTR, rek, a/c).
-        const isRef = d.kind === "UTR" || REF_LABEL.test(ln.text.slice(0, d.start));
+        const isRef = d.kind === "REF" || d.kind === "UTR" || REF_LABEL.test(ln.text.slice(0, d.start));
         const isAcc = !isRef && ACC_LABEL.test(ln.text.slice(0, d.start)) && !/x{2,}/i.test(d.raw);
         if (isRef && !out.ref) out.ref = field(ln, d.start, d.end, d.normalized);
         else if (isAcc && !out.account) out.account = field(ln, d.start, d.end, d.normalized);

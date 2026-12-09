@@ -121,7 +121,7 @@ describe("tokenizeReceipt", () => {
     expect(r.currency).toBe("INR");
     for (const k of ["payee", "ref", "payer"] as const) expect(r[k]).toMatch(TOKEN);
     expect(r.payee).toMatch(/^\[UPI-\d+\]$/);
-    expect(r.ref).toMatch(/^\[UTR-\d+\]$/);
+    expect(r.ref).toMatch(/^\[REF-\d+\]$/);
     // the receipt's UTR is the chat's UTR: the same token
     expect(map.get(r.ref!)?.value).toBe("418297365012");
     expect(parseChatLines(prepareChat(parsed.messages, { names: parsed.senders, map }).text).some((l) => l.text.includes(r.ref!))).toBe(true);

@@ -15,6 +15,17 @@ import { InlineEdit, displayValue } from "./FieldEdit";
 
 const r = t.review;
 
+/**
+ * What a row is (UI gate 2, M2): a case number is typed as one, with the words the chat wrote it with, never
+ * "Scammer's bank account"; an account the chat writes after a case word is "Account or case number" (its question
+ * asks which).
+ */
+function labelFor(row: SuspectRow, ctx: BeatCtx): string {
+  if (row.caseNumber) return fmt(r.suspects.caseNumber, { quote: row.caseNumber.quote });
+  if (row.caseLike && row.field.key === "suspect.account") return r.suspects.accountOrCase;
+  return labelOf(row.field, ctx.country);
+}
+
 export function SuspectsBody({
   rows,
   ctx,
@@ -61,17 +72,29 @@ export function SuspectsBody({
               )}
             </ul>
             <div className="flex flex-col gap-2 border-t border-line bg-subtle/40 p-3 sm:flex-row sm:items-center md:px-4">
+              {/* one exit at a time (UI gate 2, m13): while changing, the group answer also ends the change; "Done"
+                  shows only once nothing is left to answer */}
               {restOpen > 0 ? (
-                <Button variant="secondary" size="lg" className="w-full border-accent-ink/40 max-sm:px-3 sm:w-auto" onClick={onConfirmRest}>
+                // the open beat's one next thing to do: the filled primary (M8)
+                <Button
+                  size="lg"
+                  className="w-full max-sm:px-3 sm:w-auto"
+                  onClick={() => {
+                    setChanging(false);
+                    onConfirmRest();
+                  }}
+                >
                   <CheckCircle size={20} aria-hidden="true" />
                   {r.suspects.confirmRest}
                 </Button>
               ) : (
                 <DoneLine>{restNo ? fmt(r.suspects.summary, { yes: rest.length - restNo, no: restNo }) : fmt(r.suspects.summaryAll, { yes: rest.length })}</DoneLine>
               )}
-              <Button variant="ghost" className="w-full sm:ml-auto sm:w-auto" aria-expanded={changing} onClick={() => setChanging((v) => !v)}>
-                {changing ? r.suspects.doneChanging : r.suspects.changeOne}
-              </Button>
+              {!(changing && restOpen > 0) && (
+                <Button variant="ghost" className="w-full sm:ml-auto sm:w-auto" aria-expanded={changing} onClick={() => setChanging((v) => !v)}>
+                  {changing ? r.suspects.doneChanging : r.suspects.changeOne}
+                </Button>
+              )}
             </div>
           </div>
         </div>
@@ -91,7 +114,7 @@ function CompactLine({ row, ctx }: { row: SuspectRow; ctx: BeatCtx }) {
         {row.choice === "scammer" && <Check size={16} weight="bold" aria-label={r.suspects.scammer} className="shrink-0 text-ok" />}
       </span>
       <span className="text-caption text-ink-secondary">
-        {labelOf(f, ctx.country)} · {seenText(f, ctx)}
+        {labelFor(row, ctx)} · {seenText(f, ctx)}
         {not && <span className="font-medium"> · {r.suspects.not}</span>}
       </span>
     </li>
@@ -112,7 +135,7 @@ function ChangeLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; onC
         <span className={cn("col-span-2 min-w-0 text-[17px] font-semibold leading-7 md:col-span-1", not ? "text-ink-secondary line-through decoration-1" : "text-ink", valueClass(f.key, f.value))}>{value}</span>
         <span role="group" aria-label={fmt(r.suspects.choiceLabel, { value })} className="col-span-2 row-start-3 -mr-2 flex shrink-0 items-center justify-end gap-1 md:col-span-1 md:col-start-2 md:row-span-2 md:row-start-1">
           {!not && !fixing && (
-            <IconAction label={fmt(r.numbers.fixLabel, { label: labelOf(f, ctx.country) })} onClick={() => setFixing(true)}>
+            <IconAction label={fmt(r.numbers.fixLabel, { label: labelFor(row, ctx) })} onClick={() => setFixing(true)}>
               <PencilSimple size={20} aria-hidden="true" />
             </IconAction>
           )}
@@ -130,7 +153,7 @@ function ChangeLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; onC
           </button>
         </span>
         <span className="col-span-2 row-start-2 min-w-0 text-caption text-ink-secondary md:col-span-1">
-          {labelOf(f, ctx.country)} · {seenText(f, ctx)}
+          {labelFor(row, ctx)} · {seenText(f, ctx)}
         </span>
       </div>
       {fixing && (
@@ -169,11 +192,11 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
   const long = value.length > 16;
   const actions = (
     <>
-      <IconAction label={fmt(r.seeSourceLabel, { label: labelOf(f, ctx.country) })} onClick={() => ctx.see(sourceRef(f, ctx))}>
+      <IconAction label={fmt(r.seeSourceLabel, { label: labelFor(row, ctx) })} onClick={() => ctx.see(sourceRef(f, ctx))}>
         <FileMagnifyingGlass size={20} aria-hidden="true" />
       </IconAction>
       {!not && !fixing && (
-        <IconAction label={fmt(r.numbers.fixLabel, { label: labelOf(f, ctx.country) })} onClick={() => setFixing(true)}>
+        <IconAction label={fmt(r.numbers.fixLabel, { label: labelFor(row, ctx) })} onClick={() => setFixing(true)}>
           <PencilSimple size={20} aria-hidden="true" />
         </IconAction>
       )}
@@ -191,7 +214,7 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
               gets its line to itself, the two icons beside what it is (as in the numbers) */}
           <div className="flex items-center justify-between gap-2 md:hidden">
             <span className="flex flex-wrap items-center gap-x-2 text-small text-ink-secondary">
-              {labelOf(f, ctx.country)}
+              {labelFor(row, ctx)}
               <span aria-hidden="true">·</span>
               <span>{seenText(f, ctx)}</span>
             </span>
@@ -202,7 +225,7 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
             <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">
               <span className={cn("min-w-0 text-[17px] font-semibold leading-7", not ? "text-ink-secondary line-through decoration-1" : "text-ink", valueClass(f.key, f.value))}>{value}</span>
               <span className="hidden text-small text-ink-secondary md:inline">
-                {labelOf(f, ctx.country)} · {seenText(f, ctx)}
+                {labelFor(row, ctx)} · {seenText(f, ctx)}
               </span>
             </span>
             {/* phone: the two quiet actions as icons beside the value (48 px each) */}
@@ -253,25 +276,20 @@ function Choice({ row, value, onChoose }: { row: SuspectRow; value: string; onCh
         aria-pressed={on}
         onClick={() => onChoose(row, c)}
         className={cn(
-          "relative inline-flex min-h-12 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] px-3 text-small font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.98]",
+          "inline-flex min-h-12 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] px-3 text-small font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.98]",
           // the selected state is the accent wash with an accent-ink ring, whichever side it is
           on ? "bg-accent-wash text-ink shadow-[inset_0_0_0_2px_var(--accent-ink)]" : "text-ink-secondary hover:bg-surface hover:text-ink",
           hint && "text-ink shadow-[inset_0_0_0_1px_var(--border-strong)]",
         )}
       >
         {on && <Check size={16} weight="bold" aria-hidden="true" />}
-        {label}
-        {hint && (
-          <span className="absolute -top-2.5 right-1.5 rounded-full border border-accent/60 bg-accent-wash px-1.5 text-caption font-semibold text-accent-ink">
-            <span className="sr-only">, </span>
-            {r.suspects.likely}
-          </span>
-        )}
+        {/* the hint is part of the label, never a pill over the border (UI gate 2, m3) */}
+        {hint ? fmt(r.suspects.likelyLabel, { label }) : label}
       </button>
     );
   };
   return (
-    <div role="group" aria-label={fmt(r.suspects.choiceLabel, { value })} className="flex w-full shrink-0 gap-1 rounded-control border border-line bg-subtle p-1 md:w-[310px]">
+    <div role="group" aria-label={fmt(r.suspects.choiceLabel, { value })} className="flex w-full shrink-0 gap-1 rounded-control border border-line bg-subtle p-1 md:w-auto md:min-w-[310px]">
       {opt("scammer", r.suspects.scammer)}
       {opt("not", r.suspects.not)}
     </div>

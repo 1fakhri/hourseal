@@ -599,7 +599,10 @@ describe("H-1 (gate 2): what the AI left out or picked alone waits for the victi
   });
 
   it("end to end: extract output -> review fields -> reportGate (every flag has a consumer)", async () => {
-    const parsed = parseWhatsAppExport(chatFx("android-id.txt"), { tz: "Asia/Jakarta" });
+    // a name in the scammer's text the rules never list (a name in the text may be anyone): the decoy. "Ibu Dewi" was it
+    // until UI gate 2 M1 gave the first name Dewi Lestari's own label
+    const chat = `${chatFx("android-id.txt").trimEnd()}\n21/11/2026 08.12 - CS Bank Nusantara: Atasan saya Pak Hendra akan menghubungi Ibu.\n`;
+    const parsed = parseWhatsAppExport(chat, { tz: "Asia/Jakarta" });
     const r1 = parseReceipt(ocr("bca-receipt.ocr.json"), "ID");
     const map: TokenMap = new Map();
     const req = buildAiRequest({ caseId: CASE, country: "id", messages: parsed.messages, senders: parsed.senders, receipts: [r1], victim: "Dewi Lestari", map });

@@ -19,6 +19,7 @@ import {
   clearMismatch,
   confirmNumbers,
   confirmSuggested,
+  preselect,
   typeMismatch,
   undoNumbers,
   waitReason,
@@ -32,7 +33,7 @@ import { saveJson, type LocalCase } from "@/lib/store/db";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { useImageUrls, type SourceRef } from "@/components/case/SourcePane";
 import { DataError, Notice, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
-import { BeatShell, BeatSteps, DoneLine, type BeatCtx } from "@/components/review/Beats";
+import { BeatShell, DoneLine, type BeatCtx } from "@/components/review/Beats";
 import { MismatchBody, Resolved } from "@/components/review/MismatchBeat";
 import { NumbersBody } from "@/components/review/NumbersBeat";
 import { SuspectsBody } from "@/components/review/SuspectsBeat";
@@ -40,6 +41,7 @@ import { parseInput } from "@/components/review/FieldEdit";
 import { SourceSheet } from "@/components/review/Sources";
 import { useReviewInputs, useReviewState } from "@/components/review/useReview";
 import { Button } from "@/ui/Button";
+import { cn } from "@/ui/cn";
 import { ButtonLink } from "@/ui/ButtonLink";
 
 const r = t.review;
@@ -52,9 +54,7 @@ function Review({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const d = useCaseData(c.id);
   return (
     <>
-      <div className="flex w-full max-w-[640px] flex-col gap-6 md:gap-8">
-        <StepHeader c={c} title={r.title} lead={r.lead} />
-      </div>
+      <StepHeader c={c} at="review" title={r.title} lead={null} />
       {d.state === "loading" && <ReviewSkeleton />}
       {d.state === "error" && <DataError onRetry={d.retry} />}
       {d.state === "ready" &&
@@ -86,7 +86,9 @@ const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefe
 function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: CaseData }) {
   const router = useRouter();
   const inputs = useReviewInputs(c, data)!;
-  const { state, commit, saveError, setSaveError } = useReviewState(c.id, data.review, inputs);
+  // a case number starts as "Not the scammer's" (UI gate 2, M2): shown preselected, the user can change it
+  const initial = useMemo(() => preselect(inputs, data.review), [inputs, data.review]);
+  const { state, commit, saveError, setSaveError } = useReviewState(c.id, initial, inputs);
   const [manual, setManual] = useState<BeatId | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SourceRef | null>(null);
@@ -189,21 +191,13 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
       {/* more victim payments than the rules protect (S2b item 4): never dropped silently */}
       {beats.over && <Notice tone="check">{r.overCap}</Notice>}
 
-      {beats.steps.length > 0 && <BeatSteps steps={beats.steps} open={open} />}
-
       {/* the beats; finished beats next to each other fold into one card (one rule between them, no gap) */}
       <div className="flex flex-col gap-4 md:gap-5 [&>[data-state=done]:has(+[data-state=done])]:rounded-b-none [&>[data-state=done]+[data-state=done]]:-mt-[calc(1rem+1px)] [&>[data-state=done]+[data-state=done]]:rounded-t-none md:[&>[data-state=done]+[data-state=done]]:-mt-[calc(1.25rem+1px)]">
         {beats.mismatches.length > 0 && (
           <BeatShell
             id="mismatch"
             n={nOf("mismatch")}
-            title={
-              beats.mismatches.length > 1
-                ? fmt(settled ? r.mismatch.titleDoneMany : r.mismatch.titleMany, { n: beats.mismatches.length })
-                : settled
-                  ? r.mismatch.titleDone
-                  : r.mismatch.title
-            }
+            title={beats.mismatches.length > 1 ? fmt(r.mismatch.titleMany, { n: beats.mismatches.length }) : r.mismatch.title}
             state={stateOf("mismatch")}
             tone="hero"
             onOpen={() => setManual("mismatch")}
@@ -234,7 +228,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           <BeatShell
             id="numbers"
             n={nOf("numbers")}
-            title={beats.allFromReceipt ? r.numbers.title : r.numbers.titleMixed}
+            title={r.numbers.title}
             state={stateOf("numbers")}
             onOpen={() => setManual("numbers")}
             keepSummary={!open}
@@ -286,13 +280,22 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   );
 }
 
-/** The one primary action, sticky at the bottom: disabled with the reason until every beat is done. */
+/**
+ * The one primary action. Sticky at the bottom only once it can be used (UI gate 2 ruling: sticky only when
+ * actionable): until every beat is done it stays in the page flow, disabled, with its wait reason, and never covers
+ * the beats.
+ */
 function Primary({ beats, going, onNext }: { beats: Beats; going: boolean; onNext: () => void }) {
   const why = waitReason(beats);
   return (
     <div
-      data-sticky-bar
-      className="sticky bottom-0 z-10 -mx-5 mt-2 flex flex-col gap-2 border-t border-line bg-paper/95 px-5 py-3 backdrop-blur md:bottom-4 md:mx-0 md:flex-row md:items-center md:gap-4 md:rounded-panel md:border md:bg-surface/95 md:px-4 md:shadow-[var(--shadow-overlay)]"
+      {...(beats.ready ? { "data-sticky-bar": true } : {})}
+      data-ready={beats.ready}
+      className={cn(
+        "mt-2 flex flex-col gap-2 md:flex-row md:items-center md:gap-4",
+        beats.ready &&
+          "sticky bottom-0 z-10 -mx-5 border-t border-line bg-paper px-5 py-3 md:bottom-4 md:mx-0 md:rounded-panel md:border md:bg-surface md:px-4 md:shadow-[var(--shadow-overlay)]",
+      )}
     >
       <Button size="lg" disabled={!beats.ready} loading={going} aria-describedby={why ? "gate-why" : undefined} onClick={onNext} className="w-full md:w-auto">
         {r.primary}

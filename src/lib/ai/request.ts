@@ -23,7 +23,11 @@ export function isPaymentLike(m: ChatMessage): boolean {
   return REF_WORDS.test(m.text) || (PAY_WORDS.test(m.text) && parseAmounts(m.text).length > 0);
 }
 
-export type PreparedChat = { text: string; kept: number; total: number; windowed: boolean };
+/**
+ * `raws`: each token occurrence's own text on the phone, in reading order (the "What the AI sees" phone pane shows
+ * "Ibu Dewi" where the AI gets the label it shares with "Dewi Lestari"). Device only, never sent.
+ */
+export type PreparedChat = { text: string; kept: number; total: number; windowed: boolean; raws?: string[] };
 
 // A code: 4-8 digits with up to two spaces, dots, commas or hyphens between any two ("482915", "731 554",
 // "482-915", "4829  15"). Run on normalizeForMatch output, where a Unicode digit is an ASCII digit and a digit that
@@ -89,16 +93,15 @@ export function prepareChat(
   const max = opts.max ?? MAX_CHAT_CHARS;
   const total = messages.length;
   const codes = bareCodeReplies(messages);
-  const tok = (ms: ChatMessage[], map: TokenMap) => {
+  const run = (ms: ChatMessage[], map: TokenMap) => {
     const f = formatWithCodes(ms, codes);
-    return tokenize(f.text, { names: opts.names, existing: map, extra: f.extra }).text;
+    return tokenize(f.text, { names: opts.names, existing: map, extra: f.extra });
   };
-  const commit = (ms: ChatMessage[], windowed: boolean): PreparedChat => ({
-    text: tok(ms, opts.map),
-    kept: ms.length,
-    total,
-    windowed,
-  });
+  const tok = (ms: ChatMessage[], map: TokenMap) => run(ms, map).text;
+  const commit = (ms: ChatMessage[], windowed: boolean): PreparedChat => {
+    const r = run(ms, opts.map);
+    return { text: r.text, kept: ms.length, total, windowed, raws: r.spans.map((s) => s.raw) };
+  };
 
   if (tok(messages, new Map(opts.map)).length <= max) return commit(messages, false);
 
@@ -125,10 +128,11 @@ export function prepareChat(
   if (tok(kept, new Map(opts.map)).length > max) {
     const scratch = new Map(opts.map);
     const f = formatWithCodes(kept, codes);
-    const full = tokenize(f.text, { names: opts.names, existing: scratch, extra: f.extra }).text;
-    const text = cutTokenized(full, max);
-    for (const t of text.matchAll(TOKEN_G)) if (!opts.map.has(t[0]) && scratch.has(t[0])) opts.map.set(t[0], scratch.get(t[0])!);
-    return { text, kept: 1, total, windowed: true };
+    const whole = tokenize(f.text, { names: opts.names, existing: scratch, extra: f.extra });
+    const text = cutTokenized(whole.text, max);
+    const inText = [...text.matchAll(TOKEN_G)];
+    for (const t of inText) if (!opts.map.has(t[0]) && scratch.has(t[0])) opts.map.set(t[0], scratch.get(t[0])!);
+    return { text, kept: 1, total, windowed: true, raws: whole.spans.slice(0, inText.length).map((s) => s.raw) };
   }
   return commit(kept, true);
 }
@@ -165,7 +169,7 @@ const MASKED = /^[xX*•]{2,}\d{3,4}$/;
 const PREFER: Record<string, Kind[]> = {
   payee: ["UPI", "ACC", "PH", "NAME"],
   account: ["ACC", "UPI", "PH"],
-  ref: ["UTR", "ACC"],
+  ref: ["REF", "UTR", "ACC"],
   payer: ["ACC", "UPI", "PH", "NAME"],
   payeeName: ["NAME"],
   payerName: ["NAME"],
@@ -183,7 +187,8 @@ function pick(spans: Array<{ kind: Kind; token: string }>, key: ReceiptKey): str
 
 /** One identifier value as one token; a name the detector misses becomes a NAME token. */
 function fieldToken(value: string, key: ReceiptKey, map: TokenMap, names: string[]): string {
-  const r = tokenize(value, { names, existing: map });
+  // the receipt's reference row is a reference in both countries ([REF-n]), whatever its length (UI gate 2, M1)
+  const r = tokenize(value, { names, existing: map, ...(key === "ref" ? { as: "REF" as const } : {}) });
   if (r.spans.length) return pick(r.spans, key);
   // only a name-like value in a field that holds a name (never a reference or an account)
   if (PREFER[key].includes("NAME") && !/\d/.test(value)) {

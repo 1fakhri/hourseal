@@ -37,10 +37,11 @@ describe("one token shape", () => {
     const re = new RegExp(`^${TOKEN_SRC}$`);
     const text =
       "pay x@ybl or a@b.com, HDFC0001234, a/c 1234567890, UTR 412345678901, +91 98765 43210, NIK 3171234567890001, " +
-      "OTP 482915, Aadhaar 4821 XXXX 9034, PAN ABCDE1234F, Inspector Rathore, Meera";
+      "OTP 482915, Aadhaar 4821 XXXX 9034, PAN ABCDE1234F, Inspector Rathore, Meera, FIR No. MCC/2026/11842";
     const r = tokenize(text, { names: ["Meera"] });
     const seen = new Set(detect(text, { names: ["Meera"] }).map((d) => d.kind));
-    expect([...seen].sort()).toEqual([...TOKEN_KINDS].sort());
+    // UTR is kept for token maps stored before REF replaced it; nothing emits it now
+    expect([...seen].sort()).toEqual(TOKEN_KINDS.filter((k) => k !== "UTR").sort());
     for (const s of r.spans) expect(s.token).toMatch(re);
   });
 });

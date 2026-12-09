@@ -452,7 +452,7 @@ function classifyNumber(norm: string, start: number, end: number, digits: string
   if (plus) return "PH";
   const around = norm.slice(Math.max(0, start - WINDOW), start) + " " + norm.slice(end, end + WINDOW);
   if (n === 12 && AADHAAR_KEYWORD.test(around)) return "AADHAAR";
-  if (n === 12 && UTR_KEYWORD.test(around)) return "UTR";
+  if (n === 12 && UTR_KEYWORD.test(around)) return "REF";
   if (n === 16) return "NIK";
   if (n >= 10 && n <= 13 && digits.startsWith("08")) return "PH";
   if (n === 10 && /[6-9]/.test(digits[0]) && !ACC_KEYWORD.test(around)) return "PH";
@@ -470,13 +470,22 @@ function detectNumbers(norm: string, base: string, text: string, out: Detection[
     const end = start + raw.length;
     const plus = raw.charCodeAt(0) === 43;
     const digits = raw.replace(/\D/g, "");
+    const caseLike = isCaseNumberAt(norm, start);
+    // a case number written the way police write one ("FIR No. MCC/2026/11842": a slash inside the number) is a CASE
+    // token, its letter prefix ("MCC/") inside it (UI gate 2, M1). A bank account is never written with slashes, so
+    // "Case number 50100123456789" stays an account, asked about as a possible case number (the F3 hint).
+    if (caseLike && !plus && raw.includes("/")) {
+      const from = casePrefixStart(base, start);
+      out.push({ kind: "CASE", start: from, end, raw: text.slice(from, end), normalized: digits, caseLike: true });
+      continue;
+    }
     out.push({
       kind: classifyNumber(norm, start, end, digits, plus),
       start,
       end,
       raw: text.slice(start, end),
       normalized: plus ? "+" + digits : digits,
-      ...(isCaseNumberAt(norm, start) ? { caseLike: true as const } : {}),
+      ...(caseLike ? { caseLike: true as const } : {}),
     });
   }
 }
@@ -487,6 +496,17 @@ function detectNumbers(norm: string, base: string, text: string, out: Detection[
 // kind, whether it is a suspect, or what the AI is sent (the scammer writes the chat, so it decides nothing).
 const CASE_PREFIX_RE =
   /(?:^|[^\p{L}\p{N}])(?:fir|case|complaint|acknowledge?ment|ack|laporan|lp)(?:\s*(?:no\.?|number|nomor|num|id|#)|\s*[:#])?\s*[:#]?\s*(?:\/?[A-Za-z]{1,6}\/)*\/?$/iu;
+
+// letter groups joined to the number by slashes ("MCC/", "LP/B/"), at most three, read back from the number
+const CASE_ID_PREFIX_RE = /(?:[A-Za-z]{1,6}\/){1,3}$/;
+/** Where a slash-style case number starts: before its letter prefix ("MCC/2026/11842"), never across a masked span. */
+function casePrefixStart(base: string, start: number): number {
+  const m = CASE_ID_PREFIX_RE.exec(base.slice(Math.max(0, start - 21), start));
+  if (!m) return start;
+  const from = start - m[0].length;
+  // the prefix must start a word: "FIR No. MCC/…", not the tail of a longer word
+  return from > 0 && /[\p{L}\p{N}]/u.test(base[from - 1]) ? start : from;
+}
 
 /** The number (or token) starting at `start` directly follows a case-number keyword (see above). */
 export function isCaseNumberAt(text: string, start: number): boolean {

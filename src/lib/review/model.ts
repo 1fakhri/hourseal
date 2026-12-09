@@ -104,8 +104,8 @@ export function paymentKey(p: Pay): string {
 
 const SUSPECT_LOOP = new Set<FieldKey>(["suspect.upi", "suspect.account", "suspect.phone", "suspect.name"]);
 const isMsg = (id: string) => /^m\d+$/.test(id);
-const REF_KINDS = new Set(["UTR", "ACC"]);
-const TO_KINDS = new Set(["UPI", "ACC", "PH"]);
+const REF_KINDS = new Set(["REF", "UTR", "ACC"]);
+const TO_KINDS = new Set(["UPI", "ACC", "PH", "CASE"]);
 
 /**
  * The payment rows, rules first (security review gate 2, H-1). Each payment the deterministic rules read from the
@@ -220,7 +220,7 @@ const isReceiptId = (id: string) => id.startsWith("receipt.");
 /** Amounts once each (by value), in order. */
 const uniqAmounts = (xs: string[]) => xs.filter((a, i) => xs.findIndex((b) => cents(b) === cents(a)) === i);
 
-const KINDS_TO = new Set(["UPI", "ACC", "PH"]);
+const KINDS_TO = new Set(["UPI", "ACC", "PH", "CASE"]);
 /**
  * A payment with no destination (toToken) that a receipt belongs to (same reference, or the only payment and the
  * only receipt) takes the receipt's payee: its UPI ID, account or phone token. Added as a suspect when missing.
@@ -236,7 +236,7 @@ export function assignPayees(x: ExtractionResult, receipts: ReceiptInput[], map:
   };
   const ensureSuspect = (token: string, sourceIds: string[]) => {
     const kind = map.get(token)?.kind;
-    if (kind && KINDS_TO.has(kind) && !suspects.some((s) => s.token === token)) suspects.push({ token, kind: kind as "UPI" | "ACC" | "PH", sourceIds });
+    if (kind && KINDS_TO.has(kind) && !suspects.some((s) => s.token === token)) suspects.push({ token, kind: kind as "UPI" | "ACC" | "PH" | "CASE", sourceIds });
   };
   payments.forEach((p, i) => {
     // a destination the model gave but did not list as a suspect is one (the report pairs payee and payment by it)
@@ -475,7 +475,7 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
         tokens.set(f.id, s.token);
         // a case-like number the money was sent to is an account: not asked about as a case number
         const paidTo = x.payments.some((p) => p.toToken === s.token);
-        const caseLike = !!map.get(s.token)?.caseLike || labelledNotAccount(s, map, messages);
+        const caseLike = s.kind === "CASE" || !!map.get(s.token)?.caseLike || labelledNotAccount(s, map, messages);
         // the hint only ever adds a question (a possible case number nobody paid), never takes one away
         const ask = (caseLike && !paidTo) || !!s.needsReview;
         if (ask && !state.kept.includes(s.token)) needsReview.add(f.id);

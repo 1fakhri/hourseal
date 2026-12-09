@@ -3,7 +3,10 @@
 // the rules engine and the UI all build their token regexes from these constants.
 // The kind list is additive: new kinds go at the end, existing ones never change meaning.
 
-export const TOKEN_KINDS = ["UPI", "IFSC", "ACC", "UTR", "PH", "NIK", "EMAIL", "NAME", "OTP", "AADHAAR", "PAN"] as const;
+// UI gate 2 (M1): CASE (a police case, FIR or complaint number written with slashes, "MCC/2026/11842") and REF (a
+// payment reference, in both countries) were added. UTR is no longer emitted (REF replaced it); it stays a kind so a
+// token map stored before the change still reads.
+export const TOKEN_KINDS = ["UPI", "IFSC", "ACC", "UTR", "PH", "NIK", "EMAIL", "NAME", "OTP", "AADHAAR", "PAN", "CASE", "REF"] as const;
 export type Kind = (typeof TOKEN_KINDS)[number];
 
 /** `UPI|IFSC|…` for use inside a group. */

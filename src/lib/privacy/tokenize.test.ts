@@ -14,7 +14,7 @@ describe("detect", () => {
       "UTR: 412345678901 a/c 1234-5678-9012 call +91 98765 43210 or 0812-3456-7890, NIK 3171234567890001, mail x@gmail.com pay ab.c@okaxis ifsc HDFC0001234",
     );
     const by = (k: string) => d.filter((x) => x.kind === k);
-    expect(by("UTR")[0].normalized).toBe("412345678901");
+    expect(by("REF")[0].normalized).toBe("412345678901");
     expect(by("ACC")[0].normalized).toBe("123456789012");
     expect(by("PH").map((x) => x.normalized)).toEqual(["+919876543210", "081234567890"]);
     expect(by("NIK")[0].normalized).toBe("3171234567890001");
@@ -25,8 +25,8 @@ describe("detect", () => {
 
   it("a 12-digit number without a UTR keyword is an account", () => {
     expect(detect("send to 412345678901 now")[0].kind).toBe("ACC");
-    expect(detect("upi ref no 412345678901")[0].kind).toBe("UTR");
-    expect(detect("Transaction ID: 412345678901")[0].kind).toBe("UTR");
+    expect(detect("upi ref no 412345678901")[0].kind).toBe("REF");
+    expect(detect("Transaction ID: 412345678901")[0].kind).toBe("REF");
   });
 
   it("does not treat short numbers or amounts as identifiers; a one-time code is one", () => {
@@ -39,7 +39,7 @@ describe("tokenize", () => {
   it("tokenizes an Indian chat sample", () => {
     const t = "Pay to ramesh.k@okhdfcbank, IFSC SBIN0001234, UTR 412345678901, call +91 98765 43210";
     const r = tokenize(t, { names: [] });
-    expect(r.text).toBe("Pay to [UPI-1], IFSC [IFSC-1], UTR [UTR-1], call [PH-1]");
+    expect(r.text).toBe("Pay to [UPI-1], IFSC [IFSC-1], UTR [REF-1], call [PH-1]");
     expect(r.map.get("[UPI-1]")?.value).toBe("ramesh.k@okhdfcbank");
   });
 
@@ -60,7 +60,8 @@ describe("tokenize", () => {
     const r = tokenize("Hello Meera, this is inspector Rathore. meera Iyer replied; Meerakshi did not.", {
       names: ["Meera Iyer", "Rathore Singh"],
     });
-    expect(r.text).toBe("Hello [NAME-1], this is inspector [NAME-2]. [NAME-3] replied; Meerakshi did not.");
+    // the first name and the full name are one person: one label (UI gate 2, M1)
+    expect(r.text).toBe("Hello [NAME-1], this is inspector [NAME-2]. [NAME-1] replied; Meerakshi did not.");
     // first-name < 3 letters is not used alone
     expect(tokenize("Al went", { names: ["Al Pacino"] }).text).toBe("Al went");
   });

@@ -1,6 +1,7 @@
-// F3 round 2 (controller ruling): case-likeness is a HINT, never a token kind. A case-number-shaped identifier is
-// tokenized exactly as before F3 (ACC / PH / NIK by length and context); `caseLike` is device-side metadata in the
-// token map; suspect-ness and paid-to are as for any account; the review asks "This may be a case number, not a bank
+// F3 round 2 (controller ruling): case-likeness is a HINT. UI gate 2 (lead ruling) adds one token kind: a case number
+// written the way police write one, with slashes ("FIR No. MCC/2026/11842"), is [CASE-n] (a bank account never has a
+// slash). Every other case-number-shaped identifier is tokenized exactly as before F3 (ACC / PH / NIK by length and
+// context); `caseLike` is device-side metadata in the token map; a CASE token is still a suspect row; suspect-ness and paid-to are as for any account; the review asks "This may be a case number, not a bank
 // account. Is it the scammer's?" unless the money went to it; and the 30-suspect cap keeps payment destinations.
 // The reviewer's probes (probe-f3r/probes/esc.ts, esc2.ts, flood.ts, flood2.ts) are the cases below.
 import { describe, expect, it } from "vitest";
@@ -54,30 +55,44 @@ function run(
 const digits = (s: string) => s.replace(/\D/g, "");
 const rowFor = (rows: Row[], d: string) => rows.find((r) => digits(r.value) === d);
 
-describe("case-likeness is a hint, never a kind", () => {
-  it("no CASE token kind; a case-number-shaped number is tokenized as before F3", () => {
-    expect(TOKEN_KINDS as readonly string[]).not.toContain("CASE");
-    expect(detect("FIR No. MCC/2026/11842 is registered.").map((d) => d.kind)).toEqual(["ACC"]);
+describe("case numbers (UI gate 2 ruling: [CASE-n]; an account is never one)", () => {
+  it("a slash-style case number is a CASE token with its prefix inside; an account-shaped one keeps its kind", () => {
+    expect(TOKEN_KINDS as readonly string[]).toContain("CASE");
+    const fir = detect("FIR No. MCC/2026/11842 is registered.");
+    expect(fir.map((d) => [d.kind, d.raw])).toEqual([["CASE", "MCC/2026/11842"]]);
+    expect(detect("Laporan polisi LP/B/2026/1120/88 sudah dibuat").map((d) => [d.kind, d.raw])).toEqual([["CASE", "LP/B/2026/1120/88"]]);
+    // no slash: written like an account, so tokenized as before (a scammer can't hide an account behind "case no")
     expect(detect("Case number 50100123456789").map((d) => d.kind)).toEqual(["ACC"]);
     expect(detect("case no 9876543210").map((d) => d.kind)).toEqual(["PH"]);
     expect(detect("laporan nomor 3171234567890001").map((d) => d.kind)).toEqual(["NIK"]);
+    // a slash number with no case keyword is not a case number
+    expect(detect("send to 2026/118421 now").map((d) => d.kind)).toEqual(["ACC"]);
   });
 
-  it("the hint is device-side metadata in the token map, never sent to the AI", () => {
+  it("the AI gets [CASE-n]; the device keeps the hint", () => {
     const r = run(["20/11/2026, 21:40 - Officer Desk: Hello", H("FIR No. MCC/2026/11842 is registered."), pay], { victim: "Asha Rao" });
     const fir = r.tok("202611842");
-    expect(fir).toMatch(/^\[ACC-\d+\]$/);
-    expect(r.map.get(fir)?.caseLike).toBe(true);
-    expect(JSON.stringify(r.input)).not.toMatch(/CASE|caseLike/);
+    expect(fir).toMatch(/^\[CASE-\d+\]$/);
+    expect(r.map.get(fir)).toMatchObject({ kind: "CASE", value: "MCC/2026/11842", caseLike: true });
+    expect(r.input.chat).toContain(`FIR No. ${fir} is registered.`);
+    expect(JSON.stringify(r.input)).not.toMatch(/caseLike|MCC/);
   });
 
-  it("the FIR number is a suspect for the user to decide, with the plain case-number question", () => {
+  it("the case number is still a suspect row for the user to decide, with the plain case-number question", () => {
     const r = run(["20/11/2026, 21:40 - Officer Desk: Hello", H("FIR No. MCC/2026/11842 is registered."), pay], { victim: "Asha Rao" });
     for (const rows of [r.rows.rules, r.rows.model]) {
       const row = rowFor(rows, "202611842")!;
-      expect(row).toMatchObject({ ask: true, reason: CASE_LIKE_REASON });
+      expect(row).toMatchObject({ ask: true, reason: CASE_LIKE_REASON, value: "MCC/2026/11842" });
     }
     expect(CASE_LIKE_REASON).toBe("This may be a case number, not a bank account. Is it the scammer's?");
+  });
+
+  it("an account-shaped number after a case keyword keeps the F3 hint: an account token, asked about", () => {
+    const r = run(["20/11/2026, 21:40 - Officer Desk: Hello", H("Case number 50100123456789."), pay], { victim: "Asha Rao" });
+    const acc = r.tok("50100123456789");
+    expect(acc).toMatch(/^\[ACC-\d+\]$/);
+    expect(r.map.get(acc)?.caseLike).toBe(true);
+    expect(rowFor(r.rows.model, "50100123456789")).toMatchObject({ ask: true, reason: CASE_LIKE_REASON });
   });
 });
 

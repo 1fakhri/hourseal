@@ -601,17 +601,17 @@ describe("H-1 (gate 2): what the model leaves out or picks alone comes back for 
   });
 
   it("a NAME suspect only the model found is marked needsReview; one the rules found too is not", async () => {
-    const ruleNames = new Set(idRules.suspects.filter((s) => s.kind === "NAME").map((s) => s.token));
-    const names = [...new Set([...idFx.chat.matchAll(/\[NAME-\d+\]/g)].map((m) => m[0]))];
-    const decoy = names.find((n) => !ruleNames.has(n) && idFx.chat.includes(`Ibu ${n}`))!;
+    // "Inspector [NAME-n]" in the India chat: a name in the text, which the rules never list (it may be anyone). The
+    // Indonesian chat's "Ibu Dewi" was this decoy until UI gate 2 M1 gave it Dewi Lestari's own label.
+    const inRules = rulesExtract(input);
+    const ruleNames = new Set(inRules.suspects.filter((s) => s.kind === "NAME").map((s) => s.token));
+    const names = [...new Set([...chat.matchAll(/\[NAME-\d+\]/g)].map((m) => m[0]))];
+    const decoy = names.find((n) => !ruleNames.has(n) && chat.includes(`Inspector ${n}`))!;
     const known = [...ruleNames][0];
     expect(decoy && known).toBeTruthy();
-    const suspects = [
-      ...idRules.suspects.map((s) => ({ token: s.token, sourceIds: s.sourceIds })),
-      { token: decoy, sourceIds: ["m3"] },
-    ];
-    const a = provider("gemini", "a", async () => idOutput({ suspects }));
-    const { result } = await runExtraction(idInput, [a], quiet);
+    const suspects = [...inRules.suspects.map((s) => ({ token: s.token, sourceIds: s.sourceIds })), { token: decoy, sourceIds: ["m3"] }];
+    const a = provider("gemini", "a", async () => goodOutput({ suspects }));
+    const { result } = await runExtraction(input, [a], quiet);
     expect(result.suspects.find((s) => s.token === decoy)).toMatchObject({ kind: "NAME", needsReview: true });
     expect(result.suspects.find((s) => s.token === known)?.needsReview).toBeUndefined();
   });

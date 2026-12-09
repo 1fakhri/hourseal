@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { adversarialBound, timeMs } from "@/lib/testing/timing";
 import { detect, assertNoRawIdentifiers } from "./detect";
 import { tokenize, detokenize } from "./tokenize";
+import { roundTripOf } from "./testing";
 
 const kinds = (t: string) => detect(t).map((d) => `${d.kind}:${d.normalized}`);
 
@@ -102,8 +103,8 @@ describe("I1 token keyed by value", () => {
   it("same 12 digits get one token whether or not labelled UTR", () => {
     const a = tokenize("UTR 412345678901", { names: [] });
     const b = tokenize("sent to 412345678901 earlier", { names: [], existing: a.map });
-    expect(a.text).toBe("UTR [UTR-1]");
-    expect(b.text).toBe("sent to [UTR-1] earlier");
+    expect(a.text).toBe("UTR [REF-1]");
+    expect(b.text).toBe("sent to [REF-1] earlier");
     expect(b.map.size).toBe(1);
   });
   it("phone with and without plus shares a token", () => {
@@ -123,7 +124,7 @@ describe("I2 Indian mobiles", () => {
   });
   it("12 digits starting 91[6-9] without UTR keyword are PH", () => {
     expect(kinds("919876543210")).toEqual(["PH:919876543210"]);
-    expect(kinds("UTR 919876543210")).toEqual(["UTR:919876543210"]);
+    expect(kinds("UTR 919876543210")).toEqual(["REF:919876543210"]);
     expect(kinds("912345678901")).toEqual(["ACC:912345678901"]);
   });
 });
@@ -333,7 +334,7 @@ describe("property: guard(tokenize(x)) never throws for chat-like text", () => {
       const text = parts.join(pick([" ", "", "\n", " | "]));
       const r = tokenize(text, { names: ["Meera Iyer", "Rathore Singh"] });
       expect(() => assertNoRawIdentifiers(r.text), `case ${i}: ${JSON.stringify(text)}`).not.toThrow();
-      expect(detokenize(r.text, r.map), `round trip ${i}`).toBe(text);
+      expect(detokenize(r.text, r.map), `round trip ${i}`).toBe(roundTripOf(text, r));
     }
   });
 });

@@ -407,7 +407,7 @@ export function buildReviewFields(
     const key: FieldKey =
       s.kind === "UPI"
         ? "suspect.upi"
-        : s.kind === "ACC"
+        : s.kind === "ACC" || s.kind === "CASE"
           ? "suspect.account"
           : s.kind === "PH"
             ? "suspect.phone"
@@ -439,7 +439,7 @@ export function buildReviewFields(
     // a number written after a case keyword (a device-side hint in the token map) is asked about plainly, unless the
     // money went to it: then it is the account that was paid
     const paidTo = x.payments.some((p) => p.toToken === s.token);
-    const caseLike = !!map.get(s.token)?.caseLike;
+    const caseLike = s.kind === "CASE" || !!map.get(s.token)?.caseLike;
     if (caseLike && !paidTo) {
       check = worse(check, { status: "needs-check", reason: CASE_LIKE_REASON });
     } else if (s.needsReview) {

@@ -145,8 +145,8 @@ function salvagePayments(raw: unknown[], ctx: RefContext): Payment[] {
     const pay: Payment = { ...p.data };
     const at = typeof o.at === "string" ? normalizeIso(o.at) : null;
     if (at) pay.at = at;
-    if (tokenOk(o.toToken, ctx, ["UPI", "ACC", "PH"]) && !ctx.exclude.has(o.toToken)) pay.toToken = o.toToken;
-    if (tokenOk(o.refToken, ctx, ["UTR", "ACC"])) pay.refToken = o.refToken;
+    if (tokenOk(o.toToken, ctx, ["UPI", "ACC", "PH", "CASE"]) && !ctx.exclude.has(o.toToken)) pay.toToken = o.toToken;
+    if (tokenOk(o.refToken, ctx, ["REF", "UTR", "ACC"])) pay.refToken = o.refToken;
     out.push(pay);
     if (out.length >= 20) break;
   }

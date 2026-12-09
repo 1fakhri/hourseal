@@ -3,7 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type UI
 import { DeviceMobile, EyeSlash, Robot } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { TOKEN_SRC } from "@/lib/ai/schema";
-import { chatBubbles, receiptValue } from "@/lib/case/aiSees";
+import { chatBubbles, hiddenByKind, receiptValue } from "@/lib/case/aiSees";
 import type { TokenMap } from "@/lib/privacy/tokenize";
 import { cn } from "@/ui/cn";
 
@@ -42,8 +42,11 @@ export function AiSeesPanel({
   tz,
   victim,
   dateAmbiguous,
+  raws,
 }: {
   chat: string;
+  /** each chat token occurrence's own text on the phone, in reading order (a first name sharing a full name's label) */
+  raws?: string[];
   receipt: Record<string, string>;
   map: TokenMap;
   windowed?: { kept: number; total: number };
@@ -58,13 +61,14 @@ export function AiSeesPanel({
   const ref = useRef<HTMLElement>(null);
   const [view, setView] = useState<Pane>("ai");
   const key = chat + "\u0000" + JSON.stringify(receipt);
-  const { bubbles, rows, total, distinct, byKind, order } = useMemo(() => {
+  const { bubbles, rows, total, distinct, byKind, order, chatTokens } = useMemo(() => {
     const counter = { n: 0 };
     const bubbles = chatBubbles(chat, tz, dateAmbiguous).map((b) => ({
       ...b,
       senderSegs: segments(b.sender, counter),
       segs: segments(b.text, counter),
     }));
+    const chatTokens = counter.n;
     const rows = Object.entries(receipt).map(([k, v]) => {
       const shown = IS_TOKEN.test(v) ? v : receiptValue(k, v, country, tz);
       return { k, segs: segments(shown, counter) };
@@ -73,11 +77,7 @@ export function AiSeesPanel({
     const all = [...bubbles.flatMap((b) => [...b.senderSegs, ...b.segs]), ...rows.flatMap((r) => r.segs)].filter((s) => s.token);
     const first = new Map<string, number>();
     for (const s of all) if (!first.has(s.text)) first.set(s.text, s.n);
-    const byKind = new Map<string, number>();
-    for (const tok of first.keys()) {
-      const k = tok.slice(1, tok.lastIndexOf("-"));
-      byKind.set(k, (byKind.get(k) ?? 0) + 1);
-    }
+    const byKind = hiddenByKind([...first.keys()]);
     return {
       bubbles,
       rows,
@@ -85,6 +85,7 @@ export function AiSeesPanel({
       distinct: first.size,
       byKind,
       order: [...first.values()],
+      chatTokens,
     };
   }, [chat, receipt, country, tz, dateAmbiguous]);
 
@@ -160,8 +161,10 @@ export function AiSeesPanel({
     const ai = which === "ai";
     const value = (s: Seg, k: number, small = false): ReactNode => {
       if (!s.token) return <Fragment key={k}>{s.text}</Fragment>;
-      if (!ai) return <Real key={k} value={real(s.text) ?? s.text} />;
-      return <Token key={k} seg={s} raw={real(s.text)} shown={shown > s.n} small={small} />;
+      // the occurrence's own text where the chat has it ("Ibu Dewi"), else the label's value
+      const own = (raws && s.n < chatTokens ? raws[s.n] : undefined) ?? real(s.text);
+      if (!ai) return <Real key={k} value={own ?? s.text} />;
+      return <Token key={k} seg={s} raw={own} shown={shown > s.n} small={small} />;
     };
     return (
       <div

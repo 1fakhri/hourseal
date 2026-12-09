@@ -29,7 +29,7 @@ export const kindOf = (t: string) => t.slice(1, t.lastIndexOf("-"));
 const I_DID = String.raw`\bI(?:'ve| have| had)?(?:\s+(?:just|already|now))?\s+`;
 const AMOUNT = String.raw`(?:₹|\bRs\b|\bRp\b|\bINR\b|\bIDR\b)`;
 // the start of a payment-destination token ("[UPI-", "[ACC-", "[PH-")
-const DEST_KINDS: Kind[] = ["UPI", "ACC", "PH"];
+const DEST_KINDS: Kind[] = ["UPI", "ACC", "PH", "CASE"];
 const DEST_TOKEN_START = String.raw`\[(?:${DEST_KINDS.join("|")})-\d`;
 export const PAID_RE = new RegExp(
   String.raw`${I_DID}(?:paid|transferred)\b[^\n]{0,30}?(?:${AMOUNT}|${DEST_TOKEN_START})` +

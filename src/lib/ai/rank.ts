@@ -31,7 +31,7 @@ export function rankSuspects<T extends S>(list: T[], o: { payTo: Iterable<string
         ? 1
         : s.kind === "UPI"
           ? 2
-          : s.kind === "ACC" || s.kind === "PH"
+          : s.kind === "ACC" || s.kind === "PH" || s.kind === "CASE"
             ? 3
             : 4;
   return list

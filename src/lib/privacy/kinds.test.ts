@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { adversarialBound, timeMs } from "@/lib/testing/timing";
 import { assertNoRawIdentifiers, detect } from "./detect";
 import { detokenize, tokenize } from "./tokenize";
+import { roundTripOf } from "./testing";
 
 const kinds = (t: string, names: string[] = []) => detect(t, { names }).map((d) => `${d.kind}:${d.raw}`);
 const tok = (t: string, names: string[] = []) => {
@@ -163,7 +164,7 @@ describe("guard by construction with the new kinds", () => {
       const text = Array.from({ length: 2 + int(10) }, () => pick(pieces)()).join(pick([" ", "", "\n", " | "]));
       const r = tokenize(text, { names: ["Meera Iyer", "Venkataraghavan Subramaniam Iyer"] });
       expect(() => assertNoRawIdentifiers(r.text), `case ${i}: ${JSON.stringify(text)}`).not.toThrow();
-      expect(detokenize(r.text, r.map), `round trip ${i}`).toBe(text);
+      expect(detokenize(r.text, r.map), `round trip ${i}`).toBe(roundTripOf(text, r));
     }
   });
 });
