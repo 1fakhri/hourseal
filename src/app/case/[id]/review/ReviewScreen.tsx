@@ -186,82 +186,85 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
 
       {beats.steps.length > 0 && <BeatSteps steps={beats.steps} open={open} />}
 
-      {beats.mismatches.length > 0 && (
-        <BeatShell
-          id="mismatch"
-          n={nOf("mismatch")}
-          title={
-            beats.mismatches.length > 1
-              ? fmt(settled ? r.mismatch.titleDoneMany : r.mismatch.titleMany, { n: beats.mismatches.length })
-              : settled
-                ? r.mismatch.titleDone
-                : r.mismatch.title
-          }
-          state={stateOf("mismatch")}
-          tone="hero"
-          onOpen={() => setManual("mismatch")}
-          summary={
-            <div className="flex flex-col gap-1">
-              {beats.mismatches.map((m) => (
-                <DoneLine key={m.key}>
-                  <Resolved m={m} ctx={ctx} />
-                </DoneLine>
-              ))}
-            </div>
-          }
-        >
-          <MismatchBody
-            items={beats.mismatches}
-            ctx={ctx}
-            onChoose={(m, use) => act(chooseMismatch(state, m, use))}
-            onClear={(m) => {
-              setManual("mismatch");
-              void commit(clearMismatch(state, m));
-            }}
-            onType={typeIn}
-          />
-        </BeatShell>
-      )}
+      {/* the beats; finished beats next to each other fold into one card (one rule between them, no gap) */}
+      <div className="flex flex-col gap-4 md:gap-5 [&>[data-state=done]:has(+[data-state=done])]:rounded-b-none [&>[data-state=done]+[data-state=done]]:-mt-[calc(1rem+1px)] [&>[data-state=done]+[data-state=done]]:rounded-t-none md:[&>[data-state=done]+[data-state=done]]:-mt-[calc(1.25rem+1px)]">
+        {beats.mismatches.length > 0 && (
+          <BeatShell
+            id="mismatch"
+            n={nOf("mismatch")}
+            title={
+              beats.mismatches.length > 1
+                ? fmt(settled ? r.mismatch.titleDoneMany : r.mismatch.titleMany, { n: beats.mismatches.length })
+                : settled
+                  ? r.mismatch.titleDone
+                  : r.mismatch.title
+            }
+            state={stateOf("mismatch")}
+            tone="hero"
+            onOpen={() => setManual("mismatch")}
+            summary={
+              <div className="flex flex-col gap-1">
+                {beats.mismatches.map((m) => (
+                  <DoneLine key={m.key}>
+                    <Resolved m={m} ctx={ctx} />
+                  </DoneLine>
+                ))}
+              </div>
+            }
+          >
+            <MismatchBody
+              items={beats.mismatches}
+              ctx={ctx}
+              onChoose={(m, use) => act(chooseMismatch(state, m, use))}
+              onClear={(m) => {
+                setManual("mismatch");
+                void commit(clearMismatch(state, m));
+              }}
+              onType={typeIn}
+            />
+          </BeatShell>
+        )}
 
-      {beats.numbers.length > 0 && (
-        <BeatShell
-          id="numbers"
-          n={nOf("numbers")}
-          title={beats.allFromReceipt ? r.numbers.title : r.numbers.titleMixed}
-          state={stateOf("numbers")}
-          onOpen={() => setManual("numbers")}
-          keepSummary={!open}
-          summary={<DoneLine>{nNumbers === 1 ? r.numbers.summaryOne : fmt(r.numbers.summary, { n: nNumbers })}</DoneLine>}
-        >
-          <NumbersBody
-            rows={beats.numbers}
-            allFromReceipt={beats.allFromReceipt}
-            done={beats.done.numbers}
-            ctx={ctx}
-            selected={selected}
-            onSelect={setSelected}
-            onConfirm={() => act(confirmNumbers(state, beats))}
-            onUndo={() => {
-              setManual("numbers");
-              void commit(undoNumbers(state, beats));
-            }}
-          />
-        </BeatShell>
-      )}
+        {beats.numbers.length > 0 && (
+          <BeatShell
+            id="numbers"
+            n={nOf("numbers")}
+            title={beats.allFromReceipt ? r.numbers.title : r.numbers.titleMixed}
+            state={stateOf("numbers")}
+            onOpen={() => setManual("numbers")}
+            keepSummary={!open}
+            summary={<DoneLine>{nNumbers === 1 ? r.numbers.summaryOne : fmt(r.numbers.summary, { n: nNumbers })}</DoneLine>}
+          >
+            <NumbersBody
+              rows={beats.numbers}
+              allFromReceipt={beats.allFromReceipt}
+              done={beats.done.numbers}
+              ctx={ctx}
+              selected={selected}
+              onSelect={setSelected}
+              onConfirm={() => act(confirmNumbers(state, beats))}
+              onUndo={() => {
+                setManual("numbers");
+                void commit(undoNumbers(state, beats));
+              }}
+            />
+          </BeatShell>
+        )}
 
-      {beats.suspects.length > 0 && (
-        <BeatShell
-          id="suspects"
-          n={nOf("suspects")}
-          title={r.suspects.title}
-          state={stateOf("suspects")}
-          onOpen={() => setManual("suspects")}
-          keepSummary={!open}
-          summary={<DoneLine>{no ? fmt(r.suspects.summary, { yes, no }) : fmt(r.suspects.summaryAll, { yes })}</DoneLine>}
-        >
-          <SuspectsBody rows={beats.suspects} ctx={ctx} onChoose={(row, choice) => act(chooseSuspect(state, row, choice))} onConfirmRest={() => act(confirmSuggested(state, beats))} />
-        </BeatShell>
-      )}
+        {beats.suspects.length > 0 && (
+          <BeatShell
+            id="suspects"
+            n={nOf("suspects")}
+            title={r.suspects.title}
+            state={stateOf("suspects")}
+            onOpen={() => setManual("suspects")}
+            keepSummary={!open}
+            summary={<DoneLine>{no ? fmt(r.suspects.summary, { yes, no }) : fmt(r.suspects.summaryAll, { yes })}</DoneLine>}
+          >
+            <SuspectsBody rows={beats.suspects} ctx={ctx} onChoose={(row, choice) => act(chooseSuspect(state, row, choice))} onConfirmRest={() => act(confirmSuggested(state, beats))} />
+          </BeatShell>
+        )}
+      </div>
 
       {saveError && (
         <Notice tone="mismatch" alert>

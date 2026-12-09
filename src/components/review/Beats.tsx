@@ -56,8 +56,12 @@ export const Nowrap = ({ children }: { children: ReactNode }) => <span className
 /** The step indicator inside Check: "1 Mismatch · 2 Numbers · 3 Who you paid" (not interactive). */
 export function BeatSteps({ steps, open }: { steps: Beats["steps"]; open: BeatId | null }) {
   const done = steps.filter((s) => s.done).length;
+  // once no beat waits below the open one, the folded cards above it already show every step: the map stays for
+  // screen readers (and its live count), not on screen
+  const after = open ? steps.slice(steps.findIndex((s) => s.id === open) + 1) : steps;
+  const redundant = after.every((s) => s.done);
   return (
-    <nav aria-label={r.stepsLabel} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+    <nav aria-label={r.stepsLabel} className={cn("flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4", redundant && "sr-only")}>
       <ol className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-x-2">
         {steps.map((s, i) => {
           const st = s.done ? "done" : s.id === open ? "current" : "upcoming";
@@ -126,7 +130,7 @@ export function BeatShell({
       data-state={state}
       className={cn(
         "gh-fill scroll-mt-28 rounded-panel border bg-surface",
-        state === "open" ? (tone === "hero" ? "border-mismatch/35 p-4 md:p-6 dark:border-mismatch/60" : "border-line p-4 md:p-6") : "border-line px-4 py-2.5 md:px-6",
+        state === "open" ? (tone === "hero" ? "border-mismatch/35 p-4 md:p-6 dark:border-mismatch/60" : "border-line p-4 md:p-6") : "border-line px-4 py-1.5 md:px-6",
       )}
     >
       <div className={cn("flex items-center justify-between gap-3", state === "open" && "mb-4")}>
