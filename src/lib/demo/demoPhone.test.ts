@@ -21,6 +21,8 @@ describe("India demo phone numbers", () => {
     const zip = await JSZip.loadAsync(readFileSync(resolve(process.cwd(), "public/demo/in-chat.zip")));
     const names = Object.keys(zip.files);
     expect(names).toEqual(["WhatsApp Chat with Rohan Verma.txt"]);
-    expect(await zip.file(names[0])!.async("string")).toBe(fixture);
+    // line endings aside: a Windows checkout may turn the fixture's LF into CRLF
+    const lf = (s: string) => s.replace(/\r\n/g, "\n");
+    expect(lf(await zip.file(names[0])!.async("string"))).toBe(lf(fixture));
   });
 });
