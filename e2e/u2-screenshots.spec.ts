@@ -5,6 +5,7 @@
 // Writes only pitch/screenshots/dev/u2-* (never another prefix).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { hasSupabaseEnv, ownSession } from "./helpers/cases";
 import { contrastFailures, smallTargets, textUnderActions } from "./helpers/contrast";
@@ -23,7 +24,7 @@ test.afterAll(cleanupCoreCases);
 test.use({ timezoneId: "Asia/Kolkata" });
 
 // merged with the last run's, so a partial rerun (U2_NO_SEAL=1: the seal limiter allows 10 an hour) keeps the rest
-const sweep: Record<string, { contrast: string[]; targets: string[]; under: string[] }> = existsSync(SWEEP) ? JSON.parse(readFileSync(SWEEP, "utf8")) : {};
+const sweep: Record<string, { contrast: string[]; targets: string[]; under: string[]; axe?: string[] }> = existsSync(SWEEP) ? JSON.parse(readFileSync(SWEEP, "utf8")) : {};
 const b2: Record<string, unknown> = existsSync(B2) ? JSON.parse(readFileSync(B2, "utf8")) : {};
 const HIDE_DEV = "nextjs-portal{display:none!important}";
 
@@ -41,7 +42,8 @@ async function shot(page: Page, name: string, dark: boolean, { widths = [1440, 3
     }
     const key = `${name}-${w}${dark ? "-dark" : ""}`;
     await page.screenshot({ path: `${OUT}/${PFX}-${key}.png`, fullPage: full });
-    sweep[key] = { contrast: await contrastFailures(page), targets: await smallTargets(page), under: await textUnderActions(page) };
+    const axe = (await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
+    sweep[key] = { contrast: await contrastFailures(page), targets: await smallTargets(page), under: await textUnderActions(page), axe };
   }
   await page.emulateMedia({ colorScheme: "light" });
   await page.setViewportSize({ width: 1440, height: 900 });
