@@ -427,7 +427,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
       )}
 
       {data.chat && needsOrder && <DateOrder chat={data.chat} onChoose={chooseOrder} />}
-      {data.chat && <VictimPicker chat={data.chat} role={c.role} onChoose={chooseVictim} />}
+      {data.chat && <VictimPicker chat={data.chat} role={c.role} onChoose={chooseVictim} settled={!busy && !needsOrder} />}
 
       {preview && (
         <AiSeesPanel
@@ -966,7 +966,18 @@ function DateOrder({ chat, onChoose }: { chat: ChatSlot; onChoose: (o: "dmy" | "
   );
 }
 
-export function VictimPicker({ chat, role, onChoose }: { chat: ChatSlot; role: LocalCase["role"]; onChoose: (n: string) => void }) {
+export function VictimPicker({
+  chat,
+  role,
+  onChoose,
+  settled = true,
+}: {
+  chat: ChatSlot;
+  role: LocalCase["role"];
+  onChoose: (n: string) => void;
+  /** nothing above it still changes height (no file still being read, no date-order question): it can land */
+  settled?: boolean;
+}) {
   const v = e.victim;
   const uid = useId();
   // no "I'd rather not say": the chat is read only once the victim is chosen (S2b item 3)
@@ -974,14 +985,15 @@ export function VictimPicker({ chat, role, onChoose }: { chat: ChatSlot; role: L
   const none = !chosenVictim(chat);
   const ref = useRef<HTMLFieldSetElement>(null);
   // when it appears waiting for an answer, it lands in a clean place (U4 item 9): its question just under the sticky
-  // header, the file list wholly above it, never half cut. Once only; a picker already answered (the demo's, an
-  // earlier answer) stays where the page is
+  // header, the file list wholly above it, never half cut; once the rows above it are done changing height (a receipt
+  // still being read grows). Once only; a picker already answered (the demo's, an earlier answer) stays where the
+  // page is
   const asked = useRef(false);
   useEffect(() => {
-    if (asked.current || !none || !ref.current) return;
+    if (asked.current || !none || !settled || !ref.current) return;
     asked.current = true;
     scrollUnderHeader(ref.current);
-  }, [none]);
+  }, [none, settled]);
   return (
     <fieldset
       ref={ref}

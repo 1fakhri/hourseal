@@ -291,9 +291,9 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
             {!long && <span className="-mr-3 ml-auto flex shrink-0 md:hidden">{actions}</span>}
           </div>
           {row.question && row.choice === null && (
-            // the pill beside the question, the question's lines aligned with each other (never wrapping back under
-            // the pill: U4 item 8)
-            <p className="flex items-start gap-2 text-small font-medium text-ink">
+            // the pill above the question on a phone, beside it from md up, the question's lines aligned with each
+            // other (never wrapping back under the pill: U4 item 8)
+            <p className="flex flex-col items-start gap-1 text-small font-medium text-ink md:flex-row md:gap-2">
               {ask && (
                 <>
                   <span className="mt-px inline-flex shrink-0 items-center rounded-full bg-surface px-2 py-px text-caption font-semibold text-check">{r.suspects.check}</span>

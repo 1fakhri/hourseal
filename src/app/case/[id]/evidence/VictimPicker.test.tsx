@@ -60,6 +60,22 @@ describe("VictimPicker landing (U4 item 9)", () => {
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
+  it("waits until nothing above it still changes height (a receipt still being read), then lands once", () => {
+    reduce(false);
+    const spy = vi.spyOn(HTMLFieldSetElement.prototype, "getBoundingClientRect").mockReturnValue({ top: 700, bottom: 900, height: 200, left: 0, right: 0, width: 0, x: 0, y: 700, toJSON() {} });
+    const header = document.createElement("header");
+    header.style.position = "sticky";
+    header.getBoundingClientRect = () => ({ height: 106, top: 0, bottom: 106, left: 0, right: 0, width: 0, x: 0, y: 0, toJSON() {} });
+    document.body.appendChild(header);
+    Object.defineProperty(window, "scrollY", { value: 400, configurable: true });
+    const { rerender } = render(<VictimPicker chat={chat()} role="victim" onChoose={() => {}} settled={false} />);
+    expect(scrollTo).not.toHaveBeenCalled();
+    rerender(<VictimPicker chat={chat()} role="victim" onChoose={() => {}} settled />);
+    rerender(<VictimPicker chat={chat()} role="victim" onChoose={() => {}} settled />);
+    spy.mockRestore();
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 978, behavior: "smooth" });
+  });
+
   it("once only: answering it and re-rendering never scrolls again", () => {
     reduce(false);
     const { rerender } = mount();
