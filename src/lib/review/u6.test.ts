@@ -101,7 +101,7 @@ import type { ReviewInputs } from "./model";
 function indonesiaGemini(extra: { token: string; sourceIds: string[] }[] = []): ReviewInputs {
   const i = indonesia("gemini");
   const tok = [...i.map].find(([, v]) => v.value === "PT Verifikasi Aman")![0];
-  const model = { ...i.x, suspects: [...i.x.suspects.map(({ needsReview: _n, ...s }) => s), { token: tok, kind: "NAME" as const, sourceIds: ["m11"] }, ...extra.map((e) => ({ ...e, kind: "NAME" as const }))] };
+  const model = { ...i.x, suspects: [...i.x.suspects.map((s) => ({ token: s.token, kind: s.kind, sourceIds: s.sourceIds })), { token: tok, kind: "NAME" as const, sourceIds: ["m11"] }, ...extra.map((e) => ({ ...e, kind: "NAME" as const }))] };
   const merged = mergeRuleSuspects(model, rulesExtract(i.input!));
   return { ...i, x: { ...i.x, suspects: merged.suspects } };
 }

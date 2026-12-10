@@ -148,7 +148,9 @@ test("U4: Indonesia demo (items 2, 3, 4, 5, 6)", async ({ page }) => {
   await expect(numbers).not.toContainText("usually have");
   const ask = numbers.getByRole("group", { name: "How much did you send here?" });
   await expect(ask.locator("[data-choice-from]").first()).toHaveText("On your receipt");
-  await expect(ask.locator("[data-choice-from]").nth(1)).toContainText("In CS Bank Nusantara's message,");
+  // U6 item 7: the fake "suspicious transaction" (Rp 12.500.000) is no longer offered as what she sent
+  await expect(ask.locator("[data-choice-from]")).toHaveCount(1);
+  await expect(ask).not.toContainText("12.500.000");
   await shot(page, "id-09-check-numbers", { at: under('section[data-beat="numbers"]') });
   await shot(page, "id-09b-check-amount-question", { at: async (p) => { await ask.scrollIntoViewIfNeeded(); await p.evaluate(() => window.scrollBy(0, -200)); } });
   await answerCheck(page);
