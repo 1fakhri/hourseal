@@ -27,4 +27,26 @@ describe("StoryCard", () => {
     expect(screen.getByLabelText("What happened")).toHaveValue("It started when ");
     expect(screen.queryByRole("button", { name: "Leave the story out for now" })).toBeNull();
   });
+
+  // U4 item 4: an Indonesian case's story and chronology are in Indonesian, because the forms need it
+  it("Indonesia: says the AI's text is in Indonesian for the forms, and names the scam type as the forms do", () => {
+    const fields = [
+      { ...field("scam.type", "Fake bank customer service", true), code: "fake_bank_cs" },
+      field("scam.narrative", "Saya dihubungi oleh orang yang mengaku sebagai CS Bank Nusantara.", false),
+      field("scam.timeline", "20 Nov 2026 pukul 21.16 WIB: Pelaku meminta kode OTP.", false),
+    ];
+    render(<StoryCard fields={fields} country="id" rules={false} pending={fields.slice(1)} amountNote={null} onRead={() => {}} onLeaveOut={() => {}} onEdit={() => null} />);
+    expect(screen.getByText(/The AI wrote this in Indonesian from your chat, because the IASC form and the police need it\./)).toBeVisible();
+    expect(screen.getByText("Customer service bank palsu (Fake bank customer service)")).toBeVisible();
+  });
+
+  it("Indonesia: an AI story the form cannot use is written in the user's own words, in Indonesian", () => {
+    const own = { ...field("scam.narrative", "", false), ownWords: true as const };
+    const fields = [own, field("scam.timeline", "20 Nov 2026 pukul 21.16 WIB: Saya menulis: “Halo”", false)];
+    render(<StoryCard fields={fields} country="id" rules={false} pending={fields} amountNote={null} onRead={() => {}} onLeaveOut={() => {}} onEdit={() => null} />);
+    expect(screen.getByText(/Tell what happened in your own words, in Indonesian/)).toBeVisible();
+    expect(screen.getByLabelText("What happened")).toHaveValue("Awalnya, ");
+    // reading the chronology never stands in for writing the story
+    expect(screen.getByRole("button", { name: "I've read the chronology" })).toBeVisible();
+  });
 });

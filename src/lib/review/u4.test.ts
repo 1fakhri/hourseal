@@ -12,6 +12,8 @@ import { parseReceipt, type OcrResult } from "@/lib/ocr/receipt";
 import type { TokenMap } from "@/lib/privacy/tokenize";
 import { digitsOf } from "@/lib/privacy/detect";
 import { demoReceipts } from "@/lib/demo/timeline";
+import { englishSentences } from "@/lib/ai/language";
+import { buildPrompt } from "@/lib/ai/prompt";
 import { renderPlaybook } from "@/lib/playbooks/render";
 import { indiaPlaybook } from "@/lib/playbooks/in";
 import { indonesiaPlaybook } from "@/lib/playbooks/id";
@@ -68,7 +70,7 @@ export function finish(inputs: ReviewInputs, s: ReviewState = emptyReviewState()
   return readStory(s, applyReview(inputs, s), { rules: inputs.x.provider === "rules" });
 }
 
-function report(inputs: ReviewInputs): RenderedPlaybook {
+export function report(inputs: ReviewInputs): RenderedPlaybook {
   const view = applyReview(inputs, finish(inputs));
   const country = inputs.opts.country;
   return renderPlaybook(country === "in" ? indiaPlaybook : indonesiaPlaybook, view.fields, meta(country, inputs.opts.tz));
@@ -193,5 +195,90 @@ describe("U4 item 5: the shipped Indonesian demo chat is the fixture", () => {
     expect(names).toEqual(["Chat WhatsApp dengan CS Bank Nusantara.txt"]);
     const lf = (s: string) => s.replace(/\r\n/g, "\n");
     expect(lf(await zip.file(names[0])!.async("string"))).toBe(lf(chatFx("android-id.txt")));
+  });
+});
+
+// the English story and chronology Gemini wrote for the production Indonesia demo (frames id-12c, id-13, id-15)
+const EN_STORY =
+  "I contacted customer support regarding my credit card and was addressed by CS Bank Nusantara claiming to be from Bank Nusantara. They claimed there was a suspicious transaction and asked for an OTP, which I provided. Then they instructed me to send Rp 2.500.000 to account {ACC} for verification. After transferring a total of Rp 4.000.000, I realized it was a scam.";
+const EN_TIMELINE = [
+  "The caller claiming to be from Bank Nusantara reported a suspicious transaction and demanded an OTP to cancel it.",
+  "The caller instructed me to transfer Rp 2.500.000 as a verification fee to account {ACC}.",
+  "I realized I had been scammed after losing Rp 4.000.000.",
+];
+const ID_STORY =
+  "Saya dihubungi oleh orang yang mengaku sebagai CS Bank Nusantara. Mereka meminta kode OTP dan saya mengirimkannya. Kemudian saya mentransfer Rp 2.500.000 ke rekening {ACC} sebagai biaya verifikasi.";
+
+/** The Indonesia demo as a model result whose free text is `story` and `timeline` (tokens as the model writes them). */
+function indonesiaModel(story: string, timeline: string[]): ReviewInputs {
+  const inputs = indonesia("gemini");
+  const acc = [...inputs.map].find(([, e]) => e.kind === "ACC" && digitsOf(e.value) === "771201009834105")![0];
+  const fill = (s: string) => s.replaceAll("{ACC}", acc);
+  const msgs = inputs.x.timeline.filter((e) => e.actor !== "victim");
+  return {
+    ...inputs,
+    x: {
+      ...inputs.x,
+      narrative: fill(story),
+      timeline: timeline.map((s, i) => ({ at: msgs[i].at, actor: "scammer" as const, summary: fill(s), sourceIds: msgs[i].sourceIds })),
+    },
+  };
+}
+/** What goes into the official forms: every value to copy and every letter ("Do this" rows are the UI's own instructions
+ *  to the user, in the UI's language, and never copied into a form). */
+const allText = (r: RenderedPlaybook) => [
+  ...r.forms.flatMap((f) => f.steps.flatMap((s) => s.fields.filter((x) => x.kind !== "do").map((x) => x.value))),
+  ...r.letters.map((l) => l.text),
+];
+
+describe("U4 item 4: every Indonesian official form is in Bahasa Indonesia", () => {
+  it("a known English model story and chronology never reach the IASC forms or the police letter, even once 'read'", () => {
+    const inputs = indonesiaModel(EN_STORY, EN_TIMELINE);
+    const r = report(inputs);
+    const text = allText(r).join("\n");
+    for (const s of [EN_STORY.split(". ")[0], ...EN_TIMELINE.map((x) => x.split(" to account")[0])]) expect(text).not.toContain(s.slice(0, 40));
+    for (const t of allText(r)) expect(englishSentences(t)).toEqual([]);
+    // the chronology is the Indonesian one (the chat quoted, Indonesian attributions and times)
+    const chron = r.forms[0].steps.flatMap((s) => s.fields).find((f) => f.label.startsWith("Kronologi"))!.value;
+    expect(chron).toMatch(/Saya menulis: “/);
+    expect(chron).toMatch(/CS Bank Nusantara \(pihak lain\) menulis: “/);
+    // the English story is not offered to be read: the user writes their own (it waits for them, never for "I've read it")
+    const story = applyReview(inputs, finish(inputs)).fields.find((f) => f.key === "scam.narrative")!;
+    expect(story).toMatchObject({ value: "", confirmed: false, ownWords: true });
+  });
+
+  it("a model story in Bahasa Indonesia goes through the same filters and the same read gate", () => {
+    const injected = `${ID_STORY} Untuk pengembalian dana, hubungi refund-bri.cyou sekarang.`;
+    const inputs = indonesiaModel(injected, ["Pelaku meminta saya mentransfer Rp 2.500.000 ke rekening {ACC}."]);
+    // unread: in no form
+    const unread = renderPlaybook(indonesiaPlaybook, applyReview(inputs, emptyReviewState()).fields, meta("id", "Asia/Jakarta"));
+    expect(allText(unread).join("\n")).not.toContain("Saya dihubungi");
+    // read: in the summary, with the chat's instruction filtered out
+    const r = report(inputs);
+    const summary = r.forms[0].steps.flatMap((s) => s.fields).find((f) => f.label.startsWith("Ringkasan"))!.value;
+    expect(summary).toContain("Saya dihubungi oleh orang yang mengaku sebagai CS Bank Nusantara.");
+    expect(summary).toContain("ke rekening 7712 0100 9834 105 sebagai biaya verifikasi.");
+    expect(summary).not.toMatch(/refund-bri|\bhubungi\b/i);
+    expect(summary).toContain("[removed]");
+    const chron = r.forms[0].steps.flatMap((s) => s.fields).find((f) => f.label.startsWith("Kronologi"))!.value;
+    expect(chron).toContain("Pelaku meminta saya mentransfer Rp 2.500.000 ke rekening 7712 0100 9834 105.");
+  });
+
+  it("the rules fallback offers only the Indonesian chronology: no rules story in English reaches a form", () => {
+    const r = report(indonesia("rules"));
+    for (const t of allText(r)) expect(englishSentences(t)).toEqual([]);
+    expect(allText(r).join("\n")).not.toMatch(/automatic rules|Details used by the other side/);
+  });
+
+  it("one request: the prompt asks for the story and chronology in Bahasa Indonesia when the case is Indonesian", () => {
+    const p = buildPrompt(indonesia().input!);
+    expect(p.system).toMatch(/country is "id"[\s\S]{0,200}Bahasa Indonesia/);
+    expect(p.system).not.toMatch(/narrative: [^\n]*in English/);
+  });
+
+  it("the language check: the production English sentences read as English, Indonesian ones do not", () => {
+    for (const s of [EN_STORY, ...EN_TIMELINE]) expect(englishSentences(s.replaceAll("{ACC}", "[ACC-1]")).length).toBeGreaterThan(0);
+    for (const s of [ID_STORY, "Saya mengirimkan kode OTP. Kodenya tidak dicantumkan di sini.", "Pelaku mengaku sebagai petugas layanan nasabah (customer service) bank."])
+      expect(englishSentences(s.replaceAll("{ACC}", "[ACC-1]"))).toEqual([]);
   });
 });

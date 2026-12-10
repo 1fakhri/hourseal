@@ -17,6 +17,7 @@ const s = t.report.story;
 
 export function StoryCard({
   fields,
+  country = "in",
   rules,
   pending,
   amountNote,
@@ -25,6 +26,8 @@ export function StoryCard({
   onEdit,
 }: {
   fields: ReviewField[];
+  /** an Indonesian case: the story and chronology are in Indonesian, because the IASC form and the police need it */
+  country?: "in" | "id";
   rules: boolean;
   pending: ReviewField[];
   amountNote: string | null;
@@ -38,10 +41,15 @@ export function StoryCard({
   const timeline = fields.find((f) => f.key === "scam.timeline");
   const [expanded, setExpanded] = useState(false);
   const needs = pending.length > 0;
-  const writeStory = rules && !!story && !story.confirmed;
+  // the story is the user's own words: the rules fallback, or an AI story an Indonesian form cannot use (U4 item 4)
+  const own = rules || !!story?.ownWords;
+  const writeStory = own && !!story && !story.confirmed;
+  const id = country === "id";
+  const starter = id ? s.starterId : s.starter;
+  const storyHelp = id ? s.storyHelpId : s.storyHelp;
   const leftOut = !!story && story.confirmed && !story.value.trim();
   const [writing, setWriting] = useState(false);
-  const minLength = (raw: string) => raw.trim().length <= s.starter.trim().length + 10;
+  const minLength = (raw: string) => raw.trim().length <= starter.trim().length + 10;
   if (!story && !timeline) return null;
   const removed = [story, timeline].some((f) => f?.notes?.includes(REMOVED_NOTE));
   const timelinePending = !!timeline && !timeline.confirmed;
@@ -69,11 +77,15 @@ export function StoryCard({
         </div>
       ) : (
         <>
-          <p className="text-small text-ink-secondary">{writeStory ? s.leadRules : s.lead}</p>
+          <p className="text-small text-ink-secondary">
+            {writeStory ? (rules ? (id ? s.leadRulesId : s.leadRules) : id ? s.leadOwnId : s.leadOwn) : id ? s.leadId : s.lead}
+          </p>
           {type && (
             <TextBlock
               f={type}
               title={s.type}
+              // the Indonesian forms' name for it first (U4 item 4)
+              display={id && type.code && s.scamTypesId[type.code] ? fmt(s.typeId, { id: s.scamTypesId[type.code], en: type.value }) : undefined}
               help={s.typeHelp}
               editValue={type.code ?? "other"}
               onEdit={onEdit}
@@ -86,9 +98,9 @@ export function StoryCard({
               <div className="flex flex-col gap-2 border-t border-line pt-4">
                 <InlineEdit
                   f={story}
-                  initial={s.starter}
+                  initial={starter}
                   label={s.story}
-                  help={s.storyHelp}
+                  help={storyHelp}
                   saveText={s.saveStory}
                   focus={writing}
                   rows={5}
@@ -112,7 +124,7 @@ export function StoryCard({
                 </div>
               </div>
             ) : (
-              <TextBlock f={story} title={s.story} help={s.storyHelp} onEdit={onEdit} long />
+              <TextBlock f={story} title={s.story} help={storyHelp} onEdit={onEdit} long />
             ))}
           {timeline && <TextBlock f={timeline} title={s.chronology} help={s.chronologyHelp} onEdit={onEdit} long lines />}
           {removed && <p className="text-small text-ink-secondary">{s.removed}</p>}
@@ -147,6 +159,7 @@ function TextBlock({
   title,
   help,
   editValue,
+  display,
   onEdit,
   long = false,
   lines = false,
@@ -155,6 +168,8 @@ function TextBlock({
   f: ReviewField;
   title: string;
   help: string;
+  /** shown instead of the value (the value is still what is edited) */
+  display?: string;
   /** a question to answer before it goes in the report (shown in the check colour) */
   reason?: string;
   editValue?: string;
@@ -204,7 +219,7 @@ function TextBlock({
           })}
         </ol>
       ) : (
-        <p className={cn("whitespace-pre-line text-ink", long ? "text-small" : "font-medium", cut && !open && "line-clamp-4")}>{f.value || s.empty}</p>
+        <p className={cn("whitespace-pre-line text-ink", long ? "text-small" : "font-medium", cut && !open && "line-clamp-4")}>{display ?? (f.value || s.empty)}</p>
       )}
       {reason && !editing && <p className="text-small font-medium text-check">{reason}</p>}
       {cut && !editing && (

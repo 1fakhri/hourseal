@@ -638,7 +638,8 @@ describe("H-1 (gate 2): what the AI left out or picked alone waits for the victi
       timeline: [],
       payments: [rules.payments[0]],
       suspects: [...rules.suspects.map((x) => ({ token: x.token, sourceIds: x.sourceIds })), { token: decoy, sourceIds: ["m3"] }],
-      narrative: "I was contacted on WhatsApp.",
+      // an Indonesian case's story is written in Indonesian (U4 item 4)
+      narrative: "Saya dihubungi melalui WhatsApp.",
     });
     const { result } = await runExtraction(req.body, [{ name: "gemini", model: "fake", generate: async () => reply }], { log: () => {} });
     // rules first: the model's payments pass as reported (its output never carries the rules' own fields, S2b), the

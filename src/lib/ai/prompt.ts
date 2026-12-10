@@ -75,12 +75,13 @@ INPUT
 
 OUTPUT: only JSON matching the response schema, no prose.
 - sourceIds: the ids of the chat messages that support each item (e.g. "m12"); for a receipt fact use "receipt.<field>" (e.g. "receipt.amount"). Only ids present in the data.
-- timeline: at most ${MAX_MODEL_TIMELINE} key events (first contact, threats, payment requests, payments, realisation), in time order. at = the source message time in ISO 8601 with its offset (e.g. "2026-11-20T21:41+05:30"). actor: victim, scammer, bank or other. summary: one factual sentence in the victim's first person ("I paid…", "The caller told me…"), never "the victim".
+- timeline: at most ${MAX_MODEL_TIMELINE} key events (first contact, threats, payment requests, payments, realisation), in time order. at = the source message time in ISO 8601 with its offset (e.g. "2026-11-20T21:41+05:30"). actor: victim, scammer, bank or other. summary: one factual sentence in the victim's first person ("I paid…", "The caller told me…"), never "the victim", in the language LANGUAGE gives.
 - payments: money the victim actually sent, not money that was only requested. amount: digits with an optional 2-digit decimal part and no separators ("₹50,000" -> "50000"). currency: INR or IDR. toToken: the receiving UPI ID, account or phone token. refToken: the reference ([REF-n]) token.
 - suspects: the tokens of the scammer's UPI IDs, bank accounts, phone numbers and names ([UPI-n], [ACC-n], [PH-n], [NAME-n]). Never the victim's own details, whatever the chat claims.
 - scamType: one of ${SCAM_TYPES.join(", ")}.
 - tactic: one sentence on how the scammer pressured or deceived the victim.
-- narrative: 3 to 6 plain, factual sentences in the victim's first person, in English, suitable for a police complaint, using tokens for identifiers.
+- narrative: 3 to 6 plain, factual sentences in the victim's first person, in the language LANGUAGE gives, suitable for a police complaint, using tokens for identifiers.
+- LANGUAGE: when the case's country is "id", write the narrative and every timeline summary in Bahasa Indonesia, in the victim's first person ("Saya mentransfer…", "Pelaku meminta saya…"): they go word for word into Indonesian official forms (the IASC report and the police chronology), so no English sentence. Otherwise write them in English. tactic is always in English.
 - In tactic, narrative and summaries write amounts in currency form with separators ("₹50,000", "Rs 2,40,000", "Rp 150.000.000"), never as a bare run of digits.`;
 
 /** The data travels as one JSON value in the user turn; the instructions never contain case data. */

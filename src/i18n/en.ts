@@ -708,7 +708,27 @@ export const en = {
       leaveOut: "Leave the story out for now",
       leftOut: "You left the story out. Your letter won't include it; you can write it any time.",
       leftOutField: "You left the story out. Write it here on the portal, or add it at the top.",
-      write: "Write it"
+      write: "Write it",
+      // an Indonesian case (U4 item 4): what goes in the IASC form and the police chronology is in Indonesian
+      leadId: "The AI wrote this in Indonesian from your chat, because the IASC form and the police need it. It goes in your report only after you've read it.",
+      leadOwn: "Tell what happened in your own words. A few sentences is enough.",
+      leadRulesId: "The AI is busy, so tell what happened in your own words, in Indonesian: the IASC form and the police need it. A few sentences is enough.",
+      leadOwnId: "Tell what happened in your own words, in Indonesian: the IASC form and the police need it. A few sentences is enough.",
+      starterId: "Awalnya, ",
+      storyHelpId: "In your own words, in Indonesian, as you'd tell the police.",
+      // the scam type as the Indonesian forms name it, with the English after it
+      typeId: "{id} ({en})",
+      scamTypesId: {
+        digital_arrest: "Penangkapan digital (polisi atau petugas palsu)",
+        fake_bank_cs: "Customer service bank palsu",
+        fake_courier: "Kurir palsu",
+        investment: "Penipuan investasi",
+        job_task: "Penipuan kerja atau tugas online",
+        loan_app: "Penipuan pinjaman online",
+        family_impersonation: "Mengaku sebagai anggota keluarga",
+        marketplace: "Penipuan marketplace",
+        other: "Penipuan lainnya",
+      } as Record<string, string>,
     },
     choices: "Your receipt and your chat didn't agree.",
     choiceReceipt: "You used {used} from your receipt. The chat said {other}.",

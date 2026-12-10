@@ -144,6 +144,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
       {inputs && (
         <StoryCard
           fields={fields}
+          country={c.country}
           rules={inputs.x.provider === "rules"}
           pending={story.pending}
           amountNote={amountNote}

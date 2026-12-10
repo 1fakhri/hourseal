@@ -63,6 +63,9 @@ export type ReviewField = {
   undecided?: true;
   /** a payment amount the chat does not state: the amounts the user can choose from ("How much did you send here?") */
   choices?: string[];
+  /** the story is the user's own words, not the AI's (the rules fallback, or an AI story an Indonesian form cannot
+   *  use: U4 item 4): "I've read it" never stands in for writing it */
+  ownWords?: true;
 };
 export type Side = { value: string; source: ReviewSource };
 
@@ -128,9 +131,10 @@ const ARTEFACT =
  * the event says a code was sent, `otp` (UI gate 2, B3).
  */
 export function displayTimeline(x: Pick<ExtractionResult, "timeline" | "provider">, map: TokenMap) {
-  const mode = x.provider === "rules" ? "quote" : "ai";
   let removed = false;
   const events = x.timeline.flatMap((e) => {
+    // a quoted chat line (set by the rules only: a model's output cannot carry `quoted`) is filtered as a quote
+    const mode = x.provider === "rules" || e.quoted ? "quote" : "ai";
     const otp = /\[OTP-\d+\]/.test(e.summary);
     const r = sanitizeDisplayed(e.summary.replace(/\[OTP-\d+\]/g, " "), map, mode);
     const text = r.text.replace(ARTEFACT, " ").replace(/\s+/g, " ").trim();
@@ -520,6 +524,7 @@ export function buildReviewFields(
   const story = sanitizeDisplayed(x.narrative, map, x.provider === "rules" ? "quote" : "ai");
   const toRead = (removed: boolean): CheckResult => ({ status: "needs-check", reason: READ_REASON, ...(removed ? { notes: [REMOVED_NOTE] } : {}) });
   add("scam.narrative", story.text, textSrc, toRead(story.removed));
+  if (x.provider === "rules" || !x.narrative.trim()) out[out.length - 1].ownWords = true;
   const tl = displayTimeline(x, map);
   if (tl.events.length) add("scam.timeline", chronologyText(tl.events, opts.tz, opts.country), textSrc, toRead(tl.removed));
 

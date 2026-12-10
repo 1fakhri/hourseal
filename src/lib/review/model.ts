@@ -11,6 +11,7 @@
 //  - applyReview: the user's edits (as overrides of the inputs, so every deterministic check re-runs),
 //    removed suspects, kept suspects and confirmations (by keys that survive a rebuild) -> the fields.
 // Pure: nothing here touches storage or the network.
+import { readsEnglish } from "@/lib/ai/language";
 import { rulesExtract } from "@/lib/ai/rules";
 import { SCAM_TYPES, type ExtractionInput, type ExtractionResult, type ScamType } from "@/lib/ai/schema";
 import { zoneOffsetMs, type CountryCode } from "@/lib/checks/crossChecks";
@@ -220,6 +221,21 @@ const cents = (v: string) => Math.round(Number(v) * 100);
 const isReceiptId = (id: string) => id.startsWith("receipt.");
 /** Amounts once each (by value), in order. */
 const uniqAmounts = (xs: string[]) => xs.filter((a, i) => xs.findIndex((b) => cents(b) === cents(a)) === i);
+
+/**
+ * An Indonesian case's forms are in Bahasa Indonesia throughout (U4 item 4). The model is asked to write the story and
+ * the chronology in Indonesian; what it wrote in English anyway is not used, whatever the user reads:
+ * - a chronology with an English summary is replaced by the rules' chronology (the chat quoted, with the Indonesian
+ *   attribution the renderer writes), recomputed from the tokenized input; without the input, its English events go;
+ * - an English story is dropped: the user writes the story in their own words, as in the rules fallback (`ownWords`).
+ * Quoted chat lines are the evidence as written and are never judged by language. Mutates `x` (a clone).
+ */
+function indonesianOnly(x: ExtractionResult, input?: ExtractionInput): void {
+  if (x.provider === "rules") return;
+  if (x.timeline.some((e) => !e.quoted && readsEnglish(e.summary)))
+    x.timeline = input ? rulesExtract(input).timeline : x.timeline.filter((e) => e.quoted || !readsEnglish(e.summary));
+  if (readsEnglish(x.narrative)) x.narrative = "";
+}
 
 const KINDS_TO = new Set(["UPI", "ACC", "PH", "CASE"]);
 /**
@@ -457,6 +473,7 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
   // the payment rows, rules first (H-1); then a receipt's payee for a row with none
   const receiptAmounts = inputs.receipts.map((r) => r.fields.amount?.value).filter((v): v is string => !!v);
   const x = clone(assignPayees(composePayments(inputs.x, messages, inputs.map, inputs.input, receiptAmounts), inputs.receipts, inputs.map, inputs.opts));
+  if (inputs.opts.country === "id") indonesianOnly(x, inputs.input);
   // "How much did you send here?": the amount the user chose is the row's (S2b)
   const amounts = state.amounts ?? {};
   for (const p of x.payments as Pay[]) {

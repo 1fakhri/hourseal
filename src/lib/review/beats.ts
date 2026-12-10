@@ -385,7 +385,7 @@ export function confirmSuggested(s: ReviewState, b: Pick<Beats, "suspects">): Re
  */
 export function readStory(s: ReviewState, view: ReviewView, { rules }: { rules: boolean }): ReviewState {
   const keys = view.fields
-    .filter((f) => f.key === "scam.timeline" || f.key === "scam.type" || (f.key === "scam.narrative" && !rules))
+    .filter((f) => f.key === "scam.timeline" || f.key === "scam.type" || (f.key === "scam.narrative" && !rules && !f.ownWords))
     .map((f) => stableKey(f, view));
   return { ...s, confirmed: add(s.confirmed, ...keys) };
 }
