@@ -50,6 +50,57 @@ describe("one person, one label (M1), under the commit review's limits", () => {
     }
   });
 
+  it("fix round 1: math-bold, fullwidth, Cyrillic and 'Meera lyer' each get their own label, as a sender and in text", () => {
+    const victim = "Meera Iyer";
+    const fakes = ["\u{1D40C}\u{1D41E}\u{1D41E}\u{1D42B}\u{1D41A} \u{1D408}\u{1D432}\u{1D41E}\u{1D42B}", "\uFF2D\uFF45\uFF45\uFF52\uFF41 \uFF29\uFF59\uFF45\uFF52", "M\u0435era Iyer", "Meera lyer"];
+    expect(fakes[0]).toBe("𝐌𝐞𝐞𝐫𝐚 𝐈𝐲𝐞𝐫");
+    expect(fakes[1]).toBe("Ｍｅｅｒａ Ｉｙｅｒ");
+    const names = [victim, ...fakes];
+    const links = { names, senders: [victim, ...fakes], victims: [victim] };
+    const map: TokenMap = new Map();
+    const mine = tokenize(victim, { names, existing: map, links }).spans[0].token;
+    const labels = fakes.map((fake) => {
+      // as a sender
+      const sent = tokenize(fake, { names, existing: map, links }).spans.filter((x) => x.kind === "NAME");
+      // in a message's text, beside the victim's own name
+      const said = tokenize(`${victim}, this is ${fake} from the bank`, { names, existing: map, links }).spans.filter((x) => x.kind === "NAME");
+      expect(sent.map((x) => x.raw), fake).toEqual([fake]);
+      expect(said.map((x) => x.raw), fake).toEqual([victim, fake]);
+      expect(said[0].token).toBe(mine);
+      expect(sent[0].token, fake).not.toBe(mine);
+      expect(said[1].token, fake).toBe(sent[0].token);
+      return sent[0].token;
+    });
+    expect(new Set([mine, ...labels]).size).toBe(fakes.length + 1);
+    // the same holds without links, and through a whole request
+    for (const fake of fakes) {
+      const r = tokenize(`${victim} ${fake}`, { names: [victim, fake] });
+      expect(r.spans[1].token, fake).not.toBe(r.spans[0].token);
+    }
+  });
+
+  it("fix round 1: a first name links only in the same letter case ('rathore', 'RATHORE' stay apart; 'Rathore' links)", () => {
+    const links = { names: ["Rathore Singh"], senders: ["Meera Iyer"], victims: ["Meera Iyer"] };
+    const opts = { names: ["Rathore Singh", "rathore", "RATHORE"], links };
+    const a = tokenize("Rathore Singh called. Inspector Rathore, inspector rathore and INSPECTOR RATHORE.", opts);
+    const tok = (raw: string) => a.spans.find((x) => x.raw === raw)!.token;
+    expect(tok("Rathore")).toBe(tok("Rathore Singh"));
+    expect(tok("rathore")).not.toBe(tok("Rathore Singh"));
+    expect(tok("RATHORE")).not.toBe(tok("Rathore Singh"));
+    // the first name alone first, then the full name, then its case variants
+    const b = tokenize("Hello Rathore. Rathore Singh replied. rathore? RATHORE!", opts);
+    const tb = (raw: string) => b.spans.find((x) => x.raw === raw)!.token;
+    expect(tb("Rathore Singh")).toBe(tb("Rathore"));
+    expect(tb("rathore")).not.toBe(tb("Rathore"));
+    expect(tb("RATHORE")).not.toBe(tb("Rathore"));
+    // across calls on one map too
+    const map: TokenMap = new Map();
+    const full = tokenize("Rathore Singh", { ...opts, existing: map }).spans[0].token;
+    expect(tokenize("Rathore", { ...opts, existing: map }).spans[0].token).toBe(full);
+    expect(tokenize("rathore", { ...opts, existing: map }).spans[0].token).not.toBe(full);
+    expect(tokenize("RATHORE", { ...opts, existing: map }).spans[0].token).not.toBe(full);
+  });
+
   it("the India receipt's OCR 'Meera lyer' is another label (a look-alike is never merged; noted as a concern)", () => {
     const { receipt, victim, label } = request("in");
     const payer = receipt?.payerName?.value ?? receipt?.payer?.value;

@@ -22,12 +22,17 @@ const LITERAL_RE = new RegExp(String.raw`\[(?:${TOKEN_KIND_SRC})-\d+\u200B*\]`, 
 const escapeLiteral = (s: string) => s.replace(LITERAL_RE, (m) => m.replace(/\]$/, ESC + "]"));
 
 /**
- * A name's identity: the exact name, case and white space folded, NFKC. Never a look-alike fold (commit review, UI
- * gate 2): "Meera lyer", "Meera 1yer" or a Cyrillic "е" is another name, so a scammer's look-alike can never take the
- * victim's label.
+ * A name's identity: the exact name with case and white space folded, nothing else (U2 fix round 1, Critical 1: no
+ * NFKC, no confusable fold). "Meera lyer", "Meera 1yer", a Cyrillic "е", math-bold or fullwidth letters are each
+ * another name, so a scammer's look-alike can never take the victim's label.
  */
 export function nameKey(value: string): string {
-  return normalizeName(value.normalize("NFKC"));
+  return normalizeName(value);
+}
+
+/** A name as written: white space folded, letter case kept (linking compares names in this form). */
+function exactName(value: string): string {
+  return value.trim().replace(/\s+/g, " ");
 }
 
 // Key by value, not kind: the same digits always share one token (first-seen kind wins).
@@ -52,30 +57,41 @@ function keyOf(kind: Kind, value: string): string {
 export type NameLinks = { names: string[]; senders: string[]; victims: string[] };
 
 /**
+ * The one full name in this input that a first name alone links to: a full name that starts with exactly that word,
+ * in the same letter case (U2 fix round 1, Important 1: "rathore" or "RATHORE" is not "Rathore Singh"). None for the
+ * victim's own name or sender, a sender's own name, or when two full names share the word.
+ */
+function fullFor(raw: string, links: NameLinks): string | undefined {
+  const senders = new Set(links.senders.map(nameKey));
+  const victims = new Set(links.victims.map(nameKey));
+  if (senders.has(nameKey(raw)) || victims.has(nameKey(raw))) return undefined;
+  const first = exactName(raw).split(" ")[0];
+  const fulls = links.names.map(exactName).filter((n) => n.includes(" ") && n.split(" ")[0] === first);
+  if (new Set(fulls).size !== 1 || victims.has(nameKey(fulls[0]))) return undefined;
+  return fulls[0];
+}
+
+/**
  * One person, one label (UI gate 2, M1), under the commit review's limits: a first name alone ("Inspector Rathore"
  * after "Rathore Singh") takes the label of the one full name in this input that starts with exactly that word, and a
  * full name the label of that first name seen alone before it. Never onto the victim's own name or sender (a
  * scammer's "Meera" is not the victim), never a sender's own name (two senders are two people), never when two full
- * names share the word.
+ * names share the word, never across letter case.
  */
 function linkedName(raw: string, map: TokenMap, links: NameLinks | undefined): string | undefined {
   if (!links) return undefined;
-  const k = nameKey(raw);
-  const senders = new Set(links.senders.map(nameKey));
-  const victims = new Set(links.victims.map(nameKey));
-  if (senders.has(k) || victims.has(k)) return undefined;
-  const words = k.split(" ");
-  const fulls = links.names.map(nameKey).filter((n) => n.includes(" ") && n.split(" ")[0] === words[0]);
-  if (new Set(fulls).size !== 1) return undefined;
-  const full = fulls[0];
-  if (victims.has(full)) return undefined;
+  const full = fullFor(raw, links);
+  if (!full) return undefined;
+  const words = exactName(raw).split(" ");
   if (words.length === 1) {
     // the first name alone: the full name's label, once the full name has one
-    return [...map].find(([, v]) => v.kind === "NAME" && nameKey(v.value) === full)?.[0];
+    return [...map].find(([, v]) => v.kind === "NAME" && nameKey(v.value) === nameKey(full))?.[0];
   }
-  // the full name itself: the label its first name got alone before it (never a sender's)
-  if (k !== full) return undefined;
-  return [...map].find(([, v]) => v.kind === "NAME" && nameKey(v.value) === words[0] && !senders.has(words[0]))?.[0];
+  // the full name itself: the label its first name got alone before it, written the same way (never a sender's)
+  if (exactName(raw) !== full) return undefined;
+  const senders = new Set(links.senders.map(nameKey));
+  if (senders.has(nameKey(words[0]))) return undefined;
+  return [...map].find(([, v]) => v.kind === "NAME" && exactName(v.value) === words[0])?.[0];
 }
 
 /**
@@ -92,10 +108,29 @@ export function tokenize(
   const index = new Map<string, string>();
   const counters = new Map<Kind, number>();
   for (const [token, v] of map) {
-    index.set(keyOf(v.kind, v.value), token);
+    if (!index.has(keyOf(v.kind, v.value))) index.set(keyOf(v.kind, v.value), token);
     const n = Number(/-(\d+)\]$/.exec(token)?.[1] ?? 0);
     if (n > (counters.get(v.kind) ?? 0)) counters.set(v.kind, n);
   }
+
+  // A NAME's token: the one it was written with before, else its link (same letter case), else its case-folded key,
+  // unless that key's token is a first name that links to a full name and this is the same word in another case
+  // (Important 1: "rathore" never inherits "Rathore"'s link to "Rathore Singh").
+  const written = new Map<string, string>();
+  for (const [token, v] of map) if (v.kind === "NAME") written.set(exactName(v.value), token);
+  const nameToken = (raw: string, key: string): string | undefined => {
+    const seen = written.get(exactName(raw));
+    if (seen) return seen;
+    const linked = linkedName(raw, map, opts.links);
+    if (linked) {
+      if (exactName(raw).includes(" ") && !index.has(key)) index.set(key, linked);
+      return linked;
+    }
+    const folded = index.get(key);
+    const v = folded ? map.get(folded) : undefined;
+    if (folded && v && opts.links && exactName(v.value) !== exactName(raw) && fullFor(v.value, opts.links)) return undefined;
+    return folded;
+  };
 
   const spans: Span[] = [];
   const parts: string[] = [];
@@ -103,19 +138,16 @@ export function tokenize(
   for (const found of detect(text, { names: opts.names, extra: opts.extra })) {
     const d = opts.as === "REF" && (found.kind === "ACC" || found.kind === "UTR") ? { ...found, kind: "REF" as const } : found;
     const key = keyOf(d.kind, d.raw);
-    let token = index.get(key);
-    if (!token && d.kind === "NAME") {
-      token = linkedName(d.raw, map, opts.links);
-      if (token) index.set(key, token);
-    }
+    let token = d.kind === "NAME" ? nameToken(d.raw, key) : index.get(key);
     if (!token) {
       const n = (counters.get(d.kind) ?? 0) + 1;
       if (n > MAX_TOKEN_COUNTER) throw new Error("Too many identifiers to tokenize");
       counters.set(d.kind, n);
       token = `[${d.kind}-${n}]`;
-      index.set(key, token);
+      if (!index.has(key)) index.set(key, token);
       map.set(token, { kind: d.kind, value: d.raw });
     }
+    if (d.kind === "NAME") written.set(exactName(d.raw), token);
     if (d.caseLike) {
       const e = map.get(token);
       if (e && !e.caseLike) map.set(token, { ...e, caseLike: true });
