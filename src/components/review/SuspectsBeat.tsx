@@ -12,6 +12,7 @@ import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
 import { DoneLine, IconAction, labelOf, sourceRef, valueClass, type BeatCtx } from "./Beats";
 import { InlineEdit, displayValue } from "./FieldEdit";
+import { Breakable } from "@/components/case/Breakable";
 
 const r = t.review;
 
@@ -118,7 +119,9 @@ function CompactLine({ row, ctx }: { row: SuspectRow; ctx: BeatCtx }) {
   return (
     <li data-suspect={row.key} data-choice={row.choice ?? "none"} className="flex min-w-0 flex-col px-4 py-2">
       <span className="flex items-center justify-between gap-2">
-        <span className={cn("min-w-0 text-[17px] font-semibold leading-7", not ? "text-ink-secondary line-through decoration-1" : "text-ink", valueClass(f.key, f.value))}>{displayValue(f, ctx.country, ctx.tz)}</span>
+        <span className={cn("min-w-0 text-[17px] font-semibold leading-7", not ? "text-ink-secondary line-through decoration-1" : "text-ink", valueClass(f.key, f.value))}>
+          <Breakable value={displayValue(f, ctx.country, ctx.tz)} />
+        </span>
         {row.choice === "scammer" && <Check size={16} weight="bold" aria-label={r.suspects.scammer} className="shrink-0 text-ok" />}
       </span>
       <span className="text-caption text-ink-secondary">
@@ -140,7 +143,9 @@ function ChangeLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; onC
       {/* phones: the value and what it is at full width (never under an action), the two actions under them at the
           right; wider: the actions beside both lines */}
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
-        <span className={cn("col-span-2 min-w-0 text-[17px] font-semibold leading-7 md:col-span-1", not ? "text-ink-secondary line-through decoration-1" : "text-ink", valueClass(f.key, f.value))}>{value}</span>
+        <span className={cn("col-span-2 min-w-0 text-[17px] font-semibold leading-7 md:col-span-1", not ? "text-ink-secondary line-through decoration-1" : "text-ink", valueClass(f.key, f.value))}>
+          <Breakable value={value} />
+        </span>
         <span role="group" aria-label={fmt(r.suspects.choiceLabel, { value })} className="col-span-2 row-start-3 -mr-2 flex shrink-0 items-center justify-end gap-1 md:col-span-1 md:col-start-2 md:row-span-2 md:row-start-1">
           {!not && !fixing && (
             <IconAction label={fmt(r.numbers.fixLabel, { label: labelFor(row, ctx) })} onClick={() => setFixing(true)}>
@@ -282,7 +287,9 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
           {/* a value still too long to sit beside the icons pushes them onto their own line (never painted under them) */}
           <div className="flex flex-wrap items-center justify-between gap-x-2">
             <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-              <span className={cn("min-w-0 text-[17px] font-semibold leading-7", not ? "text-ink-secondary line-through decoration-1" : "text-ink", valueClass(f.key, f.value))}>{value}</span>
+              <span className={cn("min-w-0 text-[17px] font-semibold leading-7", not ? "text-ink-secondary line-through decoration-1" : "text-ink", valueClass(f.key, f.value))}>
+          <Breakable value={value} />
+        </span>
               <span className="hidden text-small text-ink-secondary md:inline">
                 {labelFor(row, ctx)} · {seenText(f, ctx)}
               </span>

@@ -16,6 +16,7 @@ import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { CopyButton } from "@/components/case/FormSteps";
 import { SealProgress } from "@/components/case/SealProgress";
 import { useHydrated } from "@/components/case/hooks";
+import { Breakable } from "@/components/case/Breakable";
 import { DataError, Notice, Skeleton, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
 import { Button } from "@/ui/Button";
 import { ButtonAnchor, ButtonLink } from "@/ui/ButtonLink";
@@ -385,7 +386,8 @@ export function Certificate({ c, data, pack, justSealed = false }: { c: LocalCas
               <p className="flex min-w-0 flex-col text-small">
                 <span className="text-ink-secondary">{k.linkLabel}</span>
                 <span data-testid="pack-verify-link" title={url} className="mono wrap-any text-ink">
-                  {url}
+                  {/* breaks after a / . - or _ first (U6 item 5); the text and the copy are exactly the URL */}
+                  <Breakable value={url} />
                 </span>
               </p>
               <CopyButton value={url} label={k.copyLink} copiedText={k.linkCopied} className="justify-center">

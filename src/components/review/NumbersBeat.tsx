@@ -12,7 +12,8 @@ import { amountSource, gapLine, numberGroups, type MismatchItem, type NumberRow,
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
 import { Choices, TwoWay, labelOf, sourceRef, valueClass, type BeatCtx } from "./Beats";
-import { InlineEdit, displayValue, parseInput, showValue } from "./FieldEdit";
+import { InlineEdit, MONO, displayValue, parseInput, showValue } from "./FieldEdit";
+import { Breakable } from "@/components/case/Breakable";
 import { Chip } from "./Sources";
 
 const r = t.review;
@@ -114,7 +115,8 @@ export function NumbersBody({
               "max-[420px]:whitespace-normal! max-[420px]:[overflow-wrap:anywhere]!",
             )}
           >
-            {shown}
+            {/* an identifier breaks after its @ . / - _ first, never leaving a lone letter (U6 item 5) */}
+            {MONO.has(f.key) ? <Breakable value={shown} /> : shown}
           </span>
         )}
       </>

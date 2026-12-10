@@ -6,6 +6,7 @@ import { TOKEN_SRC } from "@/lib/ai/schema";
 import { chatBubbles, hiddenByKind, receiptValue } from "@/lib/case/aiSees";
 import type { TokenMap } from "@/lib/privacy/tokenize";
 import { cn } from "@/ui/cn";
+import { Breakable } from "./Breakable";
 
 const a = t.evidence.aiSees;
 const SPLIT = new RegExp(`(${TOKEN_SRC})`, "g");
@@ -334,12 +335,21 @@ export function AiSeesPanel({
 
 /** On the phone side: the real value, marked as one that will be hidden. */
 function Real({ value }: { value: string }) {
-  return <mark className="rounded-[4px] bg-accent-wash px-0.5 font-medium text-ink">{value}</mark>;
+  return (
+    <mark className="rounded-[4px] bg-accent-wash px-0.5 font-medium text-ink">
+      <Breakable value={value} />
+    </mark>
+  );
 }
 
 /** On the AI side: the real value, struck through, until its label arrives (the morph); then only the label. */
 function Token({ seg, raw, shown, small = false }: { seg: Seg; raw?: string; shown: boolean; small?: boolean }) {
-  if (!shown && raw) return <s className="rounded-[4px] bg-check-wash px-0.5 text-ink decoration-ink-secondary">{raw}</s>;
+  if (!shown && raw)
+    return (
+      <s className="rounded-[4px] bg-check-wash px-0.5 text-ink decoration-ink-secondary">
+        <Breakable value={raw} />
+      </s>
+    );
   return (
     <span
       className={cn(

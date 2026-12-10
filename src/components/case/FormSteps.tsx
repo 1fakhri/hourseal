@@ -5,6 +5,7 @@ import { fmt, t } from "@/i18n";
 import type { RenderedField, RenderedForm } from "@/lib/playbooks/types";
 import { buttonClass } from "@/ui/Button";
 import { cn } from "@/ui/cn";
+import { Breakable } from "./Breakable";
 
 const p = t.report;
 
@@ -21,7 +22,7 @@ export function MonoNumbers({ text }: { text: string }) {
       {parts.map((s, i) =>
         i % 2 === 1 && isIdent(s) ? (
           <span key={i} className={s.includes("@") ? "font-mono font-medium tabular-nums [overflow-wrap:anywhere]" : "mono font-medium"}>
-            {s}
+            <Breakable value={s} />
           </span>
         ) : (
           s
@@ -166,7 +167,8 @@ function FieldLine({ f }: { f: RenderedField }) {
               long && "text-small",
             )}
           >
-            {f.value}
+            {/* an identifier breaks after its @ . / - _ first (U6 item 5); Copy still copies exactly the value */}
+            {mono ? <Breakable value={f.value} /> : f.value}
           </span>
         )}
         {!f.missing && <CopyButton value={f.value} label={fmt(p.copyLabel, { label: f.label })} className={cn(stack && "self-start")} />}
