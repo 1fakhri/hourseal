@@ -184,7 +184,8 @@ export function Choices<T extends string>({ label, value, options, onChoose }: {
             aria-pressed={on}
             onClick={() => onChoose(v)}
             className={cn(
-              "inline-flex min-h-12 min-w-0 items-center justify-center gap-1.5 rounded-[8px] px-3 text-center text-small font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.98] md:flex-1 md:whitespace-nowrap",
+              // each choice as wide as its words (never painted over the next one in a narrow column): they wrap instead
+              "inline-flex min-h-12 min-w-0 items-center justify-center gap-1.5 rounded-[8px] px-3 text-center text-small font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.98] md:min-w-fit md:flex-auto md:whitespace-nowrap",
               on ? "bg-accent-wash text-ink shadow-[inset_0_0_0_2px_var(--accent-ink)]" : "text-ink-secondary hover:bg-surface hover:text-ink",
             )}
           >
