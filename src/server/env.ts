@@ -67,7 +67,7 @@ const schema = z.object({
   SUPABASE_DB_URL: required("SUPABASE_DB_URL"),
   GEMINI_API_KEY: required("GEMINI_API_KEY"),
   GROQ_API_KEY: optionalKey("GROQ_API_KEY"),
-  GEMINI_MODELS: withDefault("gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.6-flash,gemini-3.1-flash-lite"),
+  GEMINI_MODELS: withDefault("gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.5-flash,gemini-3.6-flash"),
   // DigiCert first: FreeTSA has refused every request since 6 Dec 2026 (see server/timestamp.ts)
   TSA_PRIMARY: withDefault("http://timestamp.digicert.com"),
   TSA_FALLBACK: withDefault("https://freetsa.org/tsr"),

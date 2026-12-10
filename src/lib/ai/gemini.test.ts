@@ -39,16 +39,18 @@ describe("gemini providers", () => {
       SUPABASE_DB_URL: "postgresql://u:p@host:6543/postgres",
       GEMINI_API_KEY: "g",
     });
-    expect(parseModelList(env.GEMINI_MODELS)).toEqual(["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite"]);
+    // U6 fix round 1: 3.1-flash-lite, the fastest to answer on the observed runs, second (the hedge partner)
+    expect(parseModelList(env.GEMINI_MODELS)).toEqual(["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-3.6-flash"]);
   });
 
   // U6 item 1: the SDK sends httpOptions.timeout to Gemini as X-Server-Timeout (seconds), and Gemini answers 504
-  // DEADLINE_EXCEEDED just before it. That deadline is the one runExtraction gives a call, and it leaves a loaded model
-  // the time it needs (India's answer took 9 s and more under load on 2026-12-10).
+  // DEADLINE_EXCEEDED just before it. That deadline is the one runExtraction gives a call. Fix round 1: no model was
+  // seen answering after 6.2 s (a model that hung at 9 s hung at 14 s too), so the deadline is the slowest healthy answer
+  // plus a few seconds' margin, not more: a longer one only delays the next model.
   describe("the deadline Gemini is given", () => {
     afterEach(() => vi.unstubAllGlobals());
 
-    it("is the call's own timeout, at least 15 s", async () => {
+    it("is the call's own timeout: 9 to 10 s", async () => {
       const seen: Headers[] = [];
       vi.stubGlobal("fetch", async (_url: unknown, init: RequestInit) => {
         seen.push(new Headers(init.headers));
@@ -62,7 +64,8 @@ describe("gemini providers", () => {
       expect(seen).toHaveLength(1);
       const sent = Number(seen[0].get("x-server-timeout"));
       expect(sent * 1000).toBe(DEFAULTS.timeoutMs);
-      expect(sent).toBeGreaterThanOrEqual(15);
+      expect(sent).toBeGreaterThanOrEqual(9);
+      expect(sent).toBeLessThanOrEqual(10);
     });
   });
 });

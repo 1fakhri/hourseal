@@ -4,6 +4,17 @@ import { buildPrompt } from "./prompt";
 import { rulesExtract } from "./rules";
 import { ExtractionResult, ModelOutput, SCAM_TYPES } from "./schema";
 import { tokenizedFixture, tokenFor } from "./__fixtures__/fixtureChat";
+import { parseModelList } from "./gemini";
+import { loadEnv } from "@/server/env";
+
+const defaultEnv = () =>
+  loadEnv({
+    NEXT_PUBLIC_SUPABASE_URL: "https://abcd1234.supabase.co",
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: "a",
+    SUPABASE_SERVICE_ROLE_KEY: "s",
+    SUPABASE_DB_URL: "postgresql://u:p@host:6543/postgres",
+    GEMINI_API_KEY: "g",
+  });
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -313,29 +324,45 @@ describe("default hedge, timeout and budget with the live model list", () => {
     expect(ms).toBeLessThanOrEqual(routeMaxDurationMs() - 5_000);
   });
 
-  // U6 item 1. The controller's local run of the India demo (2026-12-10): gemini-3.5-flash-lite, 3.5-flash and 3.6-flash
-  // each ended in http_504 after 9.0 to 9.3 s, and production fell back to the rules. The 504 is Gemini's
-  // DEADLINE_EXCEEDED for the deadline we send it (the SDK turns httpOptions.timeout into X-Server-Timeout): with a
-  // 30 s deadline the same request answered in 5.7 to 5.9 s (1,923 prompt tokens, about 1,100 output tokens, no
-  // thinking tokens), so under load a model that needs a little more than 9 s was cut off, three times in a row.
-  it("U6: under load every model needs 10.5 s: the first one still answers, with no fallback", async () => {
-    const ps = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite"].map((m) =>
-      provider("gemini", m, after(10_500, async () => goodOutput())),
-    );
-    const { model, result, ms } = await run(ps);
-    expect(result.provider).toBe("gemini");
-    expect(model).toBe("gemini-3.5-flash-lite");
-    expect(ms).toBeLessThanOrEqual(11_000);
+  // U6 item 1 (fix round 1): the runs actually observed on 2026-12-10, replayed through the default model list in its
+  // order. "hang" is a model that never answered (a 504 at whatever deadline it was given, or still running when the
+  // run ended); a 503 failed fast. Healthy answers took 3.4 to 6.2 s (8.6 s end to end for Indonesia on production).
+  type Seen = { ok: number } | { busy: number } | "hang";
+  const replay = (seen: Record<string, Seen>) =>
+    parseModelList(defaultEnv().GEMINI_MODELS).map((m) => {
+      const b = seen[m];
+      if (!b) throw new Error(`no behaviour for ${m}`);
+      return provider("gemini", m, b === "hang" ? hang : "ok" in b ? after(b.ok * 1000, async () => goodOutput()) : after(b.busy * 1000, busy));
+    });
+
+  it("U6: the live India run (3.5-flash-lite 503, 3.5-flash and 3.6-flash hung, 3.1-flash-lite answered in 3.4 s): Gemini in under 6 s", async () => {
+    const { model, ms } = await run(replay({ "gemini-3.5-flash-lite": { busy: 1.1 }, "gemini-3.5-flash": "hang", "gemini-3.6-flash": "hang", "gemini-3.1-flash-lite": { ok: 3.4 } }));
+    expect(model).toBe("gemini-3.1-flash-lite");
+    expect(ms).toBeLessThanOrEqual(6_000);
   });
 
-  it("U6: the first two models 504 at their deadline and the third needs 12 s: still Gemini, inside maxDuration", async () => {
-    const a = provider("gemini", "gemini-3.5-flash-lite", hang);
-    const b = provider("gemini", "gemini-3.5-flash", hang);
-    const c = provider("gemini", "gemini-3.6-flash", after(12_000, async () => goodOutput()));
-    const d = provider("gemini", "gemini-3.1-flash-lite", hang);
-    const { model, ms } = await run([a, b, c, d]);
-    expect(model).toBe("gemini-3.6-flash");
-    expect(ms).toBeLessThanOrEqual(routeMaxDurationMs() - 5_000);
+  it("U6: the controller's India repro (three models 504, 3.1-flash-lite answered in 5.9 s): Gemini in under 13 s", async () => {
+    const { model, ms } = await run(replay({ "gemini-3.5-flash-lite": "hang", "gemini-3.5-flash": "hang", "gemini-3.6-flash": "hang", "gemini-3.1-flash-lite": { ok: 5.9 } }));
+    expect(model).toBe("gemini-3.1-flash-lite");
+    expect(ms).toBeLessThanOrEqual(13_000);
+  });
+
+  it("U6: a healthy run (the live Indonesia one) is answered by the first model as before", async () => {
+    const { model, ms } = await run(replay({ "gemini-3.5-flash-lite": { ok: 6.2 }, "gemini-3.5-flash": { ok: 6 }, "gemini-3.6-flash": { ok: 6 }, "gemini-3.1-flash-lite": { ok: 4 } }));
+    expect(model).toBe("gemini-3.5-flash-lite");
+    expect(ms).toBe(6_200);
+  });
+
+  it("U6: the diagnostic run (both lite models 503, the flash models answered in 5.7 to 5.9 s): Gemini in under 10 s", async () => {
+    const { model, ms } = await run(replay({ "gemini-3.5-flash-lite": { busy: 1.4 }, "gemini-3.5-flash": { ok: 5.9 }, "gemini-3.6-flash": { ok: 5.7 }, "gemini-3.1-flash-lite": { busy: 1.3 } }));
+    expect(model).toBe("gemini-3.5-flash");
+    expect(ms).toBeLessThanOrEqual(10_000);
+  });
+
+  it("U6: when every model is going to fail, a model is given up soon after the slowest healthy answer: rules in 26 s at most (36 s with a 15 s deadline)", async () => {
+    const { model, ms } = await run(replay(Object.fromEntries(parseModelList(defaultEnv().GEMINI_MODELS).map((m) => [m, "hang" as const]))));
+    expect(model).toBe("rules");
+    expect(ms).toBeLessThanOrEqual(26_000);
   });
 });
 
