@@ -266,6 +266,11 @@ export function pairReceipt(
   return -1;
 }
 const isMsg = (id: string) => /^m\d+$/.test(id);
+/** the same UPI ID, phone or account written two ways (case, spaces, dashes) */
+const sameValue = (a: string, b: string) => {
+  const da = digitsOf(a);
+  return a.trim().toLowerCase() === b.trim().toLowerCase() || (/@/.test(a) ? false : da.length >= 6 && da === digitsOf(b));
+};
 
 export function buildReviewFields(
   x: ExtractionResult,
@@ -433,7 +438,9 @@ export function buildReviewFields(
   };
 
   x.payments.forEach((p, i) => payFields(p, i === matched, i));
-  if (hasReceiptPay && matched < 0) {
+  // a receipt that pairs with no chat payment is a payment row of its own, paid to the payee the receipt shows (U5)
+  const ownRow = hasReceiptPay && matched < 0 ? x.payments.length : -1;
+  if (ownRow >= 0) {
     payFields(null, true, x.payments.length, "This receipt does not match any payment in the chat. Check that it is the right one.");
   }
 
@@ -495,6 +502,7 @@ export function buildReviewFields(
       check = worse(check, { status: "needs-check", reason: "The AI was not sure about this one. Check it against the chat." });
     }
     const payIdxs = x.payments.flatMap((p, i) => (p.toToken === s.token ? [i] : []));
+    if (ownRow >= 0 && recvOnReceipt.some((f) => sameValue(f.value, value))) payIdxs.push(ownRow);
     add(key, value, source, check, { ...(payIdxs.length ? { payIdxs } : {}), ...(sides ? { sides } : {}) });
   }
 

@@ -1,0 +1,82 @@
+// Task U5: the U4 review's judge-visible follow-ups. Each case runs the device pipeline end to end (testkit).
+import { describe, expect, it } from "vitest";
+import type { RenderedPlaybook } from "@/lib/playbooks/types";
+import { applyReview, emptyReviewState, type ReviewState } from "./model";
+import { digitsOf } from "@/lib/privacy/detect";
+import { india, indonesia, report } from "./testkit";
+
+const PAYEE = "secure.helpdesk.mh@okaxis"; // the India demo receipt's payee
+const CHAT_UPI = "rbi.safecustody@oksbi"; // the UPI ID the scammer's chat asked for
+
+/** Every place the report says where the ₹50,000 went: the 1930 line, the portal's "Paid to", the bank letter. */
+function paidTo(r: RenderedPlaybook) {
+  const fields = r.forms.flatMap((f) => f.steps.flatMap((s) => s.fields));
+  return {
+    call: r.callCard!.lines.map((l) => l.text).filter((l) => /\bI paid to\b/.test(l)),
+    portal: fields.filter((f) => f.label.startsWith("Paid to")).map((f) => f.value),
+    letter: r.letters.find((l) => l.id === "bank-letter")!.text.split("\n").filter((l) => /paid to/i.test(l)),
+  };
+}
+const withOverride = (o: ReviewState["overrides"][number]): ReviewState => ({ ...emptyReviewState(), overrides: [o] });
+
+describe("U5 item 1: 'Paid to' follows the user's edits (one pairing for the payee and the fields)", () => {
+  it("a misread receipt amount the user corrects, so the receipt now pairs: every surface names the receipt's payee", () => {
+    // the OCR dropped a digit of ₹49,999 and read no reference: the receipt pairs with no payment as read
+    const inputs = india("rules", { amount: "4999.00", ref: null });
+    const asRead = paidTo(report(inputs));
+    // as read: the receipt is a ₹4,999 payment of its own, so the chat's ₹50,000 is not the receipt's
+    expect(asRead.call).toEqual([`Payment 1. I paid to UPI ID ${CHAT_UPI}.`, `Payment 2. I paid to UPI ID ${PAYEE}.`]);
+    const r = paidTo(report(inputs, withOverride({ t: "receipt", fileId: "r1", key: "amount", value: "49999.00" })));
+    expect(r.call).toEqual([`I paid to UPI ID ${PAYEE}.`]);
+    expect(r.portal.length).toBeGreaterThan(0);
+    for (const v of r.portal) expect(v).toBe(PAYEE);
+    expect(r.letter.length).toBeGreaterThan(0);
+    for (const l of r.letter) {
+      expect(l).toContain(`paid to UPI ID ${PAYEE}`);
+      expect(l).not.toContain(CHAT_UPI);
+    }
+  });
+
+  it("an edit that un-pairs the receipt no longer ties the receipt's payee to the chat's payment", () => {
+    // as read the receipt pairs by its amount (no reference read; its time is 24 minutes off the victim's message)
+    const inputs = india("rules", { ref: null });
+    expect(paidTo(report(inputs)).call).toEqual([`I paid to UPI ID ${PAYEE}.`]); // control
+    // the user corrects the receipt: it was for ₹20,000, so it is not the ₹50,000 the chat states
+    const s = withOverride({ t: "receipt", fileId: "r1", key: "amount", value: "20000.00" });
+    const view = applyReview(inputs, s);
+    const chatPay = view.fields.find((f) => f.key === "payment.amount" && f.value === "50000")!;
+    expect(chatPay.source.kind).not.toBe("receipt");
+    const payee = view.fields.find((f) => f.key === "suspect.upi" && f.value === PAYEE)!;
+    expect(payee.payIdxs ?? []).not.toContain(chatPay.payIdx);
+    const chat = view.fields.find((f) => f.key === "suspect.upi" && f.value === CHAT_UPI)!;
+    expect(chat.payIdxs ?? []).toContain(chatPay.payIdx);
+    // and the report says so: no line ties ₹50,000 to the receipt's payee
+    // and the report says so on every surface: the ₹50,000 went where the chat says, the receipt's ₹20,000 to its payee
+    const r = paidTo(report(inputs, s));
+    expect(r.call).toEqual([`Payment 1. I paid to UPI ID ${CHAT_UPI}.`, `Payment 2. I paid to UPI ID ${PAYEE}.`]);
+    expect(r.letter).toHaveLength(2);
+    expect(r.letter[0]).toMatch(new RegExp(`^1\\. ₹50,000 .*paid to UPI ID ${CHAT_UPI}$`));
+    expect(r.letter[1]).toMatch(new RegExp(`^2\\. ₹20,000 .*paid to UPI ID ${PAYEE}$`));
+  });
+
+  it("two receipts: the one an edit un-pairs is its own payment row, paid to the account it shows", () => {
+    const inputs = indonesia("rules");
+    const own = "0231847562"; // the second receipt's account (BCA)
+    const s: ReviewState = {
+      ...emptyReviewState(),
+      overrides: [
+        { t: "receipt", fileId: "r2", key: "amount", value: "9000000" },
+        { t: "receipt", fileId: "r2", key: "time", value: "2026-11-20T23:30:00+07:00" },
+      ],
+    };
+    const view = applyReview(inputs, s);
+    const row = view.fields.find((f) => f.key === "payment.amount" && f.value === "9000000")!;
+    expect(row.source).toMatchObject({ kind: "receipt", fileId: "r2" });
+    const acc = view.fields.find((f) => f.key === "suspect.account" && digitsOf(f.value) === own)!;
+    expect(acc.payIdxs).toContain(row.payIdx);
+    // the other receipt keeps its own payment and payee
+    const first = view.fields.find((f) => f.key === "payment.amount" && f.value === "2500000")!;
+    const bri = view.fields.find((f) => f.key === "suspect.account" && digitsOf(f.value) === "771201009834105")!;
+    expect(bri.payIdxs).toEqual([first.payIdx]);
+  });
+});

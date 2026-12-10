@@ -237,10 +237,24 @@ function indonesianOnly(x: ExtractionResult, input?: ExtractionInput): void {
   if (readsEnglish(x.narrative)) x.narrative = "";
 }
 
+/**
+ * Which payment each receipt belongs to, in receipt order: by the receipt's own values, one payment per receipt (H-1);
+ * -1 when it pairs with none. The one pairing behind both "Paid to" (assignPayees) and the fields
+ * (buildFieldsForReceipts), run on the values as the user edited them (U5 item 1).
+ */
+export function pairReceipts(payments: Pay[], receipts: ReceiptInput[], opts: Pick<BuildOptions, "tz" | "messages">): number[] {
+  const taken = new Set<number>();
+  return receipts.map((r) => {
+    const i = pairReceipt(payments, r.fields, opts, taken);
+    if (i >= 0) taken.add(i);
+    return i;
+  });
+}
+
 const KINDS_TO = new Set(["UPI", "ACC", "PH", "CASE"]);
 /**
  * Who each payment went to, as the report says it ("Paid to", "I paid to …").
- * - A payment a receipt belongs to (pairReceipt: by the receipt's own values, one payment per receipt) went to the
+ * - A payment a receipt belongs to (pairReceipts, on the values as the user edited them; U5 item 1) went to the
  *   payee that receipt shows: its UPI ID, account or phone token (U4 item 1). A destination the chat suggested instead
  *   (the scammer's earlier "pay to …", read by the rules or a model) is kept as `chatTo`: it stays a suspect of its own,
  *   asked about against the receipt, and is never presented as where the money went.
@@ -275,14 +289,13 @@ export function assignPayees(
     }
     return undefined;
   };
-  // the receipts' own payments first: the same pairing the fields are built with (buildFieldsForReceipts)
+  // the receipts' own payments first: the pairing the fields are built with (pairReceipts, buildFieldsForReceipts)
   const backed = new Set<number>();
   if (opts) {
-    const taken = new Set<number>();
-    for (const r of receipts) {
-      const i = pairReceipt(payments, r.fields, opts, taken);
+    const paired = pairReceipts(payments, receipts, opts);
+    for (const [k, r] of receipts.entries()) {
+      const i = paired[k];
       if (i < 0) continue;
-      taken.add(i);
       const to = payeeOf(r);
       if (!to) continue;
       backed.add(i);
@@ -378,13 +391,7 @@ export function buildFieldsForReceipts(
   /** names the user removed as suspects: a receipt's payee name equal to one is not re-added */
   removedNames: string[] = [],
 ): ReviewField[] {
-  // which payment each receipt belongs to: by the receipt's own values, one payment per receipt (H-1)
-  const taken = new Set<number>();
-  const pays = receipts.map((r) => {
-    const i = pairReceipt(x.payments, r.fields, opts, taken);
-    if (i >= 0) taken.add(i);
-    return i;
-  });
+  const pays = pairReceipts(x.payments, receipts, opts);
   if (receipts.length <= 1) {
     return attachReceipts(
       buildReviewFields(x, receipts[0]?.fields ?? null, map, { ...opts, ...(receipts[0] ? { receiptFileId: receipts[0].fileId, receiptPay: pays[0] } : {}) }),
@@ -399,11 +406,15 @@ export function buildFieldsForReceipts(
   // which payment each receipt belongs to (first claim wins; a second claim becomes its own payment)
   const owner = new Map<number, number>();
   const extra: ReviewField[][] = [];
+  const ownRows = new Map<number, number>(); // extra row -> the run of the receipt that paired with no payment
   runs.forEach((fs, ri) => {
     const mine = fs.filter((f) => f.key.startsWith("payment.") && fromReceipt(f, receipts[ri].fileId));
     const idx = mine[0]?.payIdx;
     if (idx === undefined) return;
-    if (idx >= n) extra.push(fs.filter((f) => f.payIdx === idx));
+    if (idx >= n) {
+      ownRows.set(n + extra.length, ri);
+      extra.push(fs.filter((f) => f.payIdx === idx));
+    }
     else if (!owner.has(idx)) owner.set(idx, ri);
     else {
       const note = "This receipt seems to be for the same payment as another receipt. Check it is not a duplicate.";
@@ -429,7 +440,12 @@ export function buildFieldsForReceipts(
   const accountOrder = new Map<number, number>(); // run -> position of its account among the suspects
   x.suspects.forEach((s, j) => {
     const ri = runOfToken(s.token);
-    suspects.push(loop(runs[ri >= 0 ? ri : 0])[j]);
+    const f = loop(runs[ri >= 0 ? ri : 0])[j];
+    // a receipt that paired with no payment is its own row (n + k here, n in its run): tied to the payee it shows
+    const payIdxs = [...(f.payIdxs ?? []).filter((i) => i < n), ...[...ownRows].filter(([, r]) => loop(runs[r])[j]?.payIdxs?.includes(n)).map(([row]) => row)];
+    const { payIdxs: _p, ...rest } = f;
+    void _p;
+    suspects.push(payIdxs.length ? { ...rest, payIdxs } : rest);
     if (ri >= 0 && s.kind === "ACC" && !accountOrder.has(ri)) accountOrder.set(ri, j);
   });
 
@@ -470,9 +486,9 @@ function clone<T>(v: T): T {
 
 export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewView {
   const messages = inputs.opts.messages ?? [];
-  // the payment rows, rules first (H-1); then a receipt's payee for a row with none
+  // the payment rows, rules first (H-1); each one's payee is set once the user's edits are in (assignPayees, below)
   const receiptAmounts = inputs.receipts.map((r) => r.fields.amount?.value).filter((v): v is string => !!v);
-  const x = clone(assignPayees(composePayments(inputs.x, messages, inputs.map, inputs.input, receiptAmounts), inputs.receipts, inputs.map, inputs.opts));
+  const x = clone(composePayments(inputs.x, messages, inputs.map, inputs.input, receiptAmounts));
   if (inputs.opts.country === "id") indonesianOnly(x, inputs.input);
   // "How much did you send here?": the amount the user chose is the row's (S2b)
   const amounts = state.amounts ?? {};
@@ -495,6 +511,10 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
       if (r && f) r.fields[key] = { value: o.value, ...(f.bbox ? { bbox: f.bbox } : {}), conf: 100 };
     }
   }
+  // who each payment went to, paired on the values as edited (receipt amount, time and reference, payment overrides,
+  // amount answers): the same pairing buildFieldsForReceipts makes below, so "Paid to" and the fields never disagree
+  // (U5 item 1)
+  Object.assign(x, assignPayees(x, receipts, map, inputs.opts));
   // a scam type the user chose themselves is no longer the AI's word alone
   if (state.overrides.some((o) => o.t === "scamType")) delete x.scamTypeReview;
   // a token that is a payment's reference (a long receipt reference number is tokenized as ACC) is not a suspect
