@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { RenderedPlaybook } from "@/lib/playbooks/types";
 import { applyReview, emptyReviewState, type ReviewInputs, type ReviewState } from "./model";
 import { amountSource, buildBeats } from "./beats";
+import { maskedTail } from "@/lib/playbooks/render";
 import { digitsOf } from "@/lib/privacy/detect";
 import { india, indonesia, indonesiaModel, report } from "./testkit";
 
@@ -202,5 +203,65 @@ describe("U5 fix round 1, Important 1: no second pairing rule; an un-paired rece
     const r = paidTo(report(inputs, to20k));
     expect(r.call).toEqual([`Payment 1. I paid to UPI ID ${CHAT_UPI}.`, `Payment 2. I paid to UPI ID ${PAYEE}.`]);
     expect(r.letter[1]).toMatch(new RegExp(`^2\\. ₹20,000 .*paid to UPI ID ${PAYEE}$`));
+  });
+});
+
+describe("U5 fix round 1, Important 2: a masked own account is worded honestly in the 1930 script and both letters", () => {
+  const texts = (r: RenderedPlaybook) => [
+    ...(r.callCard?.lines.map((l) => l.text) ?? []),
+    ...r.letters.map((l) => l.text),
+    ...r.forms.flatMap((f) => f.steps.flatMap((x) => x.fields.filter((y) => y.kind !== "do").map((y) => y.value))),
+  ];
+
+  it("India: the 1930 card says which digits the account ends in, and the bank letter says 'my account ending 4821'", () => {
+    const r = report(india("rules"));
+    const call = r.callCard!.lines.map((l) => l.text);
+    expect(call).toContain("My bank account number ends in 4821.");
+    const letter = r.letters.find((l) => l.id === "bank-letter")!.text;
+    expect(letter).toContain("I am writing to report a cyber fraud on my account ending 4821.");
+    for (const t of texts(r)) expect(t).not.toContain("XXXX4821");
+  });
+
+  it("Indonesia: the police letter leaves the number to fill in, with the last digits, and lists it under what it needs", () => {
+    const r = report(indonesia("rules"));
+    const letter = r.letters.find((l) => l.id === "kronologi")!;
+    expect(letter.text.split("\n")).toContain("Nomor rekening saya: ____________ (berakhiran 7764)");
+    expect(letter.needs).toContain("your full account number");
+    for (const t of texts(r)) expect(t).not.toContain("XXXXXX7764");
+  });
+
+  it("control: a full account number the user typed is written as it is", () => {
+    const own = (fileId: string): ReviewState["overrides"][number] => ({ t: "receipt", fileId, key: "payerAccount", value: "8830124821" });
+    const ri = report(india("rules"), { ...emptyReviewState(), overrides: [own("r1")] });
+    expect(ri.callCard!.lines.map((l) => l.text)).toContain("My bank account is 8830124821.");
+    expect(ri.letters.find((l) => l.id === "bank-letter")!.text).toContain("a cyber fraud on my account 8830124821.");
+    const rd = report(indonesia("rules"), { ...emptyReviewState(), overrides: [own("r1"), own("r2")] });
+    const k = rd.letters.find((l) => l.id === "kronologi")!;
+    expect(k.text.split("\n")).toContain("Nomor rekening saya: 8830124821");
+    expect(k.needs).not.toContain("your full account number");
+  });
+});
+
+describe("U5 fix round 1, Minors 1 and 2: maskedTail", () => {
+  it("reads the last digits of fully and partly masked numbers", () => {
+    for (const [v, last] of [
+      ["XXXXXX7764", "7764"],
+      ["XXXX4821", "4821"],
+      ["**** 4821", "4821"],
+      ["XXXX-XXXX-4821", "4821"],
+      ["50100XXXX6375", "6375"],
+      ["5010 XXXX XXXX 6375", "6375"],
+    ] as const)
+      expect(maskedTail(v), v).toBe(last);
+  });
+
+  it("a full number, a single mask character or a long tail is not masked", () => {
+    for (const v of ["50100482916375", "8830124821", "X1234", "XX1234567", "secure.helpdesk.mh@okaxis", "Rohan Verma", ""]) expect(maskedTail(v), v).toBeNull();
+  });
+
+  it("runs in linear time on long runs of mask characters (no catastrophic backtracking)", () => {
+    const t0 = performance.now();
+    for (const v of ["X".repeat(26) + "!", "X".repeat(26) + "1234567", "X".repeat(5000) + "!", "X ".repeat(3000) + "-!"]) maskedTail(v);
+    expect(performance.now() - t0).toBeLessThan(100);
   });
 });

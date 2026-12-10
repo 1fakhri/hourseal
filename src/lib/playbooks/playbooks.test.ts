@@ -59,7 +59,9 @@ describe("India playbook", () => {
     expect(text).toContain("418297365012");
     expect(text).toContain("rbi.safecustody@oksbi");
     expect(text).toContain("50100123456789");
-    expect(text).toContain("XXXX1234");
+    // a masked account is said by the digits it ends in, never as "XXXX1234" (U5 fix round 1)
+    expect(text).toContain("My bank account number ends in 1234.");
+    expect(text).not.toContain("XXXX1234");
     expect(text).toContain("My bank is HDFC Bank.");
     expect(text).not.toContain(BLANK);
   });

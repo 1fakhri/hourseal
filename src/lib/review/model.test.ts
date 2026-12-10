@@ -117,7 +117,7 @@ describe("the chat's own figure and the receipt's payee", () => {
     const text = renderPlaybook(indiaPlaybook, fields, meta("in", "Asia/Kolkata")).callCard!.lines.map((l) => l.text).join(" ");
     expect(text).not.toMatch(/lyer|Iyer/);
     expect(text).toContain("My bank is Kotak Mahindra Bank.");
-    expect(text).toContain("My bank account is XXXX4821.");
+    expect(text).toContain("My bank account number ends in 4821."); // the receipt's masked XXXX4821 (U5 fix round 1)
   });
 });
 

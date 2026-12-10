@@ -645,6 +645,11 @@ export const en = {
     optional: "Optional",
     missingValue: "We didn't find this. Look for it on your receipt or in your banking app.",
     optionalMissing: "Leave blank if you don't know.",
+    /** a masked own account in the 1930 script and the bank letter (U5 fix round 1); {last}: the digits the receipt shows */
+    maskedAccount: {
+      callLine: "My bank account number ends in {last}.",
+      bankLetter: "I am writing to report a cyber fraud on my account ending {last}.",
+    },
     /** a masked account number on the receipt: the form needs the full number (U5 item 3) */
     maskedValue: {
       victim: "Your receipt shows only the last digits (…{last}). Type your full account number.",

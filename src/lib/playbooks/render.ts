@@ -48,6 +48,7 @@ const NEED: Record<string, string> = {
   "suspect.holders": "the account holder's name",
   "suspect.phone": "the scammer's phone number",
   "victim.account": "your account number",
+  "victim.account.full": "your full account number",
   "victim.bank": "your bank",
   "scam.narrative": "what happened",
   "scam.type": "how it started",
@@ -88,6 +89,7 @@ type Ctx = {
   pay?: Pay; // payment-scoped rendering
   inline?: boolean; // documents: what needs checking goes to `needs`, never into the text
   unread?: Set<string>; // AI texts present but not read by the user yet
+  masked?: { lines: Record<string, string>; last: string }; // the victim's account is masked: its lines' wording
 };
 type Acc = { notes: string[]; missing: boolean; needs: string[] };
 
@@ -398,6 +400,7 @@ function token(name: string, star: boolean, fmt: string | undefined, ctx: Ctx, a
 type Out = { text: string; missing: boolean; notes: string[]; needs: string[] };
 function renderTemplate(t: Template, ctx: Ctx): Out {
   const acc: Acc = { notes: [], missing: false, needs: [] };
+  if (ctx.masked) t = maskedLines(t, ctx.masked, acc, ctx);
   const text = t.replace(TOKEN, (_m, name: string, star: string | undefined, fmt: string | undefined) => {
     const v = token(name, !!star, fmt, ctx, acc);
     if (v === null) return fmt === "omit" ? OMIT : missingHere(acc, name, ctx);
@@ -407,6 +410,22 @@ function renderTemplate(t: Template, ctx: Ctx): Out {
   let kept = text.includes(OMIT) ? text.split("\n").filter((l) => !l.includes(OMIT)).join("\n") : text;
   if (kept.includes(LEFT_OUT) && kept.trim() !== LEFT_OUT) kept = dropSections(kept);
   return { text: kept, missing: acc.missing, notes: [...new Set(acc.notes)], needs: [...new Set(acc.needs)] };
+}
+
+/**
+ * A masked own account ("XXXX4821") is never written as if it were the number: each line that names it reads as the
+ * playbook words it for that case ("My bank account number ends in 4821."), and a blank in it asks for the full number.
+ */
+function maskedLines(t: Template, m: NonNullable<Ctx["masked"]>, acc: Acc, ctx: Ctx): Template {
+  return t
+    .split("\n")
+    .map((line) => {
+      const v = m.lines[line];
+      if (!v) return line;
+      if (v.includes("{blank}")) missingHere(acc, "victim.account.full", ctx);
+      return v.replace("{last}", m.last).replace("{blank}", BLANK);
+    })
+    .join("\n");
 }
 
 /** Removes each left-out line, the heading line just above it ("What happened:"), and the blank line it leaves. */
@@ -425,9 +444,15 @@ function dropSections(text: string): string {
 
 const toLine = (o: Out): RenderedLine => ({ text: o.text, missing: o.missing, ...(o.notes.length ? { note: o.notes.join(" ") } : {}) });
 
-/** The last digits of a masked number ("XXXXXX7764", "**** 4821", "XXXX-XXXX-4821"); null when it is not masked. */
+/**
+ * The last digits of a masked number: only digits, mask characters (X * • ·), spaces and dashes, with a run of two or
+ * more mask characters ("XXXXXX7764", "**** 4821", "XXXX-XXXX-4821", and partly masked "50100XXXX6375",
+ * "5010 XXXX XXXX 6375"), ending in 2 to 6 digits. null when it is not masked. Linear: no nested quantifiers.
+ */
 export function maskedTail(value: string): string | null {
-  return /^(?:[X*•·]+[\s-]*)+(\d{2,6})$/i.exec(value.trim())?.[1] ?? null;
+  const v = value.trim();
+  if (!/^[\dX*•·\s-]+$/i.test(v) || !/[X*•·]{2}/i.test(v.replace(/[\s-]/g, ""))) return null;
+  return /(?<!\d)\d{2,6}$/.exec(v)?.[0] ?? null;
 }
 // the victim's own account, as a receipt shows it: often masked. A form needs the full number (U5 item 3)
 const MASKABLE = new Set<string>(["victim.account"] satisfies FieldKey[]);
@@ -522,7 +547,9 @@ export function renderPlaybook(pb: Playbook, all: ReviewField[], meta: CaseMeta)
   const accounts = by.get("suspect.account") ?? [];
   const exact = pays.length > 0 && pays.every((p) => suspects.some((s) => s.payIdxs?.includes(p.idx)));
   const unread = new Set(all.filter((f) => READ.has(f.key) && !f.confirmed).map((f) => f.key));
-  const ctx: Ctx = { by, meta, pays, suspects, accounts, exact, unread };
+  const last = maskedTail(by.get("victim.account")?.[0]?.value ?? "");
+  const masked = last && pb.maskedAccountLines ? { lines: pb.maskedAccountLines, last } : undefined;
+  const ctx: Ctx = { by, meta, pays, suspects, accounts, exact, unread, ...(masked ? { masked } : {}) };
 
   const callCard = pb.callCard ? { number: pb.callCard.number, lines: renderCallCard(pb.callCard.lines, ctx) } : undefined;
 

@@ -7,7 +7,11 @@
 //    amount, date and time, suspect account/UPI/phone, how the fraud began, description. The portal sends a one-time
 //    code to an Indian phone, so the field names were taken from the guides: the section says they may differ slightly.
 //  - Upload limit: 5 MB (the stricter of the conflicting guides).
+import { t } from "@/i18n";
 import type { Playbook } from "./types";
+
+const ACCOUNT_LINE = "My bank account is {victim.account}.";
+const LETTER_ACCOUNT_LINE = "I am writing to report a cyber fraud on my account {victim.account}.";
 
 export const indiaPlaybook: Playbook = {
   id: "in",
@@ -20,7 +24,7 @@ export const indiaPlaybook: Playbook = {
       "The transaction ID / UTR is {payment.ref}.",
       "I paid to {suspect.payee}.",
       "My bank is {victim.bank|blank}.",
-      "My bank account is {victim.account}.",
+      ACCOUNT_LINE,
       "Please give me the acknowledgement number.",
     ],
   },
@@ -79,7 +83,7 @@ export const indiaPlaybook: Playbook = {
         "",
         "Sir / Madam,",
         "",
-        "I am writing to report a cyber fraud on my account {victim.account}.",
+        LETTER_ACCOUNT_LINE,
         "",
         "I was cheated of {payments.total} in total. The payments were:",
         "{payments.list}",
@@ -118,4 +122,9 @@ export const indiaPlaybook: Playbook = {
   ],
   uploadLimitBytes: 5 * 1024 * 1024,
   verifyNote: "Nothing is filed for you. Call 1930 yourself, then enter these details on the portal and send the letter to your bank.",
+  // the receipt shows the account only masked: say the digits it ends in, never "XXXX4821" (U5 fix round 1)
+  maskedAccountLines: {
+    [ACCOUNT_LINE]: t.report.maskedAccount.callLine,
+    [LETTER_ACCOUNT_LINE]: t.report.maskedAccount.bankLetter,
+  },
 };

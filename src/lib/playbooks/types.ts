@@ -53,6 +53,10 @@ export type Playbook = {
   }>;
   uploadLimitBytes: number;
   verifyNote: string;
+  /** A line (of the call card or a letter) that names {victim.account}, as it reads when the receipt shows the account
+   *  only masked ("XXXX4821"): {last} is its last digits, and a {blank} is the full number for the user to fill in (it is
+   *  listed under what the letter needs). Keyed by the line exactly as written above (U5 fix round 1). */
+  maskedAccountLines?: Record<Template, string>;
 };
 
 export type TimelineEvent = { at: string; actor: string; summary: string };

@@ -9,6 +9,8 @@
 // Labels are the Indonesian ones as on IASC where known, with English helper text in brackets.
 import type { Playbook } from "./types";
 
+const OWN_ACCOUNT_LINE = "Nomor rekening saya: {victim.account}";
+
 export const indonesiaPlaybook: Playbook = {
   id: "id",
   channelName: "Indonesia: IASC (OJK Anti-Scam Centre) and police report",
@@ -103,7 +105,7 @@ export const indonesiaPlaybook: Playbook = {
         "{payments.list|id}",
         "Total kerugian: {payments.total}.",
         "",
-        "Nomor rekening saya: {victim.account}",
+        OWN_ACCOUNT_LINE,
         "Bank saya: {victim.bank|omit}",
         "Rekening tujuan (pelaku): {suspect.account*}",
         "Bank tujuan: {suspect.bank*|omit}",
@@ -123,4 +125,7 @@ export const indonesiaPlaybook: Playbook = {
   deadlines: [],
   uploadLimitBytes: 1024 * 1024,
   verifyNote: "Nothing is filed for you. Enter each IASC form yourself (captcha and 60-minute timer), then take the chronology to the police.",
+  // the receipt shows the account only masked: the police need the full number, so it is left to fill in, with the
+  // digits the receipt shows (U5 fix round 1)
+  maskedAccountLines: { [OWN_ACCOUNT_LINE]: "Nomor rekening saya: {blank} (berakhiran {last})" },
 };
