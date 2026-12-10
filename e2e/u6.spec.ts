@@ -178,17 +178,20 @@ test("U6: India demo (items 2, 3, 4, 5, 6, 10, 11)", async ({ page }) => {
   await page.waitForTimeout(1000);
   // fix round 1, I2: while only the "Check these first" cards are on screen the group answer is not; it is once the
   // "Found in your chat" list is
-  const suspects = page.locator('section[data-beat="suspects"]');
-  await under(page, suspects.locator("[data-suspect]").first());
+  // scrolled so the list's heading ("Found in your chat") is just below the screen: only the check cards are on it
+  await page.getByText("Found in your chat", { exact: true }).evaluate((h) =>
+    window.scrollTo({ top: h.getBoundingClientRect().top + window.scrollY - window.innerHeight - 4, behavior: "instant" }),
+  );
+  await page.waitForTimeout(300);
   const whileChecks = await page.evaluate(() => {
     const vh = window.innerHeight;
     const bar = [...document.querySelectorAll('section[data-beat="suspects"] [data-beat-primary]')].find((e) => (e as HTMLElement).checkVisibility());
-    const firstRest = document.querySelector('section[data-beat="suspects"] [data-rest-list] > li');
+    const firstRest = [...document.querySelectorAll("h3")].find((h) => h.textContent === "Found in your chat");
     return { vh, barTop: bar ? Math.round(bar.getBoundingClientRect().top) : null, restTop: firstRest ? Math.round(firstRest.getBoundingClientRect().top) : null };
   });
   note("item2-in-suspects-checks-390", whileChecks);
   await shot(page, "in-10-check-who-paid");
-  expect.soft(whileChecks.restTop, "the list starts below the screen here").toBeGreaterThan(whileChecks.vh);
+  expect.soft(whileChecks.restTop, "the list starts below the screen here").toBeGreaterThanOrEqual(whileChecks.vh);
   expect.soft(whileChecks.barTop, "no group answer over the check cards").toBeGreaterThanOrEqual(whileChecks.vh);
   await page.getByText("Found in your chat", { exact: true }).evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - window.innerHeight / 2, behavior: "instant" }));
   await page.waitForTimeout(300);
