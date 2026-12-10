@@ -215,7 +215,9 @@
 }
 
 /* Amounts and times (UI gate 2 Type ruling): Geist with tabular figures, never broken inside ("₹49,999",
-   "10 Dec 2026, 12:10 AM"). Geist Mono stays for identifiers: UTR, references, case numbers, accounts, UPI IDs, hashes. */
+   "10 Dec 2026, 12:10 AM"). Geist Mono stays for identifiers: UTR, references, case numbers, accounts, UPI IDs, hashes.
+   Unlayered like .mono, so a layered utility never wins over it: a narrow-phone override uses the important modifier
+   ("max-[359px]:whitespace-normal!", U5 item 5). e2e/helpers/cascade.ts checks what the browser computes. */
 .num {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

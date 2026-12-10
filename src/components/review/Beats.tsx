@@ -40,11 +40,16 @@ export const sourceRef = (f: ReviewField, ctx: BeatCtx): SourceRef => ({ id: f.i
 
 /**
  * How a number a user checks is set, never broken inside: an identifier (a UPI ID, an account number) in mono, an
- * amount or a time in Geist with tabular figures (UI gate 2 Type ruling). Below 360 px a long UPI ID may wrap rather
- * than push the page sideways.
+ * amount or a time in Geist with tabular figures (UI gate 2 Type ruling). Below 360 px a long value may wrap rather
+ * than push the page sideways. Both overrides carry the important modifier: .mono and .num are outside the cascade
+ * layers, so a plain layered utility never wins over them (U4 fix round 1, U5 item 5).
  */
 export const valueClass = (key: string, value: string) =>
-  cn(MONO.has(key) && (value.includes("@") ? "font-mono tabular-nums" : "mono"), NUM.has(key) && "num", "whitespace-nowrap max-[359px]:whitespace-normal max-[359px]:[overflow-wrap:anywhere]!");
+  cn(
+    MONO.has(key) && (value.includes("@") ? "font-mono tabular-nums" : "mono"),
+    NUM.has(key) && "num",
+    "whitespace-nowrap max-[359px]:whitespace-normal! max-[359px]:[overflow-wrap:anywhere]!",
+  );
 
 /** fmt() for a sentence with parts set apart: each `{name}` becomes the node given for it. */
 export function fmtNodes(template: string, vars: Record<string, ReactNode>): ReactNode {

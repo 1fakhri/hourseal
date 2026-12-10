@@ -9,6 +9,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { hasSupabaseEnv, ownSession } from "./helpers/cases";
 import { answerCheck, cleanupCoreCases, demo, demoFilesReady, extract, readStory, seal, startDemo, startFromLanding } from "./helpers/coreLoop";
 import { verifyLinkFits } from "./helpers/verifyLink";
+import { wrapOverridesWin } from "./helpers/cascade";
 
 test.skip(!hasSupabaseEnv || !process.env.SHOTS, "set SHOTS=1 (needs .env.local)");
 test.describe.configure({ mode: "serial" });
@@ -100,9 +101,17 @@ test("U4: India demo (items 1, 7, 8, 9, 10)", async ({ page }) => {
     await page.waitForTimeout(400);
   }
   await shot(page, "in-09-check-numbers", { at: under('section[data-beat="numbers"]') });
+  // U5 item 5: on a narrow phone an amount's whitespace-normal wins over the unlayered .num (and the wrap over .mono)
+  await page.setViewportSize({ width: 340, height: 800 });
+  view["u5-cascade-numbers-340"] = await wrapOverridesWin(page.locator('section[data-beat="numbers"]'), "numbers beat at 340");
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator('section[data-state="open"]').getByRole("button", { name: "Yes, these match my receipt" }).click();
   // item 8: who-paid before any answer (the case-number row neutral, its question beside its pill)
   await expect(page.locator('section[data-beat="suspects"]')).toHaveAttribute("data-state", "open");
+  await page.setViewportSize({ width: 340, height: 800 });
+  view["u5-cascade-suspects-340"] = await wrapOverridesWin(page.locator('section[data-beat="suspects"]'), "who-paid beat at 340");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  writeFileSync(VIEW, JSON.stringify(view, null, 2));
   await shot(page, "in-10-check-who-paid", { at: under('section[data-beat="suspects"]') });
   await answerCheck(page);
   await page.getByRole("button", { name: "Everything's right: make my report" }).click();
