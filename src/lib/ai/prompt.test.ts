@@ -66,3 +66,22 @@ describe("prompt", () => {
     walk(GEMINI_RESPONSE_SCHEMA);
   });
 });
+
+// U6 item 9: the Indonesia demo's Kronologi began "Saya menghubungi pihak bank …" (Gemini's wording): she wrote to the
+// scammer's chat, which posed as the bank's customer service. The rules chronology quotes the chat ("Saya menulis: “…”"),
+// so the line came from the model: the prompt now says who the other party is.
+describe("prompt: the other party is the one posing as an institution, never the institution", () => {
+  const { system } = buildPrompt({ country: "id", chat: "", receipt: {} });
+  it("an actor of every message from the other party is scammer, whatever they claim to be", () => {
+    expect(system).toMatch(/actor: .*scammer for every message from the other party in the chat, whatever bank, police or office they claim to be/);
+    expect(system).toMatch(/bank only for the victim's own real bank/);
+  });
+  it("summaries and the narrative name them as the one who claimed to be from it, in both languages", () => {
+    expect(system).toContain("never write as if the victim dealt with the real institution");
+    expect(system).toContain('"the man who said he was from the cyber police"');
+    expect(system).toContain('"pihak yang mengaku dari customer service bank"');
+    // examples only: no case data in the instructions
+    expect(system).not.toMatch(/Nusantara|Mumbai|Rathore/);
+    expect(system).toMatch(/never "pihak bank", "the bank" or "the police"/);
+  });
+});
