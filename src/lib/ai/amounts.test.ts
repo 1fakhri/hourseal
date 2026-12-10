@@ -5,6 +5,7 @@ import { sanitizeModelOutput } from "./sanitize";
 describe("formatAmountsInText: one format per currency, value never changed (U7 N3)", () => {
   it.each([
     ["I paid Rs 2,40,000 to [UPI-2].", "I paid ₹2,40,000 to [UPI-2]."],
+    ["I paid Rs 1,500,000 and Rs 12,34,567.", "I paid ₹15,00,000 and ₹12,34,567."],
     ["I paid Rs. 240000 to [UPI-2].", "I paid ₹2,40,000 to [UPI-2]."],
     ["I paid ₹49,999.00 to [UPI-1].", "I paid ₹49,999 to [UPI-1]."],
     ["I paid INR 50000 and ₹ 1,500.50 more.", "I paid ₹50,000 and ₹1,500.50 more."],
@@ -22,6 +23,9 @@ describe("formatAmountsInText: one format per currency, value never changed (U7 
       "Saya mentransfer Rp 12.500.000,50 ke [ACC-1].",
       "I paid ₹ to nobody.",
       "I called 1930 twice.",
+      "I paid Rs 5000,6000 in two parts.",
+      "I paid Rs 1,2 only.",
+      "I paid ₹12,34 only.",
     ]) expect(formatAmountsInText(s)).toBe(s);
   });
 

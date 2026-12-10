@@ -4,7 +4,9 @@
 // the digits are re-grouped, never changed; a non-zero decimal part is kept, and anything not clearly an amount
 // (including an Indonesian decimal comma) is left as written.
 
-const INR = /(?<![\p{L}\p{N}])(?:Rs\.?|INR|₹)\s?(\d+(?:,\d+)*)(\.\d+)?(?![\d])/gu;
+// Only a valid grouping is read as one number: Western (1,500,000), Indian (2,40,000) or ungrouped digits. Anything
+// else ("5000,6000", "1,2", "12,34") is left as written, so two numbers are never merged into one.
+const INR = /(?<![\p{L}\p{N}])(?:Rs\.?|INR|₹)\s?(\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(\.\d+)?(?!\d|,\d)/gu;
 const IDR = /(?<![\p{L}\p{N}])(?:Rp\.?|IDR)\s?(\d+(?:\.\d{3})*)(?![,.]?\d)/gu;
 
 function groupIndian(digits: string): string {

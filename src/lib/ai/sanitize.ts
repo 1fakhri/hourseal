@@ -349,11 +349,12 @@ export function sanitizeDisplayed(tokenized: string, map: TokenMap, mode: Saniti
 
 /** Server side, on the tokenized output: tactic, narrative and every timeline summary (tokens are protected). */
 export function sanitizeModelOutput(out: ModelOutput, mode: SanitizeMode = "ai"): ModelOutput {
-  const f = (s: string) => formatAmountsInText(sanitizeFreeText(s, { mode, protect: tokenSpans(s) }).text);
+  const clean = (s: string) => sanitizeFreeText(s, { mode, protect: tokenSpans(s) }).text;
+  const f = (s: string) => formatAmountsInText(clean(s));
   return {
     ...out,
     tactic: mode === "ai" ? f(out.tactic) : out.tactic,
     narrative: mode === "ai" ? f(out.narrative) : out.narrative,
-    timeline: out.timeline.map((t) => ({ ...t, summary: mode === "ai" ? f(t.summary) : sanitizeFreeText(t.summary, { mode, protect: tokenSpans(t.summary) }).text })),
+    timeline: out.timeline.map((t) => ({ ...t, summary: mode === "ai" ? f(t.summary) : clean(t.summary) })),
   };
 }
