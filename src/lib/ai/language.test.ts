@@ -56,7 +56,9 @@ describe("usableAsIndonesian: a positive Indonesian signal, sentence by sentence
   });
 
   it("readsIndonesian: at least one Indonesian function word, and no fewer than English ones", () => {
-    expect(readsIndonesian("Pelaku requested OTP")).toBe(true); // 1 Indonesian, 0 English (a tie or better is enough)
+    expect(readsIndonesian("Pelaku minta OTP")).toBe(true); // 1 Indonesian ("pelaku"), 0 English
+    expect(readsIndonesian("Pelaku requested OTP")).toBe(true); // 1 Indonesian, 1 English ("requested"): a tie is enough
+    expect(readsIndonesian("Scammer requested OTP")).toBe(false); // 0 Indonesian
     expect(readsIndonesian("The scammer asked saya for the OTP")).toBe(false);
   });
 });

@@ -116,7 +116,9 @@ test("U4: India demo (items 1, 7, 8, 9, 10)", async ({ page }) => {
   await answerCheck(page);
   await page.getByRole("button", { name: "Everything's right: make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
-  await readStory(page);
+  await readStory(page, "in");
+  // the India report carries the India story, never the Indonesian one (U5 fix round 1, Minor 5)
+  await expect(page.getByText("Saya dihubungi", { exact: false })).toHaveCount(0);
   // item 1: the 1930 script and the portal's "Paid to" are the receipt's payee
   const card = page.getByText("I paid to UPI ID", { exact: false }).first();
   await expect(card).toHaveText(/I paid to UPI ID secure\.helpdesk\.mh@okaxis\./);

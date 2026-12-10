@@ -26,7 +26,7 @@ const ID = new Set(
     "adalah ada para pun saja hanya masih belum harus bisa dapat kepada bagi tentang hingga sampai namun tetapi tapi " +
     "jika kalau maka sehingga yaitu yakni sejumlah sebanyak jumlah melalui lewat mengatakan berkata menyuruh memberikan " +
     "memberi menerima diterima dikirim ditransfer melakukan membayar pembayaran nomor menggunakan mendapat menipu " +
-    "ditipu mengancam meminjam pinjaman lalu kembali"
+    "ditipu mengancam meminjam pinjaman kembali"
   ).split(" "),
 );
 const TOKEN = /\[[A-Z]+-\d+\]/g;

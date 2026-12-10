@@ -207,8 +207,9 @@ const STORY = {
 };
 
 export async function readStory(page: Page, country?: "in" | "id") {
-  // the report names IASC only on an Indonesian case
-  const c = country ?? ((await page.getByText(/IASC/).count()) ? "id" : "in");
+  // only an India report has the 1930 card ("Say this first"); guessing from the word "IASC" put the Indonesian story
+  // on an India case (the U4 frame u4-in-13-report: U5 fix round 1, Minor 5). Callers that know the country pass it.
+  const c = country ?? ((await page.getByRole("region", { name: "Say this first" }).count()) ? "in" : "id");
   const card = page.getByRole("region", { name: "Read this before it goes in your report" });
   await expect(card).toBeVisible();
   const seal = page.getByRole("button", { name: "Seal my evidence pack" });
