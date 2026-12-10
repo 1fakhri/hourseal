@@ -315,9 +315,9 @@ const tokenSpans = (text: string): Range[] => [...text.matchAll(TOKEN_G)].map((m
 
 /** The text as displayed (tokens restored from the case's map), filtered; restored values are protected. */
 // a quoted chat body keeps only letters and marks (any script), digits, spaces, whole tokens and a small set of ASCII
-// punctuation plus the currency signs, and @ _ (so a restored UPI ID or e-mail reads as it is); everything else (every
-// quotation mark, symbol, emoji) becomes a space
-const QUOTE_UNSAFE = new RegExp(String.raw`(${TOKEN_SRC})|[^\p{L}\p{M}\p{N} .,!?;:()\-'/%&+₹$@_]`, "gu");
+// punctuation plus the currency signs, and @ _ (so a restored UPI ID or e-mail reads as it is), and "…" (a shortened
+// quote's mark, U6 item 6: it cannot close a quote); everything else (every quotation mark, symbol, emoji) becomes a space
+const QUOTE_UNSAFE = new RegExp(String.raw`(${TOKEN_SRC})|[^\p{L}\p{M}\p{N} .,!?;:()\-'/%&+₹$@_…]`, "gu");
 
 /**
  * A chat message body as the rules chronology quotes it (security review gate 2, L-N1): an allowlist, not a list of

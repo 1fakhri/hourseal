@@ -65,10 +65,18 @@ function isSuspectAcc(text: string, token: string): boolean {
   return false;
 }
 
+/**
+ * A message on one line, at most `max` characters. A longer one is cut at the last space that fits (never inside a word
+ * or a token) and ends with "…", which the quote keeps (U6 item 6: the chronology read "…Any violatio”").
+ */
 function oneLine(text: string, max = 200): string {
   const s = text.replace(/\s+/g, " ").trim();
-  // toWellFormed: the cut may fall inside a surrogate pair
-  return s.length > max ? (s.slice(0, max - 1) + "…").toWellFormed() : s || "(empty message)";
+  if (s.length <= max) return s || "(empty message)";
+  const head = s.slice(0, max); // one more than fits with the "…": a space there means the word before it is whole
+  const at = head.lastIndexOf(" ");
+  // a single word longer than the line (no space at all): cut it, as the last resort; toWellFormed: inside a pair
+  const cut = at > 0 ? head.slice(0, at) : s.slice(0, max - 1);
+  return (cut.replace(/[\s,;:\-]+$/, "") + "…").toWellFormed();
 }
 
 const sameAmount = (a: string, b: string) => Number(a) === Number(b);
