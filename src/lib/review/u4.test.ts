@@ -73,10 +73,14 @@ describe("U4 item 2: an account holder's name is only ever a name shown as that 
     const receipts = inputs.receipts.slice(0, 1).map((r) => ({ ...r, fields: { ...r.fields, payeeName: null, payee: null } }));
     const r = report({ ...inputs, receipts });
     const letter = r.letters.find((l) => l.id === "kronologi")!.text;
-    expect(letter).not.toContain("Nama pemilik rekening tujuan: CS Bank Nusantara");
+    // no holder is known, so the holder line is left out (its template is "{suspect.holders|omit}"); no line that
+    // speaks of a holder names the sender's display name anywhere in it (U5 item 6)
+    const lines = letter.split("\n");
+    expect(lines.filter((l) => l.startsWith("Nama pemilik rekening tujuan"))).toEqual([]);
+    for (const l of lines.filter((x) => /pemilik rekening|atas nama|a\.n\./i.test(x))) expect(l).not.toContain("CS Bank Nusantara");
     for (const f of r.forms) {
       const name = f.steps.flatMap((s) => s.fields).find((x) => x.label.startsWith("Nama Pemilik Rekening"))!;
-      expect(name.value).not.toBe("CS Bank Nusantara");
+      expect(name).toMatchObject({ value: "", missing: true });
     }
   });
 });
