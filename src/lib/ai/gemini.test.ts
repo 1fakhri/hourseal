@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThinkingLevel } from "@google/genai";
 import { geminiProviders, parseModelList } from "./gemini";
+import { DEFAULTS } from "./extract";
 import { GEMINI_RESPONSE_SCHEMA } from "./schema";
 import { loadEnv } from "@/server/env";
 
@@ -22,7 +23,7 @@ describe("gemini providers", () => {
     expect(config.responseMimeType).toBe("application/json");
     expect(config.responseJsonSchema).toBe(GEMINI_RESPONSE_SCHEMA);
     expect(config.thinkingConfig).toEqual({ thinkingLevel: ThinkingLevel.MINIMAL });
-    expect(config.httpOptions).toMatchObject({ timeout: 10_000, retryOptions: { attempts: 1 } });
+    expect(config.httpOptions).toMatchObject({ timeout: DEFAULTS.timeoutMs, retryOptions: { attempts: 1 } });
   });
 
   it("does not ask the model for the suspect kind (derived from the token server-side)", () => {
@@ -39,5 +40,29 @@ describe("gemini providers", () => {
       GEMINI_API_KEY: "g",
     });
     expect(parseModelList(env.GEMINI_MODELS)).toEqual(["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite"]);
+  });
+
+  // U6 item 1: the SDK sends httpOptions.timeout to Gemini as X-Server-Timeout (seconds), and Gemini answers 504
+  // DEADLINE_EXCEEDED just before it. That deadline is the one runExtraction gives a call, and it leaves a loaded model
+  // the time it needs (India's answer took 9 s and more under load on 2026-12-10).
+  describe("the deadline Gemini is given", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("is the call's own timeout, at least 15 s", async () => {
+      const seen: Headers[] = [];
+      vi.stubGlobal("fetch", async (_url: unknown, init: RequestInit) => {
+        seen.push(new Headers(init.headers));
+        return new Response(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: "{}" }] } }] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      });
+      const [p] = geminiProviders("test-key", ["m-1"]);
+      await p.generate({ system: "s", user: "u" }, new AbortController().signal);
+      expect(seen).toHaveLength(1);
+      const sent = Number(seen[0].get("x-server-timeout"));
+      expect(sent * 1000).toBe(DEFAULTS.timeoutMs);
+      expect(sent).toBeGreaterThanOrEqual(15);
+    });
   });
 });

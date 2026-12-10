@@ -2,10 +2,11 @@ import "server-only";
 // Gemini providers (one per model in GEMINI_MODELS, tried in order) with structured JSON output.
 // The SDK's own retries are off: a 429 or 503 should move on to the next model, not wait.
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
-import type { Provider } from "./extract";
+import { DEFAULTS, type Provider } from "./extract";
 import { GEMINI_RESPONSE_SCHEMA } from "./schema";
 
-export const PROVIDER_TIMEOUT_MS = 10_000;
+/** One deadline for a call: runExtraction's own timeout and the X-Server-Timeout the SDK sends Gemini (U6 item 1). */
+export const PROVIDER_TIMEOUT_MS = DEFAULTS.timeoutMs;
 
 export function parseModelList(list: string): string[] {
   return [...new Set(list.split(",").map((s) => s.trim()).filter(Boolean))];

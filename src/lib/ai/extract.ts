@@ -32,7 +32,11 @@ export type RunOptions = {
   log?: (line: AttemptLog) => void;
 };
 
-export const DEFAULTS = { timeoutMs: 10_000, hedgeMs: 6_000, budgetMs: 20_000 } as const;
+// timeoutMs is also the deadline Gemini is given (gemini.ts: the SDK sends it as X-Server-Timeout, and Gemini answers 504
+// DEADLINE_EXCEEDED just before it). At 10 s, a model under load that needed a little more than 9 s for the India demo
+// (about 1,100 output tokens) was cut off, every model in turn, and the case fell back to the rules (U6 item 1).
+// Worst case: a last provider starts just before budgetMs and runs to timeoutMs, 37 s, inside the route's 45 s.
+export const DEFAULTS = { timeoutMs: 15_000, hedgeMs: 6_000, budgetMs: 22_000 } as const;
 
 /**
  * Every suspect the deterministic rules found that the model did not list (union by token), each marked

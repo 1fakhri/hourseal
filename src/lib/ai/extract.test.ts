@@ -4,6 +4,16 @@ import { buildPrompt } from "./prompt";
 import { rulesExtract } from "./rules";
 import { ExtractionResult, ModelOutput, SCAM_TYPES } from "./schema";
 import { tokenizedFixture, tokenFor } from "./__fixtures__/fixtureChat";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+/** The extract route's maxDuration, read from its source (Next needs it as a literal there). */
+function routeMaxDurationMs(): number {
+  const src = readFileSync(resolve(process.cwd(), "src/app/api/extract/route.ts"), "utf8");
+  const m = /export const maxDuration = (\d+);/.exec(src);
+  if (!m) throw new Error("maxDuration not found");
+  return Number(m[1]) * 1000;
+}
 
 const { chat, map } = tokenizedFixture("android-in.txt");
 const UPI = tokenFor(map, "rbi.safecustody@oksbi");
@@ -253,7 +263,7 @@ describe("runExtraction", () => {
   });
 });
 
-describe("default hedge, timeout and budget (6 s, 10 s, 20 s) with the live model list", () => {
+describe("default hedge, timeout and budget with the live model list", () => {
   // Fake clock: a provider answers after `ms` of fake time with `outcome`.
   const after = (ms: number, outcome: () => Promise<string>) => () => new Promise<string>((res, rej) => setTimeout(() => outcome().then(res, rej), ms));
   const busy = async (): Promise<string> => Promise.reject(http(503));
@@ -263,10 +273,11 @@ describe("default hedge, timeout and budget (6 s, 10 s, 20 s) with the live mode
     vi.useFakeTimers();
     try {
       const t0 = Date.now();
-      const p = runExtraction(input, providers, quiet);
+      let doneAt = NaN; // when the answer came, not when the last loser's timer ran
+      const p = runExtraction(input, providers, quiet).then((r) => ((doneAt = Date.now()), r));
       await vi.runAllTimersAsync();
       const r = await p;
-      return { ...r, ms: Date.now() - t0 };
+      return { ...r, ms: doneAt - t0 };
     } finally {
       vi.useRealTimers();
     }
@@ -293,12 +304,38 @@ describe("default hedge, timeout and budget (6 s, 10 s, 20 s) with the live mode
     expect(ms).toBeLessThanOrEqual(17_000);
   });
 
-  it("worst case (every model hangs): all four start, then rules, inside the route's 40 s maxDuration", async () => {
+  it("worst case (every model hangs): all four start, then rules, inside the route's maxDuration with time to spare", async () => {
     const ps = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite"].map((m) => provider("gemini", m, hang));
     const { model, ms } = await run(ps);
     expect(model).toBe("rules");
     expect(ps.map((p) => p.calls)).toEqual([1, 1, 1, 1]);
-    expect(ms).toBeLessThan(40_000);
+    // the session check, the limiter and the body read come before the providers: leave them 5 s
+    expect(ms).toBeLessThanOrEqual(routeMaxDurationMs() - 5_000);
+  });
+
+  // U6 item 1. The controller's local run of the India demo (2026-12-10): gemini-3.5-flash-lite, 3.5-flash and 3.6-flash
+  // each ended in http_504 after 9.0 to 9.3 s, and production fell back to the rules. The 504 is Gemini's
+  // DEADLINE_EXCEEDED for the deadline we send it (the SDK turns httpOptions.timeout into X-Server-Timeout): with a
+  // 30 s deadline the same request answered in 5.7 to 5.9 s (1,923 prompt tokens, about 1,100 output tokens, no
+  // thinking tokens), so under load a model that needs a little more than 9 s was cut off, three times in a row.
+  it("U6: under load every model needs 10.5 s: the first one still answers, with no fallback", async () => {
+    const ps = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite"].map((m) =>
+      provider("gemini", m, after(10_500, async () => goodOutput())),
+    );
+    const { model, result, ms } = await run(ps);
+    expect(result.provider).toBe("gemini");
+    expect(model).toBe("gemini-3.5-flash-lite");
+    expect(ms).toBeLessThanOrEqual(11_000);
+  });
+
+  it("U6: the first two models 504 at their deadline and the third needs 12 s: still Gemini, inside maxDuration", async () => {
+    const a = provider("gemini", "gemini-3.5-flash-lite", hang);
+    const b = provider("gemini", "gemini-3.5-flash", hang);
+    const c = provider("gemini", "gemini-3.6-flash", after(12_000, async () => goodOutput()));
+    const d = provider("gemini", "gemini-3.1-flash-lite", hang);
+    const { model, ms } = await run([a, b, c, d]);
+    expect(model).toBe("gemini-3.6-flash");
+    expect(ms).toBeLessThanOrEqual(routeMaxDurationMs() - 5_000);
   });
 });
 
