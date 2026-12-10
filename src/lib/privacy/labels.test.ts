@@ -526,6 +526,42 @@ describe("fix round 4: the anchor is the picked string's own kind; sender fields
     }
   });
 
+  it("U3 fix 1: a first name in text never links onto a field-only NAME sender ('Rahul' next to 'Rahul 98765 43210')", () => {
+    const field = "Rahul 98765 43210";
+    for (const order of ["scammer first", "victim first"] as const) {
+      const scam = msg(1, field, "This is Rahul from bank. Pay Rs 5000 to 9876543210@ybl now");
+      const mine = msg(2, "Meera Iyer", "Ok Rahul, I paid Rs 5000");
+      const messages = renumber(order === "scammer first" ? [scam, mine] : [mine, scam]);
+      const { req, map, parsed, shown } = build(messages, [field, "Meera Iyer"], "Meera Iyer", null);
+      const at = order;
+      const sender = parsed.find((l) => senderOf(messages, l.id) === field)!.sender;
+      expect(map.get(sender), at).toEqual({ kind: "NAME", value: field });
+      // the text "Rahul" has its own label, never the sender's, and reads back as "Rahul"
+      const rahul = [...map].find(([, v]) => v.value === "Rahul")?.[0];
+      expect(rahul, at).toBeDefined();
+      expect(rahul, at).not.toBe(sender);
+      expect(req.body.chat.split(sender).length - 1, at).toBe(1); // the sender field only
+      const line = (s: string) => shown.find((e) => senderOf(messages, e.id) === s)!.text;
+      // the sender line names the whole field; its quote is what the scammer wrote, without the field's number
+      expect(line(field).slice(field.length), at).not.toContain("98765 43210")
+      expect(line(field), at).toMatch(/^Rahul 98765 43210 \(other person\) wrote: “This is Rahul from bank\. /);
+      expect(line("Meera Iyer"), at).toBe("I wrote: “Ok Rahul, I paid Rs 5000”");
+    }
+  });
+
+  it("U3 fix 1: first-name linking to a whole detected name still works ('Rahul' -> sender 'Rahul Sharma'); a field-only name still counts as a second full name", () => {
+    const messages = renumber([msg(1, "Rahul Sharma", "This is Rahul from bank. Pay Rs 5000 to 9876543210@ybl now"), msg(2, "Meera Iyer", "Ok Rahul, I paid Rs 5000")]);
+    const { map, parsed, shown } = build(messages, ["Rahul Sharma", "Meera Iyer"], "Meera Iyer", null);
+    const sender = parsed.find((l) => senderOf(messages, l.id) === "Rahul Sharma")!.sender;
+    expect([...map].filter(([, v]) => v.value === "Rahul")).toEqual([]);
+    expect(shown.find((e) => senderOf(messages, e.id) === "Meera Iyer")!.text).toBe("I wrote: “Ok Rahul Sharma, I paid Rs 5000”");
+    expect(map.get(sender)?.value).toBe("Rahul Sharma");
+    // "Rahul Sharma" and "Rahul 98765 43210" both start with "Rahul": no link at all
+    const both = renumber([msg(1, "Rahul Sharma", "hi"), msg(2, "Rahul 98765 43210", "hello"), msg(3, "Meera Iyer", "Ok Rahul")]);
+    const r = build(both, ["Rahul Sharma", "Rahul 98765 43210", "Meera Iyer"], "Meera Iyer", null);
+    expect(r.shown.find((e) => senderOf(both, e.id) === "Meera Iyer")!.text).toBe("I wrote: “Ok Rahul”");
+  });
+
   it("U3: a token map saved before U3 (round-4 'part' tokens) still loads and reads back; its part tokens are no whole sender's", () => {
     const both = "Rahul Sharma 98765 43210";
     const saved: TokenMap = new Map([

@@ -93,9 +93,27 @@ export function victimAnchor(map: TokenMap, victim: string): string {
 }
 
 /**
+ * True when the whole value is one detected name ("Rahul Sharma"), not a sender field that no one detection covers
+ * ("Rahul 98765 43210": a NAME label only because it is a sender field, U3). Pure, so it is remembered.
+ */
+const wholeNames = new Map<string, boolean>();
+function isWholeName(value: string): boolean {
+  let v = wholeNames.get(value);
+  if (v === undefined) {
+    const found = detect(value, { names: [value] });
+    v = found.length === 1 && found[0].kind === "NAME" && found[0].start === 0 && found[0].end === value.length;
+    if (wholeNames.size >= 1000) wholeNames.clear();
+    wholeNames.set(value, v);
+  }
+  return v;
+}
+
+/**
  * The one full name in this input that a first name alone links to: a full name that starts with exactly that word,
  * in the same letter case (U2 fix round 1, Important 1: "rathore" or "RATHORE" is not "Rathore Singh"). None for the
- * victim's own name or sender, a sender's own name, or when two full names share the word.
+ * victim's own name or sender, a sender's own name, or when two full names share the word. Never a field-only NAME
+ * (U3 fix round 1): "Rahul" in a message is not "Rahul 98765 43210", whose number the writer never typed; such a field
+ * still counts as a full name that shares the word, so "Rahul" never links when it and "Rahul Sharma" both exist.
  */
 function fullFor(raw: string, links: NameLinks): string | undefined {
   const senders = new Set(links.senders.map(nameKey));
@@ -103,7 +121,7 @@ function fullFor(raw: string, links: NameLinks): string | undefined {
   if (senders.has(nameKey(raw)) || victims.has(nameKey(raw))) return undefined;
   const first = exactName(raw).split(" ")[0];
   const fulls = links.names.map(exactName).filter((n) => n.includes(" ") && n.split(" ")[0] === first);
-  if (new Set(fulls).size !== 1 || victims.has(nameKey(fulls[0]))) return undefined;
+  if (new Set(fulls).size !== 1 || victims.has(nameKey(fulls[0])) || !isWholeName(fulls[0])) return undefined;
   return fulls[0];
 }
 
