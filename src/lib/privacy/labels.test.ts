@@ -562,6 +562,37 @@ describe("fix round 4: the anchor is the picked string's own kind; sender fields
     expect(r.shown.find((e) => senderOf(both, e.id) === "Meera Iyer")!.text).toBe("I wrote: “Ok Rahul”");
   });
 
+  // U3 fix 1 (ruling): a link target is a full name of letters (any script), spaces, apostrophes, hyphens and dots
+  // what the victim's line reads back as: restored from its tokens (before the chronology's quote filter, which would
+  // hide an emoji or turn a curly apostrophe into a space), and as the chronology shows it
+  const quoted = (sender: string, mine: string) => {
+    const messages = renumber([msg(1, sender, "Pay Rs 5000 to 9876543210@ybl now"), msg(2, "Meera Iyer", mine)]);
+    const r = build(messages, [sender, "Meera Iyer"], "Meera Iyer", null);
+    const line = r.parsed.find((l) => senderOf(messages, l.id) === "Meera Iyer")!;
+    const shown = r.shown.find((e) => senderOf(messages, e.id) === "Meera Iyer")!.text;
+    return { text: detokenize(line.text, r.map), shown };
+  };
+  it("U3 fix 1: 'Ok Rahul' next to the sender 'Rahul (HDFC)' reads back word for word", () => {
+    expect(quoted("Rahul (HDFC)", "Ok Rahul")).toEqual({ text: "Ok Rahul", shown: "I wrote: “Ok Rahul”" });
+  });
+  it("U3 fix 1: 'Ok Rahul' next to the sender 'Rahul \u{1F3E6}' reads back word for word", () => {
+    expect(quoted("Rahul \u{1F3E6}", "Ok Rahul")).toEqual({ text: "Ok Rahul", shown: "I wrote: “Ok Rahul”" });
+  });
+  it("U3 fix 1: the control 'Rahul' -> 'Rahul Sharma' still links", () => {
+    expect(quoted("Rahul Sharma", "Ok Rahul")).toEqual({ text: "Ok Rahul Sharma", shown: "I wrote: “Ok Rahul Sharma”" });
+    // a decorated name still counts as a second full name that shares the word: no link at all
+    for (const other of ["Rahul (HDFC)", "Rahul \u{1F3E6}"]) {
+      const messages = renumber([msg(1, "Rahul Sharma", "hi"), msg(2, other, "hello"), msg(3, "Meera Iyer", "Ok Rahul")]);
+      const r = build(messages, ["Rahul Sharma", other, "Meera Iyer"], "Meera Iyer", null);
+      expect(detokenize(r.parsed.find((l) => l.id === "m3")!.text, r.map), other).toBe("Ok Rahul");
+    }
+  });
+  it("U3 fix 1: names with other scripts, an apostrophe, a hyphen or a dot still link", () => {
+    for (const [full, first] of [["Merlyn D'Souza", "Merlyn"], ["Merlyn D\u2019Souza", "Merlyn"], ["Siti Nur-Aini", "Siti"], ["Anil K. Rao", "Anil"], ["राहुल शर्मा", "राहुल"], ["José Peña", "José"]]) {
+      expect(quoted(full, `Ok ${first}`).text, full).toBe(`Ok ${full}`);
+    }
+  });
+
   it("U3: a token map saved before U3 (round-4 'part' tokens) still loads and reads back; its part tokens are no whole sender's", () => {
     const both = "Rahul Sharma 98765 43210";
     const saved: TokenMap = new Map([
