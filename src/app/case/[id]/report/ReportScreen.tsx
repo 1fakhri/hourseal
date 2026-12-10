@@ -2,11 +2,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import * as Tabs from "@radix-ui/react-tabs";
-import { ArrowRight, ArrowSquareOut, DownloadSimple, Image as ImageIcon, ListChecks, SealCheck, WarningOctagon } from "@phosphor-icons/react/dist/ssr";
+import { ArrowRight, ArrowSquareOut, DownloadSimple, Image as ImageIcon, ListChecks, Phone, SealCheck, WarningOctagon } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { caseMetaOf, currentPack, fieldsChangedSince, orderedReceipts, verifyUrlOf, type CaseData, type PackRecord } from "@/lib/case/data";
 import { formatAmount, formatDayTime, formatLeft, formatRelative, humanSize } from "@/lib/case/format";
 import { paidAtFromReceipt } from "@/lib/case/paidAt";
+import { iascAllFiled } from "@/lib/case/due";
 import { compressImage, TOO_LARGE_MESSAGE } from "@/lib/images/compress";
 import { indiaPlaybook } from "@/lib/playbooks/in";
 import { indonesiaPlaybook } from "@/lib/playbooks/id";
@@ -118,6 +119,10 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   );
   const pack = currentPack(data);
   const sealedCurrent = c.status === "sealed" && !!pack;
+  // the country's first-hour action, until the user says it is done (U6 item 3): India's 1930 call, Indonesia's IASC
+  // report (every form filed). On a phone it is the sticky bar's one action until then, and Seal waits in the page: the
+  // call or the report can still stop the money, the seal can wait an hour, and two filled buttons would compete.
+  const urgent = c.country === "in" ? (c.calledAt ? null : "call") : iascAllFiled(c.iascFiled, rendered.forms.length) ? null : "iasc";
   // the story or a detail changed after sealing: offer the next version (the sealed one stays valid)
   const changed = sealedCurrent && fieldsChangedSince(pack!, fields);
   // the story and the timeline come from the chat: when the user kept the receipt's differing amount, say so next to them
@@ -222,21 +227,38 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           </ButtonLink>
         ) : (
           // sealing never waits on the story: the seal covers the files, not the prose. Filled for both countries; on
-          // phones it lives in the sticky bar below instead
-          <Button size="lg" className="w-full max-md:hidden sm:w-auto sm:self-start" onClick={() => router.push(`/case/${c.id}/pack`)}>
+          // phones it lives in the sticky bar below once the urgent action is done
+          <Button size="lg" className={cn("w-full sm:w-auto sm:self-start", !urgent && "max-md:hidden")} onClick={() => router.push(`/case/${c.id}/pack`)}>
             {p.primary}
             <ArrowRight size={20} aria-hidden="true" />
           </Button>
         )}
       </section>
 
-      {!sealedCurrent && (
-        <div data-sticky-bar className={cn(STICKY_BAR, "md:hidden")}>
-          <Button size="lg" className="w-full" onClick={() => router.push(`/case/${c.id}/pack`)}>
-            {p.primary}
-            <ArrowRight size={20} aria-hidden="true" />
-          </Button>
+      {urgent === "call" ? (
+        <div data-sticky-bar data-urgent="call" className={cn(STICKY_BAR, "md:hidden")}>
+          <ButtonAnchor href="tel:1930" size="lg" className="w-full">
+            <Phone size={20} aria-hidden="true" />
+            {fmt(p.call.cta, { number: rendered.callCard?.number ?? "1930" })}
+          </ButtonAnchor>
         </div>
+      ) : urgent === "iasc" ? (
+        <div data-sticky-bar data-urgent="iasc" className={cn(STICKY_BAR, "md:hidden")}>
+          <ButtonAnchor href="https://iasc.ojk.go.id" target="_blank" rel="noopener noreferrer" size="lg" className="w-full">
+            {t.caseHome.iasc.cta}
+            <ArrowSquareOut size={20} aria-hidden="true" />
+            <span className="sr-only">({t.caseHome.iasc.external})</span>
+          </ButtonAnchor>
+        </div>
+      ) : (
+        !sealedCurrent && (
+          <div data-sticky-bar className={cn(STICKY_BAR, "md:hidden")}>
+            <Button size="lg" className="w-full" onClick={() => router.push(`/case/${c.id}/pack`)}>
+              {p.primary}
+              <ArrowRight size={20} aria-hidden="true" />
+            </Button>
+          </div>
+        )
       )}
     </>
   );
