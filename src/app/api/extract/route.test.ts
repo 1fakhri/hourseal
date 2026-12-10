@@ -6,6 +6,10 @@ import { createGuard } from "@/server/limits";
 import type { Provider } from "@/lib/ai/extract";
 import { ExtractionResult } from "@/lib/ai/schema";
 import { tokenizedFixture, tokenFor } from "@/lib/ai/__fixtures__/fixtureChat";
+import { buildAiRequest } from "@/lib/ai/request";
+import { parseChatLines } from "@/lib/ai/prompt";
+import type { ChatMessage } from "@/lib/chat/parse";
+import { assertNoRawIdentifiers } from "@/lib/privacy/tokenize";
 
 const CASE = "6f1c1d2e-8b0a-4c39-9a51-0d7c3b9e2a11";
 const OTHER = "0b9e6a3c-1d2f-4e5a-8b7c-9d0e1f2a3b4c";
@@ -224,6 +228,36 @@ describe("POST /api/extract", () => {
     for (let i = 0; i < 30; i++) expect((await POST(post({ ...valid, caseId: OTHER }))).status).toBe(403);
     for (let i = 0; i < 20; i++) expect((await POST(post(valid))).status).toBe(200);
     expect((await POST(post(valid))).status).toBe(429);
+  });
+
+  it("U3: senders no single detection covers whole are one token each, end to end (buildAiRequest, then the sender check)", async () => {
+    // a saved contact with its number, a number with a note, an emoji: real chats have all three (U2 re-review 4, OOS 1)
+    const odd = ["Rahul 98765 43210", "+91 99887 76655 (Bank)", "\u{1F3E6}"];
+    const at = (i: number) => `2026-11-20T21:${String(10 + i)}:00+05:30`;
+    const msg = (i: number, sender: string, text: string): ChatMessage => ({ id: `m${i}`, line: i, at: at(i), sender, text, attachments: [], system: false });
+    for (const victim of ["Meera Iyer", ...odd]) {
+      const messages = [
+        msg(1, odd[0], "This is the bank. Pay Rs 5000 to 9876543210@ybl now"),
+        msg(2, odd[1], "Your account 50100482916375 will be blocked"),
+        msg(3, odd[2], "Call 98765 43210 today"),
+        msg(4, "Meera Iyer", "I paid Rs 5000"),
+      ];
+      const senders = [...odd, "Meera Iyer"];
+      const { body } = buildAiRequest({ caseId: CASE, country: "in", messages, senders, receipts: [null], victim, map: new Map() });
+      // each sender field is exactly one token, and only the picked string is the victim's
+      const lines = parseChatLines(body.chat);
+      expect(lines.length, victim).toBe(4);
+      for (const l of lines) expect(l.sender, `${victim} / ${l.id}`).toMatch(/^\[[A-Z]+-\d+\]$/);
+      expect(lines.filter((l) => l.sender === body.victimSender).map((l) => messages.find((m) => m.id === l.id)!.sender), victim).toEqual([victim]);
+      // no raw run of 9 or more digits in what any message says or who sent it (separators ignored), and the guard holds
+      for (const l of lines) expect(`${l.sender}: ${l.text}`.replace(/[\s\-.+()]/g, ""), victim).not.toMatch(/\d{9,}/);
+      assertNoRawIdentifiers(body.chat);
+      const { POST, generate } = setup();
+      const res = await POST(post(body));
+      expect(res.status, victim).toBe(200);
+      // the sender check passed: the model was called
+      expect(generate, victim).toHaveBeenCalledTimes(1);
+    }
   });
 
   it("answers with rules, labelled, when every provider fails", async () => {

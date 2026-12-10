@@ -6,7 +6,8 @@ export type { Kind };
 
 /**
  * Device-side hints, never sent. caseLike: the value was written after a case keyword (FIR, case, complaint…). part:
- * the sender field this value is only part of (U2 fix round 4): such a token is never a whole sender field's token.
+ * legacy, never written since U3: a map saved between U2 fix round 4 and U3 marks a value that was only part of its
+ * sender field. It still reads back as its value, and is never a whole sender field's token (nor the anchor).
  */
 export type TokenMap = Map<string, { kind: Kind; value: string; caseLike?: true; part?: string }>;
 export type Span = { kind: Kind; token: string; start: number; end: number; raw: string };
@@ -66,14 +67,22 @@ function keyOf(kind: Kind, value: string): string {
 export type NameLinks = { names: string[]; senders: string[]; victims: string[]; anchor?: string };
 
 /**
+ * What a sender field is as a whole (U2 fix round 4, U3): the kind of the one detection that covers it whole
+ * ("+91 99887 76655" is a PH); a NAME when none or several do ("Rahul 98765 43210", "+91 99887 76655 (Bank)", "🌸").
+ */
+function senderKind(field: string): Kind {
+  const found = detect(field, { names: [field] });
+  return found.length === 1 && found[0].start === 0 && found[0].end === field.length ? found[0].kind : "NAME";
+}
+
+/**
  * The victim's anchor token (U2 fix rounds 3-4): the token whose value is exactly the picked sender string, minted now
  * if the map has none. Its kind is what the picked string is as a whole sender field ("+91 99887 76655" is a PH); a
  * string that no one detection covers whole ("Rahul 98765 43210", "🌸") is a NAME. Call it before tokenizing
  * anything, so no other spelling can get there first.
  */
 export function victimAnchor(map: TokenMap, victim: string): string {
-  const found = detect(victim, { names: [victim] });
-  const kind: Kind = found.length === 1 && found[0].start === 0 && found[0].end === victim.length ? found[0].kind : "NAME";
+  const kind = senderKind(victim);
   const own = [...map].find(([, v]) => v.kind === kind && v.value === victim && v.part === undefined)?.[0];
   if (own) return own;
   const n = Math.max(0, ...[...map].filter(([, v]) => v.kind === kind).map(([t]) => Number(/-(\d+)\]$/.exec(t)?.[1] ?? 0))) + 1;
@@ -127,12 +136,14 @@ function linkedName(raw: string, map: TokenMap, links: NameLinks | undefined): s
  * `existing` to keep numbering and tokens stable across calls (the map is extended in place). Spans index the
  * original text. `as: "REF"`: the value is a reference (a receipt's reference row), so a long number in it is a REF.
  *
- * Senders and names (U2 fix rounds 3-4):
- * - `senders`: the ranges of `text` that are a chat line's sender field. A sender is its raw string, exactly: no case
- *   fold, no white space collapse, no digit key. A field that is exactly the anchor's value is the anchor, whatever is
- *   (or is not) detected in it. Any other field detected whole takes the token of a whole field (or a text value)
- *   written exactly so, never the anchor, or a new one: two distinct sender strings are two people. A value that is
- *   only part of its field takes one token per field string and value, never the anchor and never a whole field's.
+ * Senders and names (U2 fix rounds 3-4, U3):
+ * - `senders`: the ranges of `text` that are a chat line's sender field. Every sender field is exactly ONE token (the
+ *   server refuses a chat line whose sender is not one token), never split into parts: the kind of the one detection
+ *   that covers it whole, or a NAME valued as the raw field when none does (senderKind), so the digits in "Rahul 98765
+ *   43210" are inside its NAME and never sent raw. A sender is its raw string, exactly: no case fold, no white space
+ *   collapse, no digit key. A field that is exactly the anchor's value is the anchor. Any other field takes the token of
+ *   a whole field (or a text value) written exactly so, never the anchor, or a new one: two distinct sender strings
+ *   are two people.
  * - `asVictim`: the value is the receipt's payer side, the victim's own upload: its names are the anchor.
  * - In text: a name whose case-folded key (NFKC-stable only, nameKey) is the anchor's is the anchor; else its link
  *   (a first name to its one full name, same letter case); else the token first written exactly so; else the token of
@@ -157,26 +168,23 @@ export function tokenize(
   const anchor = opts.links?.anchor && map.has(opts.links.anchor) ? opts.links.anchor : undefined;
   const anchored = anchor ? map.get(anchor) : undefined;
   const anchorKey = anchored?.kind === "NAME" ? nameKey(anchored.value) : undefined;
-  // a whole sender field's token by its raw string, exactly (any kind; a text value written exactly so counts); a value
-  // that is only part of its sender field by field string and value; a NAME in text by its spelling, white space folded
+  // a whole sender field's token by its raw string, exactly (any kind; a text value written exactly so counts; a
+  // legacy part-of-a-field value never); a NAME in text by its spelling, white space folded
   const bySender = new Map<string, string>();
-  const byPart = new Map<string, string>();
   const byValue = new Map<string, string>();
-  const partId = (field: string, value: string) => field + "\u0000" + value;
   const claim = (token: string, v: { kind: Kind; value: string; part?: string }) => {
     const key = keyOf(v.kind, v.value);
     const linkable = v.kind === "NAME" && !!opts.links && !exactName(v.value).includes(" ") && !!fullFor(v.value, opts.links);
     if (!index.has(key) && !linkable) index.set(key, token);
-    const [by, id] = v.part === undefined ? [bySender, v.value] : [byPart, partId(v.part, v.value)];
-    if (!by.has(id)) by.set(id, token);
+    if (v.part === undefined && !bySender.has(v.value)) bySender.set(v.value, token);
     if (v.kind === "NAME" && !byValue.has(exactName(v.value))) byValue.set(exactName(v.value), token);
   };
-  const mint = (kind: Kind, value: string, part?: string): string => {
+  const mint = (kind: Kind, value: string): string => {
     const n = (counters.get(kind) ?? 0) + 1;
     if (n > MAX_TOKEN_COUNTER) throw new Error("Too many identifiers to tokenize");
     counters.set(kind, n);
     const token = `[${kind}-${n}]`;
-    const v = part === undefined ? { kind, value } : { kind, value, part };
+    const v = { kind, value };
     map.set(token, v);
     claim(token, v);
     return token;
@@ -190,19 +198,21 @@ export function tokenize(
   // sender field, which is matched by its raw string only (senderToken)
   if (anchor && anchored) index.set(keyOf(anchored.kind, anchored.value), anchor);
 
-  // the victim's own sender fields: exactly the anchor's value, whatever is (or is not) detected in them. Given to the
-  // detector as known spans, so its guard fixpoint sees them as one token each.
-  const fields = opts.senders ?? [];
-  const anchorFields = anchored ? fields.filter((r) => text.slice(r.start, r.end) === anchored.value).map((r) => ({ ...r, kind: anchored.kind })) : [];
+  // every sender field, whole: given to the detector as known spans, so nothing inside one is detected apart and the
+  // guard fixpoint sees each as one token. The victim's own (exactly the anchor's value) are the anchor's kind,
+  // whatever is (or is not) detected in them; any other is what it is as a whole (senderKind).
+  const kinds = new Map<string, Kind>();
+  const fields = (opts.senders ?? []).map((r) => {
+    const raw = text.slice(r.start, r.end);
+    if (anchored && raw === anchored.value) return { start: r.start, end: r.end, kind: anchored.kind };
+    if (!kinds.has(raw)) kinds.set(raw, senderKind(raw));
+    return { start: r.start, end: r.end, kind: kinds.get(raw)! };
+  });
 
-  const senderToken = (d: { kind: Kind; start: number; end: number; raw: string }, field: { start: number; end: number }): string => {
-    if (field.start === d.start && field.end === d.end) {
-      // the whole field: its raw string exactly, never a digit key or a letter-case fold
-      if (anchor && anchored && d.raw === anchored.value) return anchor;
-      return bySender.get(d.raw) ?? mint(d.kind, d.raw);
-    }
-    const whole = text.slice(field.start, field.end);
-    return byPart.get(partId(whole, d.raw)) ?? mint(d.kind, d.raw, whole);
+  // a whole sender field: its raw string exactly, never a digit key or a letter-case fold
+  const senderToken = (d: { kind: Kind; raw: string }): string => {
+    if (anchor && anchored && d.raw === anchored.value) return anchor;
+    return bySender.get(d.raw) ?? mint(d.kind, d.raw);
   };
   const nameToken = (raw: string, key: string): string => {
     if (anchor && opts.asVictim) return anchor;
@@ -218,11 +228,11 @@ export function tokenize(
   const spans: Span[] = [];
   const parts: string[] = [];
   let p = 0;
-  for (const found of detect(text, { names: opts.names, extra: [...anchorFields, ...(opts.extra ?? [])] })) {
+  for (const found of detect(text, { names: opts.names, extra: [...fields, ...(opts.extra ?? [])] })) {
     const d = opts.as === "REF" && (found.kind === "ACC" || found.kind === "UTR") ? { ...found, kind: "REF" as const } : found;
     const key = keyOf(d.kind, d.raw);
-    const field = fields.find((r) => r.start <= d.start && d.end <= r.end);
-    const token = field ? senderToken(d, field) : d.kind === "NAME" ? nameToken(d.raw, key) : (index.get(key) ?? mint(d.kind, d.raw));
+    const field = fields.some((r) => r.start === d.start && r.end === d.end);
+    const token = field ? senderToken(d) : d.kind === "NAME" ? nameToken(d.raw, key) : (index.get(key) ?? mint(d.kind, d.raw));
     if (d.caseLike) {
       const e = map.get(token);
       if (e && !e.caseLike) map.set(token, { ...e, caseLike: true });
