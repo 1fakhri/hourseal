@@ -40,5 +40,6 @@ describe("buildLetterPdf", () => {
     expect(r.pages).toBeGreaterThan(1);
     expect(r.text).toContain("KRONOLOGI KEJADIAN");
     expect(r.text).toContain("90. Pada 20 November 2026");
-  });
+    // a long PDF: well under a second alone, but past vitest's 5 s default when every test file runs at once
+  }, 20_000);
 });
