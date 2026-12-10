@@ -22,12 +22,16 @@ const LITERAL_RE = new RegExp(String.raw`\[(?:${TOKEN_KIND_SRC})-\d+\u200B*\]`, 
 const escapeLiteral = (s: string) => s.replace(LITERAL_RE, (m) => m.replace(/\]$/, ESC + "]"));
 
 /**
- * A name's identity: the exact name with case and white space folded, nothing else (U2 fix round 1, Critical 1: no
- * NFKC, no confusable fold). "Meera lyer", "Meera 1yer", a Cyrillic "е", math-bold or fullwidth letters are each
+ * A name's identity (U2 fix round 1, Critical 1 and the scanner's follow-up): white space folded, and letter case
+ * folded only for a name that NFKC leaves as it is, so a receipt's "MEERA IYER" is the chat's "Meera Iyer". A name NFKC
+ * would change (math-bold or fullwidth letters, the Kelvin sign U+212A, the Ohm sign U+2126, the Angstrom sign
+ * U+212B) is keyed by its own code points, in another namespace, so it never equals a folded key: toLowerCase alone
+ * would turn the Kelvin sign into "k". No confusable fold either: "Meera lyer", "Meera 1yer" or a Cyrillic "е" is
  * another name, so a scammer's look-alike can never take the victim's label.
  */
 export function nameKey(value: string): string {
-  return normalizeName(value);
+  const v = exactName(value);
+  return v.normalize("NFKC") === v ? "f:" + normalizeName(v) : "r:" + v;
 }
 
 /** A name as written: white space folded, letter case kept (linking compares names in this form). */

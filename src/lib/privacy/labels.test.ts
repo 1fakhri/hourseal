@@ -79,6 +79,40 @@ describe("one person, one label (M1), under the commit review's limits", () => {
     }
   });
 
+  it("fix round 1 (scanner): the Kelvin, Ohm and Angstrom signs never fold into the victim's name, as a sender or in text", () => {
+    const cases: [string, string][] = [
+      ["Kiran Rao", "\u212Airan Rao"], // KELVIN SIGN: lowercases to "k"
+      ["\u03C9mar Shah", "\u2126mar Shah"], // OHM SIGN: lowercases to "ω"
+      ["\u00E5sa Lind", "\u212Bsa Lind"], // ANGSTROM SIGN: lowercases to "å"
+    ];
+    for (const [victim, fake] of cases) {
+      expect(fake.toLowerCase(), fake).toBe(victim.toLowerCase()); // what a bare toLowerCase key would merge
+      const names = [victim, fake];
+      const links = { names, senders: names, victims: [victim] };
+      const map: TokenMap = new Map();
+      const mine = tokenize(victim, { names, existing: map, links }).spans[0].token;
+      const sent = tokenize(fake, { names, existing: map, links }).spans;
+      const said = tokenize(`${victim}, this is ${fake}`, { names, existing: map, links }).spans;
+      expect(sent.map((x) => x.raw), fake).toEqual([fake]);
+      expect(said.map((x) => x.raw), fake).toEqual([victim, fake]);
+      expect(sent[0].token, fake).not.toBe(mine);
+      expect(said[0].token, fake).toBe(mine);
+      expect(said[1].token, fake).toBe(sent[0].token);
+      // and with no links at all
+      const r = tokenize(`${victim} ${fake}`, { names });
+      expect(r.spans[1].token, fake).not.toBe(r.spans[0].token);
+    }
+  });
+
+  it("fix round 1 (scanner): a receipt's 'MEERA IYER' still shares the chat's 'Meera Iyer' label", () => {
+    const names = ["Meera Iyer", "MEERA IYER"];
+    const links = { names, senders: ["Meera Iyer"], victims: ["Meera Iyer", "MEERA IYER"] };
+    const map: TokenMap = new Map();
+    const chat = tokenize("Meera Iyer: hello", { names, existing: map, links }).spans[0].token;
+    expect(tokenize("Payer: MEERA IYER", { names, existing: map, links, as: undefined }).spans[0].token).toBe(chat);
+    expect(tokenize("MEERA   IYER", { names, existing: map }).spans[0].token).toBe(chat);
+  });
+
   it("fix round 1: a first name links only in the same letter case ('rathore', 'RATHORE' stay apart; 'Rathore' links)", () => {
     const links = { names: ["Rathore Singh"], senders: ["Meera Iyer"], victims: ["Meera Iyer"] };
     const opts = { names: ["Rathore Singh", "rathore", "RATHORE"], links };
