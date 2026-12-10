@@ -105,7 +105,11 @@ describe("Indonesia: the IASC item once filed (UI gate 2, M14; fix round 1, Impo
     // form 2 alone is not done either; after the hour it is overdue, still with the note
     expect(caseDeadlines({ ...c, iascFiled: [2] }, now, 2)[0].left).toBe("30 min left");
     const late = caseDeadlines(one, new Date("2026-11-20T15:30:00.000Z"), 2)[0];
-    expect(late).toMatchObject({ overdue: true, note: "Form 1 of 2 marked filed. File the rest within the hour." });
+    // after the hour the note never says "within the hour" (U3): the rest is due now
+    expect(late).toMatchObject({ overdue: true, note: "Form 1 of 2 marked filed. File the rest now." });
+    const lateMany = caseDeadlines({ ...c, iascFiled: [1, 2] }, new Date("2026-11-20T15:30:00.000Z"), 3)[0];
+    expect(lateMany).toMatchObject({ overdue: true, note: "Forms 1, 2 of 3 marked filed. File the rest now." });
+    expect(caseDeadlines({ ...c, iascFiled: [1, 2] }, now, 3)[0].note).toBe("Forms 1, 2 of 3 marked filed. File the rest within the hour.");
   });
 
   it("two forms, both filed: done", () => {

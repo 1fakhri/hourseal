@@ -947,6 +947,8 @@ export const en = {
     iascFiledMany: "Reported to IASC: forms {list} filed",
     iascSome: "Form {list} of {forms} marked filed. File the rest within the hour.",
     iascSomeMany: "Forms {list} of {forms} marked filed. File the rest within the hour.",
+    iascSomeOver: "Form {list} of {forms} marked filed. File the rest now.",
+    iascSomeManyOver: "Forms {list} of {forms} marked filed. File the rest now.",
   },
 } as const;
 

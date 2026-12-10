@@ -60,8 +60,9 @@ export function caseDeadlines(c: LocalCase, now: Date = new Date(), iascForms?: 
     // every form marked filed (UI gate 2, M14): no countdown, the forms it covers
     const filed = (c.iascFiled ?? []).filter((n) => !iascForms || n <= iascForms);
     if (iascAllFiled(filed, iascForms)) return [{ id: "iasc-1h", due: due.toISOString(), overdue: false, text: fmt(filed.length > 1 ? d.iascFiledMany : d.iascFiled, { list: filed.join(", ") }) }];
-    // some filed, some still open: the countdown keeps running
-    const note = filed.length && iascForms ? fmt(filed.length > 1 ? d.iascSomeMany : d.iascSome, { list: filed.join(", "), forms: iascForms }) : undefined;
+    // some filed, some still open: the countdown keeps running; after the hour, the rest is due now (U3)
+    const some = left <= 0 ? (filed.length > 1 ? d.iascSomeManyOver : d.iascSomeOver) : filed.length > 1 ? d.iascSomeMany : d.iascSome;
+    const note = filed.length && iascForms ? fmt(some, { list: filed.join(", "), forms: iascForms }) : undefined;
     return [
       left <= 0
         ? { id: "iasc-1h", due: due.toISOString(), overdue: true, text: d.iascOver, ...(note ? { note } : {}) }
