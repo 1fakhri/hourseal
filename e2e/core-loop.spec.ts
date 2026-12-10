@@ -2,12 +2,17 @@
 // dev Supabase, the real /api/extract (Gemini; when it falls back to the rules provider the assertions still hold:
 // they check behaviour, not the provider) and the real /api/seal (RFC 3161 TSA).
 // Run with --workers=1 (shared anonymous session; extract and seal are rate limited per session).
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { assertNoRawIdentifiers } from "../src/lib/privacy/detect";
 import { hasSupabaseEnv, ownSession } from "./helpers/cases";
 import { contrastFailures } from "./helpers/contrast";
 import { addEvidence, answerCheck, checkAiSees, cleanupCoreCases, confirmAll, demo, extract, readStory, seal, startFromLanding } from "./helpers/coreLoop";
+
+// the demo chat's callback number, read from the fixture (UI gate 2 m19, U3): never a magic string
+const DEMO_PHONE = /Call back on (\+91 [\d ]+\d)\./.exec(readFileSync(resolve(__dirname, "../src/lib/chat/__fixtures__/android-in.txt"), "utf8"))![1];
 
 test.skip(!hasSupabaseEnv, "needs the dev Supabase env (.env.local)");
 test.describe.configure({ mode: "serial" });
@@ -103,7 +108,7 @@ test("privacy: no request to any host but our origin + Supabase carries a raw id
   await checkAiSees(page, ["418297365012", "Rathore", "4821 XXXX 9034", "XXXX 9034"]);
   await extract(page, id);
 
-  const RAW = ["418297365012", "rbi.safecustody@oksbi", "50100482916375", "7304918265", "mcc.verifydesk", "secure.helpdesk.mh@okaxis", "Meera", "Rohan Verma", "Rathore", "XXXX 9034"];
+  const RAW = ["418297365012", "rbi.safecustody@oksbi", "50100482916375", DEMO_PHONE, DEMO_PHONE.replace(/\D/g, ""), "mcc.verifydesk", "secure.helpdesk.mh@okaxis", "Meera", "Rohan Verma", "Rathore", "XXXX 9034"];
   const extracts = requests.filter((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/extract");
   expect(extracts.length).toBeGreaterThan(0);
   for (const r of requests) {
