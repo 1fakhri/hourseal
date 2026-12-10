@@ -19,7 +19,7 @@ import { addFile, deleteFile, saveJson, type LocalCase, type LocalFile } from "@
 import { OfflineError, postApi } from "@/lib/supabase/api";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { AiSeesPanel } from "@/components/case/AiSeesPanel";
-import { STICKY_BAR, useHydrated, useTouch } from "@/ui/client";
+import { STICKY_BAR, scrollUnderHeader, useHydrated, useTouch } from "@/ui/client";
 import { DataError, Notice, Skeleton, StepHeader, StepList, useCaseData } from "@/components/case/step";
 import { Button } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
@@ -966,14 +966,25 @@ function DateOrder({ chat, onChoose }: { chat: ChatSlot; onChoose: (o: "dmy" | "
   );
 }
 
-function VictimPicker({ chat, role, onChoose }: { chat: ChatSlot; role: LocalCase["role"]; onChoose: (n: string) => void }) {
+export function VictimPicker({ chat, role, onChoose }: { chat: ChatSlot; role: LocalCase["role"]; onChoose: (n: string) => void }) {
   const v = e.victim;
   const uid = useId();
   // no "I'd rather not say": the chat is read only once the victim is chosen (S2b item 3)
   const options = chat.senders.map((s) => ({ value: s, label: s }));
   const none = !chosenVictim(chat);
+  const ref = useRef<HTMLFieldSetElement>(null);
+  // when it appears waiting for an answer, it lands in a clean place (U4 item 9): its question just under the sticky
+  // header, the file list wholly above it, never half cut. Once only; a picker already answered (the demo's, an
+  // earlier answer) stays where the page is
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current || !none || !ref.current) return;
+    asked.current = true;
+    scrollUnderHeader(ref.current);
+  }, [none]);
   return (
     <fieldset
+      ref={ref}
       aria-describedby={none ? `${uid}-help ${uid}-required` : `${uid}-help`}
       data-victim-picker={none ? "required" : "chosen"}
       className={cn("rounded-panel border bg-surface p-5 md:p-6", none ? "border-check/50" : "border-line")}
