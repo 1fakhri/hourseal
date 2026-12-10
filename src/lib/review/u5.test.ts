@@ -1,7 +1,8 @@
 // Task U5: the U4 review's judge-visible follow-ups. Each case runs the device pipeline end to end (testkit).
 import { describe, expect, it } from "vitest";
 import type { RenderedPlaybook } from "@/lib/playbooks/types";
-import { applyReview, emptyReviewState, type ReviewState } from "./model";
+import { applyReview, emptyReviewState, type ReviewInputs, type ReviewState } from "./model";
+import { amountSource, buildBeats } from "./beats";
 import { digitsOf } from "@/lib/privacy/detect";
 import { india, indonesia, indonesiaModel, report } from "./testkit";
 
@@ -142,5 +143,31 @@ describe("U5 item 3: a masked account number is never offered to copy into a for
       expect(acc).toMatchObject({ value: "8830127764", missing: false });
       expect(acc.masked).toBeUndefined();
     }
+  });
+});
+
+describe("U5 item 4: an amount no message names says so plainly; 'Only the AI read this amount' only when an AI ran", () => {
+  /** The Indonesia demo with the receipt's amount and no message naming Rp 12.500.000 any more (the rows as extracted). */
+  const unnamed = (provider: "rules" | "gemini"): ReviewInputs => {
+    const inputs = indonesia(provider);
+    const messages = inputs.opts.messages!.map((m) => (m.text.includes("12.500.000") ? { ...m, text: m.text.replace("Rp 12.500.000", "sejumlah besar") } : m));
+    return { ...inputs, opts: { ...inputs.opts, messages } };
+  };
+  const sourcesOf = (inputs: ReviewInputs) => {
+    const row = buildBeats(inputs, emptyReviewState()).numbers.find((r) => r.ask)!;
+    const ctx = { byId: new Map((inputs.opts.messages ?? []).map((m) => [m.id, m])), victim: "Dewi Lestari", tz: inputs.opts.tz, country: inputs.opts.country };
+    return Object.fromEntries(row.ask!.choices.map((v, i) => [v, amountSource(row.ask!.from[i], v, ctx)]));
+  };
+
+  it("rules provider: no AI ran, so the amount reads 'We couldn't find this amount in a message'", () => {
+    expect(sourcesOf(unnamed("rules"))).toEqual({ "2500000": "On your receipt", "12500000": "We couldn't find this amount in a message" });
+  });
+
+  it("a model provider: the amount only the AI reported still says so", () => {
+    expect(sourcesOf(unnamed("gemini"))).toEqual({ "2500000": "On your receipt", "12500000": "Only the AI read this amount" });
+  });
+
+  it("control: a message that names the amount is quoted under either provider", () => {
+    for (const p of ["rules", "gemini"] as const) expect(sourcesOf(indonesia(p))["12500000"]).toMatch(/^In CS Bank Nusantara's message, 9:16 PM: “/);
   });
 });

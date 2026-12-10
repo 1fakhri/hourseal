@@ -220,8 +220,8 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
   };
 }
 
-/** Where each amount choice was read, in the choices' order (never shorter than them). */
-const fromOf = (f: ReviewField): ChoiceFrom[] => (f.choices ?? []).map((_, i) => f.choiceFrom?.[i] ?? { kind: "ai" });
+/** Where each amount choice was read, in the choices' order (never shorter than them); unrecorded reads neutrally. */
+const fromOf = (f: ReviewField): ChoiceFrom[] => (f.choices ?? []).map((_, i) => f.choiceFrom?.[i] ?? { kind: "none" });
 
 const cents = (v: string) => Math.round(Number(v) * 100);
 /** At most this many words of a message before the amount it names. */
@@ -262,8 +262,10 @@ export function amountSource(
 ): string {
   const w = t.review.numbers.from;
   if (from.kind === "receipt") return w.receipt;
+  if (from.kind === "ai") return w.ai;
+  // no message we can point to: said neutrally, never as the AI's when no AI ran (U5 item 4)
   const m = from.kind === "chat" ? ctx.byId.get(from.messageId) : undefined;
-  if (!m) return w.ai;
+  if (!m) return w.none;
   const vars = { time: formatClock(m.at, ctx.tz), quote: amountQuote(m.text, value, ctx.country) };
   if (ctx.victim && m.sender === ctx.victim) return fmt(ctx.family ? w.theirs : w.mine, vars);
   const name = quoteSafe(m.sender);

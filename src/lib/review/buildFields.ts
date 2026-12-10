@@ -70,8 +70,9 @@ export type ReviewField = {
   ownWords?: true;
 };
 export type Side = { value: string; source: ReviewSource };
-/** Where an amount the user may choose was read: the receipt, a chat message that names it, or the AI alone. */
-export type ChoiceFrom = { kind: "receipt" } | { kind: "chat"; messageId: string } | { kind: "ai" };
+/** Where an amount the user may choose was read: the receipt, a chat message that names it, the AI alone, or (no AI
+ *  ran, or nothing was recorded) nowhere we can point to. */
+export type ChoiceFrom = { kind: "receipt" } | { kind: "chat"; messageId: string } | { kind: "ai" } | { kind: "none" };
 
 export type BuildOptions = {
   tz: string;
@@ -362,7 +363,7 @@ export function buildReviewFields(
   const timeSrc = (p: Pay, v: string) => msgOf(p, (m) => m.at === v);
   const hasReceiptPay = !!(r?.amount || r?.time || r?.ref);
   // where an amount the user may choose was read (U4 item 6): the receipt; else the payment's own messages, then the
-  // latest message before them that names it; else only the AI reported it
+  // latest message before them that names it; else only the AI reported it, when an AI ran (U5 item 4)
   const fromOf = (p: Pay, v: string, receiptAmount?: string): ChoiceFrom => {
     if (receiptAmount !== undefined && cents(v) === cents(receiptAmount)) return { kind: "receipt" };
     const cur = opts.country === "id" ? "ID" : "IN";
@@ -374,7 +375,7 @@ export function buildReviewFields(
     const all = opts.messages ?? [];
     const upTo = last ? all.indexOf(last) : all.length;
     const before = all.slice(0, Math.max(0, upTo)).reverse().find(names);
-    return before ? { kind: "chat", messageId: before.id } : { kind: "ai" };
+    return before ? { kind: "chat", messageId: before.id } : x.provider === "rules" ? { kind: "none" } : { kind: "ai" };
   };
 
   const matched = opts.receiptPay ?? pairReceipt(x.payments, r, opts);

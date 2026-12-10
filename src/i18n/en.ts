@@ -524,6 +524,8 @@ export const en = {
         mine: "In your message, {time}: “{quote}”",
         theirs: "In their message, {time}: “{quote}”",
         ai: "Only the AI read this amount",
+        // no AI ran (the rules), or no message we can point to
+        none: "We couldn't find this amount in a message",
       },
       // a second amount the victim's own message names
       alsoNamed: "Your message names more than one amount. Is this a separate payment of yours?",
