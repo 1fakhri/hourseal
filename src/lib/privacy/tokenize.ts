@@ -55,10 +55,26 @@ function keyOf(kind: Kind, value: string): string {
 }
 
 /**
- * Who the names in this input are, for linking a first name to its full name (UI gate 2, M1). Without it, no name is
- * ever linked.
+ * Who the names in this input are (UI gate 2, M1; U2 fix round 3). `names`, `senders` and `victims` (the picked sender
+ * and the receipt's payer name) decide first-name linking only: never onto a victim, never a sender. `anchor`: the
+ * victim's one NAME token (victimAnchor), minted before anything is tokenized when the user picked who they are; it
+ * alone decides who the victim is. Without links, no name is ever linked and there is no anchor.
  */
-export type NameLinks = { names: string[]; senders: string[]; victims: string[] };
+export type NameLinks = { names: string[]; senders: string[]; victims: string[]; anchor?: string };
+
+/**
+ * The victim's anchor token (U2 fix round 3): the NAME token whose value is exactly the picked sender string, minted
+ * now if the map has none. Call it before tokenizing anything, so no other spelling can get there first.
+ */
+export function victimAnchor(map: TokenMap, victim: string): string {
+  const own = [...map].find(([, v]) => v.kind === "NAME" && v.value === victim)?.[0];
+  if (own) return own;
+  const n = Math.max(0, ...[...map].filter(([, v]) => v.kind === "NAME").map(([t]) => Number(/-(\d+)\]$/.exec(t)?.[1] ?? 0))) + 1;
+  if (n > MAX_TOKEN_COUNTER) throw new Error("Too many identifiers to tokenize");
+  const token = `[NAME-${n}]`;
+  map.set(token, { kind: "NAME", value: victim });
+  return token;
+}
 
 /**
  * The one full name in this input that a first name alone links to: a full name that starts with exactly that word,
@@ -103,9 +119,16 @@ function linkedName(raw: string, map: TokenMap, links: NameLinks | undefined): s
  * detokenize round-trips exactly (a linked first name reads back as the full name it shares a label with). Pass
  * `existing` to keep numbering and tokens stable across calls (the map is extended in place). Spans index the
  * original text. `as: "REF"`: the value is a reference (a receipt's reference row), so a long number in it is a REF.
- * `senders`: the ranges of `text` that are a chat line's sender field. A name there is a sender, matched exactly (U2
- * fix round 2): two sender names that differ in any way, letter case included, are two people, and a sender is the
- * victim only when written exactly as the victim's sender name.
+ *
+ * Names (U2 fix round 3):
+ * - `senders`: the ranges of `text` that are a chat line's sender field. A sender is its raw string, exactly: no case
+ *   fold, no white space collapse. Only the exact picked string is the anchor; every other sender string is its own
+ *   person (one token per distinct string; a name that is only part of its sender field is never the anchor).
+ * - `asVictim`: the value is the receipt's payer side, the victim's own upload: its names are the anchor.
+ * - In text: a name whose case-folded key (NFKC-stable only, nameKey) is the anchor's is the anchor; else its link
+ *   (a first name to its one full name, same letter case); else the token first written exactly so; else the token of
+ *   its case-folded key. A first name that links never holds the case-folded key, so "rathore" never reaches
+ *   "Rathore Singh" through "Rathore" (round 1, Important 1).
  */
 export function tokenize(
   text: string,
@@ -116,26 +139,24 @@ export function tokenize(
     as?: "REF";
     links?: NameLinks;
     senders?: ReadonlyArray<{ start: number; end: number }>;
+    asVictim?: true;
   },
 ): { text: string; map: TokenMap; spans: Span[] } {
   const map: TokenMap = opts.existing ?? new Map();
   const index = new Map<string, string>();
   const counters = new Map<Kind, number>();
-  // the token each NAME was first written as, exactly (letter case kept): a sender's only match
+  const anchor = opts.links?.anchor && map.get(opts.links.anchor)?.kind === "NAME" ? opts.links.anchor : undefined;
+  const anchorKey = anchor ? nameKey(map.get(anchor)!.value) : undefined;
+  // the token each NAME was first written as: exactly (a sender), and with white space folded (text)
+  const byRaw = new Map<string, string>();
   const byValue = new Map<string, string>();
-  // the victim's own spelling holds the case-folded key, so a text mention in another case ("MEERA IYER" in a
-  // message, on a receipt) reads as the victim, never as a sender who merely wrote her name in capitals. The victims
-  // in order: the sender the user said they are first, then the receipt's payer.
-  const victims = (opts.links?.victims ?? []).map(exactName);
-  const rank = (token: string | undefined): number => {
-    const v = token ? map.get(token) : undefined;
-    const i = v && v.kind === "NAME" ? victims.indexOf(exactName(v.value)) : -1;
-    return i < 0 ? Infinity : i;
-  };
   const claim = (kind: Kind, value: string, token: string) => {
     const key = keyOf(kind, value);
-    if (!index.has(key) || (kind === "NAME" && rank(token) < rank(index.get(key)))) index.set(key, token);
-    if (kind === "NAME" && !byValue.has(exactName(value))) byValue.set(exactName(value), token);
+    const linkable = kind === "NAME" && !!opts.links && !exactName(value).includes(" ") && !!fullFor(value, opts.links);
+    if (!index.has(key) && !linkable) index.set(key, token);
+    if (kind !== "NAME") return;
+    if (!byRaw.has(value)) byRaw.set(value, token);
+    if (!byValue.has(exactName(value))) byValue.set(exactName(value), token);
   };
   const mint = (kind: Kind, value: string): string => {
     const n = (counters.get(kind) ?? 0) + 1;
@@ -152,30 +173,31 @@ export function tokenize(
     if (n > (counters.get(v.kind) ?? 0)) counters.set(v.kind, n);
   }
 
-  // A sender's token: the one first written exactly so, else a new one (never a case-folded or linked match).
-  // A NAME in text: its link (same letter case), else its case-folded key, unless that key's token is a first name
-  // alone that links to a full name and this is the same word in another case (Important 1: "rathore" never inherits
-  // "Rathore"'s link to "Rathore Singh"); then the token first written exactly so. A full name folds by case as before
-  // (round 2: the receipt's "RAHUL SHARMA" is the chat's "Rahul Sharma").
-  const nameToken = (raw: string, key: string, sender: boolean): string | undefined => {
-    if (sender) return byValue.get(exactName(raw));
+  // a name that is only part of its sender field: one token per field string and name, never the anchor
+  const partial = new Map<string, string>();
+  const nameToken = (d: { start: number; end: number; raw: string }, key: string): string => {
+    const raw = d.raw;
+    const field = (opts.senders ?? []).find((r) => r.start <= d.start && d.end <= r.end);
+    if (field) {
+      if (field.start !== d.start || field.end !== d.end) {
+        const id = text.slice(field.start, field.end) + "\u0000" + raw;
+        const t = partial.get(id) ?? mint("NAME", raw);
+        partial.set(id, t);
+        return t;
+      }
+      if (anchor && raw === map.get(anchor)!.value) return anchor;
+      const own = byRaw.get(raw);
+      return own && own !== anchor ? own : mint("NAME", raw);
+    }
+    if (anchor && opts.asVictim) return anchor;
+    if (anchor && nameKey(raw).startsWith("f:") && nameKey(raw) === anchorKey) return anchor;
     const linked = linkedName(raw, map, opts.links);
     if (linked) {
       if (exactName(raw).includes(" ") && !index.has(key)) index.set(key, linked);
       return linked;
     }
-    const folded = index.get(key);
-    // a mention of the victim's name in another case is the victim's, even before her own line is seen (never a
-    // sender's who wrote it first): her own spelling's token, made now if need be
-    const vi = victims.findIndex((x) => nameKey(x) === nameKey(raw));
-    if (vi >= 0 && rank(folded) === Infinity) return byValue.get(victims[vi]) ?? mint("NAME", victims[vi]);
-    const v = folded ? map.get(folded) : undefined;
-    const first = !!v && !exactName(v.value).includes(" ");
-    if (folded && v && opts.links && first && exactName(v.value) !== exactName(raw) && fullFor(v.value, opts.links))
-      return byValue.get(exactName(raw));
-    return folded;
+    return byValue.get(exactName(raw)) ?? index.get(key) ?? mint("NAME", raw);
   };
-  const inSender = (d: { start: number; end: number }) => (opts.senders ?? []).some((r) => r.start <= d.start && d.end <= r.end);
 
   const spans: Span[] = [];
   const parts: string[] = [];
@@ -183,8 +205,7 @@ export function tokenize(
   for (const found of detect(text, { names: opts.names, extra: opts.extra })) {
     const d = opts.as === "REF" && (found.kind === "ACC" || found.kind === "UTR") ? { ...found, kind: "REF" as const } : found;
     const key = keyOf(d.kind, d.raw);
-    let token = d.kind === "NAME" ? nameToken(d.raw, key, inSender(d)) : index.get(key);
-    if (!token) token = mint(d.kind, d.raw);
+    const token = d.kind === "NAME" ? nameToken(d, key) : (index.get(key) ?? mint(d.kind, d.raw));
     if (d.caseLike) {
       const e = map.get(token);
       if (e && !e.caseLike) map.set(token, { ...e, caseLike: true });

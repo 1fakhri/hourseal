@@ -4,7 +4,7 @@
 // "What the AI sees" panel shows is exactly what is sent.
 import type { ChatMessage } from "@/lib/chat/parse";
 import { parseAmounts, type ReceiptFields } from "@/lib/ocr/receipt";
-import { assertNoRawIdentifiers, tokenize, type Kind, type NameLinks, type TokenMap } from "@/lib/privacy/tokenize";
+import { assertNoRawIdentifiers, tokenize, victimAnchor, type Kind, type NameLinks, type TokenMap } from "@/lib/privacy/tokenize";
 import { normalizeForMatch, OTP_KEYWORD_RE } from "@/lib/privacy/detect";
 import { TOKEN_SRC } from "@/lib/privacy/tokens";
 import { formatBody, formatChatForAi } from "./prompt";
@@ -195,14 +195,18 @@ function pick(spans: Array<{ kind: Kind; token: string }>, key: ReceiptKey): str
   return spans[0].token;
 }
 
+// the payer side of the receipt is the victim's own upload: its names are the victim's anchor (U2 fix round 3)
+const PAYER_SIDE = new Set<ReceiptKey>(["payer", "payerName"]);
+
 /** One identifier value as one token; a name the detector misses becomes a NAME token. */
 function fieldToken(value: string, key: ReceiptKey, map: TokenMap, names: string[], links?: NameLinks): string {
+  const victim = PAYER_SIDE.has(key) && links?.anchor ? { asVictim: true as const } : {};
   // the receipt's reference row is a reference in both countries ([REF-n]), whatever its length (UI gate 2, M1)
-  const r = tokenize(value, { names, existing: map, links, ...(key === "ref" ? { as: "REF" as const } : {}) });
+  const r = tokenize(value, { names, existing: map, links, ...victim, ...(key === "ref" ? { as: "REF" as const } : {}) });
   if (r.spans.length) return pick(r.spans, key);
   // only a name-like value in a field that holds a name (never a reference or an account)
   if (PREFER[key].includes("NAME") && !/\d/.test(value)) {
-    const asName = tokenize(value, { names: [...names, value], existing: map });
+    const asName = tokenize(value, { names: [...names, value], existing: map, links, ...victim });
     if (asName.spans.length) return pick(asName.spans, key);
   }
   // nothing to hide (e.g. a short alphanumeric ref): the route drops it before the AI and lists it in droppedFields
@@ -228,7 +232,7 @@ export function tokenizeReceipt(
         assertNoRawIdentifiers(v);
         sent = v;
       } catch {
-        sent = tokenize(v, { names, existing: map }).text;
+        sent = tokenize(v, { names, existing: map, links }).text;
       }
     }
     // too long to be one receipt value: not sent (cutting could split an identifier), never cut
@@ -236,12 +240,6 @@ export function tokenizeReceipt(
     out[k] = sent;
   }
   return out;
-}
-
-/** The NAME (or other) token of one chat sender, when it tokenizes to exactly one token: matched as a sender, exactly. */
-export function senderToken(name: string, names: string[], map: TokenMap): string | undefined {
-  const r = tokenize(name, { names, existing: map, senders: [{ start: 0, end: name.length }] });
-  return r.spans.length === 1 && r.text.trim() === r.spans[0].token ? r.spans[0].token : undefined;
 }
 
 /** Names hidden everywhere: the chat's senders plus the names printed on the receipts. */
@@ -274,15 +272,18 @@ export type AiRequest = { body: ExtractionRequest; chat: PreparedChat; names: st
 
 export function buildAiRequest(input: AiRequestInput): AiRequest {
   const names = hiddenNames(input.senders, input.receipts);
-  // first names link to their one full name in this input, never onto the victim or another sender (UI gate 2, M1)
-  // the victim: the sender they said they are, and the payer their receipt names
+  // the victim's one anchor token, before anything is tokenized: the picked sender string, exactly (U2 fix round 3).
+  // Only that exact sender string is the victim; the receipt's payer side always is.
+  const anchor = input.victim ? victimAnchor(input.map, input.victim) : undefined;
+  // first names link to their one full name in this input, never onto the victim (the picked sender, the receipt's
+  // payer name) or another sender (UI gate 2, M1). Linking only: it never decides who the victim is.
   const victims = [input.victim, input.receipts[0]?.payerName?.value].filter((v): v is string => !!v?.trim());
-  const links: NameLinks = { names, senders: input.senders, victims };
+  const links: NameLinks = { names, senders: input.senders, victims, ...(anchor ? { anchor } : {}) };
   const chat = input.messages.length
     ? prepareChat(input.messages, { names, map: input.map, links })
     : { text: "", kept: 0, total: 0, windowed: false };
   const receipt = tokenizeReceipt(input.receipts[0] ?? null, input.map, names, links);
-  const victimSender = input.victim && input.senders.includes(input.victim) ? senderToken(input.victim, names, input.map) : undefined;
+  const victimSender = anchor && input.senders.includes(input.victim!) ? anchor : undefined;
   return {
     body: {
       caseId: input.caseId,

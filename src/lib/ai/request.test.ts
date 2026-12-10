@@ -6,7 +6,7 @@ import { parseReceipt, type OcrResult, type ReceiptFields } from "@/lib/ocr/rece
 import { assertNoRawIdentifiers, type TokenMap } from "@/lib/privacy/tokenize";
 import { ExtractionRequest, MAX_CHAT_CHARS, TOKEN_SRC } from "./schema";
 import { parseChatLines } from "./prompt";
-import { buildAiRequest, isPaymentLike, prepareChat, senderToken, tokenizeReceipt } from "./request";
+import { buildAiRequest, isPaymentLike, prepareChat, tokenizeReceipt } from "./request";
 
 const fx = (n: string) => readFileSync(resolve(process.cwd(), "src/lib/chat/__fixtures__", n), "utf8");
 const ocr = (n: string) => JSON.parse(readFileSync(resolve(process.cwd(), "src/lib/ocr/__fixtures__", n), "utf8")) as OcrResult;
@@ -170,7 +170,8 @@ describe("buildAiRequest", () => {
       map,
     });
     expect(ExtractionRequest.safeParse(req.body).success).toBe(true);
-    expect(req.body.victimSender).toBe(senderToken("Dewi Lestari", req.names, map));
+    // the victim's anchor: the picked sender string, exactly (fix round 3)
+    expect(req.body.victimSender).toBe([...map].find(([, v]) => v.value === "Dewi Lestari")?.[0]);
     expect(map.get(req.body.victimSender!)?.value).toBe("Dewi Lestari");
     // both payee names are hidden in the chat as well
     expect(req.body.chat).not.toContain("PT Layanan Nasabah");

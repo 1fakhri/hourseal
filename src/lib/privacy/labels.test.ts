@@ -9,6 +9,8 @@ import { parseWhatsAppExport } from "@/lib/chat/parse";
 import { hiddenByKind } from "@/lib/case/aiSees";
 import { parseReceipt, type OcrResult } from "@/lib/ocr/receipt";
 import { rulesExtract } from "@/lib/ai/rules";
+import { suspectPolicy } from "@/lib/ai/roles";
+import { parseChatLines } from "@/lib/ai/prompt";
 import { eventText } from "@/lib/playbooks/render";
 import { displayTimeline } from "@/lib/review/buildFields";
 import type { ChatMessage } from "@/lib/chat/parse";
@@ -305,3 +307,98 @@ describe("'Hidden here' counts follow the kinds", () => {
     expect(Object.fromEntries(hiddenByKind(["[NAME-1] [NAME-1] [CASE-1]", "[NAME-1] [REF-2]"]))).toEqual({ NAME: 1, CASE: 1, REF: 1 });
   });
 });
+
+describe("fix round 3: one victim anchor; a sender is its raw string, exactly (property test)", () => {
+  const msg = (i: number, sender: string, text: string): ChatMessage => ({ id: `m${i}`, line: i, at: `2026-11-20T21:${String(10 + i)}:00+05:30`, sender, text, attachments: [], system: false });
+  const mapChars = (s: string, f: (c: string) => string) => [...s].map(f).join("");
+  const bold = (c: string) => (/[A-Z]/.test(c) ? String.fromCodePoint(0x1d400 + c.charCodeAt(0) - 65) : /[a-z]/.test(c) ? String.fromCodePoint(0x1d41a + c.charCodeAt(0) - 97) : c);
+  const full = (c: string) => (/[A-Za-z]/.test(c) ? String.fromCodePoint(c.charCodeAt(0) + 0xfee0) : c);
+  const CYR: Record<string, string> = { a: "\u0430", e: "\u0435", o: "\u043E", i: "\u0456", K: "\u041A", M: "\u041C", I: "\u0406", R: "\u0420" };
+  /** Every sender spelling of the victim's name that is not exactly hers. */
+  const variants = (v: string): Array<[string, string]> => {
+    const out: Array<[string, string]> = [
+      ["upper", v.toUpperCase()],
+      ["lower", v.toLowerCase()],
+      ["double space", v.replace(" ", "  ")],
+      ["NBSP", v.replace(" ", "\u00A0")],
+      ["thin space", v.replace(" ", "\u2009")],
+      ["narrow NBSP", v.replace(" ", "\u202F")],
+      ["ideographic space", v.replace(" ", "\u3000")],
+      ["space before the surname twice, then NBSP", v.replace(" ", " \u00A0")],
+      ["math bold", mapChars(v, bold)],
+      ["fullwidth", mapChars(v, full)],
+      ["Cyrillic", v.replace(/[aeoiKMIR]/, (c) => CYR[c])],
+    ];
+    if (v.includes("K")) out.push(["Kelvin", v.replace("K", "\u212A")], ["Kelvin upper", v.toUpperCase().replace("K", "\u212A")]);
+    return out.filter(([, x]) => x !== v);
+  };
+
+  for (const victim of ["Meera Iyer", "Kiran Rao"]) {
+    for (const [kind, fake] of variants(victim)) {
+      it(`${victim} vs a sender "${kind}": never the anchor, always the other person, payer = anchor, scammer a suspect`, () => {
+        for (const order of ["victim first", "scammer first"] as const) {
+          for (const withVictimLines of [true, false]) {
+            for (const receipt of ["caps payer", "none"] as const) {
+              const at = `${victim} / ${kind} / ${order} / victim lines ${withVictimLines} / receipt ${receipt}`;
+              const scam = [msg(1, fake, `This is the bank. ${victim.toUpperCase()}, pay Rs 5000 to 9876543210@ybl now`), msg(2, fake, "Hurry, the account closes today")];
+              const mine = [msg(3, victim, "Who is this? I paid already")];
+              const lines = !withVictimLines ? scam : order === "victim first" ? [...mine, ...scam] : [...scam, ...mine];
+              const messages = lines.map((m, i) => ({ ...m, id: `m${i + 1}`, line: i + 1, at: `2026-11-20T21:${String(10 + i)}:00+05:30` }));
+              const receipts = receipt === "caps payer" ? [{ payerName: { value: victim.toUpperCase(), confidence: 0.9 }, payer: { value: victim.toUpperCase(), confidence: 0.9 } }] : [null];
+              const map: TokenMap = new Map();
+              const req = buildAiRequest({ caseId: CASEID, country: "in", messages, senders: [victim, fake], receipts: receipts as never, victim, map });
+              const anchor = [...map].find(([, v]) => v.kind === "NAME" && v.value === victim)?.[0];
+              expect(anchor, at).toBeDefined();
+              expect(req.body.victimSender, at).toBe(anchor);
+              // no sender string but the victim's exact one is the anchor
+              const parsed = parseChatLines(req.body.chat);
+              for (const l of parsed) {
+                const sentBy = messages.find((m) => m.id === l.id)!.sender;
+                if (sentBy === victim) expect(l.sender, at).toBe(anchor);
+                else expect(l.sender, at).not.toBe(anchor);
+              }
+              const scammer = parsed.find((l) => messages.find((m) => m.id === l.id)!.sender === fake)!.sender;
+              // its own token, with its own raw string (the parser trims sender names, so none ends in a space)
+              expect(map.get(scammer)?.value, at).toBe(fake);
+              // the scammer's capitalised mention of her name is hers
+              expect(req.body.chat, at).toContain(`This is the bank. ${anchor}, pay`);
+              // the receipt's payer is always the anchor
+              if (receipt === "caps payer") {
+                expect(req.body.receipt.payerName, at).toBe(anchor);
+                expect(req.body.receipt.payer, at).toBe(anchor);
+              }
+              // the chronology: every line of that sender is the other person's
+              const input = { country: "in" as const, chat: req.body.chat, receipt: req.body.receipt, victimSender: req.body.victimSender };
+              const out = rulesExtract(input);
+              const shown = displayTimeline(out, map).events.map((e) => ({ id: e.sourceIds[0], actor: e.actor, text: eventText(e) }));
+              for (const e of shown) {
+                const from = messages.find((m) => m.id === e.id)?.sender;
+                if (from === fake) {
+                  expect(e.actor, at).not.toBe("victim");
+                  expect(e.text, at).toMatch(/ \(other person\) wrote: “|^The other person wrote: “/);
+                  expect(e.text, at).not.toMatch(/^I wrote/);
+                }
+                if (from === victim) expect(e.text, at).toMatch(/^I wrote: /);
+              }
+              // the scammer stays a suspect: never excluded as the victim's own. (The rules list a sender's name only
+              // once the victim's own line is in the sent chat, whoever the victim is: see the report's concerns.)
+              expect(suspectPolicy(parsed, input).exclude.has(scammer), at).toBe(false);
+              if (withVictimLines) expect(out.suspects.map((x) => x.token), at).toContain(scammer);
+              expect(out.suspects.map((x) => x.token), at).toContain([...map].find(([, v]) => v.value === "9876543210@ybl")?.[0]);
+            }
+          }
+        }
+      });
+    }
+  }
+
+  it("two distinct sender strings are two people; without a picked victim nothing is the anchor", () => {
+    const map: TokenMap = new Map();
+    const messages = [msg(1, "Rahul Sharma", "hi"), msg(2, "RAHUL SHARMA", "hello"), msg(3, "Rahul  Sharma", "hey")];
+    const req = buildAiRequest({ caseId: CASEID, country: "in", messages, senders: ["Rahul Sharma", "RAHUL SHARMA", "Rahul  Sharma"], receipts: [null], map });
+    const senders = parseChatLines(req.body.chat).map((l) => l.sender);
+    expect(new Set(senders).size).toBe(3);
+    expect(req.body.victimSender).toBeUndefined();
+  });
+});
+
