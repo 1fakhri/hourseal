@@ -320,3 +320,16 @@ describe("U4 item 6: every amount choice says where it comes from", () => {
     expect(said).toBe("In CS Bank's message, 9:20 PM: “Buka … atau … lalu bayar Rp 9.000.000”");
   });
 });
+
+describe("U4 (found on the Gemini frame): a one-time code is never written out in the story", () => {
+  it("the model's [OTP-n] in the story is left out, as the chronology leaves it out (UI gate 2, B3)", () => {
+    const inputs = indonesia("gemini");
+    const otp = [...inputs.map].find(([, e]) => e.kind === "OTP")![0];
+    const withOtp = indonesiaModel(`Pelaku meminta kode OTP ${otp} dan saya mengirimkannya. ${ID_STORY}`, ["Pelaku meminta saya mentransfer Rp 2.500.000 ke rekening {ACC}."]);
+    const story = applyReview(withOtp, emptyReviewState()).fields.find((f) => f.key === "scam.narrative")!;
+    expect(story.value).toMatch(/^Pelaku meminta kode OTP dan saya mengirimkannya\./);
+    expect(story.value).not.toContain("482915");
+    const summary = report(withOtp).forms[0].steps.flatMap((s) => s.fields).find((f) => f.label.startsWith("Ringkasan"))!.value;
+    expect(summary).not.toContain("482915");
+  });
+});

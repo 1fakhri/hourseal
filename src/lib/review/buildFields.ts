@@ -541,7 +541,8 @@ export function buildReviewFields(
   );
   // the AI's word alone (security review gate 2, H-1): unconfirmed until the user reads or changes it at the report
   if (x.scamTypeReview) out[out.length - 1].confirmed = false;
-  const story = sanitizeDisplayed(x.narrative, map, x.provider === "rules" ? "quote" : "ai");
+  // a one-time code is never written out, in the story as in the chronology (UI gate 2, B3; found on the U4 Gemini frame)
+  const story = sanitizeDisplayed(x.narrative.replace(/ ?\[OTP-\d+\]/g, ""), map, x.provider === "rules" ? "quote" : "ai");
   const toRead = (removed: boolean): CheckResult => ({ status: "needs-check", reason: READ_REASON, ...(removed ? { notes: [REMOVED_NOTE] } : {}) });
   add("scam.narrative", story.text, textSrc, toRead(story.removed));
   if (x.provider === "rules" || !x.narrative.trim()) out[out.length - 1].ownWords = true;
