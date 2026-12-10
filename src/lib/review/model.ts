@@ -6,7 +6,8 @@
 //    it runs once per receipt and keeps, for each payment and each suspect, the run whose receipt belongs to it.
 //    Each receipt's payee name becomes that account's holder name, and an account paid from a receipt points
 //    at that receipt, so the playbook pairs bank, account and holder by source (one IASC form per pair).
-//  - assignPayees: a payment with no destination takes its receipt's payee, so the report names one payee.
+//  - assignPayees: a payment a receipt backs went to the payee that receipt shows (the chat's other suggestion stays a
+//    suspect, asked about); a payment with no destination takes its receipt's payee, so the report names one payee.
 //  - applyReview: the user's edits (as overrides of the inputs, so every deterministic check re-runs),
 //    removed suspects, kept suspects and confirmations (by keys that survive a rebuild) -> the fields.
 // Pure: nothing here touches storage or the network.
@@ -222,12 +223,23 @@ const uniqAmounts = (xs: string[]) => xs.filter((a, i) => xs.findIndex((b) => ce
 
 const KINDS_TO = new Set(["UPI", "ACC", "PH", "CASE"]);
 /**
- * A payment with no destination (toToken) that a receipt belongs to (same reference, or the only payment and the
- * only receipt) takes the receipt's payee: its UPI ID, account or phone token. Added as a suspect when missing.
+ * Who each payment went to, as the report says it ("Paid to", "I paid to …").
+ * - A payment a receipt belongs to (pairReceipt: by the receipt's own values, one payment per receipt) went to the
+ *   payee that receipt shows: its UPI ID, account or phone token (U4 item 1). A destination the chat suggested instead
+ *   (the scammer's earlier "pay to …", read by the rules or a model) is kept as `chatTo`: it stays a suspect of its own,
+ *   asked about against the receipt, and is never presented as where the money went.
+ * - Else a payment with no destination that a receipt still belongs to (same reference, or the only payment and the
+ *   only receipt) takes that receipt's payee.
+ * The receipt's payee is added as a suspect when missing.
  */
-export function assignPayees(x: ExtractionResult, receipts: ReceiptInput[], map: TokenMap): ExtractionResult {
+export function assignPayees(
+  x: ExtractionResult,
+  receipts: ReceiptInput[],
+  map: TokenMap,
+  opts?: Pick<BuildOptions, "tz" | "messages">,
+): ExtractionResult {
   if (!receipts.length) return x;
-  const payments = x.payments.map((p) => ({ ...p }));
+  const payments: Pay[] = x.payments.map((p) => ({ ...p }));
   const suspects = [...x.suspects];
   const tokenFor = (value: string) => {
     const v = value.trim().toLowerCase();
@@ -238,22 +250,45 @@ export function assignPayees(x: ExtractionResult, receipts: ReceiptInput[], map:
     const kind = map.get(token)?.kind;
     if (kind && KINDS_TO.has(kind) && !suspects.some((s) => s.token === token)) suspects.push({ token, kind: kind as "UPI" | "ACC" | "PH" | "CASE", sourceIds });
   };
+  /** the receipt's payee token and the receipt key it was read from */
+  const payeeOf = (r: ReceiptInput): { token: string; key: "payee" | "account" } | undefined => {
+    for (const k of ["payee", "account"] as const) {
+      const v = r.fields[k]?.value;
+      const token = v ? tokenFor(v) : undefined;
+      if (token) return { token, key: k };
+    }
+    return undefined;
+  };
+  // the receipts' own payments first: the same pairing the fields are built with (buildFieldsForReceipts)
+  const backed = new Set<number>();
+  if (opts) {
+    const taken = new Set<number>();
+    for (const r of receipts) {
+      const i = pairReceipt(payments, r.fields, opts, taken);
+      if (i < 0) continue;
+      taken.add(i);
+      const to = payeeOf(r);
+      if (!to) continue;
+      backed.add(i);
+      const p = payments[i];
+      const chat = p.toToken && p.toToken !== to.token ? p.toToken : undefined;
+      payments[i] = { ...p, toToken: to.token, ...(chat ? { chatTo: chat } : {}) };
+      ensureSuspect(to.token, [`receipt.${to.key}`]);
+      if (chat) ensureSuspect(chat, p.sourceIds.length ? p.sourceIds.slice(0, 20) : ["receipt.payee"]);
+    }
+  }
   payments.forEach((p, i) => {
+    if (backed.has(i)) return;
     // a destination the model gave but did not list as a suspect is one (the report pairs payee and payment by it)
     if (p.toToken) return ensureSuspect(p.toToken, p.sourceIds.length ? p.sourceIds.slice(0, 20) : ["receipt.payee"]);
     const refDigits = p.refToken ? digitsOf(map.get(p.refToken)?.value ?? "") : "";
     const r =
       receipts.find((y) => refDigits.length >= 6 && y.fields.ref && digitsOf(y.fields.ref.value) === refDigits) ??
       (payments.length === 1 && receipts.length === 1 ? receipts[0] : undefined);
-    if (!r) return;
-    for (const k of ["payee", "account"] as const) {
-      const v = r.fields[k]?.value;
-      const token = v ? tokenFor(v) : undefined;
-      if (!token) continue;
-      payments[i] = { ...p, toToken: token };
-      ensureSuspect(token, [`receipt.${k}`]);
-      return;
-    }
+    const to = r ? payeeOf(r) : undefined;
+    if (!to) return;
+    payments[i] = { ...p, toToken: to.token };
+    ensureSuspect(to.token, [`receipt.${to.key}`]);
   });
   return { ...x, payments, suspects };
 }
@@ -421,7 +456,7 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
   const messages = inputs.opts.messages ?? [];
   // the payment rows, rules first (H-1); then a receipt's payee for a row with none
   const receiptAmounts = inputs.receipts.map((r) => r.fields.amount?.value).filter((v): v is string => !!v);
-  const x = clone(assignPayees(composePayments(inputs.x, messages, inputs.map, inputs.input, receiptAmounts), inputs.receipts, inputs.map));
+  const x = clone(assignPayees(composePayments(inputs.x, messages, inputs.map, inputs.input, receiptAmounts), inputs.receipts, inputs.map, inputs.opts));
   // "How much did you send here?": the amount the user chose is the row's (S2b)
   const amounts = state.amounts ?? {};
   for (const p of x.payments as Pay[]) {

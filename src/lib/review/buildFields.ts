@@ -208,6 +208,9 @@ export type Pay = ExtractionResult["payments"][number] & {
   amountAnswered?: true;
   /** the second (third …) row only the AI reported with the same messages and amount */
   aiSeq?: number;
+  /** a receipt backs this payment and names another payee: the destination the chat suggested (assignPayees). It is
+   *  asked about against the receipt, never the payment's payee (U4 item 1) */
+  chatTo?: string;
 };
 
 /**
@@ -411,7 +414,9 @@ export function buildReviewFields(
   }
 
   // ---- suspects; the one the chat says was paid is cross-checked against what the receipt names ----
-  const toTok = x.payments[matched >= 0 ? matched : 0]?.toToken;
+  // what the chat says was paid: the destination it suggested when a receipt names another (chatTo), else the payee
+  const paidRow = x.payments[matched >= 0 ? matched : 0] as Pay | undefined;
+  const toTok = paidRow?.chatTo ?? paidRow?.toToken;
   const recvOnReceipt = [r?.payee, r?.account].filter((f): f is RF => !!f);
   const sameIdent = (a: string, b: string): boolean | null => {
     const da = detect(a)[0];
