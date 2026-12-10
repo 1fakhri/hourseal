@@ -63,7 +63,7 @@ function formatWithCodes(
   codes: Set<string>,
 ): { text: string; extra: Array<{ start: number; end: number; kind: "OTP" }>; senders: Array<{ start: number; end: number }> } {
   const extra: Array<{ start: number; end: number; kind: "OTP" }> = [];
-  // each line's sender field, so a name there is matched as a sender: exactly (U2 fix round 2)
+  // each line's sender field, so what is detected there is matched as a sender: by its raw string exactly (U2 fix rounds 2-4)
   const senders: Array<{ start: number; end: number }> = [];
   let off = 0;
   const lines = ms.map((m) => {

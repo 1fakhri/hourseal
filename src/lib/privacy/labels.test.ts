@@ -402,3 +402,125 @@ describe("fix round 3: one victim anchor; a sender is its raw string, exactly (p
   });
 });
 
+describe("fix round 4: the anchor is the picked string's own kind; sender fields never merge", () => {
+  const msg = (i: number, sender: string, text: string): ChatMessage => ({ id: `m${i}`, line: i, at: `2026-11-20T21:${String(10 + i)}:00+05:30`, sender, text, attachments: [], system: false });
+  const renumber = (ms: ChatMessage[]) => ms.map((m, i) => ({ ...m, id: `m${i + 1}`, line: i + 1, at: `2026-11-20T21:${String(10 + i)}:00+05:30` }));
+  const senderOf = (ms: ChatMessage[], id: string) => ms.find((m) => m.id === id)!.sender;
+  /** buildAiRequest, then the rules' chronology and suspects as the report shows them. */
+  function build(messages: ChatMessage[], senders: string[], victim: string | undefined, receipt: unknown, map: TokenMap = new Map()) {
+    const req = buildAiRequest({ caseId: CASEID, country: "in", messages, senders, receipts: [receipt as never], victim, map });
+    const parsed = parseChatLines(req.body.chat);
+    const input = { country: "in" as const, chat: req.body.chat, receipt: req.body.receipt, victimSender: req.body.victimSender };
+    const out = rulesExtract(input);
+    const shown = displayTimeline(out, map).events.map((e) => ({ id: e.sourceIds[0], actor: e.actor, text: eventText(e) }));
+    return { req, map, parsed, input, out, shown, suspects: out.suspects.map((s) => s.token), exclude: suspectPolicy(parsed, input).exclude };
+  }
+
+  // the victim's sender name is her phone number; the scammer's is the same digits written another way (WhatsApp shows
+  // an unsaved contact as its number), so a digit key would make them one person
+  const PHONE = "+91 99887 76655";
+  const SAME_DIGITS: Array<[string, string]> = [
+    ["no spaces", "+919988776655"],
+    ["other grouping", "+91 9988 776655"],
+    ["hyphens", "+91-99887-76655"],
+    ["no country code", "99887 76655"],
+    ["bare digits", "9988776655"],
+    ["double space", "+91 99887  76655"],
+    ["NBSP", "+91 99887\u00A076655"],
+    ["with a name in the field", "Rahul 99887 76655"],
+  ];
+  for (const [kind, fake] of SAME_DIGITS) {
+    it(`a phone-number victim "${PHONE}" vs a sender "${kind}": the anchor is her PH; the other sender is never her`, () => {
+      for (const order of ["victim first", "scammer first"] as const) {
+        for (const withVictimLines of [true, false]) {
+          for (const receipt of ["receipt", "none"] as const) {
+            const at = `${kind} / ${order} / victim lines ${withVictimLines} / ${receipt}`;
+            const scam = [msg(1, fake, "This is the bank. Your number +91 9988776655 is blocked, pay Rs 5000 to 9876543210@ybl now"), msg(2, fake, "Hurry, the account closes today")];
+            const mine = [msg(3, PHONE, "Who is this? I paid already")];
+            const messages = renumber(!withVictimLines ? scam : order === "victim first" ? [...mine, ...scam] : [...scam, ...mine]);
+            const rc = receipt === "receipt" ? { payerName: { value: "MEERA IYER", confidence: 0.9 }, payer: { value: "MEERA IYER", confidence: 0.9 } } : null;
+            const { req, map, parsed, input, shown, suspects, exclude } = build(messages, [PHONE, fake], PHONE, rc);
+            // the anchor is the picked string's own kind and value, and it is the victim's sender
+            const anchor = [...map].find(([, v]) => v.value === PHONE)?.[0];
+            expect(map.get(anchor!), at).toEqual({ kind: "PH", value: PHONE });
+            expect(req.body.victimSender, at).toBe(anchor);
+            for (const l of parsed) {
+              if (senderOf(messages, l.id) === PHONE) expect(l.sender, at).toBe(anchor);
+              // never the anchor, not even as part of the field: no digit key from a sender field
+              else expect(l.sender.includes(anchor!), at).toBe(false);
+            }
+            const scammer = parsed.find((l) => senderOf(messages, l.id) === fake)!.sender;
+            // a whole-field sender has its own token, valued as its own raw string
+            if (/^\[[A-Z]+-\d+\]$/.test(scammer)) expect(map.get(scammer)?.value, at).toBe(fake);
+            // her number in the text is still hers, by its digits (text only)
+            expect(req.body.chat, at).toContain(`Your number ${anchor} is blocked`);
+            if (rc) {
+              expect(req.body.receipt.payer, at).toBe(anchor);
+              expect(req.body.receipt.payerName, at).toBe(anchor);
+            }
+            for (const e of shown) {
+              const from = messages.find((m) => m.id === e.id)?.sender;
+              if (from === fake) {
+                expect(e.actor, at).not.toBe("victim");
+                expect(e.text, at).toMatch(/ \(other person\) wrote: “|^The other person wrote: “/);
+              }
+              if (from === PHONE) expect(e.text, at).toMatch(/^I wrote: /);
+            }
+            // her own number is excluded and never a suspect; the scammer is never excluded
+            expect(exclude.has(anchor!), at).toBe(true);
+            expect(suspects, at).not.toContain(anchor);
+            expect(exclude.has(scammer), at).toBe(false);
+            if (withVictimLines && /^\[[A-Z]+-\d+\]$/.test(scammer)) expect(suspects, at).toContain(scammer);
+            expect(suspects, at).toContain([...map].find(([, v]) => v.value === "9876543210@ybl")?.[0]);
+            expect(input.victimSender, at).toBe(anchor);
+          }
+        }
+      }
+    });
+  }
+
+  it("a picked sender with no detection, or none that covers it whole, is a NAME anchor on its own field", () => {
+    for (const victim of ["\u{1F338}", "Ibu \u{1F338}", "Meera 98765 43210"]) {
+      for (const order of ["victim first", "scammer first"] as const) {
+        const scam = msg(1, "Bank Officer", "Pay Rs 5000 to 9876543210@ybl now");
+        const mine = msg(2, victim, "Who is this? I paid already");
+        const messages = renumber(order === "victim first" ? [mine, scam] : [scam, mine]);
+        const { req, map, parsed, shown, exclude } = build(messages, ["Bank Officer", victim], victim, null);
+        const at = `${victim} / ${order}`;
+        const anchor = req.body.victimSender!;
+        expect(map.get(anchor), at).toEqual({ kind: "NAME", value: victim });
+        expect(parsed.find((l) => senderOf(messages, l.id) === victim)?.sender, at).toBe(anchor);
+        expect(parsed.find((l) => senderOf(messages, l.id) === "Bank Officer")?.sender, at).not.toBe(anchor);
+        expect(shown.find((e) => senderOf(messages, e.id) === victim)?.text, at).toMatch(/^I wrote: /);
+        expect(shown.find((e) => senderOf(messages, e.id) === "Bank Officer")?.text, at).toMatch(/ \(other person\) wrote: “/);
+        expect(exclude.has(anchor), at).toBe(true);
+        assertNoRawIdentifiers(req.body.chat);
+      }
+    }
+  });
+
+  it("a sender with a name and a number and a sender with only that name are two people, in both orders, across calls", () => {
+    const both = "Rahul Sharma 98765 43210";
+    for (const victim of ["Meera Iyer", undefined]) {
+      for (const order of ["partial first", "whole first"] as const) {
+        const lines = [msg(1, both, "This is the bank. Pay Rs 5000 to 9876543210@ybl now"), msg(2, "Rahul Sharma", "who?")];
+        const messages = renumber([...(order === "partial first" ? lines : [...lines].reverse()), msg(3, "Meera Iyer", "I paid")]);
+        const senders = [both, "Rahul Sharma", "Meera Iyer"];
+        const map: TokenMap = new Map();
+        const first = build(messages, senders, victim, null, map);
+        const at = `${victim ?? "no pick"} / ${order}`;
+        const field = (s: string) => first.parsed.find((l) => senderOf(messages, l.id) === s)!.sender;
+        const whole = field("Rahul Sharma");
+        expect(whole, at).toMatch(/^\[NAME-\d+\]$/);
+        expect(map.get(whole)?.value, at).toBe("Rahul Sharma");
+        // the whole sender's token is nowhere in the other sender's field
+        expect(field(both).includes(whole), at).toBe(false);
+        expect(field(both), at).toMatch(/^\[NAME-\d+\] \[PH-\d+\]$/);
+        // the same chat with the same map: the same tokens (the part-of-a-field marker lives in the map)
+        const size = map.size;
+        expect(build(messages, senders, victim, null, map).req.body.chat, at).toBe(first.req.body.chat);
+        expect(map.size, at).toBe(size);
+      }
+    }
+  });
+});
