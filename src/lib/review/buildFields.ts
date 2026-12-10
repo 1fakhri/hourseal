@@ -134,8 +134,9 @@ export function displayTimeline(x: Pick<ExtractionResult, "timeline" | "provider
     const otp = /\[OTP-\d+\]/.test(e.summary);
     const r = sanitizeDisplayed(e.summary.replace(/\[OTP-\d+\]/g, " "), map, mode);
     const text = r.text.replace(ARTEFACT, " ").replace(/\s+/g, " ").trim();
-    if (!text && !otp) return [];
+    // before a line left empty goes: what was taken out of it is still noted (U3)
     removed ||= r.removed;
+    if (!text && !otp) return [];
     // the quoted line's sender, restored to the name on the phone (eventText allowlists it with the body)
     const by = e.by ? sanitizeDisplayed(e.by, map, mode).text : undefined;
     return [{ ...e, summary: text, ...(by ? { by } : {}), ...(otp ? { otp: true as const } : {}) }];

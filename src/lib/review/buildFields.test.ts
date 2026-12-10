@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildReviewFields } from "./buildFields";
+import { buildReviewFields, displayTimeline } from "./buildFields";
 import type { ExtractionResult } from "@/lib/ai/schema";
 import type { ReceiptFields } from "@/lib/ocr/receipt";
 import type { TokenMap } from "@/lib/privacy/tokenize";
@@ -300,5 +300,28 @@ describe("case-like suspects (F3 round 2: a device-side hint in the token map)",
     });
     const acc = get(buildReviewFields(x, receipt({ account: f("1111222233334") }), m, opts), "suspect.account");
     expect(acc.status).toBe("mismatch");
+  });
+});
+
+describe("displayTimeline: a removal is noted even when it empties the line (U3)", () => {
+  const ev = (id: string, summary: string) => ({ at: "2026-11-20T21:41+05:30", actor: "scammer" as const, summary, sourceIds: [id], quoted: true as const });
+  for (const provider of ["rules", "gemini"] as const) {
+    // a line that is only a link in an export's attachment form: the link is taken out, then the artefact, so the
+    // line goes; the notice must stay
+    for (const only of ["https://rbi-refund.example/claim.pdf (file attached)", "<attached: https://rbi-refund.example/claim>"]) {
+      it(`${provider}: "${only}" is dropped, and removed is still set`, () => {
+        const out = displayTimeline({ provider, timeline: [ev("m1", "Hello"), ev("m2", only)] } as never, map);
+        expect(out.events.map((e) => e.sourceIds[0])).toEqual(["m1"]);
+        expect(out.removed).toBe(true);
+      });
+    }
+    it(`${provider}: a bare link stays as the removed mark, with the notice`, () => {
+      const out = displayTimeline({ provider, timeline: [ev("m1", "https://rbi-refund.example/claim")] } as never, map);
+      expect(out.events.map((e) => e.summary)).toEqual(["[removed]"]);
+      expect(out.removed).toBe(true);
+    });
+  }
+  it("nothing taken out: removed stays false, also when an artefact line goes", () => {
+    expect(displayTimeline({ provider: "rules", timeline: [ev("m1", "Hello"), ev("m2", "<Media omitted>")] } as never, map).removed).toBe(false);
   });
 });
