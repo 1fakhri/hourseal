@@ -11,7 +11,7 @@
 //  - applyReview: the user's edits (as overrides of the inputs, so every deterministic check re-runs),
 //    removed suspects, kept suspects and confirmations (by keys that survive a rebuild) -> the fields.
 // Pure: nothing here touches storage or the network.
-import { readsEnglish } from "@/lib/ai/language";
+import { usableAsIndonesian } from "@/lib/ai/language";
 import { rulesExtract } from "@/lib/ai/rules";
 import { SCAM_TYPES, type ExtractionInput, type ExtractionResult, type ScamType } from "@/lib/ai/schema";
 import { zoneOffsetMs, type CountryCode } from "@/lib/checks/crossChecks";
@@ -224,17 +224,19 @@ const uniqAmounts = (xs: string[]) => xs.filter((a, i) => xs.findIndex((b) => ce
 
 /**
  * An Indonesian case's forms are in Bahasa Indonesia throughout (U4 item 4). The model is asked to write the story and
- * the chronology in Indonesian; what it wrote in English anyway is not used, whatever the user reads:
- * - a chronology with an English summary is replaced by the rules' chronology (the chat quoted, with the Indonesian
- *   attribution the renderer writes), recomputed from the tokenized input; without the input, its English events go;
- * - an English story is dropped: the user writes the story in their own words, as in the rules fallback (`ownWords`).
+ * the chronology in Indonesian; what does not read as Indonesian (usableAsIndonesian: a positive signal in every
+ * sentence, U5 item 2) is not used, whatever the user reads:
+ * - a chronology with such a summary is replaced by the rules' chronology (the chat quoted, with the Indonesian
+ *   attribution the renderer writes), recomputed from the tokenized input; without the input, those events go;
+ * - such a story is dropped: the user writes the story in their own words, as in the rules fallback (`ownWords`).
  * Quoted chat lines are the evidence as written and are never judged by language. Mutates `x` (a clone).
  */
 function indonesianOnly(x: ExtractionResult, input?: ExtractionInput): void {
   if (x.provider === "rules") return;
-  if (x.timeline.some((e) => !e.quoted && readsEnglish(e.summary)))
-    x.timeline = input ? rulesExtract(input).timeline : x.timeline.filter((e) => e.quoted || !readsEnglish(e.summary));
-  if (readsEnglish(x.narrative)) x.narrative = "";
+  const notIndonesian = (text: string) => !usableAsIndonesian(text);
+  if (x.timeline.some((e) => !e.quoted && notIndonesian(e.summary)))
+    x.timeline = input ? rulesExtract(input).timeline : x.timeline.filter((e) => e.quoted || !notIndonesian(e.summary));
+  if (notIndonesian(x.narrative)) x.narrative = "";
 }
 
 /**

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { RenderedPlaybook } from "@/lib/playbooks/types";
 import { applyReview, emptyReviewState, type ReviewState } from "./model";
 import { digitsOf } from "@/lib/privacy/detect";
-import { india, indonesia, report } from "./testkit";
+import { india, indonesia, indonesiaModel, report } from "./testkit";
 
 const PAYEE = "secure.helpdesk.mh@okaxis"; // the India demo receipt's payee
 const CHAT_UPI = "rbi.safecustody@oksbi"; // the UPI ID the scammer's chat asked for
@@ -78,5 +78,35 @@ describe("U5 item 1: 'Paid to' follows the user's edits (one pairing for the pay
     const first = view.fields.find((f) => f.key === "payment.amount" && f.value === "2500000")!;
     const bri = view.fields.find((f) => f.key === "suspect.account" && digitsOf(f.value) === "771201009834105")!;
     expect(bri.payIdxs).toEqual([first.payIdx]);
+  });
+});
+
+describe("U5 item 2: short English model text never reaches an Indonesian form", () => {
+  const formText = (r: RenderedPlaybook) => [...r.forms.flatMap((f) => f.steps.flatMap((s) => s.fields.filter((x) => x.kind !== "do").map((x) => x.value))), ...r.letters.map((l) => l.text)].join("\n");
+  const ID_STORY = "Saya dihubungi oleh orang yang mengaku sebagai CS Bank Nusantara. Kemudian saya mentransfer Rp 2.500.000 ke rekening {ACC}.";
+
+  it("one-line English timeline entries are replaced by the Indonesian (quoted) chronology", () => {
+    const inputs = indonesiaModel(ID_STORY, ["Scammer requested OTP.", "Transferred Rp 1.500.000."]);
+    const r = report(inputs);
+    const text = formText(r);
+    expect(text).not.toContain("Scammer requested OTP");
+    expect(text).not.toContain("Transferred Rp 1.500.000");
+    const chron = r.forms[0].steps.flatMap((s) => s.fields).find((f) => f.label.startsWith("Kronologi"))!.value;
+    expect(chron).toMatch(/CS Bank Nusantara \(pihak lain\) menulis: “/);
+  });
+
+  it("a short English story is not offered: the user writes the story in their own words", () => {
+    const inputs = indonesiaModel("Scammer requested OTP. Transferred Rp 2.500.000.", ["Pelaku meminta kode OTP."]);
+    const story = applyReview(inputs, emptyReviewState()).fields.find((f) => f.key === "scam.narrative")!;
+    expect(story).toMatchObject({ value: "", ownWords: true });
+  });
+
+  it("control: the same lines in Bahasa Indonesia are used as the model wrote them", () => {
+    const inputs = indonesiaModel(ID_STORY, ["Pelaku meminta kode OTP.", "Korban mentransfer Rp 1.500.000."]);
+    const r = report(inputs);
+    const chron = r.forms[0].steps.flatMap((s) => s.fields).find((f) => f.label.startsWith("Kronologi"))!.value;
+    expect(chron).toContain("Pelaku meminta kode OTP.");
+    expect(chron).toContain("Korban mentransfer Rp 1.500.000.");
+    expect(formText(r)).toContain("Saya dihubungi oleh orang yang mengaku sebagai CS Bank Nusantara.");
   });
 });
