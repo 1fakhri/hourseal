@@ -81,6 +81,14 @@ async function coversNothing(page: Page, tag: string, rows: string) {
   expect.soft(hits, `${tag}: the sticky answer covers`).toEqual([]);
 }
 
+/** The visible filled (primary) actions in the page, by their words. */
+const filledActions = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>("main a, main button")]
+      .filter((el) => el.classList.contains("bg-accent") && el.checkVisibility())
+      .map((el) => (el.textContent ?? "").trim()),
+  );
+
 /** Item 3: on the report's first phone screen the urgent action shows, and the sticky bar is not Seal. */
 async function urgentFirst(page: Page, tag: string, name: RegExp) {
   await page.setViewportSize(PHONE);
@@ -168,8 +176,24 @@ test("U6: India demo (items 2, 3, 4, 5, 6, 10, 11)", async ({ page }) => {
   await page.locator('section[data-beat="numbers"]').getByRole("button", { name: /^Yes, these match my receipt$/ }).filter({ visible: true }).click();
   await expect(page.locator('section[data-beat="suspects"]')).toHaveAttribute("data-state", "open");
   await page.waitForTimeout(1000);
-  await primaryOnScreen(page, "in-suspects-390", /^Yes, these are the scammer's$/);
+  // fix round 1, I2: while only the "Check these first" cards are on screen the group answer is not; it is once the
+  // "Found in your chat" list is
+  const suspects = page.locator('section[data-beat="suspects"]');
+  await under(page, suspects.locator("[data-suspect]").first());
+  const whileChecks = await page.evaluate(() => {
+    const vh = window.innerHeight;
+    const bar = [...document.querySelectorAll('section[data-beat="suspects"] [data-beat-primary]')].find((e) => (e as HTMLElement).checkVisibility());
+    const firstRest = document.querySelector('section[data-beat="suspects"] [data-rest-list] > li');
+    return { vh, barTop: bar ? Math.round(bar.getBoundingClientRect().top) : null, restTop: firstRest ? Math.round(firstRest.getBoundingClientRect().top) : null };
+  });
+  note("item2-in-suspects-checks-390", whileChecks);
   await shot(page, "in-10-check-who-paid");
+  expect.soft(whileChecks.restTop, "the list starts below the screen here").toBeGreaterThan(whileChecks.vh);
+  expect.soft(whileChecks.barTop, "no group answer over the check cards").toBeGreaterThanOrEqual(whileChecks.vh);
+  await page.getByText("Found in your chat", { exact: true }).evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - window.innerHeight / 2, behavior: "instant" }));
+  await page.waitForTimeout(300);
+  await primaryOnScreen(page, "in-suspects-390", /^Yes, these are the scammer's$/);
+  await shot(page, "in-10-check-who-paid-list");
   // item 4: every who-paid label fits its button and its group, at 360 and 390
   for (const width of [360, 390]) {
     await page.setViewportSize({ width, height: 844 });
@@ -284,8 +308,23 @@ test("U6: Indonesia demo (items 2, 3, 7)", async ({ page }) => {
   // item 3
   await urgentFirst(page, "id-report-390", /^Open the IASC website/);
   await shot(page, "id-12b-report-top");
+  // fix round 1, Minor 1: one filled action on the phone: the bar's; the IASC card's twin is secondary
+  const filledBefore = await filledActions(page);
+  note("minor1-id-report-390", filledBefore);
+  expect.soft(filledBefore, "filled actions on the phone report").toEqual([expect.stringMatching(/^Open the IASC website/)]);
   await readStory(page, "id");
   await seal(page, id);
+  // sealed before any IASC form is marked filed: still one filled action on the phone (not the sealed pack's link too)
+  await page.setViewportSize(PHONE);
+  await page.goto(`/case/${id}/report`);
+  await expect(page.getByRole("heading", { level: 1, name: "Your report" })).toBeVisible();
+  await page.waitForTimeout(500);
+  const filledSealed = await filledActions(page);
+  note("minor1-id-report-sealed-390", filledSealed);
+  await shot(page, "id-12e-report-sealed-unfiled");
+  expect.soft(filledSealed, "filled actions on the sealed, unfiled phone report").toEqual([expect.stringMatching(/^Open the IASC website/)]);
+  await page.goto(`/case/${id}/pack`);
+  await expect(page.getByTestId("pack-verify-link")).toBeVisible({ timeout: 20_000 });
   await page.setViewportSize(PHONE);
   const link = page.getByTestId("pack-verify-link");
   const linkOrphans = await orphans(link);

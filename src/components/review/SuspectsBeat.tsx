@@ -84,6 +84,7 @@ export function SuspectsBody({
             {/* two columns (from md; from xl while changing, where each row also holds its actions), 1 px gaps as the
                 rules; an odd last row takes the whole width */}
             <ul
+              data-rest-list
               className={cn(
                 "grid gap-px bg-line [&>li]:bg-surface",
                 changing ? "xl:grid-cols-2 xl:[&>li:last-child:nth-child(odd)]:col-span-2" : "md:grid-cols-2 md:[&>li:last-child:nth-child(odd)]:col-span-2",
@@ -110,11 +111,12 @@ export function SuspectsBody({
               )}
             </div>
           </div>
+          {/* phones: the group answer stays on the screen while this list is (U6 item 2). A child of the list's own
+              section, so it never shows over the "Check these first" cards, where it would read as their answer while
+              confirming rows the user has not reached (fix round 1, I2) */}
+          {restOpen > 0 && <StickyAnswer>{confirmRest("w-full max-sm:px-3")}</StickyAnswer>}
         </div>
       )}
-      {/* phones: the group answer stays on the screen while the beat is (U6 item 2); a direct child of the beat's body,
-          so it holds over the "Check these first" rows too */}
-      {rest.length > 0 && restOpen > 0 && <StickyAnswer>{confirmRest("w-full max-sm:px-3")}</StickyAnswer>}
     </div>
   );
 }

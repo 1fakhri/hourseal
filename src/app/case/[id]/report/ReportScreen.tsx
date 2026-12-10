@@ -144,7 +144,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
     <>
       {rendered.callCard && <CallCard card={rendered.callCard} c={c} update={update} />}
       {/* Indonesia's first-hour action, at parity with India's call card (UI gate 2, M14) */}
-      {c.country === "id" && <IascPanel c={c} update={update} forms={rendered.forms.length} />}
+      {c.country === "id" && <IascPanel c={c} update={update} forms={rendered.forms.length} phoneBar={urgent === "iasc"} />}
 
       {inputs && (
         <StoryCard
@@ -212,19 +212,35 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
         </p>
         {changed ? (
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <ButtonLink href={`/case/${c.id}/pack?next=1`} size="lg" className="w-full sm:w-auto">
+            {/* while the phone's sticky bar holds the urgent action, this is secondary there (U6 fix round 1, Minor 1) */}
+            <ButtonLink href={`/case/${c.id}/pack?next=1`} size="lg" className={cn("w-full sm:w-auto", urgent && "max-md:hidden")}>
               {fmt(p.changed.cta, { next: pack!.version + 1 })}
               <ArrowRight size={20} aria-hidden="true" />
             </ButtonLink>
+            {urgent && (
+              <ButtonLink href={`/case/${c.id}/pack?next=1`} size="lg" variant="secondary" className="w-full md:hidden">
+                {fmt(p.changed.cta, { next: pack!.version + 1 })}
+                <ArrowRight size={20} aria-hidden="true" />
+              </ButtonLink>
+            )}
             <ButtonLink href={`/case/${c.id}/pack`} variant="ghost" className="w-full sm:w-auto">
               {t.caseHome.next.sealed.cta}
             </ButtonLink>
           </div>
         ) : sealedCurrent ? (
-          <ButtonLink href={`/case/${c.id}/pack`} size="lg" className="w-full sm:w-auto sm:self-start">
-            {t.caseHome.next.sealed.cta}
-            <ArrowRight size={20} aria-hidden="true" />
-          </ButtonLink>
+          <>
+            {/* while the phone's sticky bar holds the urgent action, this is secondary there (U6 fix round 1, Minor 1) */}
+            <ButtonLink href={`/case/${c.id}/pack`} size="lg" className={cn("w-full sm:w-auto sm:self-start", urgent && "max-md:hidden")}>
+              {t.caseHome.next.sealed.cta}
+              <ArrowRight size={20} aria-hidden="true" />
+            </ButtonLink>
+            {urgent && (
+              <ButtonLink href={`/case/${c.id}/pack`} size="lg" variant="secondary" className="w-full md:hidden">
+                {t.caseHome.next.sealed.cta}
+                <ArrowRight size={20} aria-hidden="true" />
+              </ButtonLink>
+            )}
+          </>
         ) : (
           // sealing never waits on the story: the seal covers the files, not the prose. Filled for both countries; on
           // phones it lives in the sticky bar below once the urgent action is done, and until then it waits here as a

@@ -155,7 +155,6 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
 
   const dropped = (x.droppedFields ?? []).map((k) => fmt(r.droppedField, { field: (t.evidence.aiSees.receiptKeys[k] ?? k).toLowerCase() }));
   const flagged = beats.view.fields.some((f) => f.status !== "ok" && f.value.trim());
-  const settled = beats.mismatches.length > 0 && beats.done.mismatch && open !== "mismatch";
   const nNumbers = beats.numbers.filter((x) => x.field.value.trim()).length;
   const droppedText = dropped.length ? fmt(r.dropped, { fields: dropped.join(r.droppedOr) }) : null;
   const yes = beats.suspects.filter((s) => s.choice === "scammer").length;
