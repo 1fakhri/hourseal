@@ -171,3 +171,36 @@ describe("U5 item 4: an amount no message names says so plainly; 'Only the AI re
     for (const p of ["rules", "gemini"] as const) expect(sourcesOf(indonesia(p))["12500000"]).toMatch(/^In CS Bank Nusantara's message, 9:16 PM: “/);
   });
 });
+
+describe("U5 fix round 1, Important 1: no second pairing rule; an un-paired receipt's own row is always tied", () => {
+  const to20k = withOverride({ t: "receipt", fileId: "r1", key: "amount", value: "20000.00" });
+
+  it("the chat states no destination for ₹50,000: an edit that un-pairs the receipt leaves its payee off the ₹50,000", () => {
+    const base = india("rules", { ref: null });
+    // the scammer sent a QR code or said it on a call: the victim's payment names no UPI ID
+    const inputs: ReviewInputs = { ...base, x: { ...base.x, payments: base.x.payments.map(({ toToken: _t, ...p }) => (void _t, p)) } };
+    // control: as read, the receipt pairs (by amount) and its payee is where the ₹50,000 went
+    expect(paidTo(report(inputs)).call).toEqual([`I paid to UPI ID ${PAYEE}.`]);
+    const view = applyReview(inputs, to20k);
+    const chatPay = view.fields.find((f) => f.key === "payment.amount" && f.value === "50000")!;
+    const own = view.fields.find((f) => f.key === "payment.amount" && f.value === "20000.00")!;
+    const payee = view.fields.find((f) => f.key === "suspect.upi" && f.value === PAYEE)!;
+    expect(payee.payIdxs).toEqual([own.payIdx]);
+    const r = paidTo(report(inputs, to20k));
+    expect(r.call).toContain(`Payment 2. I paid to UPI ID ${PAYEE}.`);
+    for (const l of [...r.call, ...r.letter].filter((x) => /^(Payment 1\.|1\. ₹50,000)/.test(x))) expect(l).not.toContain(PAYEE);
+    expect(chatPay.payIdx).not.toBe(own.payIdx);
+  });
+
+  it("a receipt payee the extraction did not list: the un-paired receipt's own row is still tied to it, never a guess", () => {
+    const base = india("gemini", { ref: null });
+    const tok = [...base.map].find(([, e]) => e.value === PAYEE)![0];
+    const inputs: ReviewInputs = { ...base, x: { ...base.x, suspects: base.x.suspects.filter((s) => s.token !== tok) } };
+    const view = applyReview(inputs, to20k);
+    const own = view.fields.find((f) => f.key === "payment.amount" && f.value === "20000.00")!;
+    expect(view.fields.find((f) => f.key === "suspect.upi" && f.value === PAYEE)?.payIdxs).toEqual([own.payIdx]);
+    const r = paidTo(report(inputs, to20k));
+    expect(r.call).toEqual([`Payment 1. I paid to UPI ID ${CHAT_UPI}.`, `Payment 2. I paid to UPI ID ${PAYEE}.`]);
+    expect(r.letter[1]).toMatch(new RegExp(`^2\\. ₹20,000 .*paid to UPI ID ${PAYEE}$`));
+  });
+});

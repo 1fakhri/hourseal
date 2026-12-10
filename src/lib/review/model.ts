@@ -260,8 +260,9 @@ const KINDS_TO = new Set(["UPI", "ACC", "PH", "CASE"]);
  *   payee that receipt shows: its UPI ID, account or phone token (U4 item 1). A destination the chat suggested instead
  *   (the scammer's earlier "pay to …", read by the rules or a model) is kept as `chatTo`: it stays a suspect of its own,
  *   asked about against the receipt, and is never presented as where the money went.
- * - Else a payment with no destination that a receipt still belongs to (same reference, or the only payment and the
- *   only receipt) takes that receipt's payee.
+ * - A receipt that pairs with none is a payment row of its own: its payee is added as a suspect, so that row is tied.
+ * - Without the pairing options only (an older caller): a payment with no destination that a receipt still belongs to
+ *   (same reference, or the only payment and the only receipt) takes that receipt's payee.
  * The receipt's payee is added as a suspect when missing.
  */
 export function assignPayees(
@@ -293,11 +294,17 @@ export function assignPayees(
   };
   // the receipts' own payments first: the pairing the fields are built with (pairReceipts, buildFieldsForReceipts)
   const backed = new Set<number>();
-  if (opts) {
-    const paired = pairReceipts(payments, receipts, opts);
+  const paired = opts ? pairReceipts(payments, receipts, opts) : null;
+  if (paired) {
     for (const [k, r] of receipts.entries()) {
       const i = paired[k];
-      if (i < 0) continue;
+      if (i < 0) {
+        // a receipt that pairs with no payment is a payment row of its own (buildFields): its payee is a suspect, so
+        // that row is tied to the payee it shows, never left to a guess (U5 fix round 1)
+        const to = r.fields.amount || r.fields.time || r.fields.ref ? payeeOf(r) : undefined;
+        if (to) ensureSuspect(to.token, [`receipt.${to.key}`]);
+        continue;
+      }
       const to = payeeOf(r);
       if (!to) continue;
       backed.add(i);
@@ -312,6 +319,9 @@ export function assignPayees(
     if (backed.has(i)) return;
     // a destination the model gave but did not list as a suspect is one (the report pairs payee and payment by it)
     if (p.toToken) return ensureSuspect(p.toToken, p.sourceIds.length ? p.sourceIds.slice(0, 20) : ["receipt.payee"]);
+    // the pairing is known: a payment no receipt pairs with keeps no destination (one pairing, never a second rule that
+    // would tie an un-paired receipt's payee to it: U5 fix round 1). The rest is for a caller without it.
+    if (paired) return;
     const refDigits = p.refToken ? digitsOf(map.get(p.refToken)?.value ?? "") : "";
     const r =
       receipts.find((y) => refDigits.length >= 6 && y.fields.ref && digitsOf(y.fields.ref.value) === refDigits) ??

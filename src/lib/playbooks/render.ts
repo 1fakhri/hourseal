@@ -163,12 +163,19 @@ function buildPays(by: Map<string, ReviewField[]>): Pay[] {
   return [...m.values()].sort((a, b) => a.idx - b.idx);
 }
 
+/**
+ * Who a payment went to. A payment tied to its recipients (payIdxs) gets exactly them. Otherwise a guess, among the
+ * suspects no other payment is tied to: a payee a receipt ties to its own payment is never offered for another one
+ * (U5 fix round 1). With no ties at all this is every suspect, as before.
+ */
 function payeesOf(ctx: Ctx, pay: Pay): { list: ReviewField[]; guess: boolean } {
-  if (ctx.exact) return { list: ctx.suspects.filter((s) => s.payIdxs?.includes(pay.idx)), guess: false };
-  const n = ctx.pays.length;
-  if (n === 1 || ctx.suspects.length === 1) return { list: ctx.suspects, guess: false };
-  if (ctx.suspects.length === n) return { list: [ctx.suspects[ctx.pays.indexOf(pay)]], guess: true };
-  return { list: ctx.suspects, guess: true };
+  const tied = ctx.suspects.filter((s) => s.payIdxs?.includes(pay.idx));
+  if (ctx.exact || tied.length) return { list: tied, guess: false };
+  const pool = ctx.suspects.filter((s) => !s.payIdxs?.length);
+  const open = ctx.pays.filter((p) => !ctx.suspects.some((s) => s.payIdxs?.includes(p.idx)));
+  if (open.length === 1 || pool.length === 1) return { list: pool, guess: false };
+  if (pool.length === open.length) return { list: [pool[open.indexOf(pay)]], guess: true };
+  return { list: pool, guess: true };
 }
 function payeeText(list: ReviewField[], style: "prose" | "raw"): string {
   const upis = list.filter((f) => f.key === "suspect.upi");
@@ -177,11 +184,14 @@ function payeeText(list: ReviewField[], style: "prose" | "raw"): string {
   return [...upis.map((f) => `UPI ID ${f.value}`), ...accs.map((f) => `account ${f.value}`)].join(" / ");
 }
 
+/** The payments to the current account: those tied to it; else (a guess) among the payments tied to no suspect. */
 function acctPays(ctx: Ctx): { pays: Pay[]; guess: boolean } {
   const a = ctx.acct!;
-  if (ctx.exact) return { pays: ctx.pays.filter((p) => a.f.payIdxs?.includes(p.idx)), guess: false };
-  if (ctx.accounts.length === 1) return { pays: ctx.pays, guess: false };
-  if (ctx.accounts.length === ctx.pays.length) return { pays: [ctx.pays[a.i]], guess: true };
+  if (ctx.exact || a.f.payIdxs?.length) return { pays: ctx.pays.filter((p) => a.f.payIdxs?.includes(p.idx)), guess: false };
+  const open = ctx.pays.filter((p) => !ctx.suspects.some((s) => s.payIdxs?.includes(p.idx)));
+  const free = ctx.accounts.filter((f) => !f.payIdxs?.length);
+  if (free.length === 1) return { pays: open, guess: false };
+  if (free.length === open.length) return { pays: [open[free.indexOf(a.f)]], guess: true };
   return { pays: [], guess: true };
 }
 
