@@ -44,7 +44,7 @@ export const sourceRef = (f: ReviewField, ctx: BeatCtx): SourceRef => ({ id: f.i
  * than push the page sideways.
  */
 export const valueClass = (key: string, value: string) =>
-  cn(MONO.has(key) && (value.includes("@") ? "font-mono tabular-nums" : "mono"), NUM.has(key) && "num", "whitespace-nowrap max-[359px]:whitespace-normal max-[359px]:[overflow-wrap:anywhere]");
+  cn(MONO.has(key) && (value.includes("@") ? "font-mono tabular-nums" : "mono"), NUM.has(key) && "num", "whitespace-nowrap max-[359px]:whitespace-normal max-[359px]:[overflow-wrap:anywhere]!");
 
 /** fmt() for a sentence with parts set apart: each `{name}` becomes the node given for it. */
 export function fmtNodes(template: string, vars: Record<string, ReactNode>): ReactNode {

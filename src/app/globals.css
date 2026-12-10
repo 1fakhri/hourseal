@@ -176,6 +176,14 @@
   word-break: keep-all;
   overflow-wrap: normal;
 }
+/* ...except a value that must show whole when it is longer than its line (the verify URL): it may break anywhere.
+   .mono is outside the layers, so a layered [overflow-wrap:anywhere] utility never wins over it (the verify URL was
+   clipped: U4 fix round 1). .wrap-any is declared after it, outside the layers, so it does; a width-bound override
+   uses the important modifier instead ("max-[420px]:[overflow-wrap:anywhere]!"). */
+.wrap-any {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
 
 /* A line of meta ("WhatsApp chat · 974 B · Fingerprint"): each item after the first brings its own "·", and an item
    that starts a new line has its dot clipped off, so no separator is ever left alone at a wrap (UI gate 2, m2).

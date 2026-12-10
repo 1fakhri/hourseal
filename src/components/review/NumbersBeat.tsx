@@ -109,7 +109,8 @@ export function NumbersBody({
               removed ? "text-ink-secondary line-through decoration-1" : "text-ink",
               valueClass(f.key, f.value),
               // a long value (a UPI ID) may wrap on a narrow phone rather than run under the chevron
-              "max-[420px]:whitespace-normal max-[420px]:[overflow-wrap:anywhere]",
+              // (important: .mono, an account's class, would otherwise keep it from breaking: U4 fix round 1)
+              "max-[420px]:whitespace-normal max-[420px]:[overflow-wrap:anywhere]!",
             )}
           >
             {shown}

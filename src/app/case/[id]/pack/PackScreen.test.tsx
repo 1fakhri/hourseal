@@ -41,7 +41,8 @@ describe("Certificate: the verify link (U4 item 10)", () => {
     expect(link).toHaveTextContent(/^https:\/\/hourseal\.vercel\.app\/verify\/slug-1$/);
     expect(link).not.toHaveTextContent("…");
     expect(link.className).toMatch(/\bmono\b/);
-    expect(link.className).toContain("[overflow-wrap:anywhere]");
+    // the wrap rule that wins over .mono (U4 fix round 1); e2e verifyLinkFits checks what actually shows
+    expect(link.className).toMatch(/\bwrap-any\b/);
     const write = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText: write }, configurable: true });
     await userEvent.click(screen.getByRole("button", { name: "Copy verify link" }));

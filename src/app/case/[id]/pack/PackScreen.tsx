@@ -384,7 +384,7 @@ export function Certificate({ c, data, pack, justSealed = false }: { c: LocalCas
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <p className="flex min-w-0 flex-col text-small">
                 <span className="text-ink-secondary">{k.linkLabel}</span>
-                <span data-testid="pack-verify-link" title={url} className="mono text-ink [overflow-wrap:anywhere]">
+                <span data-testid="pack-verify-link" title={url} className="mono wrap-any text-ink">
                   {url}
                 </span>
               </p>

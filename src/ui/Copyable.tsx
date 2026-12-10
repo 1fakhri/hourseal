@@ -22,7 +22,7 @@ export function Copyable({ value, mono = false, label }: { value: string; mono?:
 
   return (
     <span className="inline-flex flex-wrap items-center gap-3">
-      <span className={cn("select-all break-words", mono && "mono text-[16px]")}>{value}</span>
+      <span className={cn("select-all wrap-any", mono && "mono text-[16px]")}>{value}</span>
       <button
         type="button"
         onClick={copy}

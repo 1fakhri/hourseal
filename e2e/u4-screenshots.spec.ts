@@ -8,6 +8,7 @@ import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { hasSupabaseEnv, ownSession } from "./helpers/cases";
 import { answerCheck, cleanupCoreCases, demo, demoFilesReady, extract, readStory, seal, startDemo, startFromLanding } from "./helpers/coreLoop";
+import { verifyLinkFits } from "./helpers/verifyLink";
 
 test.skip(!hasSupabaseEnv || !process.env.SHOTS, "set SHOTS=1 (needs .env.local)");
 test.describe.configure({ mode: "serial" });
@@ -117,6 +118,9 @@ test("U4: India demo (items 1, 7, 8, 9, 10)", async ({ page }) => {
   // item 10: the whole verify URL
   await seal(page, id);
   await expect(page.getByTestId("pack-verify-link")).toHaveText(/^https:\/\/hourseal\.vercel\.app\/verify\/[A-Za-z0-9_-]{22}$/);
+  // what shows, not only the text: never clipped, inside its card, never under Copy (U4 fix round 1)
+  view["in-verify-link"] = await verifyLinkFits(page);
+  writeFileSync(VIEW, JSON.stringify(view, null, 2));
   await shot(page, "in-17-sealed", { full: true });
   await shot(page, "in-18-pack-verify-link", { at: under('[data-testid="pack-verify-link"]') });
 });

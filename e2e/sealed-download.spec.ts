@@ -7,6 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { hasSupabaseEnv, localCase, ownSession } from "./helpers/cases";
 import { cleanupCoreCases, confirmAll, demoFilesReady, extract, seal, startDemo } from "./helpers/coreLoop";
+import { verifyLinkFits } from "./helpers/verifyLink";
 
 test.skip(!hasSupabaseEnv, "needs the dev Supabase env (.env.local)");
 ownSession();
@@ -33,6 +34,9 @@ test("download the sealed files: green on verify as they are, red with one byte 
   const pack = await seal(page, id);
   const local = (await localCase(page, id))!;
   expect(local.isDemo).toBe(true);
+  // the whole verify link shows at 390 and 1440: never clipped, inside its card, never under Copy (U4 fix round 1)
+  await expect(page.getByTestId("pack-verify-link")).toHaveText(`https://hourseal.vercel.app/verify/${pack.public_slug}`);
+  await verifyLinkFits(page);
 
   // the zip: hourseal-sealed-files-v1.zip, the two sealed files under their own names, nothing else
   const zipFile = await download(page, "Download the sealed files");
