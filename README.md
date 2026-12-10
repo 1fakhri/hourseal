@@ -45,7 +45,7 @@ I kept the AI's job narrow on purpose: it turns a frightening chat into a timeli
 
 ## Sealing and the public verify page
 
-One tap sends the SHA-256 fingerprints of your files and a salted hash of your confirmed answers (not the files, not the numbers) to an independent **RFC 3161** timestamp authority (DigiCert, with FreeTSA as the fallback), which signs the time it saw them. You get a PDF evidence pack built on your phone, the sealed files, and a public verify link you can send on WhatsApp.
+One tap sends the SHA-256 fingerprints of your files and a salted hash of your confirmed answers (not the files, not the numbers) to an independent **RFC 3161** timestamp authority (DigiCert), which signs the time it saw them. You get a PDF evidence pack built on your phone, the sealed files, and a public verify link you can send on WhatsApp.
 
 Anyone you send it to, such as the bank, the police or a lawyer, can drop the original files on the verify page and see "unchanged since sealing" or "1 file is different". The fingerprints and the timestamp token's signature are checked in their own browser, so they don't have to trust my server. The page says what this proves (these exact files existed, unchanged, at that time) and what it doesn't (that the chat or receipt is genuine). New evidence is sealed as version 2, and version 1 stays valid.
 
