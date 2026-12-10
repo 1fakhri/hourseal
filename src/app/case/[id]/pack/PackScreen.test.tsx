@@ -33,6 +33,22 @@ function packOf(files: LocalFile[]): PackRecord {
 
 const dataOf = (files: LocalFile[], packs: PackRecord[]): CaseData => ({ files, receipts: [], packs }) as unknown as CaseData;
 
+describe("Certificate: the verify link (U4 item 10)", () => {
+  it("shows the whole verify URL in mono, wrapping, with a copy button beside it that copies exactly it", async () => {
+    const a = await file("f1", "chat");
+    render(<Certificate c={c} data={dataOf([a], [packOf([a])])} pack={packOf([a])} />);
+    const link = screen.getByTestId("pack-verify-link");
+    expect(link).toHaveTextContent(/^https:\/\/hourseal\.vercel\.app\/verify\/slug-1$/);
+    expect(link).not.toHaveTextContent("…");
+    expect(link.className).toMatch(/\bmono\b/);
+    expect(link.className).toContain("[overflow-wrap:anywhere]");
+    const write = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: write }, configurable: true });
+    await userEvent.click(screen.getByRole("button", { name: "Copy verify link" }));
+    expect(write).toHaveBeenCalledWith("https://hourseal.vercel.app/verify/slug-1");
+  });
+});
+
 describe("Certificate: the sealed files", () => {
   afterEach(() => vi.restoreAllMocks());
 

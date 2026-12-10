@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowClockwise, ArrowSquareOut, CheckCircle, DownloadSimple, FileArchive, FileText, Plus, SealCheck, ShareNetwork, XCircle } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
-import { caseMetaOf, currentPack, fieldsChangedSince, shortVerifyUrl, verifyUrlOf, type CaseData, type PackRecord } from "@/lib/case/data";
+import { caseMetaOf, currentPack, fieldsChangedSince, verifyUrlOf, type CaseData, type PackRecord } from "@/lib/case/data";
 import { formatWhen, humanSize } from "@/lib/case/format";
 import { buildManifest, ManifestError, type Manifest } from "@/lib/pack/manifest";
 import { buildSealedZip, SealedFilesError, sealedOriginals, sealedZipName } from "@/lib/pack/sealedFiles";
@@ -380,16 +380,19 @@ export function Certificate({ c, data, pack, justSealed = false }: { c: LocalCas
             </p>
           )}
           <div className="flex flex-col gap-3 rounded-control border border-line bg-subtle/60 p-3">
-            <p className="flex min-w-0 flex-col text-small">
-              <span className="text-ink-secondary">{k.linkLabel}</span>
-              <span data-testid="pack-verify-link" title={url} className="mono text-ink [overflow-wrap:anywhere]">
-                {shortVerifyUrl(url)}
-              </span>
-            </p>
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            {/* the whole link, as it will be pasted, wrapping where it must, with its copy button beside it (U4 item 10) */}
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+              <p className="flex min-w-0 flex-col text-small">
+                <span className="text-ink-secondary">{k.linkLabel}</span>
+                <span data-testid="pack-verify-link" title={url} className="mono text-ink [overflow-wrap:anywhere]">
+                  {url}
+                </span>
+              </p>
               <CopyButton value={url} label={k.copyLink} copiedText={k.linkCopied} className="justify-center">
                 {k.copyLink}
               </CopyButton>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
               {canShare ? (
                 <Button variant="secondary" onClick={() => navigator.share({ title: k.shareTitle, text: k.shareText, url }).catch(() => {})}>
                   <ShareNetwork size={20} aria-hidden="true" className="shrink-0" />

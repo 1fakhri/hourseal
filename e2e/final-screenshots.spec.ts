@@ -172,7 +172,7 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
   await shot(page, `${t}-17-sealed`, { full: true });
   await shot(page, `${t}-18-pack-verify-link`, { at: under('[data-testid="pack-verify-link"]') });
   raw[`${t}-tsa`] = await page.getByTestId("pack-tsa-time").innerText();
-  // the visible link is shortened ("hourseal.vercel.app/verify/nPslHl…"); its title holds the whole URL
+  // the visible link is the whole URL (U4 item 10), as is its title
   raw[`${t}-verify-link`] = (await page.getByTestId("pack-verify-link").getAttribute("title")) ?? "";
   const files = { chat: await localFile(page, id, "in-chat.zip"), receipt: await localFile(page, id, "in-receipt.png") };
   const verifySlug = raw[`${t}-verify-link`].match(/verify\/([A-Za-z0-9_-]+)/)![1];

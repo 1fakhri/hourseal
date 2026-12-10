@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // F3 blocker 1: the verify link on the pack is built from the deployed origin, never localhost in production.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SITE_URL, shortVerifyUrl, siteOrigin, verifyUrlOf } from "./data";
+import { SITE_URL, siteOrigin, verifyUrlOf } from "./data";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -18,10 +18,5 @@ describe("verify link", () => {
     expect(window.location.origin).not.toBe(SITE_URL); // jsdom runs on localhost
     expect(siteOrigin()).toBe(SITE_URL);
     expect(verifyUrlOf("abc")).toBe(`${SITE_URL}/verify/abc`);
-  });
-
-  it("is shown shortened: host, path and the start of the code", () => {
-    expect(shortVerifyUrl("https://hourseal.vercel.app/verify/HN_S_v-ERRL3SMLtSn7TPA")).toBe("hourseal.vercel.app/verify/HN_S_v…");
-    expect(shortVerifyUrl("http://localhost:3000/verify/abc")).toBe("localhost:3000/verify/abc");
   });
 });

@@ -158,7 +158,7 @@ async function walk(page: Page, tile: "India" | "Indonesia", tag: "in" | "id") {
   if (process.env.U2_NO_SEAL) return;
   // B1: the sealed pack's verify link is the public site; M13, m12: the verify page names the pack, local time first
   const sealed = await seal(page, id);
-  await expect(page.getByTestId("pack-verify-link")).toContainText("hourseal.vercel.app/verify/");
+  await expect(page.getByTestId("pack-verify-link")).toContainText("https://hourseal.vercel.app/verify/");
   await expect(page.getByTestId("pack-verify-link")).toHaveAttribute("title", /^https:\/\/hourseal\.vercel\.app\/verify\//);
   await both(page, `${tag}-pack`, { at: under('[data-testid="pack-verify-link"]') });
   await both(page, `${tag}-sealed`);

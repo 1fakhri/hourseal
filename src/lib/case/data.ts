@@ -165,9 +165,3 @@ export function siteOrigin(): string {
 
 export const verifyUrlOf = (slug: string) => `${siteOrigin()}/verify/${slug}`;
 
-/** "hourseal.vercel.app/verify/HN_S_v…": the link as shown next to its Copy button (the full link is copied). */
-export function shortVerifyUrl(url: string): string {
-  const m = /^https?:\/\/([^/]+)\/verify\/(.+)$/.exec(url);
-  if (!m) return url.replace(/^https?:\/\//, "");
-  return `${m[1]}/verify/${m[2].length > 8 ? `${m[2].slice(0, 6)}…` : m[2]}`;
-}
