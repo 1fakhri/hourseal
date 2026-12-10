@@ -227,11 +227,20 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           </ButtonLink>
         ) : (
           // sealing never waits on the story: the seal covers the files, not the prose. Filled for both countries; on
-          // phones it lives in the sticky bar below once the urgent action is done
-          <Button size="lg" className={cn("w-full sm:w-auto sm:self-start", !urgent && "max-md:hidden")} onClick={() => router.push(`/case/${c.id}/pack`)}>
-            {p.primary}
-            <ArrowRight size={20} aria-hidden="true" />
-          </Button>
+          // phones it lives in the sticky bar below once the urgent action is done, and until then it waits here as a
+          // secondary button (the urgent action is the phone's one filled action: U6 item 3)
+          <>
+            <Button size="lg" className="w-full max-md:hidden sm:w-auto sm:self-start" onClick={() => router.push(`/case/${c.id}/pack`)}>
+              {p.primary}
+              <ArrowRight size={20} aria-hidden="true" />
+            </Button>
+            {urgent && (
+              <Button size="lg" variant="secondary" className="w-full md:hidden" onClick={() => router.push(`/case/${c.id}/pack`)}>
+                {p.primary}
+                <ArrowRight size={20} aria-hidden="true" />
+              </Button>
+            )}
+          </>
         )}
       </section>
 
