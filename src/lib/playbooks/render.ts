@@ -458,10 +458,24 @@ function renderCallCard(lines: Template[], ctx: Ctx): RenderedLine[] {
   return out;
 }
 
+// never a value still waiting for the user's keep / remove (gate 2, H-1), nor AI wording (or a disputed scam type)
+// the user has not read
+const renderable = (all: ReviewField[]): ReviewField[] => all.filter((f) => !f.undecided && (READ.has(f.key) ? f.confirmed : true));
+
+/** How many copies of a form the playbook gives: one per suspect account for a per-account form, at least one. */
+const copiesOf = (def: Playbook["forms"][number], accounts: number): number => (def.perSuspectAccount ? Math.max(1, accounts) : 1);
+
+/**
+ * How many forms the report renders for these fields (`renderPlaybook(...).forms.length`), without rendering them: the
+ * case home's IASC card and due list count the same forms the report shows (U2 fix round 1, Important 2).
+ */
+export function formCount(pb: Playbook, all: ReviewField[]): number {
+  const accounts = renderable(all).filter((f) => f.key === "suspect.account").length;
+  return pb.forms.reduce((n, def) => n + copiesOf(def, accounts), 0);
+}
+
 export function renderPlaybook(pb: Playbook, all: ReviewField[], meta: CaseMeta): RenderedPlaybook {
-  // never a value still waiting for the user's keep / remove (gate 2, H-1), nor AI wording (or a disputed scam type)
-  // the user has not read
-  const fields = all.filter((f) => !f.undecided && (READ.has(f.key) ? f.confirmed : true));
+  const fields = renderable(all);
   const by = new Map<string, ReviewField[]>();
   for (const f of fields) by.set(f.key, [...(by.get(f.key) ?? []), f]);
   const pays = buildPays(by);
@@ -483,7 +497,7 @@ export function renderPlaybook(pb: Playbook, all: ReviewField[], meta: CaseMeta)
       forms.push(mk(ctx, def.id, def.title, []));
       continue;
     }
-    const count = Math.max(1, accounts.length);
+    const count = copiesOf(def, accounts.length);
     for (let i = 0; i < count; i++) {
       const c: Ctx = accounts.length ? { ...ctx, acct: { f: accounts[i], i } } : ctx;
       const extra: string[] = [];

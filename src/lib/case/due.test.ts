@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { LocalCase } from "@/lib/store/db";
 import { deadline } from "@/lib/playbooks/deadlines";
-import { caseDeadlines, timeLeft, toggleFiled } from "./due";
+import { indonesiaPlaybook } from "@/lib/playbooks/id";
+import { formCount } from "@/lib/playbooks/render";
+import type { ReviewField } from "@/lib/review/buildFields";
+import { caseDeadlines, iascAllFiled, iascFormCount, timeLeft, toggleFiled } from "./due";
 
 const base: LocalCase = {
   id: "c1",
@@ -82,15 +85,49 @@ describe("caseDeadlines (Indonesia)", () => {
   });
 });
 
-describe("Indonesia: the IASC item once filed (UI gate 2, M14)", () => {
-  it("drops the countdown and names the forms marked filed", () => {
-    const c = { id: "x", country: "id", role: "victim", tz: "Asia/Jakarta", openedAt: "2026-11-20T14:00:00.000Z", status: "report" } as LocalCase;
-    const now = new Date("2026-11-20T14:30:00.000Z");
-    expect(caseDeadlines(c, now)[0]).toMatchObject({ id: "iasc-1h", left: "30 min left" });
+describe("Indonesia: the IASC item once filed (UI gate 2, M14; fix round 1, Important 2)", () => {
+  const c = { id: "x", country: "id", role: "victim", tz: "Asia/Jakarta", openedAt: "2026-11-20T14:00:00.000Z", status: "report" } as LocalCase;
+  const now = new Date("2026-11-20T14:30:00.000Z");
+
+  it("one form: filing it drops the countdown and names the form", () => {
+    expect(caseDeadlines(c, now, 1)[0]).toMatchObject({ id: "iasc-1h", left: "30 min left" });
     const one = { ...c, iascFiled: toggleFiled(undefined, 1) };
-    expect(caseDeadlines(one, now)).toEqual([expect.objectContaining({ id: "iasc-1h", text: "Reported to IASC: form 1 filed", overdue: false })]);
-    expect(caseDeadlines(one, now)[0].left).toBeUndefined();
-    expect(caseDeadlines({ ...c, iascFiled: toggleFiled([2], 1) }, now)[0].text).toBe("Reported to IASC: forms 1, 2 filed");
+    expect(caseDeadlines(one, now, 1)).toEqual([expect.objectContaining({ id: "iasc-1h", text: "Reported to IASC: form 1 filed", overdue: false })]);
+    expect(caseDeadlines(one, now, 1)[0].left).toBeUndefined();
     expect(toggleFiled([1, 2], 1)).toEqual([2]);
+  });
+
+  it("two forms, one filed: still due, the countdown running, the filed form named", () => {
+    const one = { ...c, iascFiled: [1] };
+    const [item] = caseDeadlines(one, now, 2);
+    expect(item).toMatchObject({ id: "iasc-1h", text: "Report to IASC by 10:00 PM today", left: "30 min left", overdue: false });
+    expect(item.note).toBe("Form 1 of 2 marked filed. File the rest within the hour.");
+    // form 2 alone is not done either; after the hour it is overdue, still with the note
+    expect(caseDeadlines({ ...c, iascFiled: [2] }, now, 2)[0].left).toBe("30 min left");
+    const late = caseDeadlines(one, new Date("2026-11-20T15:30:00.000Z"), 2)[0];
+    expect(late).toMatchObject({ overdue: true, note: "Form 1 of 2 marked filed. File the rest within the hour." });
+  });
+
+  it("two forms, both filed: done", () => {
+    const both = { ...c, iascFiled: toggleFiled([2], 1) };
+    expect(caseDeadlines(both, now, 2)).toEqual([expect.objectContaining({ id: "iasc-1h", text: "Reported to IASC: forms 1, 2 filed", overdue: false })]);
+    expect(caseDeadlines(both, now, 2)[0].left).toBeUndefined();
+  });
+
+  it("never done while the form count is unknown (still loading)", () => {
+    expect(caseDeadlines({ ...c, iascFiled: [1] }, now)[0].left).toBe("30 min left");
+    expect(iascAllFiled([1], undefined)).toBe(false);
+  });
+
+  it("the count is the report's: one form per suspect account, one before any is known", () => {
+    expect(iascFormCount([])).toBe(1);
+    expect(iascFormCount(undefined)).toBe(1);
+    expect(iascFormCount(undefined, false)).toBeUndefined();
+    const acct = (value: string, idx: number) => ({ key: "suspect.account", value, idx, confirmed: true }) as unknown as ReviewField;
+    const two = [acct("1234567890", 0), acct("9876543210", 1)];
+    expect(iascFormCount(two)).toBe(2);
+    expect(iascFormCount(two)).toBe(formCount(indonesiaPlaybook, two));
+    // an account still waiting for the user's keep / remove is not a form yet (the report skips it too)
+    expect(iascFormCount([acct("1234567890", 0), { ...acct("9876543210", 1), undecided: true } as ReviewField])).toBe(1);
   });
 });

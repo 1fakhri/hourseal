@@ -4,7 +4,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowClockwise, ArrowRight, Clock, FolderOpen, Plus, Trash, WarningOctagon } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { formatCaseTime } from "@/lib/case/clock";
-import { caseDeadlines } from "@/lib/case/due";
+import { caseDeadlines, iascFormCount } from "@/lib/case/due";
 import { caseSummary, type CaseSummary } from "@/lib/case/summary";
 import type { ReceiptSlot } from "@/lib/case/data";
 import type { ReviewField } from "@/lib/review/buildFields";
@@ -176,12 +176,13 @@ export function CasesList() {
 }
 
 /** How much and to whom, read from this device (masked): the line that tells two cases apart. */
-function useSummary(c: LocalCase): CaseSummary | null {
-  const [s, setS] = useState<CaseSummary | null>(null);
+function useSummary(c: LocalCase): (CaseSummary & { iascForms?: number }) | null {
+  const [s, setS] = useState<(CaseSummary & { iascForms?: number }) | null>(null);
   useEffect(() => {
     let live = true;
     Promise.all([getJson<ReviewField[]>(c.id, "fields"), getJson<ReceiptSlot[]>(c.id, "receipts")]).then(
-      ([fields, receipts]) => live && setS(caseSummary({ country: c.country, fields, receipts })),
+      // the IASC form count the report renders, from the same fields (fix round 1, Important 2)
+      ([fields, receipts]) => live && setS({ ...caseSummary({ country: c.country, fields, receipts }), iascForms: iascFormCount(fields) }),
       () => live && setS({}),
     );
     return () => {
@@ -196,7 +197,7 @@ function CaseCard({ c, now, onDelete }: { c: LocalCase; now: number; onDelete: (
   const summary = useSummary(c);
   const opened = formatCaseTime(c.openedAt, c.tz, true);
   const headingId = `case-${c.id}`;
-  const due = now ? caseDeadlines(c, new Date(now)) : [];
+  const due = now ? caseDeadlines(c, new Date(now), summary?.iascForms) : [];
   const sealed = c.status === "sealed";
   return (
     <article aria-labelledby={headingId} className="flex flex-col gap-4 rounded-panel border border-line bg-surface p-5 md:p-6">

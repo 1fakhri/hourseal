@@ -8,7 +8,7 @@ import {
 } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { formatCaseTime } from "@/lib/case/clock";
-import { caseDeadlines } from "@/lib/case/due";
+import { caseDeadlines, iascFormCount } from "@/lib/case/due";
 import { caseTitle } from "@/lib/case/title";
 import type { LocalCase } from "@/lib/store/db";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
@@ -34,6 +34,8 @@ function Home({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const d = useCaseData(c.id);
   // what's at stake once the details are extracted ("₹49,999 sent by UPI")
   const title = d.state === "ready" ? caseTitle(d.data.fields, c.country, d.data.receipts) : null;
+  // the IASC forms the report renders, counted from the same fields (fix round 1, Important 2)
+  const forms = c.country === "id" ? iascFormCount(d.state === "ready" ? d.data.fields : undefined, d.state !== "loading") : undefined;
   return (
     <>
       <div className="flex flex-col gap-1">
@@ -44,7 +46,7 @@ function Home({ c, update }: { c: LocalCase; update: CaseUpdate }) {
 
       <GoldenHourClock c={c} variant="hero" />
 
-      {c.country === "in" ? <CallPanel c={c} update={update} /> : <IascPanel c={c} update={update} />}
+      {c.country === "in" ? <CallPanel c={c} update={update} /> : <IascPanel c={c} update={update} forms={forms} />}
 
       <section aria-labelledby="progress-title" className="flex flex-col gap-4">
         <h2 id="progress-title" className="sr-only">
@@ -55,7 +57,7 @@ function Home({ c, update }: { c: LocalCase; update: CaseUpdate }) {
 
       <NextStep c={c} primary={!needsCall} />
 
-      <DueList c={c} />
+      <DueList c={c} forms={forms} />
 
       <Details c={c} />
     </>
@@ -184,10 +186,10 @@ function NextStep({ c, primary }: { c: LocalCase; primary: boolean }) {
   );
 }
 
-function DueList({ c }: { c: LocalCase }) {
+function DueList({ c, forms }: { c: LocalCase; forms: number | undefined }) {
   const now = useNow(60_000);
   if (!now) return null;
-  const items = caseDeadlines(c, new Date(now));
+  const items = caseDeadlines(c, new Date(now), forms);
   return (
     <section aria-labelledby="due-title" className="flex flex-col gap-3">
       <h2 id="due-title" className="text-[17px] leading-[26px]">

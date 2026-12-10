@@ -25,7 +25,7 @@ describe("IASC panel title and the clock (F5 M9)", () => {
     const { container } = render(
       <>
         <GoldenHourClock c={c} variant="hero" />
-        <IascPanel c={c} />
+        <IascPanel c={c} forms={1} />
       </>,
     );
     const clock = () => container.querySelector("[data-clock=hero]")!.getAttribute("data-phase");

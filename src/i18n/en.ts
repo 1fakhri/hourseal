@@ -945,6 +945,8 @@ export const en = {
     iascOver: "The first hour has passed. Report to IASC now anyway: it still helps.",
     iascFiled: "Reported to IASC: form {list} filed",
     iascFiledMany: "Reported to IASC: forms {list} filed",
+    iascSome: "Form {list} of {forms} marked filed. File the rest within the hour.",
+    iascSomeMany: "Forms {list} of {forms} marked filed. File the rest within the hour.",
   },
 } as const;
 

@@ -1,6 +1,7 @@
 "use client";
 // Indonesia's first-hour action, at parity with India's "Say this first" (UI gate 2, M14): the IASC report, a filled
-// Open IASC, the 60-minute warning, and a Filed check per form (a done flag each, `iascFiled`).
+// Open IASC, the 60-minute warning, and a Filed check per form (a done flag each, `iascFiled`). Done only once every
+// form is filed; the home and the report pass the same count (iascFormCount / the rendered forms, fix round 1).
 import { useState } from "react";
 import {
   ArrowSquareOut,
@@ -9,7 +10,7 @@ import {
   ShieldCheck,
 } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
-import { toggleFiled } from "@/lib/case/due";
+import { iascAllFiled, toggleFiled } from "@/lib/case/due";
 import type { LocalCase } from "@/lib/store/db";
 import type { CaseUpdate } from "./CaseFrame";
 import { useGoldenHour } from "./GoldenHourClock";
@@ -22,11 +23,12 @@ const h = t.caseHome;
 export function IascPanel({
   c,
   update,
-  forms = 1,
+  forms,
 }: {
   c: LocalCase;
   update?: CaseUpdate;
-  forms?: number;
+  /** the case's IASC form count; undefined while it loads (no Filed checks yet, never "Reported") */
+  forms: number | undefined;
 }) {
   // the same per-second phase as the clock above it, so the title and the clock never disagree
   const { now, g } = useGoldenHour(c);
@@ -34,11 +36,7 @@ export function IascPanel({
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const filed = c.iascFiled ?? [];
-  const all =
-    forms > 0 &&
-    Array.from({ length: forms }, (_, i) => i + 1).every((n) =>
-      filed.includes(n),
-    );
+  const all = iascAllFiled(filed, forms);
 
   async function mark(n: number) {
     if (!update) return;
@@ -56,7 +54,7 @@ export function IascPanel({
   return (
     <section
       aria-labelledby="iasc-title"
-      data-filed={all ? "all" : filed.length ? "some" : "none"}
+      data-filed={all ? "all" : filed.some((n) => !forms || n <= forms) ? "some" : "none"}
       className={cn(
         "flex flex-col gap-5 rounded-panel border p-5 md:p-6",
         all ? "border-line bg-surface" : "border-accent bg-accent-wash",
@@ -101,7 +99,7 @@ export function IascPanel({
           <span className="sr-only">({h.iasc.external})</span>
         </ButtonAnchor>
         {/* a Filed check per form, on their own row */}
-        {update && (
+        {update && !!forms && (
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             {Array.from({ length: forms }, (_, i) => i + 1).map((n) => {
               const on = filed.includes(n);

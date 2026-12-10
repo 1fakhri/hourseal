@@ -2,7 +2,10 @@
 // the 1930 call, 3 working days from the payment) come from the India playbook; only the short labels live here.
 import { fmt, t } from "@/i18n";
 import { deadline } from "@/lib/playbooks/deadlines";
+import { indonesiaPlaybook } from "@/lib/playbooks/id";
 import { indiaPlaybook } from "@/lib/playbooks/in";
+import { formCount } from "@/lib/playbooks/render";
+import type { ReviewField } from "@/lib/review/buildFields";
 import type { DeadlineRule } from "@/lib/playbooks/types";
 import type { LocalCase } from "@/lib/store/db";
 import { formatClock, formatDayTime, formatDay, formatLeft, formatRelative } from "./format";
@@ -30,19 +33,39 @@ export function toggleFiled(filed: readonly number[] | undefined, n: number): nu
   return [...set].sort((a, b) => a - b);
 }
 
-export function caseDeadlines(c: LocalCase, now: Date = new Date()): DueItem[] {
+/**
+ * How many IASC forms this case files, counted from its fields the way the report renders them (one per suspect
+ * account; one before any is known). `undefined` while the fields are still loading.
+ */
+export function iascFormCount(fields: ReviewField[] | undefined, loaded = true): number | undefined {
+  return loaded ? formCount(indonesiaPlaybook, fields ?? []) : undefined;
+}
+
+/** Every one of the case's IASC forms marked filed (never while the count is unknown). */
+export function iascAllFiled(filed: readonly number[] | undefined, forms: number | undefined): boolean {
+  const set = new Set(filed ?? []);
+  return !!forms && forms > 0 && Array.from({ length: forms }, (_, i) => i + 1).every((n) => set.has(n));
+}
+
+/**
+ * `iascForms`: the case's IASC form count (iascFormCount). The IASC item is done only once every form is marked filed;
+ * until then the countdown runs and a note names the forms already filed (U2 fix round 1, Important 2).
+ */
+export function caseDeadlines(c: LocalCase, now: Date = new Date(), iascForms?: number): DueItem[] {
   const d = t.due;
   const paidOrOpened = c.scamAt ?? c.openedAt;
   if (c.country === "id") {
     const due = deadline(paidOrOpened, { hours: 1 }, c.tz);
     const left = due.getTime() - now.getTime();
-    // marked filed (UI gate 2, M14): no countdown, the forms it covers
-    const filed = c.iascFiled ?? [];
-    if (filed.length) return [{ id: "iasc-1h", due: due.toISOString(), overdue: false, text: fmt(filed.length > 1 ? d.iascFiledMany : d.iascFiled, { list: filed.join(", ") }) }];
+    // every form marked filed (UI gate 2, M14): no countdown, the forms it covers
+    const filed = (c.iascFiled ?? []).filter((n) => !iascForms || n <= iascForms);
+    if (iascAllFiled(filed, iascForms)) return [{ id: "iasc-1h", due: due.toISOString(), overdue: false, text: fmt(filed.length > 1 ? d.iascFiledMany : d.iascFiled, { list: filed.join(", ") }) }];
+    // some filed, some still open: the countdown keeps running
+    const note = filed.length && iascForms ? fmt(filed.length > 1 ? d.iascSomeMany : d.iascSome, { list: filed.join(", "), forms: iascForms }) : undefined;
     return [
       left <= 0
-        ? { id: "iasc-1h", due: due.toISOString(), overdue: true, text: d.iascOver }
-        : { id: "iasc-1h", due: due.toISOString(), overdue: false, text: fmt(d.iasc, { when: formatRelative(due.toISOString(), c.tz, now) }), left: formatLeft(left) },
+        ? { id: "iasc-1h", due: due.toISOString(), overdue: true, text: d.iascOver, ...(note ? { note } : {}) }
+        : { id: "iasc-1h", due: due.toISOString(), overdue: false, text: fmt(d.iasc, { when: formatRelative(due.toISOString(), c.tz, now) }), left: formatLeft(left), ...(note ? { note } : {}) },
     ];
   }
 
