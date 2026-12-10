@@ -137,6 +137,8 @@ function FieldLine({ f }: { f: RenderedField }) {
             <Question size={20} aria-hidden="true" className="mt-[3px] shrink-0" />
             {f.value ? (
               <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{f.value}</span>
+            ) : f.masked ? (
+              <span>{fmt(p.maskedValue[f.masked.role], { last: f.masked.last })}</span>
             ) : f.leftOut ? (
               <span>{p.story.leftOutField}</span>
             ) : f.unread ? (

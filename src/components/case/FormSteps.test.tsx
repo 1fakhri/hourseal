@@ -24,6 +24,21 @@ describe("FormSteps", () => {
     expect(screen.queryByRole("button", { name: /Copy/ })).toBeNull();
   });
 
+  it("a masked account number is still needed: the receipt's last digits as a hint, nothing to copy (U5 item 3)", () => {
+    render(<FormSteps form={form({ label: "Nomor Rekening (Account number)", value: "", missing: true, masked: { last: "7764", role: "victim" } })} />);
+    const row = screen.getByText("Nomor Rekening (Account number)").closest("li")!;
+    expect(row).toHaveAttribute("data-missing", "required");
+    expect(row.className).toMatch(/bg-check-wash/);
+    expect(row).toHaveTextContent("Your receipt shows only the last digits (…7764). Type your full account number.");
+    expect(row).not.toHaveTextContent("XXXX");
+    expect(screen.queryByRole("button", { name: /Copy/ })).toBeNull();
+  });
+
+  it("for a family member's case the hint speaks of their account", () => {
+    render(<FormSteps form={form({ label: "Debited account number or UPI ID", value: "", missing: true, masked: { last: "4821", role: "family" } })} />);
+    expect(screen.getByText("Debited account number or UPI ID").closest("li")!).toHaveTextContent("The receipt shows only the last digits (…4821). Type their full account number.");
+  });
+
   it("an instruction is a Do-this row with no Copy button", () => {
     render(<FormSteps form={form({ label: "Scan KTP / identitas (ID scan)", value: "Upload a scan of your KTP (ID card), under 1 MB.", missing: false, kind: "do" })} />);
     const row = screen.getByText("Scan KTP / identitas (ID scan)").closest("li")!;

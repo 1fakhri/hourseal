@@ -82,6 +82,9 @@ export type RenderedField = {
   unread?: boolean;
   /** empty because the user chose to leave their story out */
   leftOut?: boolean;
+  /** empty because the receipt shows the account only masked ("XXXXXX7764"): a form needs the full number, so the
+   *  screen asks for it with the last digits as a hint, and offers nothing to copy (U5 item 3) */
+  masked?: { last: string; role: CaseMeta["role"] };
 };
 export type RenderedForm = {
   id: string;

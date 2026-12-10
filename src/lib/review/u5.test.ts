@@ -110,3 +110,37 @@ describe("U5 item 2: short English model text never reaches an Indonesian form",
     expect(formText(r)).toContain("Saya dihubungi oleh orang yang mengaku sebagai CS Bank Nusantara.");
   });
 });
+
+describe("U5 item 3: a masked account number is never offered to copy into a form", () => {
+  const fieldsOf = (r: RenderedPlaybook) => r.forms.flatMap((f) => f.steps.flatMap((s) => s.fields));
+
+  it("Indonesia: IASC Data Korban's account is still needed, with the receipt's last digits as the hint", () => {
+    const r = report(indonesia("rules"));
+    for (const f of r.forms) {
+      const korban = f.steps.find((s) => s.title.startsWith("Step 2"))!.fields;
+      expect(korban.find((x) => x.label.startsWith("Nama Bank"))).toMatchObject({ value: "BCA", missing: false });
+      expect(korban.find((x) => x.label.startsWith("Nomor Rekening"))).toMatchObject({ value: "", missing: true, masked: { last: "7764", role: "victim" } });
+    }
+  });
+
+  it("India: the portal's debited account is still needed the same way (the receipt shows XXXX4821)", () => {
+    const debited = fieldsOf(report(india("rules"))).filter((f) => f.label.startsWith("Debited account"));
+    expect(debited.length).toBeGreaterThan(0);
+    for (const f of debited) expect(f).toMatchObject({ value: "", missing: true, masked: { last: "4821", role: "victim" } });
+  });
+
+  it("no form field anywhere offers a masked number as its value", () => {
+    for (const r of [report(india("rules")), report(indonesia("rules"))])
+      for (const f of fieldsOf(r)) if (!f.missing && f.kind !== "do") expect(f.value, f.label).not.toMatch(/[X*•]{2,}[\s-]*\d{2,}/i);
+  });
+
+  it("control: a full account number the user typed is offered to copy as usual", () => {
+    const inputs = indonesia("rules");
+    const s: ReviewState = { ...emptyReviewState(), overrides: [{ t: "receipt", fileId: "r1", key: "payerAccount", value: "8830127764" }, { t: "receipt", fileId: "r2", key: "payerAccount", value: "8830127764" }] };
+    for (const f of report(inputs, s).forms) {
+      const acc = f.steps.find((x) => x.title.startsWith("Step 2"))!.fields.find((x) => x.label.startsWith("Nomor Rekening"))!;
+      expect(acc).toMatchObject({ value: "8830127764", missing: false });
+      expect(acc.masked).toBeUndefined();
+    }
+  });
+});

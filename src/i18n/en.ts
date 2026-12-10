@@ -643,6 +643,11 @@ export const en = {
     optional: "Optional",
     missingValue: "We didn't find this. Look for it on your receipt or in your banking app.",
     optionalMissing: "Leave blank if you don't know.",
+    /** a masked account number on the receipt: the form needs the full number (U5 item 3) */
+    maskedValue: {
+      victim: "Your receipt shows only the last digits (…{last}). Type your full account number.",
+      family: "The receipt shows only the last digits (…{last}). Type their full account number.",
+    },
     doThis: "Do this",
     sameAs: "Same as in {form}.",
     copy: "Copy",

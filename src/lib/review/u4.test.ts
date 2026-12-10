@@ -97,7 +97,7 @@ describe("U4 items 3 and 5: the Indonesia sample data is complete and passes its
     for (const f of accounts) expect([f.reason ?? "", ...(f.notes ?? [])].join(" ")).not.toMatch(/usually have/);
   });
 
-  it("item 3: the sample receipts show the payer's bank and (masked) account, so IASC Data Korban is filled", () => {
+  it("item 3: the sample receipts show the payer's bank and (masked) account, so IASC Data Korban has them", () => {
     for (const rec of indonesia("rules").receipts) {
       expect(rec.fields.payerBank?.value).toBe("BCA");
       expect(rec.fields.payerAccount?.value).toMatch(/^X{4,}\d{4}$/);
@@ -110,9 +110,8 @@ describe("U4 items 3 and 5: the Indonesia sample data is complete and passes its
     for (const f of r.forms) {
       const korban = f.steps.find((s) => s.title.startsWith("Step 2"))!.fields;
       expect(korban.find((x) => x.label.startsWith("Nama Bank"))).toMatchObject({ value: "BCA", missing: false });
-      const acc = korban.find((x) => x.label.startsWith("Nomor Rekening"))!;
-      expect(acc.missing).toBe(false);
-      expect(acc.value).toMatch(/^X{4,}\d{4}$/);
+      // the masked account is the hint for the full number the form needs, never a value to copy (U5 item 3)
+      expect(korban.find((x) => x.label.startsWith("Nomor Rekening"))).toMatchObject({ value: "", missing: true, masked: { last: "7764" } });
     }
   });
 

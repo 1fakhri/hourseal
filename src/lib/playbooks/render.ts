@@ -415,6 +415,13 @@ function dropSections(text: string): string {
 
 const toLine = (o: Out): RenderedLine => ({ text: o.text, missing: o.missing, ...(o.notes.length ? { note: o.notes.join(" ") } : {}) });
 
+/** The last digits of a masked number ("XXXXXX7764", "**** 4821", "XXXX-XXXX-4821"); null when it is not masked. */
+export function maskedTail(value: string): string | null {
+  return /^(?:[X*•·]+[\s-]*)+(\d{2,6})$/i.exec(value.trim())?.[1] ?? null;
+}
+// the victim's own account, as a receipt shows it: often masked. A form needs the full number (U5 item 3)
+const MASKABLE = new Set<string>(["victim.account"] satisfies FieldKey[]);
+
 function renderFields(f: FormField, ctx: Ctx): RenderedField[] {
   const base = { ...(f.help ? { help: f.help } : {}), ...(f.optional ? { optional: true } : {}) };
   if (f.do) return [{ label: f.label, value: f.do[ctx.meta.role], missing: false, kind: "do", ...base }];
@@ -439,6 +446,9 @@ function renderFields(f: FormField, ctx: Ctx): RenderedField[] {
   // the user left the story out: the field is empty, and the screen says so
   if (o.text.includes(LEFT_OUT)) return [{ label: f.label, value: "", missing: true, ...base, leftOut: true }];
   const unread = o.missing && !!reads && !!ctx.unread?.has(reads);
+  // a masked account can't be pasted into a form: it is still needed, with the digits the receipt shows as the hint
+  const last = single && !o.missing && MASKABLE.has(from) ? maskedTail(value) : null;
+  if (last) return [{ label: f.label, value: "", missing: true, ...base, masked: { last, role: ctx.meta.role } }];
   return [{ label: f.label, value, missing: o.missing, ...base, ...(o.notes.length ? { note: o.notes.join(" ") } : {}), ...(unread ? { unread: true } : {}) }];
 }
 
