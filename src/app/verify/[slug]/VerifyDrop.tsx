@@ -227,9 +227,10 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
             <Button disabled={!hydrated} onClick={() => input.current?.click()} className="w-full sm:w-auto">
               {hydrated ? k.drop.choose : k.drop.loading}
             </Button>
-            <p className="flex items-center gap-2 text-small text-ink-secondary">
-              <Lock size={20} aria-hidden="true" className="shrink-0" />
-              <span>{k.drop.privacy}</span>
+            {/* the lock in the line, before the first word, so it stays with the centred text when it wraps (U6 item 11) */}
+            <p data-privacy-line className="text-balance text-center text-small text-ink-secondary">
+              <Lock size={20} aria-hidden="true" className="mr-2 inline-block align-[-5px]" />
+              {k.drop.privacy}
             </p>
           </div>
         </section>

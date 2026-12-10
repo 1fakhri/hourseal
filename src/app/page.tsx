@@ -58,8 +58,10 @@ export default function Landing() {
                   className="mt-2 flex w-full flex-col items-center gap-3 border-t border-line pt-6 lg:items-start"
                 >
                   {trust.map(({ Icon, text }) => (
-                    <li key={text} className="flex items-center gap-2.5 text-small text-ink-secondary">
-                      <Icon size={20} aria-hidden="true" className="shrink-0 text-accent-ink" />
+                    // the icon sits in the line, before the first word: centred with the text as one unit when it wraps (a
+                    // flex row put it at the left edge of a centred two-line text, U6 item 11)
+                    <li key={text} data-trust className="max-w-full text-balance text-center text-small text-ink-secondary lg:text-left">
+                      <Icon size={20} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-5px] text-accent-ink" />
                       {text}
                     </li>
                   ))}
