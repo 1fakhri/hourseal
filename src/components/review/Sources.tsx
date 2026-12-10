@@ -58,7 +58,9 @@ export function ReceiptCrop({ slot, url, bbox, row = false, className }: { slot:
   const w = slot.width;
   const h = slot.height;
   const pad = 8;
-  const band = bbox ? windowOf(slot, bbox, row ? 0 : 1) : { y0: 0, y1: h };
+  const cut = bbox ? windowOf(slot, bbox, row ? 0 : 1) : { y0: 0, y1: h };
+  // the ring (the box and its padding) always fits inside the window
+  const band = bbox ? { y0: Math.max(0, Math.min(cut.y0, bbox.y0 - pad)), y1: Math.min(h, Math.max(cut.y1, bbox.y1 + pad)) } : cut;
   const regionH = Math.max(1, band.y1 - band.y0);
   const top = band.y0;
   // the horizontal window: the whole width, or (row) the value with room either side, kept inside the image

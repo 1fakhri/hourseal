@@ -122,12 +122,14 @@ export function MismatchBody({
                 chat: <Nowrap>{show(current, current.chat.value, ctx)}</Nowrap>,
               })}
             </p>
-            <p className="text-small text-ink-secondary">{current.typed ? r.mismatch.leadTyped : r.mismatch.lead}</p>
+            {/* on a phone the sentence above says it: the lead is for screen readers there (B2) */}
+            <p className="text-small text-ink-secondary max-md:sr-only">{current.typed ? r.mismatch.leadTyped : r.mismatch.lead}</p>
             {current.kind === "time" && <p className="text-small text-ink-secondary">{r.mismatch.timeHint}</p>}
           </div>
+          {/* on a phone the chat's side comes first, so its ringed message is in the first screen (B2) */}
           <div className="grid gap-3 md:grid-cols-2 md:gap-4">
-            {side(current, "receipt")}
-            {side(current, "chat")}
+            <div className="flex flex-col max-md:order-2">{side(current, "receipt")}</div>
+            <div className="flex flex-col max-md:order-1">{side(current, "chat")}</div>
           </div>
           {fixing === current.key ? (
             <InlineEdit
@@ -169,7 +171,7 @@ function mismatchSentence(m: MismatchItem, ctx: BeatCtx): string {
 
 function Side({ icon, title, value, mono, note, action, children }: { icon: ReactNode; title: string; value: string; mono: boolean; note?: string; action: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-3 rounded-panel border border-line bg-subtle/50 p-3 md:p-4">
+    <div data-side className="flex flex-1 flex-col gap-3 rounded-panel border border-line bg-subtle/50 p-3 md:p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <p className="flex items-center gap-2 text-small font-semibold text-ink-secondary">
           {icon}
@@ -203,15 +205,9 @@ function SourceVisual({ src, value, ctx, time, onSee }: { src: ReviewSource; val
     );
   }
   if (src.kind === "chat") {
-    // context: the nearest earlier message with words in it (not a "<Media omitted>" line), at most 3 back
-    const ids = [...ctx.byId.keys()];
-    const at = ids.indexOf(src.messageId);
-    const prev = ids
-      .slice(Math.max(0, at - 3), Math.max(0, at))
-      .reverse()
-      .map((i) => ctx.byId.get(i)!)
-      .find((m) => !m.system && !/^\s*<[^>]*omitted>\s*$/i.test(m.text) && m.text.trim().length > 8);
-    return <ChatBubble m={ctx.byId.get(src.messageId)} before={prev} value={value} tz={ctx.tz} time={time} />;
+    // the ringed message alone: the messages around it are in the source sheet. With the message before it the
+    // "Use ..." buttons fell below the first screen (UI gate 2, B2)
+    return <ChatBubble m={ctx.byId.get(src.messageId)} value={value} tz={ctx.tz} time={time} />;
   }
   return <p className="text-small text-ink-secondary">{r.pane.none}</p>;
 }
