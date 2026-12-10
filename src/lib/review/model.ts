@@ -19,7 +19,7 @@ import type { ReceiptFields } from "@/lib/ocr/receipt";
 import type { ChatMessage } from "@/lib/chat/parse";
 import { digitsOf } from "@/lib/privacy/detect";
 import type { TokenMap } from "@/lib/privacy/tokenize";
-import { AI_TEXT, buildReviewFields, pairReceipt, type BuildOptions, type FieldKey, type Pay, type ReviewField } from "./buildFields";
+import { AI_TEXT, AI_UNSURE_REASON, buildReviewFields, pairReceipt, type BuildOptions, type FieldKey, type Pay, type ReviewField } from "./buildFields";
 
 export type ReceiptInput = { fileId: string; fields: ReceiptFields };
 export type ReviewInputs = {
@@ -367,6 +367,12 @@ function attachReceipts(fields: ReviewField[], x: ExtractionResult, receipts: Re
     const same = [...out, ...extras].find((f) => f.key === "suspect.name" && normName(f.value) === normName(v));
     if (same) {
       toReceipt(same, r, "payeeName");
+      // printed on the user's own receipt as the payee: the receipt's word, not the AI's alone (U6 item 8; the rules
+      // find only the first receipt's name, as the request carries only that one)
+      if (same.reason === AI_UNSURE_REASON) {
+        delete same.reason;
+        same.status = "ok";
+      }
       continue;
     }
     const bbox = r.fields.payeeName?.bbox;
@@ -560,8 +566,10 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
         // a case-like number the money was sent to is an account: not asked about as a case number
         const paidTo = x.payments.some((p) => p.toToken === s.token);
         const caseLike = s.kind === "CASE" || !!map.get(s.token)?.caseLike || labelledNotAccount(s, map, messages);
+        // a name printed on one of the user's receipts as its payee is that receipt's, not the AI's word alone (U6 item 8)
+        const onReceipt = s.kind === "NAME" && receipts.some((r) => !!r.fields.payeeName?.value && normName(r.fields.payeeName.value) === normName(f.value));
         // the hint only ever adds a question (a possible case number nobody paid), never takes one away
-        const ask = (caseLike && !paidTo) || !!s.needsReview;
+        const ask = (caseLike && !paidTo) || (!!s.needsReview && !onReceipt);
         if (ask && !state.kept.includes(s.token)) needsReview.add(f.id);
       }
     } else if (f.key === "payment.ref" && f.source.kind !== "receipt" && f.payIdx !== undefined) {

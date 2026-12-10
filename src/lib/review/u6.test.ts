@@ -89,3 +89,44 @@ describe("U6 item 7: an amount the chat gives as something else is never offered
     expect(fee.payments.find((x) => x.amountBorrowed)!.amountChoices).toEqual(["2500000", "750000"]);
   });
 });
+
+// ---- item 8 ----
+import { mergeRuleSuspects } from "@/lib/ai/extract";
+import { numberGroups } from "./beats";
+import { AI_UNSURE_REASON } from "./buildFields";
+import type { ReviewInputs } from "./model";
+
+/** The Indonesia demo as Gemini answered it on production: the model also listed the name the chat gives for the second
+ *  account ("a.n. PT Verifikasi Aman", m11), a name the rules don't find (the request carries the first receipt only). */
+function indonesiaGemini(extra: { token: string; sourceIds: string[] }[] = []): ReviewInputs {
+  const i = indonesia("gemini");
+  const tok = [...i.map].find(([, v]) => v.value === "PT Verifikasi Aman")![0];
+  const model = { ...i.x, suspects: [...i.x.suspects.map(({ needsReview: _n, ...s }) => s), { token: tok, kind: "NAME" as const, sourceIds: ["m11"] }, ...extra.map((e) => ({ ...e, kind: "NAME" as const }))] };
+  const merged = mergeRuleSuspects(model, rulesExtract(i.input!));
+  return { ...i, x: { ...i.x, suspects: merged.suspects } };
+}
+
+describe("U6 item 8: a name printed on a receipt is the receipt's, in its transfer", () => {
+  it("PT Verifikasi Aman (receipt 2) is Transfer 2's 'Name the scammer used', sourced to receipt 2, never 'the AI was not sure'", () => {
+    const b = buildBeats(indonesiaGemini(), emptyReviewState());
+    const name = b.numbers.find((r) => r.field.value === "PT Verifikasi Aman");
+    expect(name, "in the numbers").toBeDefined();
+    expect(name!.field.source).toMatchObject({ kind: "receipt", fileId: "r2" });
+    expect(name!.field.status).toBe("ok");
+    expect(name!.field.reason).toBeUndefined();
+    expect(b.suspects.map((r) => r.field.value)).not.toContain("PT Verifikasi Aman");
+    expect(b.view.fields.filter((f) => f.reason === AI_UNSURE_REASON)).toEqual([]);
+    // both transfers have their name row, as the rules path does
+    const g = numberGroups(b.numbers);
+    expect(g.transfers.map((t) => t.rows.filter((r) => r.field.key === "suspect.name").map((r) => r.field.value))).toEqual([["PT Layanan Nasabah"], ["PT Verifikasi Aman"]]);
+  });
+
+  it("control: a name only the AI found, on no receipt, is still asked with the AI's doubt", () => {
+    const j = indonesiaGemini([{ token: "[NAME-9]", sourceIds: ["m7"] }]);
+    const b = buildBeats({ ...j, map: new Map([...j.map, ["[NAME-9]", { kind: "NAME", value: "Budi Santoso" } as never]]) }, emptyReviewState());
+    const budi = b.suspects.find((r) => r.field.value === "Budi Santoso");
+    expect(budi).toBeDefined();
+    expect(budi!.check).toBe(true);
+    expect(budi!.question).toBe(AI_UNSURE_REASON);
+  });
+});

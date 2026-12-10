@@ -120,6 +120,8 @@ export const HOW_MUCH_RECEIPT_REASON = t.review.numbers.howMuchReceipt;
 export const ALSO_NAMED_REASON = t.review.numbers.alsoNamed;
 /** The AI's scam type differs from the rules' guess: read (confirmed) or changed at the report, like the story. */
 export const SCAM_TYPE_REASON = t.report.story.typeCheck;
+/** A suspect only the model listed (security review gate 2, H-1): the user checks it against the chat. */
+export const AI_UNSURE_REASON = "The AI was not sure about this one. Check it against the chat.";
 export const READ_REASON = "Read this before it goes in your report. Change anything that isn't right.";
 
 /**
@@ -500,7 +502,7 @@ export function buildReviewFields(
     if (caseLike && !paidTo) {
       check = worse(check, { status: "needs-check", reason: CASE_LIKE_REASON });
     } else if (s.needsReview) {
-      check = worse(check, { status: "needs-check", reason: "The AI was not sure about this one. Check it against the chat." });
+      check = worse(check, { status: "needs-check", reason: AI_UNSURE_REASON });
     }
     const payIdxs = x.payments.flatMap((p, i) => (p.toToken === s.token ? [i] : []));
     if (ownRow >= 0 && recvOnReceipt.some((f) => sameValue(f.value, value))) payIdxs.push(ownRow);
