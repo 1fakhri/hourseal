@@ -317,12 +317,14 @@ describe("U5 fix round 2, Important: a payment nothing ties keeps the 'check whi
     expect(rd.forms.flatMap((f) => f.notes ?? []).join(" ")).not.toMatch(/matched payments to accounts by order/);
   });
 
-  it("none tied: the same as before (one payment lists every suspect, unhedged: predates U5)", () => {
+  it("none tied, several suspects: one payment lists every suspect, now hedged (U5 fix round 3 ruling)", () => {
     const base = india("rules");
     const noDest = { ...base, receipts: [], x: { ...base.x, payments: base.x.payments.filter((p) => p.sourceIds.some((i) => /^m\d+$/.test(i))).map(({ toToken: _t, ...p }) => (void _t, p)) } };
-    const one = lines(report(noDest)).find((l) => l.text.startsWith("I paid to"))!;
+    const r = report(noDest);
+    const one = lines(r).find((l) => l.text.startsWith("I paid to"))!;
     expect(one.text).toBe(`I paid to UPI ID ${CHAT_UPI} / UPI ID ${PAYEE} / UPI ID mcc.verifydesk@ybl / account 50100482916375.`);
-    expect(one.note ?? "").not.toContain(PAY_NOTE);
+    expect(one.note).toContain(PAY_NOTE);
+    expect(bankLetter(r).needs).toContain(LETTER_NEED);
   });
 
   it("per-account forms: an account nothing ties keeps the 'matched by order' note next to a tied one", () => {
@@ -344,6 +346,25 @@ describe("U5 fix round 2, Important: a payment nothing ties keeps the 'check whi
     expect(forms[0].notes ?? []).not.toContain(note); // tied
     expect(forms[1].notes ?? []).toContain(note); // untied, one payment left: still a guess
   });
+
+  it("per-account forms: a lone account nothing ties, next to a payment tied to another suspect, is hedged (round 3)", () => {
+    let n = 0;
+    const f = (key: ReviewField["key"], value: string, extra: Partial<ReviewField> = {}): ReviewField => ({
+      id: `${key}:${++n}`, key, label: key, value, source: { kind: "user" }, status: "ok", confirmed: true, ...extra,
+    });
+    const fields = [
+      f("payment.amount", "2500000", { payIdx: 0 }),
+      f("payment.time", "2026-11-20T21:42:00+07:00", { payIdx: 0 }),
+      f("payment.amount", "1500000", { payIdx: 1 }),
+      f("payment.time", "2026-11-20T21:56:00+07:00", { payIdx: 1 }),
+      f("suspect.upi", "verif.aman@okbca", { payIdxs: [0] }),
+      f("suspect.account", "0231847562"),
+    ];
+    const meta = { country: "id" as const, role: "victim" as const, tz: "Asia/Jakarta", openedAt: "2026-11-20T17:00:00.000Z" };
+    const forms = renderPlaybook(indonesiaPlaybook, fields, meta).forms;
+    expect(forms).toHaveLength(1);
+    expect(forms[0].notes ?? []).toContain("Nothing ties a payment to this account. Check which payment went to it.");
+  });
 });
 
 describe("U5 fix round 2, Minor: a single leading mask character is masked; plain digits never are", () => {
@@ -362,5 +383,62 @@ describe("U5 fix round 2, Minor: a single leading mask character is masked; plai
     expect(r.callCard!.lines.map((l) => l.text)).toContain("My bank account number ends in 1234.");
     const debited = r.forms.flatMap((f) => f.steps.flatMap((x) => x.fields)).filter((x) => x.label.startsWith("Debited account"));
     for (const d of debited) expect(d).toMatchObject({ value: "", missing: true, masked: { last: "1234" } });
+  });
+});
+
+describe("U5 fix round 3: a payee tied to one payment is never another's; any payee shown for an untied payment is hedged", () => {
+  const PAY_NOTE = "Check which payee this payment went to.";
+  const LETTER_NEED = "Check which account each payment went to";
+  const to20k = withOverride({ t: "receipt", fileId: "r1", key: "amount", value: "20000.00" });
+  const tokOf = (v: string) => [...india().map].find(([, e]) => e.value === v)?.[0];
+  /** India with only these UPI/account suspects (other kinds kept), and no destination stated for the chat's payment */
+  const only = (vals: string[], misread: Parameters<typeof india>[1] = { ref: null }, receipts = true): ReviewInputs => {
+    const base = india("rules", misread);
+    const keep = new Set(vals.map(tokOf));
+    return {
+      ...base,
+      receipts: receipts ? base.receipts : [],
+      x: {
+        ...base.x,
+        suspects: base.x.suspects.filter((x) => keep.has(x.token) || !/^\[(UPI|ACC)-/.test(x.token)),
+        payments: base.x.payments.filter((p) => receipts || p.sourceIds.some((i) => /^m\d+$/.test(i))).map(({ toToken: _t, ...p }) => (void _t, p)),
+      },
+    };
+  };
+  const bankLetter = (r: RenderedPlaybook) => r.letters.find((l) => l.id === "bank-letter")!;
+
+  it("the only suspect is tied to payment 2: payment 1 says its payee is unknown, never that one, on the card and the letter", () => {
+    const r = report(only([PAYEE]), to20k);
+    const card = r.callCard!.lines;
+    const p1 = card.find((l) => l.text.startsWith("Payment 1. I paid to"))!;
+    expect(p1.text).not.toContain(PAYEE);
+    expect(p1).toMatchObject({ text: "Payment 1. I paid to ____________.", missing: true });
+    expect(card.find((l) => l.text.startsWith("Payment 2. I paid to"))!.text).toBe(`Payment 2. I paid to UPI ID ${PAYEE}.`);
+    const rows = bankLetter(r).text.split("\n").filter((l) => /^\d\. /.test(l));
+    expect(rows[0]).toMatch(/^1\. ₹50,000 .*paid to ____________$/);
+    expect(rows[0]).not.toContain(PAYEE);
+    expect(bankLetter(r).needs).toContain("who you paid");
+    const paidTo = r.forms[0].steps.flatMap((x) => x.fields).filter((f) => f.label.startsWith("Paid to"));
+    expect(paidTo[0]).toMatchObject({ value: "", missing: true });
+    expect(paidTo[1]).toMatchObject({ value: PAYEE, missing: false });
+  });
+
+  it("control: one suspect, one untied payment, nothing tied: named without a hedge, as today", () => {
+    const r = report(only([CHAT_UPI], {}, false));
+    const line = r.callCard!.lines.find((l) => l.text.startsWith("I paid to"))!;
+    expect(line.text).toBe(`I paid to UPI ID ${CHAT_UPI}.`);
+    expect(line.note ?? "").not.toContain(PAY_NOTE);
+    expect(bankLetter(r).needs).not.toContain(LETTER_NEED);
+  });
+
+  it("a receipt that shows a payee but no amount, time or reference: the single payment's listed payees are hedged", () => {
+    const base = india("rules", { amount: null, time: null, ref: null });
+    const inputs: ReviewInputs = { ...base, x: { ...base.x, payments: base.x.payments.map(({ toToken: _t, ...p }) => (void _t, p)) } };
+    const r = report(inputs);
+    const line = r.callCard!.lines.find((l) => /I paid to/.test(l.text))!;
+    expect(line.text).toContain(PAYEE);
+    expect(line.note).toContain(PAY_NOTE);
+    expect(bankLetter(r).needs).toContain(LETTER_NEED);
+    for (const f of r.forms[0].steps.flatMap((x) => x.fields).filter((x) => x.label.startsWith("Paid to"))) expect(f.note).toContain(PAY_NOTE);
   });
 });

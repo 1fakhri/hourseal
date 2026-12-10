@@ -166,23 +166,20 @@ function buildPays(by: Map<string, ReviewField[]>): Pay[] {
 }
 
 /**
- * Who a payment went to. A payment tied to its recipients (payIdxs) gets exactly them. With no ties at all, as before.
- * A payment nothing ties, next to one that is tied: offered among the suspects no payment is tied to (a payee a receipt
- * ties to its own payment is not offered for another: U5 fix round 1), and always as a guess, even with one candidate
- * left, so every surface says to check it (U5 fix round 2).
+ * Who a payment went to. A payment tied to its recipients (payIdxs: a receipt's payee, or the chat's destination) gets
+ * exactly them. For a payment nothing ties:
+ * - a payee tied to another payment is never offered for it (U5 fix rounds 1 and 3): only the suspects no payment is
+ *   tied to are candidates, and with none left the payee is unknown (the line says so, as for any missing detail);
+ * - whatever is offered is a guess, so every surface says to check it (U5 fix rounds 2 and 3), except the one case
+ *   with nothing to doubt: a single suspect and nothing tied at all.
  */
 function payeesOf(ctx: Ctx, pay: Pay): { list: ReviewField[]; guess: boolean } {
   const tied = ctx.suspects.filter((s) => s.payIdxs?.includes(pay.idx));
   if (ctx.exact || tied.length) return { list: tied, guess: false };
-  const n = ctx.pays.length;
-  if (!ctx.suspects.some((s) => s.payIdxs?.length)) {
-    if (n === 1 || ctx.suspects.length === 1) return { list: ctx.suspects, guess: false };
-    if (ctx.suspects.length === n) return { list: [ctx.suspects[ctx.pays.indexOf(pay)]], guess: true };
-    return { list: ctx.suspects, guess: true };
-  }
-  const free = ctx.suspects.filter((s) => !s.payIdxs?.length);
-  const pool = free.length ? free : ctx.suspects;
+  const pool = ctx.suspects.filter((s) => !s.payIdxs?.length);
   const open = ctx.pays.filter((p) => !ctx.suspects.some((s) => s.payIdxs?.includes(p.idx)));
+  const anyTied = open.length < ctx.pays.length;
+  if (!anyTied && ctx.suspects.length === 1) return { list: ctx.suspects, guess: false };
   if (pool.length > 1 && pool.length === open.length) return { list: [pool[open.indexOf(pay)]], guess: true };
   return { list: pool, guess: true };
 }
@@ -319,7 +316,7 @@ function rowText(ctx: Ctx, pay: Pay, k: number, style: string | undefined, acc: 
   const time = part(pay.time, "payment.time");
   const ref = part(pay.ref, "payment.ref", id);
   const py = payeesOf(ctx, pay);
-  if (py.guess && ctx.suspects.length > 1) acc.needs.push("Check which account each payment went to");
+  if (py.guess && py.list.length) acc.needs.push("Check which account each payment went to");
   if (id) {
     const accs = py.list.filter((x) => x.key === "suspect.account");
     let dest: string;
@@ -400,7 +397,7 @@ function token(name: string, star: boolean, fmt: string | undefined, ctx: Ctx, a
     const one = ctx.pay ?? (ctx.pays.length === 1 ? ctx.pays[0] : undefined);
     const py = one ? payeesOf(ctx, one) : { list: ctx.suspects, guess: false };
     if (!py.list.length) return null;
-    if (py.guess && ctx.suspects.length > 1) acc.notes.push("Check which payee this payment went to.");
+    if (py.guess) acc.notes.push("Check which payee this payment went to.");
     return payeeText(py.list, fmt === "raw" ? "raw" : "prose");
   }
   if (!KEYS.has(name)) return null;
@@ -592,6 +589,8 @@ export function renderPlaybook(pb: Playbook, all: ReviewField[], meta: CaseMeta)
       else if (accounts.length > 1 && pays.length !== accounts.length)
         extra.push(`You have ${pays.length} payment(s) and ${accounts.length} suspect accounts. Check which payment went to which account.`);
       if (accounts.length > 1 && c.acct && acctPays(c).guess) extra.push("We matched payments to accounts by order. Check which payment went to this account.");
+      // a lone account nothing ties, while a payment is tied to another suspect: its payments are a guess (U5 fix round 3)
+      else if (c.acct && acctPays(c).guess) extra.push("Nothing ties a payment to this account. Check which payment went to it.");
       if (accounts.length > 1) extra.push("IASC takes one report per victim-account to suspect-account pair. File each one separately.");
       const form = mk(c, `${def.id}-${i + 1}`, count > 1 ? `${def.title} (${i + 1} of ${count})` : def.title, extra);
       if (i > 0) {
