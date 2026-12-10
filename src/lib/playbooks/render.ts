@@ -166,17 +166,24 @@ function buildPays(by: Map<string, ReviewField[]>): Pay[] {
 }
 
 /**
- * Who a payment went to. A payment tied to its recipients (payIdxs) gets exactly them. Otherwise a guess, among the
- * suspects no other payment is tied to: a payee a receipt ties to its own payment is never offered for another one
- * (U5 fix round 1). With no ties at all this is every suspect, as before.
+ * Who a payment went to. A payment tied to its recipients (payIdxs) gets exactly them. With no ties at all, as before.
+ * A payment nothing ties, next to one that is tied: offered among the suspects no payment is tied to (a payee a receipt
+ * ties to its own payment is not offered for another: U5 fix round 1), and always as a guess, even with one candidate
+ * left, so every surface says to check it (U5 fix round 2).
  */
 function payeesOf(ctx: Ctx, pay: Pay): { list: ReviewField[]; guess: boolean } {
   const tied = ctx.suspects.filter((s) => s.payIdxs?.includes(pay.idx));
   if (ctx.exact || tied.length) return { list: tied, guess: false };
-  const pool = ctx.suspects.filter((s) => !s.payIdxs?.length);
+  const n = ctx.pays.length;
+  if (!ctx.suspects.some((s) => s.payIdxs?.length)) {
+    if (n === 1 || ctx.suspects.length === 1) return { list: ctx.suspects, guess: false };
+    if (ctx.suspects.length === n) return { list: [ctx.suspects[ctx.pays.indexOf(pay)]], guess: true };
+    return { list: ctx.suspects, guess: true };
+  }
+  const free = ctx.suspects.filter((s) => !s.payIdxs?.length);
+  const pool = free.length ? free : ctx.suspects;
   const open = ctx.pays.filter((p) => !ctx.suspects.some((s) => s.payIdxs?.includes(p.idx)));
-  if (open.length === 1 || pool.length === 1) return { list: pool, guess: false };
-  if (pool.length === open.length) return { list: [pool[open.indexOf(pay)]], guess: true };
+  if (pool.length > 1 && pool.length === open.length) return { list: [pool[open.indexOf(pay)]], guess: true };
   return { list: pool, guess: true };
 }
 function payeeText(list: ReviewField[], style: "prose" | "raw"): string {
@@ -186,13 +193,21 @@ function payeeText(list: ReviewField[], style: "prose" | "raw"): string {
   return [...upis.map((f) => `UPI ID ${f.value}`), ...accs.map((f) => `account ${f.value}`)].join(" / ");
 }
 
-/** The payments to the current account: those tied to it; else (a guess) among the payments tied to no suspect. */
+/**
+ * The payments to the current account: those tied to it. With no ties at all, as before. An account nothing ties, next
+ * to one that is tied: among the payments tied to no suspect, and always a guess (U5 fix round 2).
+ */
 function acctPays(ctx: Ctx): { pays: Pay[]; guess: boolean } {
   const a = ctx.acct!;
   if (ctx.exact || a.f.payIdxs?.length) return { pays: ctx.pays.filter((p) => a.f.payIdxs?.includes(p.idx)), guess: false };
+  if (!ctx.suspects.some((s) => s.payIdxs?.length)) {
+    if (ctx.accounts.length === 1) return { pays: ctx.pays, guess: false };
+    if (ctx.accounts.length === ctx.pays.length) return { pays: [ctx.pays[a.i]], guess: true };
+    return { pays: [], guess: true };
+  }
   const open = ctx.pays.filter((p) => !ctx.suspects.some((s) => s.payIdxs?.includes(p.idx)));
   const free = ctx.accounts.filter((f) => !f.payIdxs?.length);
-  if (free.length === 1) return { pays: open, guess: false };
+  if (free.length === 1) return { pays: open, guess: true };
   if (free.length === open.length) return { pays: [open[free.indexOf(a.f)]], guess: true };
   return { pays: [], guess: true };
 }
@@ -445,13 +460,16 @@ function dropSections(text: string): string {
 const toLine = (o: Out): RenderedLine => ({ text: o.text, missing: o.missing, ...(o.notes.length ? { note: o.notes.join(" ") } : {}) });
 
 /**
- * The last digits of a masked number: only digits, mask characters (X * • ·), spaces and dashes, with a run of two or
- * more mask characters ("XXXXXX7764", "**** 4821", "XXXX-XXXX-4821", and partly masked "50100XXXX6375",
- * "5010 XXXX XXXX 6375"), ending in 2 to 6 digits. null when it is not masked. Linear: no nested quantifiers.
+ * The last digits of a masked number: only digits, mask characters (X * • ·), spaces and dashes, ending in 2 to 6
+ * digits, and either starting with a mask character ("X1234", "•4821", "XXXXXX7764", "**** 4821", "XXXX-XXXX-4821") or,
+ * when digits come first, with a run of two or more of them (partly masked "50100XXXX6375", "5010 XXXX XXXX 6375").
+ * Plain digits are never masked. null when it is not masked. Linear: no nested quantifiers.
  */
 export function maskedTail(value: string): string | null {
   const v = value.trim();
-  if (!/^[\dX*•·\s-]+$/i.test(v) || !/[X*•·]{2}/i.test(v.replace(/[\s-]/g, ""))) return null;
+  if (!/^[\dX*•·\s-]+$/i.test(v)) return null;
+  const compact = v.replace(/[\s-]/g, "");
+  if (!/^[X*•·]/i.test(compact) && !/[X*•·]{2}/i.test(compact)) return null;
   return /(?<!\d)\d{2,6}$/.exec(v)?.[0] ?? null;
 }
 // the victim's own account, as a receipt shows it: often masked. A form needs the full number (U5 item 3)

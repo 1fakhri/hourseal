@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { RenderedPlaybook } from "@/lib/playbooks/types";
 import { applyReview, emptyReviewState, type ReviewInputs, type ReviewState } from "./model";
 import { amountSource, buildBeats } from "./beats";
-import { maskedTail } from "@/lib/playbooks/render";
+import { maskedTail, renderPlaybook } from "@/lib/playbooks/render";
+import { indonesiaPlaybook } from "@/lib/playbooks/id";
+import type { ReviewField } from "./buildFields";
 import { digitsOf } from "@/lib/privacy/detect";
 import { india, indonesia, indonesiaModel, report } from "./testkit";
 
@@ -255,13 +257,110 @@ describe("U5 fix round 1, Minors 1 and 2: maskedTail", () => {
       expect(maskedTail(v), v).toBe(last);
   });
 
-  it("a full number, a single mask character or a long tail is not masked", () => {
-    for (const v of ["50100482916375", "8830124821", "X1234", "XX1234567", "secure.helpdesk.mh@okaxis", "Rohan Verma", ""]) expect(maskedTail(v), v).toBeNull();
+  it("a full number or a long tail is not masked", () => {
+    for (const v of ["50100482916375", "8830124821", "XX1234567", "secure.helpdesk.mh@okaxis", "Rohan Verma", ""]) expect(maskedTail(v), v).toBeNull();
   });
 
   it("runs in linear time on long runs of mask characters (no catastrophic backtracking)", () => {
     const t0 = performance.now();
     for (const v of ["X".repeat(26) + "!", "X".repeat(26) + "1234567", "X".repeat(5000) + "!", "X ".repeat(3000) + "-!"]) maskedTail(v);
     expect(performance.now() - t0).toBeLessThan(100);
+  });
+});
+
+describe("U5 fix round 2, Important: a payment nothing ties keeps the 'check which' hedge, even next to a tied one", () => {
+  const PAY_NOTE = "Check which payee this payment went to.";
+  const LETTER_NEED = "Check which account each payment went to";
+  const to20k = withOverride({ t: "receipt", fileId: "r1", key: "amount", value: "20000.00" });
+  /** India, the chat naming no destination for ₹50,000, the receipt edited to ₹20,000: payment 2 tied, payment 1 not */
+  const mixed = (keep?: (tok: string) => boolean): ReviewInputs => {
+    const base = india("rules", { ref: null });
+    const suspects = keep ? base.x.suspects.filter((x) => keep(x.token)) : base.x.suspects;
+    return { ...base, x: { ...base.x, suspects, payments: base.x.payments.map(({ toToken: _t, ...p }) => (void _t, p)) } };
+  };
+  const lines = (r: RenderedPlaybook) => r.callCard!.lines;
+  const portalPaidTo = (r: RenderedPlaybook) => r.forms[0].steps.flatMap((x) => x.fields).filter((f) => f.label.startsWith("Paid to"));
+  const bankLetter = (r: RenderedPlaybook) => r.letters.find((l) => l.id === "bank-letter")!;
+
+  it("mixed: the untied ₹50,000's payee lines are hedged on the card, the portal and the letter; the tied ₹20,000's are not", () => {
+    const r = report(mixed(), to20k);
+    const p1 = lines(r).find((l) => l.text.startsWith("Payment 1. I paid to"))!;
+    const p2 = lines(r).find((l) => l.text.startsWith("Payment 2. I paid to"))!;
+    expect(p1.text).not.toContain(PAYEE);
+    expect(p1.note).toContain(PAY_NOTE);
+    expect(p2).toMatchObject({ text: `Payment 2. I paid to UPI ID ${PAYEE}.` });
+    expect(p2.note ?? "").not.toContain(PAY_NOTE);
+    const [f1, f2] = portalPaidTo(r);
+    expect(f1.note).toContain(PAY_NOTE);
+    expect(f2).toMatchObject({ value: PAYEE });
+    expect(f2.note ?? "").not.toContain(PAY_NOTE);
+    expect(bankLetter(r).needs).toContain(LETTER_NEED);
+  });
+
+  it("mixed, with a single candidate left for the untied payment: named, and still hedged", () => {
+    const keepTok = (v: string) => [...india().map].find(([, e]) => e.value === v)?.[0];
+    const keep = new Set([keepTok(CHAT_UPI), keepTok(PAYEE)]);
+    const inputs = mixed((tok) => keep.has(tok) || !/^\[(UPI|ACC)-/.test(tok));
+    const r = report(inputs, to20k);
+    const p1 = lines(r).find((l) => l.text.startsWith("Payment 1. I paid to"))!;
+    expect(p1.text).toBe(`Payment 1. I paid to UPI ID ${CHAT_UPI}.`);
+    expect(p1.note).toContain(PAY_NOTE);
+    expect(portalPaidTo(r)[0].note).toContain(PAY_NOTE);
+    expect(bankLetter(r).needs).toContain(LETTER_NEED);
+  });
+
+  it("all tied (the demos): no hedge anywhere, as before", () => {
+    const ri = report(india("rules"));
+    expect(lines(ri).every((l) => !(l.note ?? "").includes(PAY_NOTE))).toBe(true);
+    expect(bankLetter(ri).needs).not.toContain(LETTER_NEED);
+    const rd = report(indonesia("rules"));
+    expect(rd.forms.flatMap((f) => f.notes ?? []).join(" ")).not.toMatch(/matched payments to accounts by order/);
+  });
+
+  it("none tied: the same as before (one payment lists every suspect, unhedged: predates U5)", () => {
+    const base = india("rules");
+    const noDest = { ...base, receipts: [], x: { ...base.x, payments: base.x.payments.filter((p) => p.sourceIds.some((i) => /^m\d+$/.test(i))).map(({ toToken: _t, ...p }) => (void _t, p)) } };
+    const one = lines(report(noDest)).find((l) => l.text.startsWith("I paid to"))!;
+    expect(one.text).toBe(`I paid to UPI ID ${CHAT_UPI} / UPI ID ${PAYEE} / UPI ID mcc.verifydesk@ybl / account 50100482916375.`);
+    expect(one.note ?? "").not.toContain(PAY_NOTE);
+  });
+
+  it("per-account forms: an account nothing ties keeps the 'matched by order' note next to a tied one", () => {
+    let n = 0;
+    const f = (key: ReviewField["key"], value: string, extra: Partial<ReviewField> = {}): ReviewField => ({
+      id: `${key}:${++n}`, key, label: key, value, source: { kind: "user" }, status: "ok", confirmed: true, ...extra,
+    });
+    const fields = [
+      f("payment.amount", "2500000", { payIdx: 0 }),
+      f("payment.time", "2026-11-20T21:42:00+07:00", { payIdx: 0 }),
+      f("payment.amount", "1500000", { payIdx: 1 }),
+      f("payment.time", "2026-11-20T21:56:00+07:00", { payIdx: 1 }),
+      f("suspect.account", "771201009834105", { payIdxs: [0] }),
+      f("suspect.account", "0231847562"),
+    ];
+    const meta = { country: "id" as const, role: "victim" as const, tz: "Asia/Jakarta", openedAt: "2026-11-20T17:00:00.000Z" };
+    const forms = renderPlaybook(indonesiaPlaybook, fields, meta).forms;
+    const note = "We matched payments to accounts by order. Check which payment went to this account.";
+    expect(forms[0].notes ?? []).not.toContain(note); // tied
+    expect(forms[1].notes ?? []).toContain(note); // untied, one payment left: still a guess
+  });
+});
+
+describe("U5 fix round 2, Minor: a single leading mask character is masked; plain digits never are", () => {
+  it("X1234, •4821, XXXX4821, 50100XXXX6375 are masked; 50100482916375 is not", () => {
+    expect(maskedTail("X1234")).toBe("1234");
+    expect(maskedTail("•4821")).toBe("4821");
+    expect(maskedTail("XXXX4821")).toBe("4821");
+    expect(maskedTail("50100XXXX6375")).toBe("6375");
+    expect(maskedTail("50100482916375")).toBeNull();
+    expect(maskedTail("5010X6375")).toBeNull(); // one mask character between digits is not enough
+  });
+
+  it("the 1930 card and the forms treat X1234 as masked", () => {
+    const own = withOverride({ t: "receipt", fileId: "r1", key: "payerAccount", value: "X1234" });
+    const r = report(india("rules"), own);
+    expect(r.callCard!.lines.map((l) => l.text)).toContain("My bank account number ends in 1234.");
+    const debited = r.forms.flatMap((f) => f.steps.flatMap((x) => x.fields)).filter((x) => x.label.startsWith("Debited account"));
+    for (const d of debited) expect(d).toMatchObject({ value: "", missing: true, masked: { last: "1234" } });
   });
 });
