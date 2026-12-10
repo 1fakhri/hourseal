@@ -516,6 +516,15 @@ export const en = {
       enterAmount: "Enter the amount",
       enterHelp: "The amount you sent in this payment, in digits.",
       amountChoiceLabel: "How much did you send here?",
+      // where an amount choice comes from (U4 item 6)
+      from: {
+        receipt: "On your receipt",
+        message: "In {name}'s message, {time}: “{quote}”",
+        other: "In the other person's message, {time}: “{quote}”",
+        mine: "In your message, {time}: “{quote}”",
+        theirs: "In their message, {time}: “{quote}”",
+        ai: "Only the AI read this amount",
+      },
       // a second amount the victim's own message names
       alsoNamed: "Your message names more than one amount. Is this a separate payment of yours?",
       keep: "Yes, it's mine",

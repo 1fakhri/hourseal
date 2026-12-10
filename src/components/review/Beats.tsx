@@ -172,9 +172,26 @@ export function TwoWay<T extends string>({ label, value, options, onChoose }: { 
  * A one-of-several answer as 48 px toggles (aria-pressed), styled as TwoWay: two to a row on phones, in one row from md
  * up when they fit. Used for "How much did you send here?" (each amount, "Enter the amount", "Not my payment").
  */
-export function Choices<T extends string>({ label, value, options, onChoose }: { label: string; value: T | null; options: [T, ReactNode][]; onChoose: (v: T) => void }) {
+export function Choices<T extends string>({
+  label,
+  value,
+  options,
+  onChoose,
+  stacked = false,
+}: {
+  label: string;
+  value: T | null;
+  options: [T, ReactNode][];
+  onChoose: (v: T) => void;
+  /** one choice per row, full width, its words left-aligned (choices that carry a line of their own, U4 item 6) */
+  stacked?: boolean;
+}) {
   return (
-    <div role="group" aria-label={label} className="grid w-full grid-cols-2 gap-1 rounded-control border border-line bg-subtle p-1 md:flex md:flex-wrap">
+    <div
+      role="group"
+      aria-label={label}
+      className={cn("w-full gap-1 rounded-control border border-line bg-subtle p-1", stacked ? "flex flex-col" : "grid grid-cols-2 md:flex md:flex-wrap")}
+    >
       {options.map(([v, text]) => {
         const on = value === v;
         return (
@@ -185,7 +202,8 @@ export function Choices<T extends string>({ label, value, options, onChoose }: {
             onClick={() => onChoose(v)}
             className={cn(
               // each choice as wide as its words (never painted over the next one in a narrow column): they wrap instead
-              "inline-flex min-h-12 min-w-0 items-center justify-center gap-1.5 rounded-[8px] px-3 text-center text-small font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.98] md:min-w-fit md:flex-auto md:whitespace-nowrap",
+              "inline-flex min-h-12 min-w-0 items-center gap-1.5 rounded-[8px] px-3 text-small font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.98]",
+              stacked ? "w-full justify-start py-2 text-left" : "justify-center text-center md:min-w-fit md:flex-auto md:whitespace-nowrap",
               on ? "bg-accent-wash text-ink shadow-[inset_0_0_0_2px_var(--accent-ink)]" : "text-ink-secondary hover:bg-surface hover:text-ink",
             )}
           >

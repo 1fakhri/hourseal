@@ -63,11 +63,15 @@ export type ReviewField = {
   undecided?: true;
   /** a payment amount the chat does not state: the amounts the user can choose from ("How much did you send here?") */
   choices?: string[];
+  /** where each of `choices` comes from, in the same order (U4 item 6) */
+  choiceFrom?: ChoiceFrom[];
   /** the story is the user's own words, not the AI's (the rules fallback, or an AI story an Indonesian form cannot
    *  use: U4 item 4): "I've read it" never stands in for writing it */
   ownWords?: true;
 };
 export type Side = { value: string; source: ReviewSource };
+/** Where an amount the user may choose was read: the receipt, a chat message that names it, or the AI alone. */
+export type ChoiceFrom = { kind: "receipt" } | { kind: "chat"; messageId: string } | { kind: "ai" };
 
 export type BuildOptions = {
   tz: string;
@@ -280,7 +284,7 @@ export function buildReviewFields(
     value: string,
     source: ReviewSource,
     check: CheckResult = { status: "ok" },
-    extra: { code?: string; payIdx?: number; payIdxs?: number[]; sides?: ReviewField["sides"]; choices?: string[] } = {},
+    extra: { code?: string; payIdx?: number; payIdxs?: number[]; sides?: ReviewField["sides"]; choices?: string[]; choiceFrom?: ChoiceFrom[] } = {},
   ) => {
     if (unresolved(value) && !AI_TEXT.has(key)) {
       check = worse(check, {
@@ -352,6 +356,21 @@ export function buildReviewFields(
     msgOf(p, (m) => parseAmounts(m.text, opts.country === "id" ? "ID" : "IN").some((a) => a.currency === p.currency && cents(a.value) === cents(v)));
   const timeSrc = (p: Pay, v: string) => msgOf(p, (m) => m.at === v);
   const hasReceiptPay = !!(r?.amount || r?.time || r?.ref);
+  // where an amount the user may choose was read (U4 item 6): the receipt; else the payment's own messages, then the
+  // latest message before them that names it; else only the AI reported it
+  const fromOf = (p: Pay, v: string, receiptAmount?: string): ChoiceFrom => {
+    if (receiptAmount !== undefined && cents(v) === cents(receiptAmount)) return { kind: "receipt" };
+    const cur = opts.country === "id" ? "ID" : "IN";
+    const names = (m: ChatMessage | undefined) => !!m && !m.system && parseAmounts(m.text, cur).some((a) => a.currency === p.currency && cents(a.value) === cents(v));
+    const own = p.sourceIds.filter(isMsg).map((i) => byId.get(i));
+    const hit = own.find(names);
+    if (hit) return { kind: "chat", messageId: hit.id };
+    const last = own.filter((m): m is ChatMessage => !!m).at(-1);
+    const all = opts.messages ?? [];
+    const upTo = last ? all.indexOf(last) : all.length;
+    const before = all.slice(0, Math.max(0, upTo)).reverse().find(names);
+    return before ? { kind: "chat", messageId: before.id } : { kind: "ai" };
+  };
 
   const matched = opts.receiptPay ?? pairReceipt(x.payments, r, opts);
   // the chat's references (a row only the AI reported does not count: it cannot hide the receipt's mismatch)
@@ -379,9 +398,10 @@ export function buildReviewFields(
       if (p?.needsReview && !ra)
         check = worse({ status: "needs-check", reason: p.origin === "ai" ? AI_ONLY_REASON : p.part ? ALSO_NAMED_REASON : LEFT_OUT_REASON }, check);
       const choices = p?.amountAsk ? (ra ? [ra.value, ...p.amountAsk.filter((v) => Number(v) !== Number(ra.value))] : p.amountAsk) : undefined;
+      const choiceFrom = choices && p ? choices.map((v) => fromOf(p, v, ra?.value)) : undefined;
       if (asking) check = worse({ status: "needs-check", reason: ra ? HOW_MUCH_RECEIPT_REASON : HOW_MUCH_REASON }, check);
       const sides = ra && p && check.other ? { receipt: { value: ra.value, source: recSrc(ra) }, chat: { value: check.other, source: amountSrc(p, check.other) } } : undefined;
-      add("payment.amount", ra?.value ?? p!.amount, ra ? recSrc(ra) : src, check, { payIdx: idx, ...(sides ? { sides } : {}), ...(choices ? { choices } : {}) });
+      add("payment.amount", ra?.value ?? p!.amount, ra ? recSrc(ra) : src, check, { payIdx: idx, ...(sides ? { sides } : {}), ...(choices ? { choices, choiceFrom } : {}) });
     }
     // time
     const rt = rec ? r!.time : null;

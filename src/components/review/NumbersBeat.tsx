@@ -8,7 +8,7 @@ import { fmt, t } from "@/i18n";
 import type { ReceiptSlot } from "@/lib/case/data";
 import type { Bbox } from "@/lib/ocr/receipt";
 import { LOOKALIKE_REASON } from "@/lib/review/buildFields";
-import { gapLine, numberGroups, type MismatchItem, type NumberRow, type PayChoice } from "@/lib/review/beats";
+import { amountSource, gapLine, numberGroups, type MismatchItem, type NumberRow, type PayChoice } from "@/lib/review/beats";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
 import { Choices, TwoWay, labelOf, sourceRef, valueClass, type BeatCtx } from "./Beats";
@@ -171,9 +171,20 @@ export function NumbersBody({
         {row.ask && (
           <Choices
             label={r.numbers.amountChoiceLabel}
+            stacked
             value={row.ask.removed ? "remove" : row.ask.chosen === null ? (typing === f.id ? "type" : null) : row.ask.choices.includes(row.ask.chosen) ? row.ask.chosen : "type"}
             options={[
-              ...row.ask.choices.map((v): [string, ReactNode] => [v, <span key={v} className="num">{showValue("payment.amount", v, ctx.country, ctx.tz)}</span>]),
+              // each amount with where it comes from (U4 item 6): "On your receipt" (always first when there is one), or
+              // the message that names it, quoted as the chronology quotes the chat
+              ...row.ask.choices.map((v, i): [string, ReactNode] => [
+                v,
+                <span key={v} className="flex min-w-0 flex-col items-start gap-0.5 text-left">
+                  <span className="num text-[17px] font-semibold leading-7 text-ink">{showValue("payment.amount", v, ctx.country, ctx.tz)}</span>
+                  <span data-choice-from className="text-small font-normal text-ink-secondary [overflow-wrap:anywhere]">
+                    {amountSource(row.ask!.from[i], v, ctx)}
+                  </span>
+                </span>,
+              ]),
               ["type", row.ask.chosen !== null && !row.ask.choices.includes(row.ask.chosen) ? <span className="num">{showValue("payment.amount", row.ask.chosen, ctx.country, ctx.tz)}</span> : r.numbers.enterAmount],
               // a receipt backs it: the money went somewhere, so only how much is asked
               ...(row.ask.backed ? [] : [["remove", r.numbers.remove] as [string, ReactNode]]),

@@ -19,7 +19,7 @@ import { indiaPlaybook } from "@/lib/playbooks/in";
 import { indonesiaPlaybook } from "@/lib/playbooks/id";
 import type { RenderedPlaybook } from "@/lib/playbooks/types";
 import { applyReview, emptyReviewState, type ReviewInputs, type ReviewState } from "./model";
-import { buildBeats, chooseAmount, chooseMismatch, chooseSuspect, confirmNumbers, confirmSuggested, payeeQuestion, readStory } from "./beats";
+import { amountSource, buildBeats, chooseAmount, chooseMismatch, chooseSuspect, confirmNumbers, confirmSuggested, payeeQuestion, readStory } from "./beats";
 
 const chatFx = (n: string) => readFileSync(resolve(process.cwd(), "src/lib/chat/__fixtures__", n), "utf8");
 const ocr = (n: string) => JSON.parse(readFileSync(resolve(process.cwd(), "src/lib/ocr/__fixtures__", n), "utf8")) as OcrResult;
@@ -280,5 +280,43 @@ describe("U4 item 4: every Indonesian official form is in Bahasa Indonesia", () 
     for (const s of [EN_STORY, ...EN_TIMELINE]) expect(englishSentences(s.replaceAll("{ACC}", "[ACC-1]")).length).toBeGreaterThan(0);
     for (const s of [ID_STORY, "Saya mengirimkan kode OTP. Kodenya tidak dicantumkan di sini.", "Pelaku mengaku sebagai petugas layanan nasabah (customer service) bank."])
       expect(englishSentences(s.replaceAll("{ACC}", "[ACC-1]"))).toEqual([]);
+  });
+});
+
+describe("U4 item 6: every amount choice says where it comes from", () => {
+  const ctxOf = (inputs: ReviewInputs, victim = "Dewi Lestari") => ({
+    byId: new Map((inputs.opts.messages ?? []).map((m) => [m.id, m])),
+    victim,
+    tz: inputs.opts.tz,
+  });
+
+  it("Indonesia demo: the receipt's amount first, 'On your receipt'; Rp 12.500.000 quotes the message that names it", () => {
+    const inputs = indonesia("rules");
+    const row = buildBeats(inputs, emptyReviewState()).numbers.find((r) => r.ask)!;
+    expect(row.ask!.choices).toEqual(["2500000", "12500000"]);
+    const said = row.ask!.choices.map((v, i) => amountSource(row.ask!.from[i], v, ctxOf(inputs)));
+    expect(said[0]).toBe("On your receipt");
+    expect(said[1]).toBe("In CS Bank Nusantara's message, 9:16 PM: “…transaksi mencurigakan di kartu Ibu sebesar Rp 12.500.000”");
+  });
+
+  it("without a receipt, the borrowed amount quotes the request it came from; the quote follows the chronology's rules", () => {
+    const inputs = indonesia("rules");
+    const msgs = inputs.opts.messages!.map((m) =>
+      m.text.includes("biaya verifikasi") ? { ...m, text: "Mohon transfer biaya verifikasi Rp 2.500.000 ke rekening BRI 7712 0100 9834 105, “segera” 🙏 hubungi 0812-9999-1234" } : m,
+    );
+    const noReceipt = { ...inputs, receipts: [], opts: { ...inputs.opts, messages: msgs } };
+    const row = buildBeats(noReceipt, emptyReviewState()).numbers.find((r) => r.ask)!;
+    const said = row.ask!.choices.map((v, i) => amountSource(row.ask!.from[i], v, { ...ctxOf(noReceipt) }));
+    expect(said[0]).toBe("In CS Bank Nusantara's message, 9:16 PM: “…transaksi mencurigakan di kartu Ibu sebesar Rp 12.500.000”");
+    expect(said[1]).toBe("In CS Bank Nusantara's message, 9:33 PM: “Mohon transfer biaya verifikasi Rp 2.500.000…”");
+    // the user's own message reads "your message"; a model-only amount says so
+    expect(amountSource({ kind: "chat", messageId: msgs.find((m) => m.sender === "Dewi Lestari")!.id }, "1", ctxOf(noReceipt))).toMatch(/^In your message, /);
+    expect(amountSource({ kind: "ai" }, "1", ctxOf(noReceipt))).toBe("Only the AI read this amount");
+  });
+
+  it("a quoted sender or message can never fake a quote: allowlisted after it is read, links and numbers taken out", () => {
+    const m = { id: "m99", line: 99, at: "2026-11-20T21:20:00+07:00", sender: "CS “Bank” 🏦", text: "Buka bit.ly/x atau 0812-9999-1234 lalu “bayar” Rp 9.000.000", attachments: [], system: false };
+    const said = amountSource({ kind: "chat", messageId: "m99" }, "9000000", { byId: new Map([["m99", m]]), victim: "Dewi Lestari", tz: "Asia/Jakarta" });
+    expect(said).toBe("In CS Bank's message, 9:20 PM: “Buka … atau … lalu bayar Rp 9.000.000”");
   });
 });

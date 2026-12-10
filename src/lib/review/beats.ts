@@ -8,10 +8,13 @@
 // Pure: state in, state out; nothing here touches storage.
 import { fmt, t } from "@/i18n";
 import type { Playbook } from "@/lib/playbooks/types";
-import { CASE_LIKE_REASON, type FieldKey, type ReviewField, type Side } from "./buildFields";
+import { CASE_LIKE_REASON, type ChoiceFrom, type FieldKey, type ReviewField, type Side } from "./buildFields";
 import { applyReview, normalizeAmountInput, READ_AT_REPORT, removalKey, sameTarget, stableKey, type Override, type ReviewInputs, type ReviewState, type ReviewView } from "./model";
 import { parseTime, type CountryCode } from "@/lib/checks/crossChecks";
-import { formatAmount, formatWhen } from "@/lib/case/format";
+import { formatAmount, formatClock, formatWhen } from "@/lib/case/format";
+import { quoteSafe, REMOVED, sanitizeFreeText } from "@/lib/ai/sanitize";
+import type { ChatMessage } from "@/lib/chat/parse";
+import { parseAmounts } from "@/lib/ocr/receipt";
 
 export type Use = "receipt" | "chat";
 export type MismatchItem = {
@@ -42,7 +45,7 @@ export type NumberRow = {
   /** a payment whose amount the chat does not state (its amount row): "How much did you send here?" (S2b). `chosen`:
    *  the amount the user said, null until then; `removed`: they said it is not their payment */
   /** `backed`: a receipt pairs with it, so "Not my payment" is not offered */
-  ask?: { key: string; choices: string[]; chosen: string | null; removed: boolean; backed: boolean };
+  ask?: { key: string; choices: string[]; from: ChoiceFrom[]; chosen: string | null; removed: boolean; backed: boolean };
 };
 export type PayChoice = "keep" | "remove";
 export type SuspectChoice = "scammer" | "not";
@@ -131,7 +134,7 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
         flagged: f.status !== "ok",
         filled: rules && f.source.kind === "receipt",
         ...(payKey ? { pay: { key: payKey, choice: state.kept.includes(payKey) ? ("keep" as const) : null } } : {}),
-        ...(askKey ? { ask: { key: askKey, choices: f.choices ?? [], chosen: state.amounts?.[askKey] ?? null, removed: false, backed: f.source.kind === "receipt" } } : {}),
+        ...(askKey ? { ask: { key: askKey, choices: f.choices ?? [], from: fromOf(f), chosen: state.amounts?.[askKey] ?? null, removed: false, backed: f.source.kind === "receipt" } } : {}),
       };
     });
   // a payment the user said is not theirs: its amount row stays listed (as removed) so they can change their mind
@@ -144,7 +147,7 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
     const f = full.fields.find((y) => y.id === id);
     // a row a receipt backs is never taken out (applyReview), so it is never listed as removed
     if (!f || !state.removed.includes(askKey) || f.source.kind === "receipt") continue;
-    numbers.push({ field: f, key: stableKey(f, full), confirmed: false, edited: false, flagged: false, filled: false, ask: { key: askKey, choices: f.choices ?? [], chosen: null, removed: true, backed: false } });
+    numbers.push({ field: f, key: stableKey(f, full), confirmed: false, edited: false, flagged: false, filled: false, ask: { key: askKey, choices: f.choices ?? [], from: fromOf(f), chosen: null, removed: true, backed: false } });
   }
 
   // suspects, the removed ones too (listed as "Not the scammer's" so the user can change their mind), and each
@@ -215,6 +218,56 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
     over: view.over,
     view,
   };
+}
+
+/** Where each amount choice was read, in the choices' order (never shorter than them). */
+const fromOf = (f: ReviewField): ChoiceFrom[] => (f.choices ?? []).map((_, i) => f.choiceFrom?.[i] ?? { kind: "ai" });
+
+const cents = (v: string) => Math.round(Number(v) * 100);
+/** At most this many words of a message before the amount it names. */
+const QUOTE_WORDS = 6;
+/**
+ * The few words of a message around an amount it names ("…di kartu Ibu sebesar Rp 12.500.000"), as the chronology
+ * quotes the chat: links, e-mail addresses and phone numbers taken out ("…"), then allowlisted (quoteSafe), so neither
+ * the message nor the sender's name can fake a quote mark.
+ */
+export function amountQuote(text: string, value: string, country?: CountryCode): string {
+  const hit = parseAmounts(text, country === "id" ? "ID" : country === "in" ? "IN" : undefined).find((a) => cents(a.value) === cents(value));
+  let lead: string[];
+  let amount = "";
+  let more = false;
+  if (hit) {
+    amount = /^\S*\s?[\d.,]*\d/.exec(text.slice(hit.index))?.[0] ?? "";
+    lead = text.slice(0, hit.index).split(/\s+/).filter(Boolean);
+    more = text.slice(hit.index + amount.length).replace(/^[.,!?;:]+/, "").trim() !== "";
+  } else lead = text.split(/\s+/).filter(Boolean);
+  const cut = lead.length > QUOTE_WORDS;
+  const words = hit ? lead.slice(-QUOTE_WORDS) : lead.slice(0, QUOTE_WORDS);
+  const raw = [...words, amount].filter(Boolean).join(" ");
+  const body = sanitizeFreeText(raw, { mode: "quote" })
+    .text.split(REMOVED)
+    .map((p) => quoteSafe(p))
+    .join(" … ")
+    .replace(/\s+/g, " ")
+    .replace(/^ … | … $/g, "…")
+    .trim();
+  return `${hit && cut ? "…" : ""}${body}${more || (!hit && lead.length > QUOTE_WORDS) ? "…" : ""}`;
+}
+
+/** Where an amount choice comes from, in the user's words: "On your receipt" or "In <name>'s message, 9:16 PM: “…”". */
+export function amountSource(
+  from: ChoiceFrom,
+  value: string,
+  ctx: { byId: Map<string, ChatMessage>; victim: string; tz: string; country?: CountryCode; family?: boolean },
+): string {
+  const w = t.review.numbers.from;
+  if (from.kind === "receipt") return w.receipt;
+  const m = from.kind === "chat" ? ctx.byId.get(from.messageId) : undefined;
+  if (!m) return w.ai;
+  const vars = { time: formatClock(m.at, ctx.tz), quote: amountQuote(m.text, value, ctx.country) };
+  if (ctx.victim && m.sender === ctx.victim) return fmt(ctx.family ? w.theirs : w.mine, vars);
+  const name = quoteSafe(m.sender);
+  return name ? fmt(w.message, { ...vars, name }) : fmt(w.other, vars);
 }
 
 const g = t.review.gate;
