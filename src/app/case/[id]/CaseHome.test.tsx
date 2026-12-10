@@ -44,3 +44,30 @@ describe("IASC panel title and the clock (F5 M9)", () => {
     expect(clock()).toBe("after");
   });
 });
+
+// U3 (U2 review follow-up): a case-data load that failed leaves the IASC form count unknown, as My cases does. It was
+// counted as one form, so one Filed check read "all filed" for a case that has two.
+vi.mock("@/components/case/step", async (orig) => ({ ...(await orig<typeof import("@/components/case/step")>()), useCaseData: () => mockData }));
+vi.mock("@/components/case/CaseFrame", () => ({
+  CaseFrame: ({ children }: { children: (c: LocalCase, update: () => Promise<void>) => React.ReactNode }) => <>{children(mockCase, async () => {})}</>,
+}));
+let mockData: { state: string; retry: () => void; set: () => void } = { state: "loading", retry: () => {}, set: () => {} };
+let mockCase: LocalCase = c;
+
+describe("home: the IASC form count while case data is not ready (U3)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  for (const state of ["error", "loading"] as const) {
+    it(`case data ${state}: one form marked filed is not "all filed"`, async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(PAID + 2 * 3_600_000);
+      mockData = { state, retry: () => {}, set: () => {} };
+      mockCase = { ...c, iascFiled: [1] };
+      const { CaseHome } = await import("./CaseHome");
+      const { container } = render(<CaseHome id={c.id} />);
+      const panel = container.querySelector("section[aria-labelledby=iasc-title]")!;
+      expect(panel.getAttribute("data-filed")).not.toBe("all");
+      expect(screen.queryByRole("checkbox")).toBeNull();
+    });
+  }
+});

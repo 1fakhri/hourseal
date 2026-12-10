@@ -34,8 +34,9 @@ function Home({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const d = useCaseData(c.id);
   // what's at stake once the details are extracted ("₹49,999 sent by UPI")
   const title = d.state === "ready" ? caseTitle(d.data.fields, c.country, d.data.receipts) : null;
-  // the IASC forms the report renders, counted from the same fields (fix round 1, Important 2)
-  const forms = c.country === "id" ? iascFormCount(d.state === "ready" ? d.data.fields : undefined, d.state !== "loading") : undefined;
+  // the IASC forms the report renders, counted from the same fields (fix round 1, Important 2); unknown until the case
+  // data is ready, also when it failed to load (U3: as My cases), never guessed as one form
+  const forms = c.country === "id" ? iascFormCount(d.state === "ready" ? d.data.fields : undefined, d.state === "ready") : undefined;
   return (
     <>
       <div className="flex flex-col gap-1">
