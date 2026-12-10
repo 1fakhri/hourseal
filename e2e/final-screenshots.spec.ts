@@ -11,10 +11,17 @@
 // ([data-choice-from]); who-paid buttons stay neutral until tapped; the demo picker is already answered and is framed
 // under the header ([data-victim-picker]); "Paid to" is the receipt's payee; Indonesian forms are in Bahasa Indonesia;
 // a masked own account asks for the full number; the sealed screen shows the whole verify URL with Copy.
+// U6: on the phone each Check beat's answer is a sticky bar (the answer exists twice in the DOM, one copy hidden per
+// width: visible locators); the who-paid group answer shows only while the "Found in your chat" list is on screen;
+// Indonesia offers one amount choice plus "Enter the amount"; the phone report's sticky bar holds the urgent action
+// (Call 1930 / Open the IASC website) and Seal waits in the page as a secondary button.
+// Framing (recapture 2): the mouse is moved off the page before every shot (no hover tint); a full-page frame draws
+// bottom-pinned (sticky/fixed) bars in their place in the flow, not mid-page (the viewport frame shows them pinned);
+// India's story, when the judge must write it, matches the demo chat (Inspector Rathore, Mumbai Cyber Cell).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { demoFilesReady, readStory, slot } from "./helpers/coreLoop";
+import { demoFilesReady, slot } from "./helpers/coreLoop";
 
 test.skip(!process.env.FINAL, "set FINAL=1");
 test.describe.configure({ mode: "serial" });
@@ -28,6 +35,28 @@ const save = () => writeFileSync(RAW, JSON.stringify(raw, null, 2));
 test.beforeAll(() => mkdirSync(OUT, { recursive: true }));
 
 type Opts = { at?: (p: Page) => Promise<void>; full?: boolean; widths?: number[] };
+/** Off every control: the page's right margin, half way down (a click leaves its hover tint otherwise). */
+const mouseAway = async (page: Page) => {
+  const v = page.viewportSize()!;
+  await page.mouse.move(v.width - 2, Math.round(v.height / 2));
+};
+/** For a full-page frame only: bottom-pinned bars (sticky or fixed, with a bottom) drawn in their place in the flow. */
+const unpin = (page: Page, on: boolean) =>
+  page.evaluate((on) => {
+    if (!on) {
+      document.querySelectorAll("[data-shot-unpinned]").forEach((e) => e.removeAttribute("data-shot-unpinned"));
+      document.getElementById("shot-unpin")?.remove();
+      return;
+    }
+    for (const el of document.querySelectorAll<HTMLElement>("body *")) {
+      const cs = getComputedStyle(el);
+      if ((cs.position === "sticky" || cs.position === "fixed") && cs.bottom !== "auto" && el.checkVisibility()) el.setAttribute("data-shot-unpinned", "");
+    }
+    const st = document.createElement("style");
+    st.id = "shot-unpin";
+    st.textContent = "[data-shot-unpinned]{position:static!important}";
+    document.head.appendChild(st);
+  }, on);
 async function shot(page: Page, name: string, { at, full = false, widths = [1440, 390] }: Opts = {}) {
   for (const w of widths) {
     await page.setViewportSize({ width: w, height: w > 500 ? 900 : 844 });
@@ -37,11 +66,16 @@ async function shot(page: Page, name: string, { at, full = false, widths = [1440
       await at(page);
       await page.waitForTimeout(400);
     }
+    await mouseAway(page);
+    await page.waitForTimeout(250); // past the 150 ms colour transition
     await page.screenshot({ path: `${OUT}/${name}-${w}.png` });
     if (w > 500) raw[name] = (await page.locator("main").first().innerText().catch(() => "")).slice(0, 8000);
     if (full) {
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      await unpin(page, true);
+      await page.waitForTimeout(200);
       await page.screenshot({ path: `${OUT}/${name}-${w}-full.png`, fullPage: true });
+      await unpin(page, false);
     }
   }
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -54,6 +88,19 @@ const under = (sel: string) => async (page: Page) => {
     const header = document.querySelector("header")?.getBoundingClientRect().height ?? 0;
     if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - header - 16, behavior: "instant" });
   }, sel);
+};
+/** The element's top 16 px under the sticky header (the header holds the demo ribbon). */
+const underLoc = (pick: () => ReturnType<Page["locator"]>, closest?: string, lift = 0) => async () => {
+  await pick()
+    .first()
+    .evaluate(
+      (el, { closest, lift }) => {
+        const target = (closest && el.closest(closest)) || el;
+        const header = document.querySelector("header")?.getBoundingClientRect().height ?? 0;
+        window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - header - 16 - lift, behavior: "instant" });
+      },
+      { closest, lift },
+    );
 };
 const near = (text: string, lift = 0) => async (page: Page) => {
   await page.getByText(text, { exact: false }).first().scrollIntoViewIfNeeded();
@@ -144,7 +191,12 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
     await page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>('[data-victim-picker] input[type="radio"]')].find((r) => r.checked)?.closest("label")?.innerText ?? "none"),
   );
   await shot(page, `${t}-04-picker`, { at: under("[data-victim-picker]") });
-  await shot(page, `${t}-05-extract-button`, { at: under("#extract-title") });
+  // the phone's Extract is the sticky bar: framed at the page's end, with the files and the picker above it
+  await shot(page, `${t}-05-extract-button`, { widths: [1440], at: under("#extract-title") });
+  await shot(page, `${t}-05-extract-button`, {
+    widths: [390],
+    at: async (p) => p.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })),
+  });
 
   // home
   await page.goto(`/case/${id}`);
@@ -153,9 +205,11 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
 
   await page.goto(`/case/${id}/evidence`);
   await demoFilesReady(page, nFiles);
-  await page.getByRole("button", { name: "Extract the details" }).click();
-  await expect(page.getByRole("list", { name: "Extraction progress" })).toBeVisible();
-  await shot(page, `${t}-07-extracting`, { widths: [1440] });
+  await page.getByRole("button", { name: "Extract the details" }).filter({ visible: true }).click();
+  const progress = page.getByRole("list", { name: "Extraction progress" });
+  await expect(progress).toBeVisible();
+  // the list itself, with its "takes" line above it (Gemini can take up to ~32 s; the shot is taken at once)
+  await shot(page, `${t}-07-extracting`, { widths: [1440], at: underLoc(() => progress, undefined, 64) });
   await page.waitForURL(new RegExp(`/case/${id}/review$`), { timeout: 150_000 });
   await expect(page.getByRole("heading", { level: 1, name: "Check what we found" })).toBeVisible({ timeout: 20_000 });
   const x = (await slot(page, id, "extraction")) as { result: { provider: string; payments: unknown[]; suspects: unknown[] }; ms: number } | null;
@@ -175,7 +229,7 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
     const open = page.locator('section[data-state="open"]');
     if ((await open.getAttribute("data-beat")) !== "mismatch") break;
     if (m > 1) await shot(page, `${t}-08-check-mismatch-${m}`);
-    await open.getByRole("button", { name: /^Use .+ \(receipt\)$/ }).first().click();
+    await open.getByRole("button", { name: /^Use .+ \(receipt\)$/ }).filter({ visible: true }).first().click();
     await page.waitForTimeout(600);
     if (m === 1) await shot(page, `${t}-08b-check-mismatch-answered`, { at: under("section[data-beat]") });
     m++;
@@ -199,18 +253,22 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
     for (let k = 0; k < nAsks; k++) {
       const ask = asks.nth(k);
       if (await ask.locator('button[aria-pressed="true"]').count()) continue;
-      await ask.getByRole("button").first().click();
-      await expect(ask.getByRole("button").first()).toHaveAttribute("aria-pressed", "true");
+      const choice = ask.getByRole("button").filter({ visible: true }).first();
+      await choice.click();
+      await expect(choice).toHaveAttribute("aria-pressed", "true");
     }
     await shot(page, `${t}-09c-check-amount-answered`, { at: toAsk });
   }
-  await open.getByRole("button", { name: /^Yes, these (?:match my receipt|are right)$/ }).click();
+  await open.getByRole("button", { name: /^Yes, these (?:match my receipt|are right)$/ }).filter({ visible: true }).click();
   await expect(page.locator('section[data-beat="numbers"]')).toHaveAttribute("data-state", "done");
   await page.waitForTimeout(600);
 
   // who did you pay?
   await expect(page.locator('section[data-beat="suspects"]')).toBeVisible();
   await shot(page, `${t}-10-check-who-paid`, { at: under('section[data-beat="suspects"]'), full: true });
+  // the phone's group answer is pinned only while the "Found in your chat" list is on screen: that list, framed
+  const rest = page.locator('section[data-beat="suspects"]').getByText("Found in your chat", { exact: true });
+  if (await rest.count()) await shot(page, `${t}-10c-who-paid-list`, { widths: [390], at: underLoc(() => rest) });
   await answerWhoPaid(page, t);
   await shot(page, `${t}-11-check-done`, { full: true, at: async (p) => p.locator("section[data-beat]").last().scrollIntoViewIfNeeded() });
   await shot(page, `${t}-12-check-ready`);
@@ -220,9 +278,10 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
   await expect(page.getByRole("heading", { level: 1, name: "Your report" })).toBeVisible();
   await shot(page, `${t}-12b-report-top`, { full: true });
   const story = page.getByRole("region", { name: "Read this before it goes in your report" });
-  await shot(page, `${t}-12c-story-card`, { at: async () => story.scrollIntoViewIfNeeded() });
+  // from the card's heading
+  await shot(page, `${t}-12c-story-card`, { at: underLoc(() => story) });
   raw[`${t}-story-card`] = await story.innerText();
-  await readStory(page, t);
+  await readStoryFinal(page, t);
   raw[`${t}-story-card-after`] = await story.innerText();
   await shot(page, `${t}-13-report`, { full: true });
   if (t === "in") {
@@ -250,7 +309,7 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
   // seal (one per country)
   const files = await caseFiles(page, id);
   raw[`${t}-files`] = files.map((f) => `${f.name} (${f.buffer.length} B)`).join(", ");
-  await page.getByRole("button", { name: "Seal my evidence pack" }).click();
+  await page.getByRole("button", { name: "Seal my evidence pack" }).filter({ visible: true }).first().click();
   await page.waitForURL(new RegExp(`/case/${id}/pack$`));
   await expect(page.getByRole("list", { name: "Sealing progress" })).toBeVisible();
   await shot(page, `${t}-16-sealing`, { widths: [1440] });
@@ -258,7 +317,8 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
   await expect(page.getByTestId("pack-verify-link")).toBeVisible();
   await page.waitForTimeout(800);
   await shot(page, `${t}-17-sealed`, { full: true });
-  await shot(page, `${t}-18-pack-verify-link`, { at: under('[data-testid="pack-verify-link"]') });
+  // from the link's box (its "Verify link" label), clear of the header and the demo ribbon
+  await shot(page, `${t}-18-pack-verify-link`, { at: underLoc(() => page.getByTestId("pack-verify-link"), ".rounded-control") });
   raw[`${t}-tsa`] = await page.getByTestId("pack-tsa-time").innerText();
   // the visible link is the whole URL (U4 item 10), with Copy beside it
   raw[`${t}-verify-link-text`] = await page.getByTestId("pack-verify-link").innerText();
@@ -269,6 +329,27 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
   save();
   const verifySlug = raw[`${t}-verify-link`].match(/verify\/([A-Za-z0-9_-]+)/)![1];
   return { id, verifySlug, files };
+}
+
+/** The judge's story when the AI could not write it: India's matches the demo chat (never the CBI test text). */
+const STORY_FINAL = {
+  in: "A man who said he was Inspector Rathore of the Mumbai Cyber Cell told me a parcel in my name had drugs and passports, and that I was under digital arrest. He said I must move my savings to an RBI safe custody account to prove I was innocent, so I paid ₹49,999 by UPI. Then he asked for ₹2,40,000 more.",
+  id: "Saya dihubungi orang yang mengaku CS Bank Nusantara. Ia meminta kode OTP lalu menyuruh saya mentransfer biaya verifikasi dan biaya aktivasi ke dua rekening, total Rp 4.000.000.",
+};
+async function readStoryFinal(page: Page, t: "in" | "id") {
+  const card = page.getByRole("region", { name: "Read this before it goes in your report" });
+  await expect(card).toBeVisible();
+  if (!(await card.getByText("Needs you").count())) return;
+  const write = card.getByRole("button", { name: "Save my story" });
+  raw[`${t}-story-typed`] = "";
+  if (await write.count()) {
+    await card.getByLabel("What happened").fill(STORY_FINAL[t]);
+    raw[`${t}-story-typed`] = STORY_FINAL[t];
+    await write.click();
+  }
+  const read = card.getByRole("button", { name: /^I've read (?:it|the chronology)$/ });
+  if (await read.count()) await read.click();
+  await expect(card.getByText("Needs you")).toHaveCount(0);
 }
 
 async function answerWhoPaid(page: Page, t: string) {
@@ -293,7 +374,7 @@ async function answerWhoPaid(page: Page, t: string) {
       await expect(page.locator(`[data-suspect="${key}"][data-choice="none"]`)).toHaveCount(0);
     } else {
       raw[`${t}-suspects-group`] = await open.innerText();
-      await open.getByRole("button", { name: "Yes, these are the scammer's" }).click();
+      await open.getByRole("button", { name: "Yes, these are the scammer's" }).filter({ visible: true }).first().click();
       await expect(page.locator('[data-suspect][data-choice="none"]')).toHaveCount(0);
     }
     await page.waitForTimeout(400);
