@@ -61,7 +61,7 @@ describe("Indonesia demo", () => {
   });
 
   it("two accounts, two receipts, reference numbers dated like the receipts", () => {
-    expect(r1.rows).toContainEqual(["No. rekening", "7712 0098 341"]);
+    expect(r1.rows).toContainEqual(["No. rekening", "7712 0100 9834 105"]);
     expect(r2.rows).toContainEqual(["No. rekening", "0231847562"]);
     expect(r1.time).toBe("30/11/2026 16:23:27 WIB");
     expect(r1.rows).toContainEqual(["No. referensi", "20261130162327881"]);

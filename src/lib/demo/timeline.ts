@@ -136,13 +136,16 @@ export function demoReceipts(country: Country, openedAt: string): DemoReceipt[] 
         ["No. rekening", acc],
         ["No. referensi", ref],
         ["Waktu", time],
+        // the payer's side (U4 item 3): the victim's own bank and masked account, for IASC "Data Korban"
+        ["Dari", "Dewi Lestari"],
+        ["Bank", "BCA rek. XXXXXX7764"],
       ],
       changed: [3, 4],
     };
   };
   const second = Math.floor(mapTime(wallMs("2026-11-20T21:56:04", tz), "id", paid) / 1000) * 1000;
   return [
-    bca("id-receipt-1.png", paid, "Rp 2.500.000", "PT Layanan Nasabah", "BRI", "7712 0098 341", "881"),
+    bca("id-receipt-1.png", paid, "Rp 2.500.000", "PT Layanan Nasabah", "BRI", "7712 0100 9834 105", "881"),
     bca("id-receipt-2.png", second, "Rp 1.500.000", "PT Verifikasi Aman", "BCA", "0231847562", "217"),
   ];
 }

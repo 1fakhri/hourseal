@@ -286,16 +286,16 @@ describe("Indonesia: two receipts, two accounts", () => {
       ["1500000", "ok", "r2", undefined],
     ]);
     const accounts = fields.filter((f) => f.key === "suspect.account");
-    expect(accounts.map((f) => f.value)).toEqual(["7712 0098 341", "0231847562"]);
-    // each account is checked against its own receipt's bank
-    expect(accounts[0].reason).toMatch(/BRI accounts usually have 15 digits/);
+    expect(accounts.map((f) => f.value)).toEqual(["7712 0100 9834 105", "0231847562"]);
+    // each account is checked against its own receipt's bank: the sample's BRI account has BRI's 15 digits (U4 item 5)
+    expect(accounts[0].status).toBe("ok");
     expect(accounts[1].status).toBe("ok");
     expect(new Set(fields.map((f) => f.id)).size).toBe(fields.length);
     const pb = renderPlaybook(indonesiaPlaybook, fields, meta("id", "Asia/Jakarta"));
     expect(pb.forms).toHaveLength(2);
     expect(pb.forms[0].title).toBe("IASC report (1 of 2)");
     const step3 = (i: number) => pb.forms[i].steps.find((s) => s.title.startsWith("Step 3"))!;
-    expect(step3(0).fields.find((f) => f.label.startsWith("Nomor Rekening"))!.value).toBe("7712 0098 341");
+    expect(step3(0).fields.find((f) => f.label.startsWith("Nomor Rekening"))!.value).toBe("7712 0100 9834 105");
     expect(step3(1).fields.find((f) => f.label.startsWith("Nomor Rekening"))!.value).toBe("0231847562");
     expect(step3(1).fields.find((f) => f.label.startsWith("Nama Bank"))!.value).toBe("BCA");
     const step4 = (i: number) => pb.forms[i].steps.find((s) => s.title.startsWith("Step 4"))!;
@@ -384,7 +384,7 @@ describe("Indonesia: two receipts, two accounts", () => {
     if (!inputs.map.has(ref)) inputs.map.set(ref, { kind: "ACC", value: "20261120214135881" });
     x.suspects = [...x.suspects, { token: ref, kind: "ACC", sourceIds: ["receipt.ref"] }];
     const { fields } = applyReview({ ...inputs, x }, emptyReviewState());
-    expect(fields.filter((f) => f.key === "suspect.account").map((f) => f.value)).toEqual(["7712 0098 341", "0231847562"]);
+    expect(fields.filter((f) => f.key === "suspect.account").map((f) => f.value)).toEqual(["7712 0100 9834 105", "0231847562"]);
   });
 
   it("one receipt: the rules output's receipt-only payment is the receipt itself: one row, the mismatch asked", () => {

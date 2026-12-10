@@ -77,7 +77,7 @@ test.describe("Indonesia", () => {
     test.setTimeout(300_000);
     const id = await startFromLanding(page, "Indonesia");
     await addEvidence(page, id, ["id-chat.zip", "id-receipt-1.png", "id-receipt-2.png"], "Dewi Lestari");
-    await checkAiSees(page, ["0231847562", "7712 0098 341", "0812-3456-7890", "PT Verifikasi Aman"], "[ACC-1]");
+    await checkAiSees(page, ["0231847562", "7712 0100 9834 105", "0812-3456-7890", "PT Verifikasi Aman"], "[ACC-1]");
     await extract(page, id);
     await confirmAll(page, id);
 

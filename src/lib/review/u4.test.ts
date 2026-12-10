@@ -10,6 +10,8 @@ import type { ExtractionResult } from "@/lib/ai/schema";
 import { parseWhatsAppExport } from "@/lib/chat/parse";
 import { parseReceipt, type OcrResult } from "@/lib/ocr/receipt";
 import type { TokenMap } from "@/lib/privacy/tokenize";
+import { digitsOf } from "@/lib/privacy/detect";
+import { demoReceipts } from "@/lib/demo/timeline";
 import { renderPlaybook } from "@/lib/playbooks/render";
 import { indiaPlaybook } from "@/lib/playbooks/in";
 import { indonesiaPlaybook } from "@/lib/playbooks/id";
@@ -135,5 +137,61 @@ describe("U4 item 2: an account holder's name is only ever a name shown as that 
       const name = f.steps.flatMap((s) => s.fields).find((x) => x.label.startsWith("Nama Pemilik Rekening"))!;
       expect(name.value).not.toBe("CS Bank Nusantara");
     }
+  });
+});
+
+describe("U4 items 3 and 5: the Indonesia sample data is complete and passes its own checks", () => {
+  it("item 5: the sample BRI account has 15 digits everywhere, so Check never warns about its length", () => {
+    const inputs = indonesia("rules");
+    const r1 = inputs.receipts[0].fields;
+    expect(r1.bank?.value).toBe("BRI");
+    expect(digitsOf(r1.account!.value)).toHaveLength(15);
+    // the chat names the same account, digit for digit
+    expect(digitsOf(chatFx("android-id.txt"))).toContain(digitsOf(r1.account!.value));
+    const bri = demoReceipts("id", "2026-12-10T15:00:00.000Z")[0].rows.find(([k]) => k === "No. rekening")![1];
+    expect(digitsOf(bri)).toBe(digitsOf(r1.account!.value));
+    const view = applyReview(inputs, emptyReviewState());
+    const accounts = view.fields.filter((f) => f.key === "suspect.account");
+    expect(accounts.length).toBe(2);
+    for (const f of accounts) expect([f.reason ?? "", ...(f.notes ?? [])].join(" ")).not.toMatch(/usually have/);
+  });
+
+  it("item 3: the sample receipts show the payer's bank and (masked) account, so IASC Data Korban is filled", () => {
+    for (const rec of indonesia("rules").receipts) {
+      expect(rec.fields.payerBank?.value).toBe("BCA");
+      expect(rec.fields.payerAccount?.value).toMatch(/^X{4,}\d{4}$/);
+    }
+    for (const row of demoReceipts("id", "2026-12-10T15:00:00.000Z")) {
+      expect(row.rows).toContainEqual(["Dari", "Dewi Lestari"]);
+      expect(row.rows.find(([k]) => k === "Bank")?.[1]).toMatch(/^BCA rek\. X{4,}\d{4}$/);
+    }
+    const r = report(indonesia("rules"));
+    for (const f of r.forms) {
+      const korban = f.steps.find((s) => s.title.startsWith("Step 2"))!.fields;
+      expect(korban.find((x) => x.label.startsWith("Nama Bank"))).toMatchObject({ value: "BCA", missing: false });
+      const acc = korban.find((x) => x.label.startsWith("Nomor Rekening"))!;
+      expect(acc.missing).toBe(false);
+      expect(acc.value).toMatch(/^X{4,}\d{4}$/);
+    }
+  });
+
+  it("item 3 control: a real case whose receipts lack the payer's details still says it didn't find them", () => {
+    const inputs = indonesia("rules");
+    const receipts = inputs.receipts.map((r) => ({ ...r, fields: { ...r.fields, payer: null, payerName: null, payerBank: null, payerAccount: null } }));
+    const r = report({ ...inputs, receipts });
+    const korban = r.forms[0].steps.find((s) => s.title.startsWith("Step 2"))!.fields;
+    expect(korban.find((x) => x.label.startsWith("Nama Bank"))).toMatchObject({ value: "", missing: true });
+    expect(korban.find((x) => x.label.startsWith("Nomor Rekening"))).toMatchObject({ value: "", missing: true });
+  });
+});
+
+describe("U4 item 5: the shipped Indonesian demo chat is the fixture", () => {
+  it("public/demo/id-chat.zip holds exactly android-id.txt (line endings aside)", async () => {
+    const { default: JSZip } = await import("jszip");
+    const zip = await JSZip.loadAsync(readFileSync(resolve(process.cwd(), "public/demo/id-chat.zip")));
+    const names = Object.keys(zip.files);
+    expect(names).toEqual(["Chat WhatsApp dengan CS Bank Nusantara.txt"]);
+    const lf = (s: string) => s.replace(/\r\n/g, "\n");
+    expect(lf(await zip.file(names[0])!.async("string"))).toBe(lf(chatFx("android-id.txt")));
   });
 });

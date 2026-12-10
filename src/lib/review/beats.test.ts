@@ -181,8 +181,8 @@ describe("gating", () => {
 describe("flagged numbers are not called a match (F4 M3)", () => {
   it("a flagged row makes the beat the mixed one; with none flagged it is still 'These match your receipt'", () => {
     const id = buildBeats(indonesia(), emptyReviewState());
-    // the amountless "Sudah saya transfer." asks how much (re-check X1), and one account is unsure
-    expect(id.numbers.filter((x) => x.flagged).map((x) => x.field.key)).toEqual(["payment.amount", "suspect.account"]);
+    // the amountless "Sudah saya transfer." asks how much (re-check X1)
+    expect(id.numbers.filter((x) => x.flagged).map((x) => x.field.key)).toEqual(["payment.amount"]);
     expect(id.allFromReceipt).toBe(false);
     expect(buildBeats(india(), emptyReviewState()).allFromReceipt).toBe(true);
   });

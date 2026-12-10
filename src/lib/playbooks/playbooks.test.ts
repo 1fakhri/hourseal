@@ -410,7 +410,7 @@ describe("F3: documents never carry UI strings; instructions are Do-this rows", 
     fld("payment.amount", "1500000", { payIdx: 1 }),
     fld("payment.time", "2026-11-20T21:56:04+07:00", { payIdx: 1 }),
     // as the review ties them: each account, its bank and its holder name point at the receipt that paid it
-    fld("suspect.account", "7712 0098 341", { payIdxs: [0], source: { kind: "receipt", fileId: "r1" } }),
+    fld("suspect.account", "7712 0100 9834 105", { payIdxs: [0], source: { kind: "receipt", fileId: "r1" } }),
     fld("suspect.account", "0231847562", { payIdxs: [1], source: { kind: "receipt", fileId: "r2" } }),
     fld("suspect.bank", "BRI", { source: { kind: "receipt", fileId: "r1" } }),
     fld("suspect.bank", "BCA", { source: { kind: "receipt", fileId: "r2" } }),
@@ -449,7 +449,7 @@ describe("F3: documents never carry UI strings; instructions are Do-this rows", 
     const l = renderPlaybook(indonesiaPlaybook, two(), idMeta).letters.find((x) => x.id === "kronologi")!;
     expect(l.text).toContain("KRONOLOGI KEJADIAN");
     expect(l.text).toContain(
-      "Pada 20 November 2026 pukul 21.41 WIB, saya mentransfer Rp 2.500.000 ke rekening 7712 0098 341 (BRI) atas nama PT Layanan Nasabah, nomor referensi 20261120214135881.",
+      "Pada 20 November 2026 pukul 21.41 WIB, saya mentransfer Rp 2.500.000 ke rekening 7712 0100 9834 105 (BRI) atas nama PT Layanan Nasabah, nomor referensi 20261120214135881.",
     );
     expect(l.text).toContain("Pada 20 November 2026 pukul 21.56 WIB, saya mentransfer Rp 1.500.000 ke rekening 0231847562 (BCA) atas nama PT Verifikasi Aman.");
     expect(l.text).toContain("Total kerugian: Rp 4.000.000.");
@@ -509,7 +509,7 @@ describe("F3 round 1: Indonesian dates and the first contact", () => {
   const fs = (): ReviewField[] => [
     fld("payment.amount", "2500000"),
     fld("payment.time", "2026-11-30T04:51:00+07:00"),
-    fld("suspect.account", "7712 0098 341"),
+    fld("suspect.account", "7712 0100 9834 105"),
     fld("victim.account", "0011223344"),
   ];
   it("IASC time fields are in the Indonesian format", () => {

@@ -45,16 +45,18 @@ const indo = `<style>${base}
 <div class="amt">Rp 2.500.000</div>
 <div class="row"><span class="k">Ke</span><b>PT Layanan Nasabah</b></div>
 <div class="row"><span class="k">Bank tujuan</span><b>BRI</b></div>
-<div class="row"><span class="k">No. rekening</span><b>7712 0098 341</b></div>
+<div class="row"><span class="k">No. rekening</span><b>7712 0100 9834 105</b></div>
 <div class="row"><span class="k">No. referensi</span><b>20261120214135881</b></div>
 <div class="row"><span class="k">Waktu</span><b>20/11/2026 21:41:35 WIB</b></div>
+<div class="row"><span class="k">Dari</span><b>Dewi Lestari</b></div>
+<div class="row"><span class="k">Bank</span><b>BCA rek. XXXXXX7764</b></div>
 <div class="demo">DEMO DATA</div></div>`;
 
 const browser = await chromium.launch();
 const only = process.argv.slice(2);
 for (const [name, html] of [["in-receipt", india], ["id-receipt-1", indo]]) {
   if (only.length && !only.includes(name)) continue;
-  const page = await browser.newPage({ viewport: { width: 720, height: 800 } });
+  const page = await browser.newPage({ viewport: { width: 720, height: 1000 } });
   await page.setContent(`<!doctype html><meta charset=utf-8>${html}`);
   await page.locator(".c").screenshot({ path: join(out, `${name}.png`) });
   await page.close();

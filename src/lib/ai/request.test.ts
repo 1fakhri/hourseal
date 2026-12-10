@@ -176,7 +176,7 @@ describe("buildAiRequest", () => {
     // both payee names are hidden in the chat as well
     expect(req.body.chat).not.toContain("PT Layanan Nasabah");
     expect(req.body.chat).not.toContain("PT Verifikasi Aman");
-    expect(JSON.stringify(req.body)).not.toMatch(/0231847562|7712 0098 341|0812-3456-7890/);
+    expect(JSON.stringify(req.body)).not.toMatch(/0231847562|7712 0100 9834 105|0812-3456-7890/);
     expect(() => assertNoRawIdentifiers(JSON.stringify(req.body))).not.toThrow();
   });
 

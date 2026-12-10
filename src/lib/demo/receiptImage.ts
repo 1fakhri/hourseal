@@ -15,8 +15,8 @@ const FAMILY = "GH Receipt";
 /** The y of each row's bottom rule in the static samples (scripts/make-demo-receipt.mjs, make-demo-files.mjs). */
 export const RECEIPT_RULES: Record<string, number[]> = {
   "in-receipt.png": [399, 459, 519, 579, 639],
-  "id-receipt-1.png": [315, 375, 435, 495, 555],
-  "id-receipt-2.png": [315, 375, 435, 495, 555],
+  "id-receipt-1.png": [315, 375, 435, 495, 555, 615, 675],
+  "id-receipt-2.png": [315, 375, 435, 495, 555, 615, 675],
 };
 
 let fontReady: Promise<string> | null = null;

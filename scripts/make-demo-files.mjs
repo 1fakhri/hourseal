@@ -47,10 +47,12 @@ const indo2 = `<style>${base}
 <div class="row"><span class="k">No. rekening</span><b>0231847562</b></div>
 <div class="row"><span class="k">No. referensi</span><b>20261120215604217</b></div>
 <div class="row"><span class="k">Waktu</span><b>20/11/2026 21:56:04 WIB</b></div>
+<div class="row"><span class="k">Dari</span><b>Dewi Lestari</b></div>
+<div class="row"><span class="k">Bank</span><b>BCA rek. XXXXXX7764</b></div>
 <div class="demo">DEMO DATA</div></div>`;
 
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 720, height: 800 } });
+const page = await browser.newPage({ viewport: { width: 720, height: 1000 } });
 await page.setContent(`<!doctype html><meta charset=utf-8>${indo2}`);
 await page.locator(".c").screenshot({ path: join(out, "id-receipt-2.png") });
 await browser.close();

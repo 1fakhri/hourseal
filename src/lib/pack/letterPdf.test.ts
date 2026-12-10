@@ -35,7 +35,7 @@ describe("buildLetterPdf", () => {
   });
 
   it("wraps long lines and adds pages", async () => {
-    const long = Array.from({ length: 90 }, (_, i) => `${i + 1}. Pada 20 November 2026 pukul 21.41 WIB, saya mentransfer Rp 2.500.000 ke rekening 7712 0098 341 (BRI) atas nama PT Layanan Nasabah.`).join("\n");
+    const long = Array.from({ length: 90 }, (_, i) => `${i + 1}. Pada 20 November 2026 pukul 21.41 WIB, saya mentransfer Rp 2.500.000 ke rekening 7712 0100 9834 105 (BRI) atas nama PT Layanan Nasabah.`).join("\n");
     const r = await textOf(await buildLetterPdf({ title: "Kronologi Kejadian", text: `KRONOLOGI KEJADIAN\n${long}`, lang: "id", fonts }));
     expect(r.pages).toBeGreaterThan(1);
     expect(r.text).toContain("KRONOLOGI KEJADIAN");

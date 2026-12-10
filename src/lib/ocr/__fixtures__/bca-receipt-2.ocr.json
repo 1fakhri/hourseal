@@ -1,5 +1,5 @@
 {
- "text": "BCA m-transfer\n\nTransfer Berhasil\n\nRp 1.500.000\n\nKe PT Verifikasi Aman\nBank tujuan BCA\nNo. rekening 0231847562\nNo. referensi 20261120215604217\nWaktu 20/11/2026 21:56:04 WIB\n",
+ "text": "BCA m-transfer\n\nTransfer Berhasil\n\nRp 1.500.000\n\nKe PT Verifikasi Aman\nBank tujuan BCA\nNo. rekening 0231847562\nNo. referensi 20261120215604217\nWaktu 20/11/2026 21:56:04 WIB\nDari Dewi Lestari\nBank BCA rek. XXXXXX7764\n",
  "words": [
   {
    "text": "BCA",
@@ -9,7 +9,7 @@
     "x1": 109,
     "y1": 75
    },
-   "conf": 91
+   "conf": 89
   },
   {
    "text": "m-transfer",
@@ -19,7 +19,7 @@
     "x1": 265,
     "y1": 75
    },
-   "conf": 90
+   "conf": 89
   },
   {
    "text": "Transfer",
@@ -49,7 +49,7 @@
     "x1": 127,
     "y1": 226
    },
-   "conf": 96
+   "conf": 95
   },
   {
    "text": "1.500.000",
@@ -59,7 +59,7 @@
     "x1": 429,
     "y1": 214
    },
-   "conf": 96
+   "conf": 95
   },
   {
    "text": "Ke",
@@ -99,7 +99,7 @@
     "x1": 674,
     "y1": 294
    },
-   "conf": 95
+   "conf": 96
   },
   {
    "text": "Bank",
@@ -189,13 +189,13 @@
     "x1": 675,
     "y1": 474
    },
-   "conf": 91
+   "conf": 92
   },
   {
    "text": "Waktu",
    "bbox": {
     "x0": 44,
-    "y0": 510,
+    "y0": 511,
     "x1": 115,
     "y1": 544
    },
@@ -219,7 +219,7 @@
     "x1": 618,
     "y1": 534
    },
-   "conf": 91
+   "conf": 93
   },
   {
    "text": "WIB",
@@ -228,6 +228,76 @@
     "y0": 515,
     "x1": 675,
     "y1": 534
+   },
+   "conf": 93
+  },
+  {
+   "text": "Dari",
+   "bbox": {
+    "x0": 46,
+    "y0": 571,
+    "x1": 90,
+    "y1": 605
+   },
+   "conf": 96
+  },
+  {
+   "text": "Dewi",
+   "bbox": {
+    "x0": 525,
+    "y0": 575,
+    "x1": 582,
+    "y1": 594
+   },
+   "conf": 93
+  },
+  {
+   "text": "Lestari",
+   "bbox": {
+    "x0": 593,
+    "y0": 575,
+    "x1": 675,
+    "y1": 594
+   },
+   "conf": 92
+  },
+  {
+   "text": "Bank",
+   "bbox": {
+    "x0": 46,
+    "y0": 635,
+    "x1": 103,
+    "y1": 654
+   },
+   "conf": 96
+  },
+  {
+   "text": "BCA",
+   "bbox": {
+    "x0": 400,
+    "y0": 635,
+    "x1": 454,
+    "y1": 654
+   },
+   "conf": 93
+  },
+  {
+   "text": "rek.",
+   "bbox": {
+    "x0": 462,
+    "y0": 635,
+    "x1": 506,
+    "y1": 654
+   },
+   "conf": 92
+  },
+  {
+   "text": "XXXXXX7764",
+   "bbox": {
+    "x0": 514,
+    "y0": 635,
+    "x1": 676,
+    "y1": 654
    },
    "conf": 91
   }

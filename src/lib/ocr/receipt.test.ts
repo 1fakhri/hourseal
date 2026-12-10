@@ -35,11 +35,13 @@ describe("parseReceipt", () => {
     expect(f.amount?.value).toBe("2500000");
     expect(f.currency?.value).toBe("IDR");
     expect(f.ref?.value).toBe("20261120214135881");
-    expect(f.account?.value).toBe("771200983" + "41");
+    expect(f.account?.value).toBe("771201009834" + "105");
     expect(f.payeeName?.value).toBe("PT Layanan Nasabah");
     expect(f.bank?.value).toBe("BRI"); // "Bank tujuan": the receiving side
-    expect(f.payerBank).toBeNull();
-    expect(f.payerAccount).toBeNull();
+    // the payer's side (U4 item 3): "Dari" then a plain "Bank" row with the masked account
+    expect(f.payerName?.value).toBe("Dewi Lestari");
+    expect(f.payerBank?.value).toBe("BCA");
+    expect(f.payerAccount?.value).toBe("XXXXXX7764");
     expect(f.time?.value).toBe("2026-11-20T21:41:35+07:00");
   });
 

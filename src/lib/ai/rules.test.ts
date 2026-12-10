@@ -58,7 +58,7 @@ describe("rules extraction", () => {
 
   it("finds the Indonesian amounts and accounts (one from the request message, one stated by the victim)", () => {
     const { chat, map } = tokenizedFixture("android-id.txt");
-    const acc = tokenFor(map, "7712 0098 341");
+    const acc = tokenFor(map, "7712 0100 9834 105");
     const acc2 = tokenFor(map, "0231847562");
     const me = tokenFor(map, "Dewi Lestari");
     const out = rulesExtract({ country: "id", chat, receipt: {}, victimSender: me });
