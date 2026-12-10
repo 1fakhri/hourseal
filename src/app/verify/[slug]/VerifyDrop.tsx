@@ -176,9 +176,10 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
     <>
       <div className="flex flex-col gap-3">
         <h1>{k.title}</h1>
-        {/* the neutral case title (no personal data): the country, the kind of payment and when it was sealed */}
+        {/* the neutral case title (no personal data): the country, the kind of payment and when it was sealed. The time
+            only once the timestamp verified, and the time it proves (U3): never while it is checking or after it failed */}
         <p data-testid="pack-title" className="font-medium tabular-nums text-ink">
-          {packTitle(pack, stamp.state !== "failed")}
+          {stamp.state === "ok" ? packTitle({ manifest: pack.manifest, tsaTime: stamp.tsaTime }) : packTitle(pack, false)}
         </p>
         <p className="text-ink-secondary">{k.lead}</p>
       </div>
