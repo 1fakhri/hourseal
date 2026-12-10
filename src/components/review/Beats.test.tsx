@@ -144,7 +144,11 @@ describe("Who did you pay?", () => {
     const first = rest[0].field.value;
     const upi = screen.getByText(first).closest("li")!;
     expect(within(upi).queryAllByRole("button")).toHaveLength(0); // read-only until Change one
-    fireEvent.click(screen.getByRole("button", { name: "Yes, these are the scammer's" }));
+    // two copies: the card's (from md up) and the phone's sticky one (U6 item 2); CSS shows exactly one per width
+    const groupAnswers = screen.getAllByRole("button", { name: "Yes, these are the scammer's" });
+    expect(groupAnswers).toHaveLength(2);
+    expect(groupAnswers.filter((b) => b.closest("[data-beat-primary]"))).toHaveLength(1);
+    fireEvent.click(groupAnswers[0]);
     expect(onConfirmRest).toHaveBeenCalledOnce();
     // the user can still say any of them is not the scammer's
     fireEvent.click(screen.getByRole("button", { name: "Change one" }));

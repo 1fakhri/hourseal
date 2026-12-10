@@ -10,7 +10,7 @@ import type { ReviewField } from "@/lib/review/buildFields";
 import type { SuspectChoice, SuspectRow } from "@/lib/review/beats";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
-import { DoneLine, IconAction, labelOf, sourceRef, valueClass, type BeatCtx } from "./Beats";
+import { DoneLine, IconAction, StickyAnswer, labelOf, sourceRef, valueClass, type BeatCtx } from "./Beats";
 import { InlineEdit, displayValue } from "./FieldEdit";
 import { Breakable } from "@/components/case/Breakable";
 
@@ -50,6 +50,19 @@ export function SuspectsBody({
   const rest = rows.filter((x) => !x.check);
   const restOpen = rest.filter((x) => x.choice === null).length;
   const restNo = rest.filter((x) => x.choice === "not").length;
+  const confirmRest = (className: string) => (
+    <Button
+      size="lg"
+      className={className}
+      onClick={() => {
+        setChanging(false);
+        onConfirmRest();
+      }}
+    >
+      <CheckCircle size={20} aria-hidden="true" />
+      {r.suspects.confirmRest}
+    </Button>
+  );
   return (
     <div className="flex flex-col gap-5">
       <p className="text-small text-ink-secondary">{r.suspects.lead}</p>
@@ -80,22 +93,13 @@ export function SuspectsBody({
                 changing ? <ChangeLine key={row.key} row={row} ctx={ctx} onChoose={onChoose} /> : <CompactLine key={row.key} row={row} ctx={ctx} />,
               )}
             </ul>
-            <div className="flex flex-col gap-2 border-t border-line bg-subtle/40 p-3 sm:flex-row sm:items-center md:px-4">
+            {/* on phones the group answer is the sticky one below the card (U6 item 2): the footer keeps "Change one" */}
+            <div className={cn("flex flex-col gap-2 border-t border-line bg-subtle/40 p-3 sm:flex-row sm:items-center md:px-4", changing && restOpen > 0 && "max-md:hidden")}>
               {/* one exit at a time (UI gate 2, m13): while changing, the group answer also ends the change; "Done"
                   shows only once nothing is left to answer */}
               {restOpen > 0 ? (
                 // the open beat's one next thing to do: the filled primary (M8)
-                <Button
-                  size="lg"
-                  className="w-full max-sm:px-3 sm:w-auto"
-                  onClick={() => {
-                    setChanging(false);
-                    onConfirmRest();
-                  }}
-                >
-                  <CheckCircle size={20} aria-hidden="true" />
-                  {r.suspects.confirmRest}
-                </Button>
+                confirmRest("w-full max-md:hidden sm:w-auto")
               ) : (
                 <DoneLine>{restNo ? fmt(r.suspects.summary, { yes: rest.length - restNo, no: restNo }) : fmt(r.suspects.summaryAll, { yes: rest.length })}</DoneLine>
               )}
@@ -108,6 +112,9 @@ export function SuspectsBody({
           </div>
         </div>
       )}
+      {/* phones: the group answer stays on the screen while the beat is (U6 item 2); a direct child of the beat's body,
+          so it holds over the "Check these first" rows too */}
+      {rest.length > 0 && restOpen > 0 && <StickyAnswer>{confirmRest("w-full max-sm:px-3")}</StickyAnswer>}
     </div>
   );
 }
@@ -349,7 +356,9 @@ function Choice({ row, value, onChoose }: { row: SuspectRow; value: string; onCh
         aria-pressed={on}
         onClick={() => onChoose(row, c)}
         className={cn(
-          "inline-flex min-h-12 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] px-3 text-small font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.98]",
+          // a label longer than its half ("Not the scammer's (likely)") wraps inside its own button at 360-390 px, never
+          // past the group's edge (U6 item 4)
+          "inline-flex min-h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[8px] px-2.5 py-1.5 text-center text-small leading-5 font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.98]",
           // the selected state is the accent wash with an accent-ink ring, whichever side it is
           on ? "bg-accent-wash text-ink shadow-[inset_0_0_0_2px_var(--accent-ink)]" : "text-ink-secondary hover:bg-surface hover:text-ink",
         )}

@@ -11,7 +11,7 @@ import { LOOKALIKE_REASON } from "@/lib/review/buildFields";
 import { amountSource, gapLine, numberGroups, type MismatchItem, type NumberRow, type PayChoice } from "@/lib/review/beats";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
-import { Choices, TwoWay, labelOf, sourceRef, valueClass, type BeatCtx } from "./Beats";
+import { Choices, StickyAnswer, TwoWay, labelOf, sourceRef, valueClass, type BeatCtx } from "./Beats";
 import { InlineEdit, MONO, displayValue, parseInput, showValue } from "./FieldEdit";
 import { Breakable } from "@/components/case/Breakable";
 import { Chip } from "./Sources";
@@ -259,6 +259,21 @@ export function NumbersBody({
     );
   };
 
+  const confirmButton = (className: string) => (
+    <Button
+      size="lg"
+      className={className}
+      onClick={() => {
+        setSaved(false);
+        setEditing(false);
+        onConfirm();
+      }}
+    >
+      <CheckCircle size={20} aria-hidden="true" />
+      {allFromReceipt ? r.numbers.confirm : r.numbers.confirmMixed}
+    </Button>
+  );
+
   return (
     <div className="flex flex-col gap-4">
       <p className="text-small text-ink-secondary">{fromChat ? r.numbers.leadMixed : allFromReceipt ? r.numbers.lead : r.numbers.leadFlagged}</p>
@@ -303,20 +318,13 @@ export function NumbersBody({
               {r.numbers.undo}
             </Button>
           ) : (
-            // the open beat's one next thing to do: the filled primary (UI gate 2, M8)
+            // phones: the primary stays on the screen while the beat is (U6 item 2)
+            <StickyAnswer>{confirmButton("w-full")}</StickyAnswer>
+          )}
+          {!done && (
+            // the open beat's one next thing to do: the filled primary (UI gate 2, M8); on phones it is the sticky one above
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-              <Button
-                size="lg"
-                className="w-full sm:w-auto"
-                onClick={() => {
-                  setSaved(false);
-                  setEditing(false);
-                  onConfirm();
-                }}
-              >
-                <CheckCircle size={20} aria-hidden="true" />
-                {allFromReceipt ? r.numbers.confirm : r.numbers.confirmMixed}
-              </Button>
+              {confirmButton("w-full max-md:hidden sm:w-auto")}
               <Button variant="ghost" className="w-full px-3 sm:w-auto" aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
                 {!editing && <PencilSimple size={20} aria-hidden="true" />}
                 {editing ? r.numbers.editDone : r.numbers.editToggle}

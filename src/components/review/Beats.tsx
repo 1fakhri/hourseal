@@ -133,6 +133,21 @@ export function BeatShell({
   );
 }
 
+/**
+ * Phones: the open beat's primary answer, kept on the screen (U6 item 2: "Yes, these match my receipt" sat far below
+ * the first screen). A direct child of the beat's body column, so position: sticky holds it at the bottom of the screen
+ * while the beat is in view and it settles in its own place at the end of the beat, where it covers nothing (no page
+ * padding needed). Only this one answer, and only an enabled one (a disabled final action stays in the page flow:
+ * design direction). From md up the beat shows the answer in its own row instead.
+ */
+export function StickyAnswer({ children }: { children: ReactNode }) {
+  return (
+    <div data-beat-primary className="sticky bottom-0 z-10 -mx-4 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur md:hidden">
+      {children}
+    </div>
+  );
+}
+
 /** A summary line in one colour: what the user decided. */
 /** `plain`: a done beat's summary, beside the beat's own check, takes no second one (UI gate 2, m14). */
 export function DoneLine({ children, plain = false }: { children: ReactNode; plain?: boolean }) {
@@ -160,7 +175,8 @@ export function TwoWay<T extends string>({ label, value, options, onChoose }: { 
             aria-pressed={on}
             onClick={() => onChoose(v)}
             className={cn(
-              "inline-flex min-h-12 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] px-3 text-small font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.98]",
+              // a label longer than its half wraps inside its own button, never past its edge (U6 item 4)
+              "inline-flex min-h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[8px] px-3 py-1.5 text-center text-small leading-5 font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.98]",
               on ? "bg-accent-wash text-ink shadow-[inset_0_0_0_2px_var(--accent-ink)]" : "text-ink-secondary hover:bg-surface hover:text-ink",
             )}
           >
@@ -174,8 +190,10 @@ export function TwoWay<T extends string>({ label, value, options, onChoose }: { 
 }
 
 /**
- * A one-of-several answer as 48 px toggles (aria-pressed), styled as TwoWay: two to a row on phones, in one row from md
- * up when they fit. Used for "How much did you send here?" (each amount, "Enter the amount", "Not my payment").
+ * A one-of-several answer as 48 px toggles (aria-pressed): two to a row on phones, in one row from md up when they fit.
+ * Used for "How much did you send here?" (each amount, "Enter the amount", "Not my payment"). Each option is its own
+ * bordered surface with a gap between them, so they read as separate buttons (U6 item 7: on one grey track they read
+ * as one block); the selected one is the accent wash with an accent-ink ring and a check.
  */
 export function Choices<T extends string>({
   label,
@@ -195,7 +213,7 @@ export function Choices<T extends string>({
     <div
       role="group"
       aria-label={label}
-      className={cn("w-full gap-1 rounded-control border border-line bg-subtle p-1", stacked ? "flex flex-col" : "grid grid-cols-2 md:flex md:flex-wrap")}
+      className={cn("w-full gap-2", stacked ? "flex flex-col" : "grid grid-cols-2 md:flex md:flex-wrap")}
     >
       {options.map(([v, text]) => {
         const on = value === v;
@@ -207,12 +225,20 @@ export function Choices<T extends string>({
             onClick={() => onChoose(v)}
             className={cn(
               // each choice as wide as its words (never painted over the next one in a narrow column): they wrap instead
-              "inline-flex min-h-12 min-w-0 items-center gap-1.5 rounded-[8px] px-3 text-small font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.98]",
-              stacked ? "w-full justify-start py-2 text-left" : "justify-center text-center md:min-w-fit md:flex-auto md:whitespace-nowrap",
-              on ? "bg-accent-wash text-ink shadow-[inset_0_0_0_2px_var(--accent-ink)]" : "text-ink-secondary hover:bg-surface hover:text-ink",
+              "inline-flex min-h-12 min-w-0 items-center gap-2 rounded-control border px-3 text-small font-medium transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98]",
+              stacked ? "w-full justify-start py-2.5 text-left" : "justify-center text-center md:min-w-fit md:flex-auto md:whitespace-nowrap",
+              on
+                ? "border-accent-ink bg-accent-wash text-ink shadow-[inset_0_0_0_1px_var(--accent-ink)]"
+                : "border-line-strong bg-surface text-ink hover:bg-subtle",
             )}
           >
-            {on && <Check size={16} weight="bold" aria-hidden="true" className="shrink-0" />}
+            {/* a radio-like mark on every option: empty until chosen, then a check (the selected state is never colour alone) */}
+            <span
+              aria-hidden="true"
+              className={cn("grid size-5 shrink-0 place-items-center rounded-full border-2", on ? "border-accent-ink bg-accent-ink text-surface" : "border-line-strong bg-surface")}
+            >
+              {on && <Check size={12} weight="bold" />}
+            </span>
             {text}
           </button>
         );
