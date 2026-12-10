@@ -33,12 +33,13 @@ export type RunOptions = {
 };
 
 // timeoutMs is also the deadline Gemini is given (gemini.ts: the SDK sends it as X-Server-Timeout, and Gemini answers 504
-// DEADLINE_EXCEEDED just before it). U6 item 1, fix round 1, from the runs observed on 2026-12-10: healthy answers took
-// 3.4 to 6.2 s; no model answered after that (one that hung at 9 s under a 10 s deadline hung at 14 s under 15 s), so a
-// longer deadline only delays the next model. 10 s is the slowest healthy answer plus margin. What served India was the
+// DEADLINE_EXCEEDED up to 1.7 s before it: 8.3 s under 10 s, 14.0 s under 15 s). U6 item 1, fix round 1, from the runs
+// observed on 2026-12-10: healthy answers took 3.2 to 6.2 s locally and up to 8.6 s end to end on production; no model
+// answered after that (one that hung at 9 s under 10 s hung at 14 s under 15 s), so a longer deadline only delays the
+// next model. 12 s = the slowest healthy answer plus Gemini's early cut plus a little margin. What served India was the
 // order (env.ts: the fastest model second, as the hedge partner).
-// Worst case: a last provider starts just before budgetMs and runs to timeoutMs, 30 s, inside the route's 40 s.
-export const DEFAULTS = { timeoutMs: 10_000, hedgeMs: 6_000, budgetMs: 20_000 } as const;
+// Worst case: a last provider starts just before budgetMs and runs to timeoutMs, 32 s, inside the route's 40 s.
+export const DEFAULTS = { timeoutMs: 12_000, hedgeMs: 6_000, budgetMs: 20_000 } as const;
 
 /**
  * Every suspect the deterministic rules found that the model did not list (union by token), each marked

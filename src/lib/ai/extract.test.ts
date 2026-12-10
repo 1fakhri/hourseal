@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { runExtraction, type Provider } from "./extract";
+import { DEFAULTS, runExtraction, type Provider } from "./extract";
 import { buildPrompt } from "./prompt";
 import { rulesExtract } from "./rules";
 import { ExtractionResult, ModelOutput, SCAM_TYPES } from "./schema";
@@ -359,10 +359,34 @@ describe("default hedge, timeout and budget with the live model list", () => {
     expect(ms).toBeLessThanOrEqual(10_000);
   });
 
-  it("U6: when every model is going to fail, a model is given up soon after the slowest healthy answer: rules in 26 s at most (36 s with a 15 s deadline)", async () => {
+  // Gemini answers 504 up to 1.7 s before the deadline it is given (8.3 s under 10 s, 14.0 s under 15 s): a model whose
+  // answer needs longer than that is cut off. The slowest healthy answer seen was Indonesia's on production, 8.6 s end
+  // to end (fix round 1, the second live check).
+  const EARLY_CUT_MS = 1_700;
+  const needs = (sec: number) => () =>
+    new Promise<string>((res, rej) => {
+      const cut = DEFAULTS.timeoutMs - EARLY_CUT_MS;
+      if (sec * 1000 <= cut) setTimeout(() => res(goodOutput()), sec * 1000);
+      else setTimeout(() => rej(http(504)), cut);
+    });
+
+  it("U6: a healthy answer that needs 8.6 s (Indonesia on production) is not cut off by Gemini's early 504", async () => {
+    const ps = parseModelList(defaultEnv().GEMINI_MODELS).map((m, i) => provider("gemini", m, i === 0 ? needs(8.6) : hang));
+    const { model, ms } = await run(ps);
+    expect(model).toBe("gemini-3.5-flash-lite");
+    expect(ms).toBe(8_600);
+  });
+
+  it("U6: the second live India run (3.5-flash-lite 504 at 8.3 s, 3.1-flash-lite answered in 3.2 s): Gemini in under 10 s", async () => {
+    const { model, ms } = await run(replay({ "gemini-3.5-flash-lite": "hang", "gemini-3.5-flash": "hang", "gemini-3.6-flash": "hang", "gemini-3.1-flash-lite": { ok: 3.2 } }));
+    expect(model).toBe("gemini-3.1-flash-lite");
+    expect(ms).toBeLessThanOrEqual(10_000);
+  });
+
+  it("U6: when every model is going to fail, a model is given up soon after the slowest healthy answer: rules in 30 s at most (36 s with a 15 s deadline)", async () => {
     const { model, ms } = await run(replay(Object.fromEntries(parseModelList(defaultEnv().GEMINI_MODELS).map((m) => [m, "hang" as const]))));
     expect(model).toBe("rules");
-    expect(ms).toBeLessThanOrEqual(26_000);
+    expect(ms).toBeLessThanOrEqual(30_000);
   });
 });
 

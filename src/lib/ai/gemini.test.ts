@@ -44,13 +44,13 @@ describe("gemini providers", () => {
   });
 
   // U6 item 1: the SDK sends httpOptions.timeout to Gemini as X-Server-Timeout (seconds), and Gemini answers 504
-  // DEADLINE_EXCEEDED just before it. That deadline is the one runExtraction gives a call. Fix round 1: no model was
-  // seen answering after 6.2 s (a model that hung at 9 s hung at 14 s too), so the deadline is the slowest healthy answer
-  // plus a few seconds' margin, not more: a longer one only delays the next model.
+  // DEADLINE_EXCEEDED up to 1.7 s before it. That deadline is the one runExtraction gives a call. Fix round 1: no
+  // model was seen answering after 8.6 s (a model that hung at 9 s hung at 14 s too), so the deadline is the slowest
+  // healthy answer plus that early cut and a little margin, not more: a longer one only delays the next model.
   describe("the deadline Gemini is given", () => {
     afterEach(() => vi.unstubAllGlobals());
 
-    it("is the call's own timeout: 9 to 10 s", async () => {
+    it("is the call's own timeout: 11 to 12 s", async () => {
       const seen: Headers[] = [];
       vi.stubGlobal("fetch", async (_url: unknown, init: RequestInit) => {
         seen.push(new Headers(init.headers));
@@ -64,8 +64,8 @@ describe("gemini providers", () => {
       expect(seen).toHaveLength(1);
       const sent = Number(seen[0].get("x-server-timeout"));
       expect(sent * 1000).toBe(DEFAULTS.timeoutMs);
-      expect(sent).toBeGreaterThanOrEqual(9);
-      expect(sent).toBeLessThanOrEqual(10);
+      expect(sent).toBeGreaterThanOrEqual(11);
+      expect(sent).toBeLessThanOrEqual(12);
     });
   });
 });
