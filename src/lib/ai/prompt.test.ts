@@ -85,3 +85,25 @@ describe("prompt: the other party is the one posing as an institution, never the
     expect(system).toMatch(/never "pihak bank", "the bank" or "the police"/);
   });
 });
+
+// U7 N3: the India story said the inspector "contacted me on WhatsApp" when the chat shows a WhatsApp video call, and
+// mixed "₹49,999.00" with "Rs 2,40,000" (the prompt's own example listed both forms).
+describe("prompt: how contact happened, and one amount format per currency", () => {
+  const { system } = buildPrompt({ country: "in", chat: "", receipt: {} });
+  it("asks for the contact as the chat shows it, on which app, without inventing a medium", () => {
+    expect(system).toMatch(/how .*contact.* (happened|began).* as the chat shows/i);
+    expect(system).toMatch(/video call/);
+    expect(system).toMatch(/never .*(invent|add).* (medium|channel)/i);
+  });
+  it("uses one amount format per currency, matching the app display", () => {
+    expect(system).toContain('"₹50,000"');
+    expect(system).toContain('"Rp 150.000.000"');
+    expect(system).not.toContain("Rs 2,40,000");
+    expect(system).toMatch(/one (consistent )?format per currency/i);
+    expect(system).toMatch(/no decimals?|never.*\.00/i);
+    expect(system).toMatch(/never .*Rs/);
+  });
+  it("keeps the examples generic", () => {
+    expect(system).not.toMatch(/Rathore|Mumbai|Meera|49,999/);
+  });
+});

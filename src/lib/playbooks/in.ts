@@ -4,7 +4,7 @@
 //    instruction sheet, nicdc.in).
 //  - Send a written complaint to the bank within 3 working days of the unauthorised transaction.
 //  - Portal fields per published guides: bank/wallet name, debited account or UPI ID, transaction ID / UTR,
-//    amount, date and time, suspect account/UPI/phone, how the fraud began, description. The portal sends a one-time
+//    amount, date and time, suspect account/UPI/phone, what kind of fraud, description. The portal sends a one-time
 //    code to an Indian phone, so the field names were taken from the guides: the section says they may differ slightly.
 //  - Upload limit: 5 MB (the stricter of the conflicting guides).
 import { t } from "@/i18n";
@@ -62,7 +62,7 @@ export const indiaPlaybook: Playbook = {
         {
           title: "What happened",
           fields: [
-            { label: "How the fraud began (call / WhatsApp / SMS / app)", from: "scam.type", help: "Pick the closest option on the portal." },
+            { label: "Type of fraud", from: "scam.type", help: "Pick the closest option on the portal." },
             { label: "Description", from: "scam.narrative" },
           ],
         },

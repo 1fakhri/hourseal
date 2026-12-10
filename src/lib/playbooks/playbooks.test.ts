@@ -37,6 +37,25 @@ const inFields = (): ReviewField[] => [
   fld("scam.narrative", "A caller said I was under digital arrest and told me to pay."),
 ];
 
+// U7 N1: the portal field was labelled "How the fraud began (call / WhatsApp / SMS / app)" but held the scam type
+// ("Digital arrest"), so label and value disagreed.
+describe("India portal: the scam-type field's label matches its value", () => {
+  const field = () => {
+    const r = renderPlaybook(indiaPlaybook, inFields(), inMeta);
+    return r.forms[0].steps.flatMap((s) => s.fields).find((f) => f.value === "Digital arrest")!;
+  };
+  it("is labelled as a type of fraud, not as a channel", () => {
+    const f = field();
+    expect(f).toBeTruthy();
+    expect(f.label).toMatch(/type of (fraud|scam)/i);
+    expect(f.label).not.toMatch(/began|WhatsApp|SMS|call \//i);
+  });
+  it("no portal field claims a channel while holding the scam type", () => {
+    const all = renderPlaybook(indiaPlaybook, inFields(), inMeta).forms[0].steps.flatMap((s) => s.fields);
+    expect(all.filter((f) => /WhatsApp|SMS/.test(f.label)).map((f) => f.value)).not.toContain("Digital arrest");
+  });
+});
+
 describe("India playbook", () => {
   it("the bank letter names the bank, and one payment is singular (UI gate 2, m7)", () => {
     const one = renderPlaybook(indiaPlaybook, inFields(), inMeta).letters.find((l) => l.id === "bank-letter")!.text;
