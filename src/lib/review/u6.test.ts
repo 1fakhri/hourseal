@@ -36,3 +36,56 @@ describe("U6 item 6: a shortened chronology quote", () => {
     expect(eventText(ev)).toBe("I wrote: “What? I have not sent any parcel. There must be a mistake.”");
   });
 });
+
+// ---- item 7 ----
+import { parseWhatsAppExport } from "@/lib/chat/parse";
+import { buildAiRequest } from "@/lib/ai/request";
+import { parseReceipt } from "@/lib/ocr/receipt";
+import type { TokenMap } from "@/lib/privacy/tokenize";
+import { buildBeats } from "./beats";
+import { emptyReviewState } from "./model";
+import { chatFx, indonesia, ocr } from "./testkit";
+
+/** The Indonesia demo chat, edited, through the rules as the device sends it (both receipts). */
+function idRules(edit: (chat: string) => string) {
+  const parsed = parseWhatsAppExport(edit(chatFx("android-id.txt")), { tz: "Asia/Jakarta" });
+  const map: TokenMap = new Map();
+  const req = buildAiRequest({
+    caseId: "6f1c2b9e-4f0a-4c1e-9d2b-7a1e5c3d2f10",
+    country: "id",
+    messages: parsed.messages,
+    senders: parsed.senders,
+    receipts: [parseReceipt(ocr("bca-receipt.ocr.json"), "ID"), parseReceipt(ocr("bca-receipt-2.ocr.json"), "ID")],
+    victim: "Dewi Lestari",
+    map,
+  });
+  return rulesExtract(req.body);
+}
+
+describe("U6 item 7: an amount the chat gives as something else is never offered as what you sent", () => {
+  it("the Indonesia demo: the fake 'suspicious transaction' Rp 12.500.000 is not a choice, under either provider", () => {
+    for (const p of ["rules", "gemini"] as const) {
+      const inputs = indonesia(p);
+      const asks = buildBeats(inputs, emptyReviewState()).numbers.filter((r) => r.ask);
+      expect(asks, p).toHaveLength(1);
+      expect(asks[0].ask!.choices, p).toEqual(["2500000"]);
+    }
+    const borrowed = idRules((c) => c).payments.find((x) => x.amountBorrowed)!;
+    expect(borrowed.amountChoices).toEqual(["2500000"]);
+  });
+
+  it("control: a scammer message that asks for money since the last payment is still offered (X2), largest first", () => {
+    const more = idRules((c) =>
+      c.replace(
+        "20/11/2026 21.34 - CS Bank Nusantara: <Media tidak disertakan>",
+        "20/11/2026 21.34 - CS Bank Nusantara: Kalau gagal, mohon transfer Rp 3.000.000 ke rekening yang sama.",
+      ),
+    );
+    expect(more.payments.find((x) => x.amountBorrowed)!.amountChoices).toEqual(["3000000", "2500000"]);
+    // a fee named without a verb is a request too ("The penalty is …", X2)
+    const fee = idRules((c) =>
+      c.replace("20/11/2026 21.34 - CS Bank Nusantara: <Media tidak disertakan>", "20/11/2026 21.34 - CS Bank Nusantara: Denda keterlambatan Rp 750.000."),
+    );
+    expect(fee.payments.find((x) => x.amountBorrowed)!.amountChoices).toEqual(["2500000", "750000"]);
+  });
+});

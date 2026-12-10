@@ -23,6 +23,13 @@ type Suspect = ModelOutput["suspects"][number];
 const TOKEN_G = new RegExp(TOKEN_SRC, "g");
 const isToken = (s: string | undefined): s is string => !!s && new RegExp(`^${TOKEN_SRC}$`).test(s);
 const ASK_RE = /\b(?:transfer|send|pay|kirim|bayar|tf)\b/i;
+/**
+ * A message that asks for money: a request verb, or a charge named as one ("The penalty is Rs 2,40,000", "Denda Rp
+ * 750.000"). An amount the chat gives as something else (the fake "suspicious transaction" on the card, a seized
+ * parcel's value) is not one, and is never offered as what the victim sent (U6 item 7).
+ */
+const DEMAND_RE =
+  /\b(?:transfer\w*|send|pay|payment|kirim\w*|bayar\w*|tf|setor\w*|deposit|fees?|charges?|penalty|fine|tax|biaya|denda|pajak|tagihan|tebusan)\b/i;
 // An ACC token counts as a suspect account only next to account/bank words (an FIR or case number
 // can be tokenized as ACC too).
 const ACC_CONTEXT =
@@ -117,11 +124,11 @@ export function rulesExtract(input: ExtractionInput): ExtractionResult {
         .find((m) => actorOf(m) === "scammer" && ASK_RE.test(m.text) && amountsOf(m).length);
       amounts = source ? amountsOf(source) : [];
       if (amounts.length) {
-        // what the victim may have sent: every amount that request names and every amount any scammer message names
-        // since the victim's previous payment, in the borrowed amount's currency, largest first so a large real amount
+        // what the victim may have sent: every amount that request names and every amount any scammer message that
+        // asks for money names since the victim's previous payment, in the borrowed amount's currency, largest first so a large real amount
         // is never crowded out by small ones (re-check X2)
         const from = k > 0 ? msgs.indexOf(victimMsgs[k - 1]) + 1 : 0;
-        const named = msgs.slice(from, at).filter((m) => m !== source && actorOf(m) === "scammer");
+        const named = msgs.slice(from, at).filter((m) => m !== source && actorOf(m) === "scammer" && DEMAND_RE.test(m.text));
         const all = distinct([...amounts, ...named.flatMap(amountsOf)].filter((a) => a.currency === amounts[0].currency));
         choices = all
           .sort((a, b) => centsOf(b.value) - centsOf(a.value))

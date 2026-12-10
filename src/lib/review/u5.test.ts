@@ -150,9 +150,17 @@ describe("U5 item 3: a masked account number is never offered to copy into a for
 });
 
 describe("U5 item 4: an amount no message names says so plainly; 'Only the AI read this amount' only when an AI ran", () => {
-  /** The Indonesia demo with the receipt's amount and no message naming Rp 12.500.000 any more (the rows as extracted). */
-  const unnamed = (provider: "rules" | "gemini"): ReviewInputs => {
+  /** The Indonesia demo with Rp 12.500.000 also offered (as a request naming it would be; since U6 item 7 the demo's
+   *  "suspicious transaction" figure is no longer a choice). */
+  const offered = (provider: "rules" | "gemini"): ReviewInputs => {
     const inputs = indonesia(provider);
+    const add = <T extends { amountChoices?: string[] }>(ps: T[] | undefined) => ps?.map((p) => (p.amountChoices ? { ...p, amountChoices: [...p.amountChoices, "12500000"] } : p));
+    const x = { ...inputs.x, payments: add(inputs.x.payments)!, ...(inputs.x.rulePayments ? { rulePayments: add(inputs.x.rulePayments) } : {}) };
+    return { ...inputs, x };
+  };
+  /** ...with no message naming Rp 12.500.000 any more (the rows as extracted). */
+  const unnamed = (provider: "rules" | "gemini"): ReviewInputs => {
+    const inputs = offered(provider);
     const messages = inputs.opts.messages!.map((m) => (m.text.includes("12.500.000") ? { ...m, text: m.text.replace("Rp 12.500.000", "sejumlah besar") } : m));
     return { ...inputs, opts: { ...inputs.opts, messages } };
   };
@@ -171,7 +179,7 @@ describe("U5 item 4: an amount no message names says so plainly; 'Only the AI re
   });
 
   it("control: a message that names the amount is quoted under either provider", () => {
-    for (const p of ["rules", "gemini"] as const) expect(sourcesOf(indonesia(p))["12500000"]).toMatch(/^In CS Bank Nusantara's message, 9:16 PM: “/);
+    for (const p of ["rules", "gemini"] as const) expect(sourcesOf(offered(p))["12500000"]).toMatch(/^In CS Bank Nusantara's message, 9:16 PM: “/);
   });
 });
 

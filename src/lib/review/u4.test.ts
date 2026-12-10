@@ -217,13 +217,12 @@ describe("U4 item 6: every amount choice says where it comes from", () => {
     tz: inputs.opts.tz,
   });
 
-  it("Indonesia demo: the receipt's amount first, 'On your receipt'; Rp 12.500.000 quotes the message that names it", () => {
+  it("Indonesia demo: the receipt's amount first, 'On your receipt' (the fake 'suspicious transaction' is no choice: U6 item 7)", () => {
     const inputs = indonesia("rules");
     const row = buildBeats(inputs, emptyReviewState()).numbers.find((r) => r.ask)!;
-    expect(row.ask!.choices).toEqual(["2500000", "12500000"]);
+    expect(row.ask!.choices).toEqual(["2500000"]);
     const said = row.ask!.choices.map((v, i) => amountSource(row.ask!.from[i], v, ctxOf(inputs)));
     expect(said[0]).toBe("On your receipt");
-    expect(said[1]).toBe("In CS Bank Nusantara's message, 9:16 PM: “…transaksi mencurigakan di kartu Ibu sebesar Rp 12.500.000”");
   });
 
   it("without a receipt, the borrowed amount quotes the request it came from; the quote follows the chronology's rules", () => {
@@ -234,8 +233,7 @@ describe("U4 item 6: every amount choice says where it comes from", () => {
     const noReceipt = { ...inputs, receipts: [], opts: { ...inputs.opts, messages: msgs } };
     const row = buildBeats(noReceipt, emptyReviewState()).numbers.find((r) => r.ask)!;
     const said = row.ask!.choices.map((v, i) => amountSource(row.ask!.from[i], v, { ...ctxOf(noReceipt) }));
-    expect(said[0]).toBe("In CS Bank Nusantara's message, 9:16 PM: “…transaksi mencurigakan di kartu Ibu sebesar Rp 12.500.000”");
-    expect(said[1]).toBe("In CS Bank Nusantara's message, 9:33 PM: “Mohon transfer biaya verifikasi Rp 2.500.000…”");
+    expect(said).toEqual(["In CS Bank Nusantara's message, 9:33 PM: “Mohon transfer biaya verifikasi Rp 2.500.000…”"]);
     // the user's own message reads "your message"; a model-only amount says so
     expect(amountSource({ kind: "chat", messageId: msgs.find((m) => m.sender === "Dewi Lestari")!.id }, "1", ctxOf(noReceipt))).toMatch(/^In your message, /);
     expect(amountSource({ kind: "ai" }, "1", ctxOf(noReceipt))).toBe("Only the AI read this amount");

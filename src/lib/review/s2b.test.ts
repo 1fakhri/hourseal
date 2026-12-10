@@ -169,8 +169,9 @@ describe("S2b item 1: an amount borrowed from another message is a visible quest
     ], { country: "id", receipts: [] });
     const asks = buildBeats(inputs, emptyReviewState()).numbers.filter((r) => r.ask);
     expect(asks).toHaveLength(1);
-    // every amount the scammer named before it, largest first (X2): the "suspicious transaction" figure too
-    expect(asks[0].ask!.choices).toEqual(["12500000", "2500000"]);
+    // every amount the scammer asked for before it, largest first (X2); the fake "suspicious transaction" figure is not
+    // money anyone asked her to send, so it is not offered (U6 item 7)
+    expect(asks[0].ask!.choices).toEqual(["2500000"]);
   });
 
   it("an answer is stored by the payment's key and survives a stored-state round trip; 'Not my payment' takes the row out", async () => {
