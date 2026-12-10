@@ -68,26 +68,31 @@ export function ReceiptCrop({ slot, url, bbox, row = false, className }: { slot:
   const regionW = row && bbox ? Math.min(w, Math.max(w / 3, bw * 1.5)) : w;
   const left = row && bbox ? Math.max(0, Math.min(w - regionW, (bbox.x0 + bbox.x1) / 2 - regionW / 2)) : 0;
   return (
-    <div className={cn("relative w-full overflow-hidden rounded-control border border-line bg-white dark:brightness-[0.92]", className)} style={{ aspectRatio: `${regionW} / ${regionH}` }}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL, never optimised */}
-      <img
-        src={url}
-        alt={r.pane.imageAlt}
-        className="absolute block h-auto max-w-none"
-        style={{ width: `${(w / regionW) * 100}%`, left: `${(-left / regionW) * 100}%`, top: `${(-top / regionH) * 100}%` }}
-      />
-      {bbox && (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute rounded-[8px] outline-[3px] outline-accent-ink [outline-style:solid]"
-          style={{
-            left: `${((bbox.x0 - pad - left) / regionW) * 100}%`,
-            top: `${((bbox.y0 - pad / 2 - top) / regionH) * 100}%`,
-            width: `${((bbox.x1 - bbox.x0 + 2 * pad) / regionW) * 100}%`,
-            height: `${((bbox.y1 - bbox.y0 + pad) / regionH) * 100}%`,
-          }}
+    // the border is on an outer box: the image and the ring are placed in percent of a borderless inner box whose aspect
+    // ratio is exactly the window's. With the border on the same box (aspect-ratio counts it, percentages do not), the
+    // image's large negative offset magnified the 2 px into a 12 px shift: the ring cut through the amount (U6 item 10)
+    <div className={cn("w-full overflow-hidden rounded-control border border-line bg-white dark:brightness-[0.92]", className)}>
+      <div data-receipt-crop className="relative w-full" style={{ aspectRatio: `${regionW} / ${regionH}` }}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL, never optimised */}
+        <img
+          src={url}
+          alt={r.pane.imageAlt}
+          className="absolute block h-auto max-w-none"
+          style={{ width: `${(w / regionW) * 100}%`, left: `${(-left / regionW) * 100}%`, top: `${(-top / regionH) * 100}%` }}
         />
-      )}
+        {bbox && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute rounded-[8px] outline-[3px] outline-accent-ink [outline-style:solid]"
+            style={{
+              left: `${((bbox.x0 - pad - left) / regionW) * 100}%`,
+              top: `${((bbox.y0 - pad / 2 - top) / regionH) * 100}%`,
+              width: `${((bbox.x1 - bbox.x0 + 2 * pad) / regionW) * 100}%`,
+              height: `${((bbox.y1 - bbox.y0 + pad) / regionH) * 100}%`,
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 }
