@@ -47,7 +47,10 @@ describe("Who did you pay?", () => {
     expect(fir).toHaveTextContent("Looks like a case number (from “FIR No. MCC/2026/11842”)");
     expect(fir).not.toHaveTextContent("Scammer's bank account");
     // before the screen preselects it: one question, pre-marked "Check this"
-    expect(within(fir).getAllByText(/\?$/).map((x) => x.textContent)).toEqual(["Check this: This may be a case number, not a bank account. Is it the scammer's?"]);
+    expect(within(fir).getAllByText(/\?$/).map((x) => x.textContent)).toEqual(["This may be a case number, not a bank account. Is it the scammer's?"]);
+    expect(within(fir).getByText("This may be a case number, not a bank account. Is it the scammer's?").parentElement).toHaveTextContent(
+      "Check this: This may be a case number, not a bank account. Is it the scammer's?",
+    );
     expect(within(fir).getAllByText("Check this")).toHaveLength(1);
   });
 
@@ -65,6 +68,13 @@ describe("Who did you pay?", () => {
     for (const b of [yes, no]) expect(b).toHaveAttribute("aria-pressed", "false");
     expect(no).toHaveAccessibleName("Not the scammer's (likely)");
     for (const b of [yes, no]) expect(b.className).toContain("min-h-12");
+    // the hint is words only: both buttons are drawn alike until one is tapped (U4 item 8)
+    expect(no.className).toBe(yes.className);
+    expect(no.className).not.toMatch(/shadow|border/);
+    // the question sits beside its pill, its own lines aligned (never wrapping back under "Check this")
+    const q = within(fir).getByText("This may be a case number, not a bank account. Is it the scammer's?");
+    expect(q).toHaveAttribute("data-question");
+    expect(q.parentElement!.className).toMatch(/\bflex\b/);
     fireEvent.click(yes);
     expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ caseLike: true }), "scammer");
     // answering it (either way) is what lets the report through
@@ -162,7 +172,8 @@ describe("Neither is right (F4 M8)", () => {
     expect(screen.getByText(/^You entered/).textContent).toBe("You entered ₹45,000. The chat says ₹50,000.");
     expect(screen.queryByText(/^Your receipt says/)).toBeNull();
     expect(screen.getByText("What you entered")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Use ₹45,000 (yours)" })).toBeTruthy();
+    // twice in the DOM: under the sentence on a phone, in its side's card from md up (CSS shows one; U4 item 7)
+    expect(screen.getAllByRole("button", { name: "Use ₹45,000 (yours)" })).toHaveLength(2);
   });
 
   it("type, reopen, choose the chat: the set-aside value is still 'You had entered', not the receipt's (P2 review I2)", () => {

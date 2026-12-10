@@ -60,6 +60,17 @@ export function MismatchBody({
   const resolved = items.filter((m) => m.chosen);
   const current = items.find((m) => !m.chosen);
   const many = items.length > 1;
+  /** "Use ₹49,999 (receipt)": the answer for one side */
+  const answer = (m: MismatchItem, use: Use, className?: string) => {
+    const typed = m.typed === use;
+    const value = show(m, m[use].value, ctx);
+    const receipt = use === "receipt";
+    return (
+      <Button variant="secondary" className={cn("w-full border-line-strong font-semibold", className)} onClick={() => onChoose(m, use)}>
+        {fmt(typed ? r.mismatch.useTyped : receipt ? r.mismatch.useReceipt : r.mismatch.useChat, { value })}
+      </Button>
+    );
+  };
   const side = (m: MismatchItem, use: Use) => {
     const typed = m.typed === use;
     const value = show(m, m[use].value, ctx);
@@ -72,11 +83,8 @@ export function MismatchBody({
         value={value}
         mono={MONO.has(m.field.key)}
         note={doubt ? r.mismatch.hardToRead : undefined}
-        action={
-          <Button variant="secondary" className="w-full border-line-strong font-semibold" onClick={() => onChoose(m, use)}>
-            {fmt(typed ? r.mismatch.useTyped : receipt ? r.mismatch.useReceipt : r.mismatch.useChat, { value })}
-          </Button>
-        }
+        // on a phone both answers sit together under the sentence instead (U4 item 7)
+        action={<div className="max-md:hidden">{answer(m, use)}</div>}
       >
         {typed ? (
           <p className="text-small text-ink-secondary">{r.mismatch.typedNote}</p>
@@ -126,7 +134,13 @@ export function MismatchBody({
             <p className="text-small text-ink-secondary max-md:sr-only">{current.typed ? r.mismatch.leadTyped : r.mismatch.lead}</p>
             {current.kind === "time" && <p className="text-small text-ink-secondary">{r.mismatch.timeHint}</p>}
           </div>
-          {/* on a phone the chat's side comes first, so its ringed message is in the first screen (B2) */}
+          {/* on a phone both answers come first, on the first screen with the two values in them (U4 item 7); the
+              evidence for each follows */}
+          <div data-mismatch-answers className="grid gap-2 md:hidden">
+            {answer(current, "receipt")}
+            {answer(current, "chat")}
+          </div>
+          {/* on a phone the chat's side comes first, so its ringed message is right under the answers (B2) */}
           <div className="grid gap-3 md:grid-cols-2 md:gap-4">
             <div className="flex flex-col max-md:order-2">{side(current, "receipt")}</div>
             <div className="flex flex-col max-md:order-1">{side(current, "chat")}</div>

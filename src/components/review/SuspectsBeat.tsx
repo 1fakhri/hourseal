@@ -291,14 +291,18 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
             {!long && <span className="-mr-3 ml-auto flex shrink-0 md:hidden">{actions}</span>}
           </div>
           {row.question && row.choice === null && (
-            <p className="text-small font-medium text-ink">
+            // the pill beside the question, the question's lines aligned with each other (never wrapping back under
+            // the pill: U4 item 8)
+            <p className="flex items-start gap-2 text-small font-medium text-ink">
               {ask && (
                 <>
-                  <span className="mr-2 inline-flex items-center rounded-full bg-surface px-2 py-px align-[1px] text-caption font-semibold text-check">{r.suspects.check}</span>
+                  <span className="mt-px inline-flex shrink-0 items-center rounded-full bg-surface px-2 py-px text-caption font-semibold text-check">{r.suspects.check}</span>
                   <span className="sr-only">{r.suspects.pillSep}</span>
                 </>
               )}
-              {row.question}
+              <span data-question className="min-w-0">
+                {row.question}
+              </span>
             </p>
           )}
           {not && <p className="text-small text-ink-secondary">{r.suspects.notNote}</p>}
@@ -324,7 +328,10 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
   );
 }
 
-/** Scammer's | Not the scammer's: two 48 px toggles (aria-pressed); a suggestion is a hint, never a choice. */
+/**
+ * Scammer's | Not the scammer's: two 48 px toggles (aria-pressed); a suggestion is a hint in words ("(likely)"), never
+ * drawn like a choice: both stay neutral until the user taps one (U4 item 8).
+ */
 function Choice({ row, value, onChoose }: { row: SuspectRow; value: string; onChoose: (row: SuspectRow, c: SuspectChoice) => void }) {
   const opt = (c: SuspectChoice, label: string) => {
     const on = row.choice === c;
@@ -338,7 +345,6 @@ function Choice({ row, value, onChoose }: { row: SuspectRow; value: string; onCh
           "inline-flex min-h-12 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] px-3 text-small font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.98]",
           // the selected state is the accent wash with an accent-ink ring, whichever side it is
           on ? "bg-accent-wash text-ink shadow-[inset_0_0_0_2px_var(--accent-ink)]" : "text-ink-secondary hover:bg-surface hover:text-ink",
-          hint && "text-ink shadow-[inset_0_0_0_1px_var(--border-strong)]",
         )}
       >
         {on && <Check size={16} weight="bold" aria-hidden="true" />}
