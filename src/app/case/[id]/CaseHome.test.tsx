@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import type { LocalCase } from "@/lib/store/db";
 import { GoldenHourClock } from "@/components/case/GoldenHourClock";
-import { IascPanel } from "./CaseHome";
+import { CaseHome, IascPanel } from "./CaseHome";
 
 const PAID = Date.parse("2026-12-08T03:00:27.000Z"); // mid-minute: a per-minute tick would flip up to a minute late
 const c: LocalCase = {
@@ -63,7 +63,6 @@ describe("home: the IASC form count while case data is not ready (U3)", () => {
       vi.setSystemTime(PAID + 2 * 3_600_000);
       mockData = { state, retry: () => {}, set: () => {} };
       mockCase = { ...c, iascFiled: [1] };
-      const { CaseHome } = await import("./CaseHome");
       const { container } = render(<CaseHome id={c.id} />);
       const panel = container.querySelector("section[aria-labelledby=iasc-title]")!;
       expect(panel.getAttribute("data-filed")).not.toBe("all");

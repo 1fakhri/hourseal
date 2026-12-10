@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import type { PublicPack } from "@/lib/verify/pack";
 import { packTitle, sealedLocal } from "@/lib/verify/title";
+import { VerifyDrop } from "./VerifyDrop";
 
 type Result = { ok: boolean; tsaTime?: Date; tsa?: string; authority?: string; reason?: string };
 let settle: (r: Result) => void = () => {};
@@ -32,7 +33,6 @@ describe("verify page title (U3)", () => {
 
   it("while the stamp is checking: no time; once it verifies: the verified time; if it fails: no time", async () => {
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }));
-    const { VerifyDrop } = await import("./VerifyDrop");
     const { unmount } = render(<VerifyDrop pack={pack} />);
     await act(async () => {});
     expect(title()).toBe(packTitle(pack, false));
