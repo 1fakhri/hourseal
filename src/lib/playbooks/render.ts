@@ -45,6 +45,7 @@ const NEED: Record<string, string> = {
   "suspect.payee": "who you paid",
   "suspect.bank": "the scammer's bank",
   "suspect.name": "the account holder's name",
+  "suspect.holders": "the account holder's name",
   "suspect.phone": "the scammer's phone number",
   "victim.account": "your account number",
   "victim.bank": "your bank",
@@ -188,14 +189,27 @@ const sameSource = (a: ReviewField["source"], b: ReviewField["source"]) =>
   (a.kind === "chat" && b.kind === "chat" && a.messageId === b.messageId) ||
   (a.kind === "receipt" && b.kind === "receipt" && a.fileId === b.fileId);
 
-/** Holder name / bank for the current account: same source first, then a lone value, then index-pair (flagged). Never another account's value. */
+/**
+ * The names that are an account's holder (U4 item 2): only a name read where it is shown as the holder or payee, which
+ * is a receipt's payee name. A sender's display name or a name the chat mentions is never one ("CS Bank Nusantara" is
+ * what the scammer called themselves on WhatsApp, not who owns the account).
+ */
+const holderNames = (ctx: Ctx): ReviewField[] => (ctx.by.get("suspect.name") ?? []).filter((f) => f.source.kind === "receipt");
+
+/**
+ * Holder name / bank for the current account: same source first, then (bank only) a lone value, then index-pair
+ * (flagged). Never another account's value. A holder name is only the one the account's own receipt shows: never paired
+ * by count or order.
+ */
 function assoc(ctx: Ctx, key: string): { f?: ReviewField; guess: boolean; ambiguous?: boolean } {
-  const list = ctx.by.get(key) ?? [];
+  const holder = key === "suspect.name";
+  const list = holder ? holderNames(ctx) : (ctx.by.get(key) ?? []);
   const a = ctx.acct!;
   const same = list.filter((f) => sameSource(f.source, a.f.source));
   // same-source match only when exactly one account has that source too
   const accountsHere = ctx.accounts.filter((x) => sameSource(x.source, a.f.source)).length;
   if (same.length === 1 && accountsHere === 1) return { f: same[0], guess: false };
+  if (holder) return { guess: false, ambiguous: same.length > 0 };
   if (ctx.accounts.length === 1 && list.length === 1) return { f: list[0], guess: false };
   if (list.length > 1 && list.length === ctx.accounts.length) return { f: list[a.i], guess: true };
   return { guess: false, ambiguous: list.length > 0 };
@@ -332,6 +346,11 @@ function token(name: string, star: boolean, fmt: string | undefined, ctx: Ctx, a
     const total = totalText(ctx);
     if (!total) return null;
     return ctx.pays.length === 1 ? `an unauthorised transaction of ${total}` : `unauthorised transactions totalling ${total}`;
+  }
+  if (name === "suspect.holders") {
+    // every account holder's name a receipt shows (U4 item 2), once each, in field order
+    const names = [...new Set(holderNames(ctx).map((f) => f.value.trim()).filter(Boolean))];
+    return names.length ? names.join(", ") : null;
   }
   if (name === "payments.count") return ctx.pays.length ? String(ctx.pays.length) : null;
   if (name === "payments.total") return totalText(ctx);

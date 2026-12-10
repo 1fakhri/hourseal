@@ -107,7 +107,7 @@ export const indonesiaPlaybook: Playbook = {
         "Bank saya: {victim.bank|omit}",
         "Rekening tujuan (pelaku): {suspect.account*}",
         "Bank tujuan: {suspect.bank*|omit}",
-        "Nama pemilik rekening tujuan: {suspect.name*|omit}",
+        "Nama pemilik rekening tujuan: {suspect.holders|omit}",
         "",
         "Bukti: salinan bukti yang dapat diperiksa di {{verifyUrl}}",
         "Bukti disegel pada {{sealedAtId}} (cap waktu independen).",

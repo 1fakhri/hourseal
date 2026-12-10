@@ -109,3 +109,31 @@ describe("U4 item 1: India's 'paid to' is the payee the receipt shows", () => {
     expect(b.numbers.some((r) => r.field.value === "secure.helpdesk.mh@okaxis")).toBe(true);
   });
 });
+
+describe("U4 item 2: an account holder's name is only ever a name shown as that account's holder", () => {
+  for (const provider of ["rules", "gemini"] as const) {
+    it(`${provider}: the police letter and the IASC forms never list the chat's display name as a holder`, () => {
+      const inputs = indonesia(provider);
+      const r = report(inputs);
+      const letter = r.letters.find((l) => l.id === "kronologi")!.text;
+      const holders = letter.split("\n").find((l) => l.startsWith("Nama pemilik rekening tujuan"))!;
+      expect(holders).toBe("Nama pemilik rekening tujuan: PT Layanan Nasabah, PT Verifikasi Aman");
+      expect(letter).not.toMatch(/atas nama CS Bank Nusantara/);
+      const names = r.forms.map((f) => f.steps.flatMap((s) => s.fields).find((x) => x.label.startsWith("Nama Pemilik Rekening"))!.value);
+      expect(names).toEqual(["PT Layanan Nasabah", "PT Verifikasi Aman"]);
+    });
+  }
+
+  it("one account, no receipt payee name: the holder is left for the user, never the sender's display name", () => {
+    const inputs = indonesia("rules");
+    // the receipts show no payee name (a real case may lack it)
+    const receipts = inputs.receipts.slice(0, 1).map((r) => ({ ...r, fields: { ...r.fields, payeeName: null, payee: null } }));
+    const r = report({ ...inputs, receipts });
+    const letter = r.letters.find((l) => l.id === "kronologi")!.text;
+    expect(letter).not.toContain("Nama pemilik rekening tujuan: CS Bank Nusantara");
+    for (const f of r.forms) {
+      const name = f.steps.flatMap((s) => s.fields).find((x) => x.label.startsWith("Nama Pemilik Rekening"))!;
+      expect(name.value).not.toBe("CS Bank Nusantara");
+    }
+  });
+});

@@ -309,11 +309,13 @@ describe("Indonesia playbook", () => {
       expect(iasc[0].notes?.join(" ")).toMatch(/3 payments/);
     });
 
+    // a holder name is only a receipt's payee name, paired with the account that receipt paid (U4 item 2)
+    const rec = (fileId: string) => ({ kind: "receipt" as const, fileId });
     it("never gives account 2 the holder name of account 1", () => {
       const fs = [
-        fld("suspect.account", "1111111111", { source: { kind: "chat", messageId: "m1" } }),
-        fld("suspect.account", "2222222222", { source: { kind: "chat", messageId: "m2" } }),
-        fld("suspect.name", "BUDI SANTOSO", { source: { kind: "chat", messageId: "m1" } }),
+        fld("suspect.account", "1111111111", { source: rec("r1") }),
+        fld("suspect.account", "2222222222", { source: rec("r2") }),
+        fld("suspect.name", "BUDI SANTOSO", { source: rec("r1") }),
         fld("payment.amount", "100"),
       ];
       const r = renderPlaybook(indonesiaPlaybook, fs, idMeta).forms.filter((f) => f.id.startsWith("iasc"));
@@ -322,8 +324,8 @@ describe("Indonesia playbook", () => {
       expect(holder(r[1]).missing).toBe(true);
     });
 
-    it("two accounts and one name from the same message: the name is assigned to neither, and flagged", () => {
-      const src = { kind: "chat" as const, messageId: "m5" };
+    it("two accounts and one name from the same receipt: the name is assigned to neither, and flagged", () => {
+      const src = rec("r1");
       const fs = [
         fld("suspect.account", "1111111111", { source: src }),
         fld("suspect.account", "2222222222", { source: src }),
@@ -339,26 +341,31 @@ describe("Indonesia playbook", () => {
 
     it("blank names do not shift later names onto the wrong account", () => {
       const fs = [
-        fld("suspect.account", "1111111111", { source: { kind: "chat", messageId: "m1" } }),
-        fld("suspect.account", "2222222222", { source: { kind: "chat", messageId: "m2" } }),
-        fld("suspect.name", "", { source: { kind: "chat", messageId: "m1" } }),
-        fld("suspect.name", "SITI AMINAH", { source: { kind: "chat", messageId: "m2" } }),
+        fld("suspect.account", "1111111111", { source: rec("r1") }),
+        fld("suspect.account", "2222222222", { source: rec("r2") }),
+        fld("suspect.name", "", { source: rec("r1") }),
+        fld("suspect.name", "SITI AMINAH", { source: rec("r2") }),
       ];
       const r = renderPlaybook(indonesiaPlaybook, fs, idMeta).forms.filter((f) => f.id.startsWith("iasc"));
       expect(holder(r[0]).missing).toBe(true);
       expect(holder(r[1]).value).toBe("SITI AMINAH");
     });
 
-    it("index-pairs names only when counts match and tells the user to check", () => {
-      const fs = [
-        fld("suspect.account", "1111111111"),
-        fld("suspect.account", "2222222222"),
-        fld("suspect.name", "BUDI SANTOSO"),
-        fld("suspect.name", "SITI AMINAH"),
-      ];
-      const r = renderPlaybook(indonesiaPlaybook, fs, idMeta).forms.filter((f) => f.id.startsWith("iasc"));
-      expect(holder(r[1]).value).toBe("SITI AMINAH");
-      expect(holder(r[1]).note).toContain("Check the name matches this account");
+    it("never pairs holder names by count or order, and never takes a name from the chat (U4 item 2)", () => {
+      for (const src of [undefined, { kind: "chat" as const, messageId: "m1" }]) {
+        const fs = [
+          fld("suspect.account", "1111111111", src ? { source: src } : {}),
+          fld("suspect.account", "2222222222"),
+          fld("suspect.name", "BUDI SANTOSO", src ? { source: src } : {}),
+          fld("suspect.name", "SITI AMINAH"),
+        ];
+        const r = renderPlaybook(indonesiaPlaybook, fs, idMeta);
+        for (const f of r.forms.filter((x) => x.id.startsWith("iasc"))) expect(holder(f)).toMatchObject({ value: "", missing: true });
+        expect(r.letters[0].text).not.toMatch(/Nama pemilik rekening tujuan|BUDI|SITI/);
+      }
+      // one account and one name the chat gave (a sender's display name): still not the holder
+      const one = [fld("suspect.account", "1111111111"), fld("suspect.name", "CS Bank Nusantara", { source: { kind: "chat", messageId: "m2" } })];
+      expect(holder(renderPlaybook(indonesiaPlaybook, one, idMeta).forms[0])).toMatchObject({ value: "", missing: true });
     });
 
     it("an unresolved mismatch is listed above the police chronology", () => {
@@ -402,12 +409,15 @@ describe("F3: documents never carry UI strings; instructions are Do-this rows", 
     fld("payment.ref", "20261120214135881", { payIdx: 0 }),
     fld("payment.amount", "1500000", { payIdx: 1 }),
     fld("payment.time", "2026-11-20T21:56:04+07:00", { payIdx: 1 }),
-    fld("suspect.account", "7712 0098 341", { payIdxs: [0], source: { kind: "chat", messageId: "m6" } }),
-    fld("suspect.account", "0231847562", { payIdxs: [1], source: { kind: "chat", messageId: "m10" } }),
-    fld("suspect.bank", "BRI", { source: { kind: "chat", messageId: "m6" } }),
-    fld("suspect.bank", "BCA", { source: { kind: "chat", messageId: "m10" } }),
-    fld("suspect.name", "PT Layanan Nasabah", { source: { kind: "chat", messageId: "m6" } }),
-    fld("suspect.name", "PT Verifikasi Aman", { source: { kind: "chat", messageId: "m10" } }),
+    // as the review ties them: each account, its bank and its holder name point at the receipt that paid it
+    fld("suspect.account", "7712 0098 341", { payIdxs: [0], source: { kind: "receipt", fileId: "r1" } }),
+    fld("suspect.account", "0231847562", { payIdxs: [1], source: { kind: "receipt", fileId: "r2" } }),
+    fld("suspect.bank", "BRI", { source: { kind: "receipt", fileId: "r1" } }),
+    fld("suspect.bank", "BCA", { source: { kind: "receipt", fileId: "r2" } }),
+    fld("suspect.name", "PT Layanan Nasabah", { source: { kind: "receipt", fileId: "r1" } }),
+    fld("suspect.name", "PT Verifikasi Aman", { source: { kind: "receipt", fileId: "r2" } }),
+    // the scammer's WhatsApp display name: a name they used, never an account holder
+    fld("suspect.name", "CS Bank Nusantara", { source: { kind: "chat", messageId: "m2" } }),
     fld("scam.type", "Fake bank customer service", { code: "fake_bank_cs" }),
     fld("scam.narrative", "I was told my card was blocked."),
     fld("scam.timeline", "20 Nov 2026, 9:14 PM: I asked about my card."),
@@ -443,6 +453,7 @@ describe("F3: documents never carry UI strings; instructions are Do-this rows", 
     );
     expect(l.text).toContain("Pada 20 November 2026 pukul 21.56 WIB, saya mentransfer Rp 1.500.000 ke rekening 0231847562 (BCA) atas nama PT Verifikasi Aman.");
     expect(l.text).toContain("Total kerugian: Rp 4.000.000.");
+    expect(l.text).toContain("Nama pemilik rekening tujuan: PT Layanan Nasabah, PT Verifikasi Aman\n");
     expect(l.text).toContain("Pelaku mengaku sebagai petugas layanan nasabah (customer service) bank.");
     expect(l.text).toContain("Percakapan dengan pelaku melalui WhatsApp dimulai pada 20 November 2026 pukul 21.14 WIB.");
     expect(l.text).not.toMatch(/\b(?:account|sealed|Evidence|Not found|transfer to|check)\b/);
