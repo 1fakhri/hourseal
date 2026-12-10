@@ -21,8 +21,10 @@ export function MonoNumbers({ text }: { text: string }) {
     <>
       {parts.map((s, i) =>
         i % 2 === 1 && isIdent(s) ? (
+          // in a sentence an identifier moves to the next line whole (the space before it is the break), and breaks
+          // only when it is longer than a line: a <wbr> here split "secure. / helpdesk.mh@okaxis" in the 1930 script
           <span key={i} className={s.includes("@") ? "font-mono font-medium tabular-nums [overflow-wrap:anywhere]" : "mono font-medium"}>
-            <Breakable value={s} />
+            {s}
           </span>
         ) : (
           s
