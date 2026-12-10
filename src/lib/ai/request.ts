@@ -58,11 +58,21 @@ const CODE_IN_BODY = new RegExp(CODE_SRC);
  * formatChatForAi, plus the span of each bare code. Located in the body exactly as formatted (continuation lines
  * indented), which ends the line: offsets taken on the raw text would miss the digits of a multi-line message.
  */
-function formatWithCodes(ms: ChatMessage[], codes: Set<string>): { text: string; extra: Array<{ start: number; end: number; kind: "OTP" }> } {
+function formatWithCodes(
+  ms: ChatMessage[],
+  codes: Set<string>,
+): { text: string; extra: Array<{ start: number; end: number; kind: "OTP" }>; senders: Array<{ start: number; end: number }> } {
   const extra: Array<{ start: number; end: number; kind: "OTP" }> = [];
+  // each line's sender field, so a name there is matched as a sender: exactly (U2 fix round 2)
+  const senders: Array<{ start: number; end: number }> = [];
   let off = 0;
   const lines = ms.map((m) => {
     const line = formatChatForAi([m]);
+    if (!m.system && m.sender) {
+      const sender = m.sender.replace(/[\r\n]+/g, " ");
+      const end = line.length - formatBody(m.text).length - 2;
+      if (end >= sender.length && line.slice(end - sender.length, end) === sender) senders.push({ start: off + end - sender.length, end: off + end });
+    }
     if (codes.has(m.id)) {
       const body = formatBody(m.text);
       // position-preserving, so Unicode digits are found at the same offsets
@@ -75,7 +85,7 @@ function formatWithCodes(ms: ChatMessage[], codes: Set<string>): { text: string;
     off += line.length + 1;
     return line;
   });
-  return { text: lines.join("\n"), extra };
+  return { text: lines.join("\n"), extra, senders };
 }
 
 /**
@@ -95,7 +105,7 @@ export function prepareChat(
   const codes = bareCodeReplies(messages);
   const run = (ms: ChatMessage[], map: TokenMap) => {
     const f = formatWithCodes(ms, codes);
-    return tokenize(f.text, { names: opts.names, existing: map, extra: f.extra, links: opts.links });
+    return tokenize(f.text, { names: opts.names, existing: map, extra: f.extra, links: opts.links, senders: f.senders });
   };
   const tok = (ms: ChatMessage[], map: TokenMap) => run(ms, map).text;
   const commit = (ms: ChatMessage[], windowed: boolean): PreparedChat => {
@@ -128,7 +138,7 @@ export function prepareChat(
   if (tok(kept, new Map(opts.map)).length > max) {
     const scratch = new Map(opts.map);
     const f = formatWithCodes(kept, codes);
-    const whole = tokenize(f.text, { names: opts.names, existing: scratch, extra: f.extra, links: opts.links });
+    const whole = tokenize(f.text, { names: opts.names, existing: scratch, extra: f.extra, links: opts.links, senders: f.senders });
     const text = cutTokenized(whole.text, max);
     const inText = [...text.matchAll(TOKEN_G)];
     for (const t of inText) if (!opts.map.has(t[0]) && scratch.has(t[0])) opts.map.set(t[0], scratch.get(t[0])!);
@@ -228,9 +238,9 @@ export function tokenizeReceipt(
   return out;
 }
 
-/** The NAME (or other) token of one chat sender, when it tokenizes to exactly one token. */
+/** The NAME (or other) token of one chat sender, when it tokenizes to exactly one token: matched as a sender, exactly. */
 export function senderToken(name: string, names: string[], map: TokenMap): string | undefined {
-  const r = tokenize(name, { names, existing: map });
+  const r = tokenize(name, { names, existing: map, senders: [{ start: 0, end: name.length }] });
   return r.spans.length === 1 && r.text.trim() === r.spans[0].token ? r.spans[0].token : undefined;
 }
 

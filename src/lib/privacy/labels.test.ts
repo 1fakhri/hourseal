@@ -8,6 +8,10 @@ import { buildAiRequest } from "@/lib/ai/request";
 import { parseWhatsAppExport } from "@/lib/chat/parse";
 import { hiddenByKind } from "@/lib/case/aiSees";
 import { parseReceipt, type OcrResult } from "@/lib/ocr/receipt";
+import { rulesExtract } from "@/lib/ai/rules";
+import { eventText } from "@/lib/playbooks/render";
+import { displayTimeline } from "@/lib/review/buildFields";
+import type { ChatMessage } from "@/lib/chat/parse";
 import { assertNoRawIdentifiers, tokenize, type TokenMap } from "./tokenize";
 
 const chatFx = (n: string) => readFileSync(resolve(process.cwd(), "src/lib/chat/__fixtures__", n), "utf8");
@@ -111,6 +115,73 @@ describe("one person, one label (M1), under the commit review's limits", () => {
     const chat = tokenize("Meera Iyer: hello", { names, existing: map, links }).spans[0].token;
     expect(tokenize("Payer: MEERA IYER", { names, existing: map, links, as: undefined }).spans[0].token).toBe(chat);
     expect(tokenize("MEERA   IYER", { names, existing: map }).spans[0].token).toBe(chat);
+  });
+
+  it("fix round 2: a third party's full name in another case is one label across chat and receipt, in both orders", () => {
+    const names = ["Meera Iyer", "Rahul Sharma", "RAHUL SHARMA"];
+    const links = { names, senders: ["Meera Iyer"], victims: ["Meera Iyer"] };
+    for (const [first, second] of [["Rahul Sharma", "RAHUL SHARMA"], ["RAHUL SHARMA", "Rahul Sharma"]]) {
+      const map: TokenMap = new Map();
+      const a = tokenize(`Meera Iyer: pay ${first} now`, { names, existing: map, links, senders: [{ start: 0, end: 10 }] });
+      const b = tokenize(second, { names, existing: map, links });
+      const one = a.spans.find((x) => x.raw === first)!.token;
+      expect(b.spans[0].token, `${first} then ${second}`).toBe(one);
+      // and when only the chat's spelling is in the names
+      const m2: TokenMap = new Map();
+      const l2 = { names: ["Meera Iyer", first], senders: ["Meera Iyer"], victims: ["Meera Iyer"] };
+      const c = tokenize(`${first} and ${second}`, { names: [...l2.names, second], existing: m2, links: l2 });
+      expect(c.spans[1].token).toBe(c.spans[0].token);
+    }
+    // a first name alone still links to it in its own case only
+    const map: TokenMap = new Map();
+    const opts = { names: ["Rahul Sharma", "RAHUL SHARMA", "rahul", "RAHUL"], links: { names: ["Rahul Sharma"], senders: [], victims: [] }, existing: map };
+    const r = tokenize("Rahul Sharma, RAHUL SHARMA, Rahul, rahul, RAHUL", opts);
+    const t = (raw: string) => r.spans.find((x) => x.raw === raw)!.token;
+    expect(t("RAHUL SHARMA")).toBe(t("Rahul Sharma"));
+    expect(t("Rahul")).toBe(t("Rahul Sharma"));
+    expect(t("rahul")).not.toBe(t("Rahul Sharma"));
+    expect(t("RAHUL")).not.toBe(t("Rahul Sharma"));
+  });
+
+  it("fix round 2: senders match exactly; a sender 'MEERA IYER' is never the victim, never 'I wrote'", () => {
+    const msg = (i: number, sender: string, text: string): ChatMessage => ({ id: `m${i}`, line: i, at: `2026-11-20T21:4${i}:00+05:30`, sender, text, attachments: [], system: false });
+    for (const order of ["victim first", "scammer first"] as const) {
+      const lines = [msg(1, "Meera Iyer", "Who is this?"), msg(2, "MEERA IYER", "This is the bank. MEERA IYER, your account is blocked.")];
+      const messages = order === "victim first" ? lines : [lines[1], lines[0]].map((m, i) => ({ ...m, id: `m${i + 1}`, line: i + 1, at: `2026-11-20T21:4${i + 1}:00+05:30` }));
+      const map: TokenMap = new Map();
+      const senders = ["Meera Iyer", "MEERA IYER"];
+      const req = buildAiRequest({ caseId: CASEID, country: "in", messages, senders, receipts: [null], victim: "Meera Iyer", map });
+      const chat = req.body.chat.split("\n");
+      const senderOf = (l: string) => l.split(" | ")[2].split(":")[0];
+      const me = chat.find((l) => l.includes("Who is this?"))!;
+      const them = chat.find((l) => l.includes("This is the bank."))!;
+      expect(senderOf(them), order).not.toBe(senderOf(me));
+      expect(req.body.victimSender, order).toBe(senderOf(me));
+      // the text mention "MEERA IYER" still reads as the victim
+      expect(them, order).toContain(`This is the bank. ${senderOf(me)}, your account`);
+      // the chronology: the victim's line is "I wrote"; the other sender's is the other person's
+      const out = rulesExtract({ country: "in", chat: req.body.chat, receipt: {}, victimSender: req.body.victimSender });
+      const shown = displayTimeline(out, map).events.map((e) => ({ id: e.sourceIds[0], actor: e.actor, text: eventText(e) }));
+      const mine = shown.find((e) => e.text.includes("Who is this?"))!;
+      const theirs = shown.find((e) => e.text.includes("This is the bank."))!;
+      expect(mine.text, order).toMatch(/^I wrote: /);
+      expect(theirs.actor, order).not.toBe("victim");
+      expect(theirs.text, order).not.toMatch(/^I wrote/);
+      expect(theirs.text, order).toMatch(/^MEERA IYER \(other person\) wrote: /);
+    }
+  });
+
+  it("fix round 2: two senders differing only in case are two labels; a text mention in another case is the victim's", () => {
+    const names = ["Rahul Sharma", "RAHUL SHARMA", "Meera Iyer"];
+    const links = { names, senders: ["Rahul Sharma", "RAHUL SHARMA", "Meera Iyer"], victims: ["Meera Iyer"] };
+    const text = "Rahul Sharma: hi\nRAHUL SHARMA: hello\nMeera Iyer: who? MEERA IYER here";
+    const sendersAt = [{ start: 0, end: 12 }, { start: 17, end: 29 }, { start: 37, end: 47 }];
+    const r = tokenize(text, { names, links, senders: sendersAt });
+    const [a, b, me, mention] = r.spans.map((x) => x.token);
+    expect(r.spans.map((x) => x.raw)).toEqual(["Rahul Sharma", "RAHUL SHARMA", "Meera Iyer", "MEERA IYER"]);
+    expect(b).not.toBe(a);
+    expect(mention).toBe(me);
+    expect(new Set([a, b, me]).size).toBe(3);
   });
 
   it("fix round 1: a first name links only in the same letter case ('rathore', 'RATHORE' stay apart; 'Rathore' links)", () => {
