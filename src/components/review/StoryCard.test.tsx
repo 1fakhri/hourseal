@@ -78,6 +78,21 @@ describe("StoryCard", () => {
       expect(screen.getByRole("button", { name: "I've read the chronology" })).toBeVisible();
     });
 
+    // U8 fix round 1, Minor 4: keeping one flag never hides a different one that comes later (a receipt corrected)
+    it("a new flag after Keep it as written shows again", () => {
+      const props = { rules: false, pending: [story, timeline], amountNote: null, onRead: () => {}, onLeaveOut: () => {}, onEdit: () => null };
+      const { rerender } = render(<StoryCard fields={[story, timeline]} paidTo={[flag]} {...props} />);
+      fireEvent.click(screen.getByRole("button", { name: "Keep it as written" }));
+      expect(screen.queryByText(NOTE)).toBeNull();
+      const other = { ...flag, paid: ["secure.desk@okicici"] };
+      rerender(<StoryCard fields={[story, timeline]} paidTo={[other]} {...props} />);
+      expect(screen.getByText("The story says you paid to 50100482916375. Your receipt shows secure.desk@okicici. Edit the story before it goes in.")).toBeVisible();
+      expect(screen.queryByRole("button", { name: "I've read it" })).toBeNull();
+      // the kept one, back again, stays kept
+      rerender(<StoryCard fields={[story, timeline]} paidTo={[flag]} {...props} />);
+      expect(screen.queryByText(NOTE)).toBeNull();
+    });
+
     it("names the chronology when the line is there, and every receipt's payee", () => {
       const f = { key: "scam.timeline" as const, said: "5550001112", paid: ["7712 0100 9834 105", "0231847562"] };
       render(<StoryCard fields={[story, timeline]} country="id" rules={false} pending={[story, timeline]} amountNote={null} paidTo={[f]} onRead={() => {}} onLeaveOut={() => {}} onEdit={() => null} />);

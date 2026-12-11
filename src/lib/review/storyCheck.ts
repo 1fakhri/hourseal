@@ -24,17 +24,36 @@ const ASKED = /\b(?:meminta|menyuruh|memerintahkan|mendesak|memaksa|minta|agar|s
 // where a clause ends: a sentence end, or a conjunction that starts another clause
 const BEFORE = /[;!?\n,]|\.(?=\s)/g;
 const AFTER = /[;!?\n]|\.(?=\s|$)|,?\s+(?:and|but|then|after|before|when|while|because|so|until|dan|lalu|kemudian|tetapi|namun|setelah|sebelum|karena|sehingga|hingga)\b/i;
-// "sent" and "mengirim" are a payment only with money in the clause (not "I sent my number")
-const MONEY = /₹|\bRs\.?|\bINR\b|\bRp\.?|\bIDR\b|\bmoney\b|\bsavings\b|\buang\b|\bdana\b|\d[\d,.]*\d/i;
+// "sent" and "mengirim" are a payment only with money in the clause (not "I sent my number"): a currency, a money word,
+// or digits grouped as the app writes an amount ("49,999", "2,40,000", "2.500.000"). A time ("10:30", "21.42") or a
+// date ("20 November") is not money (U8 fix round 1)
+const MONEY = /₹|\bRs\b|\bINR\b|\bRp\b|\bIDR\b|\bmoney\b|\bsavings\b|\buang\b|\bdana\b|\b\d{1,3}(?:[.,]\d{2})*[.,]\d{3}\b/i;
 // a token whose kind can receive money: a UPI ID, an account, a phone number (never a reference or a name)
 const TOKENS = new RegExp(TOKEN_SRC, "g");
 const DEST_KINDS = new Set(["UPI", "ACC", "PH"]);
 const PREP = /\b(?:to|into|towards|ke|kepada|from|dari)\b/gi;
 const TOKEN = new RegExp(TOKEN_SRC);
 
+const MASK = /[xX*•]/;
+const MASKED = /^(?=.*[xX*•])(?=.*\d)[\dxX*•\s-]+$/;
+/**
+ * A partly masked number ("50100XXXXX6375", "XXXX4821") against a full one: only the digits it shows, in place when
+ * both are as long, else its trailing visible digits. Too few of them to tell (under 3) counts as the same: never a
+ * flag against a value we can't read (U8 fix round 1).
+ */
+function maskedSame(masked: string, other: string): boolean {
+  const m = masked.replace(/[\s-]/g, "");
+  const d = digitsOf(other);
+  if (m.length === d.length) return [...m].every((c, i) => MASK.test(c) || c === d[i]);
+  const tail = /\d+$/.exec(m)?.[0] ?? "";
+  return tail.length < 3 || d.endsWith(tail);
+}
+
 /** Two identifiers are the same: a UPI ID by its text, a number by its digits (spaces, dashes and +91 aside). */
 function same(a: string, b: string): boolean {
   if (a.includes("@") || b.includes("@")) return a.trim().toLowerCase() === b.trim().toLowerCase();
+  if (MASKED.test(a.trim())) return maskedSame(a.trim(), b);
+  if (MASKED.test(b.trim())) return maskedSame(b.trim(), a);
   const [da, db] = [digitsOf(a).replace(/^0+/, ""), digitsOf(b).replace(/^0+/, "")];
   // a phone number with or without its country code (+91, +62)
   if (da.length >= 6 && db.length >= 6) return da === db || (Math.abs(da.length - db.length) <= 3 && (da.endsWith(db) || db.endsWith(da)));
@@ -95,10 +114,11 @@ export function storyPaidToFlags(inputs: ReviewInputs, state: ReviewState, field
     const f: RF | null | undefined = inputs.receipts.find((r) => r.fileId === fileId)?.fields[k];
     return (o && o.t === "receipt" ? o.value : f?.value)?.trim() || undefined;
   };
-  const paid = files.flatMap((id) => {
-    const v = [value(id, "payee"), value(id, "account")].find((s) => !!s && isIdentifier(s));
-    return v ? [v] : [];
-  });
+  // every identifier a receipt shows for the payee (its UPI ID and its account) is where the money went (U8 fix round
+  // 1); the note names one per receipt
+  const ids = files.map((id) => [value(id, "payee"), value(id, "account")].filter((s): s is string => !!s && isIdentifier(s)));
+  const accepted = ids.flat();
+  const paid = ids.flatMap((v) => v.slice(0, 1));
   if (!paid.length) return [];
   const own = files.flatMap((id) => [value(id, "payer"), value(id, "payerAccount")].filter((s): s is string => !!s));
   const map: TokenMap = new Map(inputs.map);
@@ -107,7 +127,7 @@ export function storyPaidToFlags(inputs: ReviewInputs, state: ReviewState, field
   const out: StoryFlag[] = [];
   const check = (key: StoryFlag["key"], text: string, shown: ReviewField | undefined) => {
     // only what the card shows: a value the display filter took out is not in the story the user reads
-    if (shown) for (const said of wrongPaidTo(text, { paid, own, map })) if (shown.value.includes(said)) out.push({ key, said, paid });
+    if (shown) for (const said of wrongPaidTo(text, { paid: accepted, own, map })) if (shown.value.includes(said)) out.push({ key, said, paid });
   };
   const story = fields.find((f) => f.key === "scam.narrative");
   if (!story?.ownWords) check("scam.narrative", x.narrative, story);

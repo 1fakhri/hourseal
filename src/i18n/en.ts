@@ -301,7 +301,7 @@ export const en = {
         "Your chat and screenshots stay on this phone. We never upload them.",
         "Account and card numbers, UPI IDs, phone numbers, email addresses, ID numbers, codes and most names are swapped for labels like [UPI-1] before anything is sent to the AI. The wording of the messages, amounts and dates are sent as they are.",
         "When you seal your evidence, only fingerprints of your files are stored, so anyone can check them later.",
-        "The AI is Google Gemini on its free plan, so Google may use the text we send, which has labels in place of your numbers and the names we recognise, to improve its products.",
+        "The AI is Google Gemini on its free plan, so Google may use the text we send to improve its products: in it, labels replace your account, card and phone numbers, IDs and the names we recognise, while amounts and dates are sent as they are.",
       ],
       more: "Read the full privacy note",
       short: "Your files stay on this phone. Numbers and most names are hidden from the AI.",
@@ -417,7 +417,7 @@ export const en = {
       exactNote: "Word for word, this is what this phone sends for the AI step, as our server receives it.",
       exactLabel: "The exact text sent for the AI step",
       // U8 item 3: the free tier, said plainly (names we don't recognise are not hidden: notHidden says so)
-      provider: "The AI is Google Gemini on its free plan, so Google may use the text we send, which has labels in place of your numbers and the names we recognise, to improve its products.",
+      provider: "The AI is Google Gemini on its free plan, so Google may use the text we send to improve its products: in it, labels replace your account, card and phone numbers, IDs and the names we recognise, while amounts and dates are sent as they are.",
       kinds: { UPI: "UPI ID", IFSC: "IFSC code", ACC: "account or card number", UTR: "reference", PH: "phone number", NIK: "ID or card number", EMAIL: "email address", NAME: "name", OTP: "one-time code", AADHAAR: "Aadhaar number", PAN: "PAN number", CASE: "case number", REF: "reference" } as Record<string, string>,
       receiptKeys: { amount: "Amount", currency: "Currency", time: "Time", ref: "Reference", payee: "Paid to", payer: "Paid from", bank: "Bank", account: "Account", payeeName: "Payee name", payerName: "Your name", payerBank: "Your bank", payerAccount: "Your account" } as Record<string, string>,
     },

@@ -54,9 +54,11 @@ export function StoryCard({
   const storyHelp = id ? s.storyHelpId : s.storyHelp;
   const leftOut = !!story && story.confirmed && !story.value.trim();
   const [writing, setWriting] = useState(false);
-  const [kept, setKept] = useState(false);
+  // the flags the user chose to keep as written: a new or different flag (a receipt corrected later) shows again
+  const [kept, setKept] = useState<string[]>([]);
+  const flagId = (f: StoryFlag) => `${f.key}|${f.said}|${f.paid.join("|")}`;
   // a note goes once its text is read or edited (both confirm it), or the user keeps the text as written
-  const paidNotes = kept ? [] : paidTo.filter((f) => fields.some((x) => x.key === f.key && !x.confirmed));
+  const paidNotes = paidTo.filter((f) => !kept.includes(flagId(f)) && fields.some((x) => x.key === f.key && !x.confirmed));
   const minLength = (raw: string) => raw.trim().length <= starter.trim().length + 10;
   if (!story && !timeline) return null;
   const removed = [story, timeline].some((f) => f?.notes?.includes(REMOVED_NOTE));
@@ -143,7 +145,7 @@ export function StoryCard({
             <Notice
               tone="check"
               action={
-                <Button variant="ghost" className="shrink-0 self-start px-3" onClick={() => setKept(true)}>
+                <Button variant="ghost" className="shrink-0 self-start px-3" onClick={() => setKept((k) => [...k, ...paidNotes.map(flagId)])}>
                   {s.keep}
                 </Button>
               }

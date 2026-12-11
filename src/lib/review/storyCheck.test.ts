@@ -64,9 +64,24 @@ describe("wrongPaidTo: payment-destination claims in a tokenized story", () => {
   it("sent needs money in its clause: sending a phone number is not a payment", () => {
     expect(wrongPaidTo("I sent my number [PH-1] to him.", paidIn)).toEqual([]);
     expect(wrongPaidTo("I sent ₹49,999 to [PH-1].", paidIn)).toEqual(["+91 54019 27386"]);
+    // a time or a date is not money (U8 fix round 1, Important 1)
+    expect(wrongPaidTo("I sent a message to [PH-1] at 10:30 PM.", paidIn)).toEqual([]);
+    expect(wrongPaidTo("I sent my details to [PH-1] on 20 November.", paidIn)).toEqual([]);
+    expect(wrongPaidTo("Saya mengirim pesan ke [PH-1] pada 20 November.", paidIn)).toEqual([]);
+    // an amount as the app writes it is money
+    expect(wrongPaidTo("I sent 49,999 to [PH-1].", paidIn)).toEqual(["+91 54019 27386"]);
+    expect(wrongPaidTo("Saya mengirim Rp 2.500.000 ke [PH-1].", paidIn)).toEqual(["+91 54019 27386"]);
     // a token's counter is not money
     const ph12 = new Map(IN).set("[PH-12]", { kind: "PH", value: "+91 98765 43210" });
     expect(wrongPaidTo("I sent my number [PH-12] to him.", { ...paidIn, map: ph12 })).toEqual([]);
+  });
+
+  // U8 fix round 1, Minor 3: a partly masked receipt account is compared only on the digits it shows
+  it("a masked receipt account matches the full account in the story by its visible digits", () => {
+    expect(wrongPaidTo("I transferred ₹49,999 to account [ACC-1].", { paid: ["50100XXXXX6375"], map: IN })).toEqual([]);
+    expect(wrongPaidTo("I transferred ₹49,999 to account [ACC-1].", { paid: ["XXXXXXXXXX6375"], map: IN })).toEqual([]);
+    // visible digits that disagree: a different account
+    expect(wrongPaidTo("I transferred ₹49,999 to account [ACC-1].", { paid: ["77700XXXXX1234"], map: IN })).toEqual(["50100482916375"]);
   });
 
   it("Indonesian: a transfer to an account the receipt does not show is flagged", () => {
@@ -108,6 +123,14 @@ describe("storyPaidToFlags: the report's story and chronology against the confir
     expect(storyPaidToFlags(inputs, s, applyReview(inputs, s).fields)).toEqual([{ key: "scam.timeline", said: "rbi.safecustody@oksbi", paid: ["secure.helpdesk.mh@okaxis"] }]);
     const quoted = { ...inputs, x: { ...inputs.x, timeline: [{ ...line, quoted: true as const }] } };
     expect(storyPaidToFlags(quoted, s, applyReview(quoted, s).fields)).toEqual([]);
+  });
+
+  // U8 fix round 1, Minor 1: a receipt with both a payee UPI ID and a payee account: either one is where the money went
+  it("a story naming the receipt's account (beside its UPI payee) is not flagged", () => {
+    const base = india("gemini", { account: "50100482916375" });
+    const inputs = { ...base, x: { ...base.x, narrative: "I was threatened with arrest. I transferred ₹49,999 to account [ACC-1]." } };
+    const s = finish(inputs);
+    expect(storyPaidToFlags(inputs, s, applyReview(inputs, s).fields)).toEqual([]);
   });
 
   it("the rules fallback is never flagged (its story is the user's own words, its chronology quotes the chat)", () => {
