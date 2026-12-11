@@ -241,6 +241,17 @@ function indonesianOnly(x: ExtractionResult, input?: ExtractionInput): void {
 }
 
 /**
+ * The AI's story and chronology as the report will carry them (still tokenized): after the Indonesian language gate
+ * (indonesianOnly), as applyReview applies it. The story check reads these, never the raw extraction: text the gate
+ * dropped is in no letter, so it can't raise a note (final review, Minor 3).
+ */
+export function reportTexts(inputs: Pick<ReviewInputs, "x" | "input" | "opts">): Pick<ExtractionResult, "narrative" | "timeline"> {
+  const x: ExtractionResult = { ...inputs.x, timeline: [...inputs.x.timeline] };
+  if (inputs.opts.country === "id") indonesianOnly(x, inputs.input);
+  return { narrative: x.narrative, timeline: x.timeline };
+}
+
+/**
  * Which payment each receipt belongs to, in receipt order: by the receipt's own values, one payment per receipt (H-1);
  * -1 when it pairs with none. The one pairing behind both "Paid to" (assignPayees) and the fields
  * (buildFieldsForReceipts), run on the values as the user edited them (U5 item 1).

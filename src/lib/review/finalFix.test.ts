@@ -5,7 +5,8 @@ import { digitsOf } from "@/lib/privacy/detect";
 import { formatMoney } from "@/lib/checks/crossChecks";
 import { applyReview, emptyReviewState, overrideFor, type ReviewInputs, type ReviewState } from "./model";
 import { buildBeats, chooseMismatch, gapLine, typeMismatch } from "./beats";
-import { finish, india, indonesia, chatFx, report } from "./testkit";
+import { finish, india, indonesia, indonesiaModel, chatFx, report } from "./testkit";
+import { storyPaidToFlags } from "./storyCheck";
 
 const DEMO_PAYEE = "secure.helpdesk.mh@okaxis";
 const CHAT_UPI = "rbi.safecustody@oksbi";
@@ -129,5 +130,34 @@ describe("M15: 'Your report says so' is true: the letter states what the receipt
     const text = letterOf(inputs, s, "kronologi");
     expect(text).toContain(`Bukti transfer saya untuk transfer ini menunjukkan jumlah ${formatMoney("1500000", "id")}.`);
     expect(text).not.toContain("My receipt");
+  });
+});
+
+describe("Minor 3: the story check reads only what goes in the report (after the Indonesian language gate)", () => {
+  const ID_STORY = "Saya dihubungi oleh orang yang mengaku sebagai CS Bank Nusantara. Kemudian saya mentransfer Rp 2.500.000 ke rekening {ACC}.";
+  /** the Indonesia sample as a model result whose chronology's second line sends the money to the victim's own phone
+   *  number token (the chat quotes it: "Hubungi saya di 0812-3456-7890") */
+  const withLine = (line: string) => {
+    const base = indonesiaModel(ID_STORY, ["Pelaku meminta kode OTP.", line]);
+    const ph = [...base.map].find(([, e]) => e.kind === "PH" && digitsOf(e.value) === "081234567890")![0];
+    return { ...base, x: { ...base.x, timeline: base.x.timeline.map((e) => ({ ...e, summary: e.summary.replace("{PH}", ph) })) } };
+  };
+
+  it("an English chronology the gate replaced with the rules' raises no flag, though the shown one quotes that number", () => {
+    const inputs = withLine("I transferred Rp 2.500.000 to {PH}.");
+    const s = finish(inputs);
+    const view = applyReview(inputs, s);
+    const shown = view.fields.find((f) => f.key === "scam.timeline")!.value;
+    expect(shown).not.toContain("I transferred"); // the gate replaced it
+    expect(shown).toContain("0812-3456-7890"); // the rules chronology quotes the number
+    expect(storyPaidToFlags(inputs, s, view.fields)).toEqual([]);
+  });
+
+  it("control: the same line in Indonesian is kept, so it is checked and flagged", () => {
+    const inputs = withLine("Saya mentransfer Rp 2.500.000 ke {PH}.");
+    const s = finish(inputs);
+    const view = applyReview(inputs, s);
+    expect(view.fields.find((f) => f.key === "scam.timeline")!.value).toContain("Saya mentransfer Rp 2.500.000 ke 0812-3456-7890");
+    expect(storyPaidToFlags(inputs, s, view.fields).map((f) => [f.key, f.said])).toEqual([["scam.timeline", "0812-3456-7890"]]);
   });
 });

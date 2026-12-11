@@ -9,7 +9,7 @@ import type { TokenMap } from "@/lib/privacy/tokenize";
 import { TOKEN_SRC } from "@/lib/privacy/tokens";
 import type { ReceiptFields } from "@/lib/ocr/receipt";
 import type { ReviewField } from "./buildFields";
-import type { ReviewInputs, ReviewState } from "./model";
+import { reportTexts, type ReviewInputs, type ReviewState } from "./model";
 
 export type StoryFlag = { key: "scam.narrative" | "scam.timeline"; said: string; paid: string[] };
 
@@ -129,11 +129,13 @@ export function storyPaidToFlags(inputs: ReviewInputs, state: ReviewState, field
     // only what the card shows: a value the display filter took out is not in the story the user reads
     if (shown) for (const said of wrongPaidTo(text, { paid: accepted, own, map })) if (shown.value.includes(said)) out.push({ key, said, paid });
   };
+  // only the text that goes in the report: an Indonesian case's English text the language gate dropped is in no letter
+  const texts = reportTexts(inputs);
   const story = fields.find((f) => f.key === "scam.narrative");
-  if (!story?.ownWords) check("scam.narrative", x.narrative, story);
+  if (!story?.ownWords) check("scam.narrative", texts.narrative, story);
   check(
     "scam.timeline",
-    x.timeline
+    texts.timeline
       .filter((e) => !e.quoted)
       .map((e) => e.summary)
       .join("\n"),
