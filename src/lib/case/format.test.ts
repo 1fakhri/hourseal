@@ -32,3 +32,13 @@ describe("one format", () => {
   });
 
 });
+
+describe("one file size format (final review: the pack page said 75 KB, verify 74.5 KB for the same receipt)", () => {
+  it("the pack page, the verify page and the PDF certificate show the same size for the same file", async () => {
+    const { humanSize } = await import("./format");
+    const { formatSize } = await import("@/lib/verify/match");
+    const receipt = 76_288; // 74.5 KiB
+    expect(humanSize(receipt)).toBe("74.5 KB");
+    for (const n of [0, 812, 1023, 1024, receipt, 1024 * 1024 - 1, 1024 * 1024, 5 * 1024 * 1024, 3_565_158]) expect(formatSize(n), String(n)).toBe(humanSize(n));
+  });
+});

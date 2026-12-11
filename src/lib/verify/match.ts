@@ -16,13 +16,7 @@ export function judgeFile(file: { sha256: string; size: number; type: string }, 
   return byType ? { status: "different", closest: byType, why: "same type" } : { status: "different", closest: null, why: null };
 }
 
-// the one time format (lib/case/format): kept importable from here for the verify page and its tests
-export { formatUtc } from "@/lib/case/format";
-
-export function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
+// the one time and size formats (lib/case/format): kept importable from here for the verify page and its tests
+export { formatUtc, humanSize as formatSize } from "@/lib/case/format";
 
 export const SLUG_RE = /^[A-Za-z0-9_-]{22,}$/;

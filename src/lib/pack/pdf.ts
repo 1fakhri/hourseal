@@ -15,6 +15,7 @@ import type { CaseMeta, RenderedPlaybook } from "@/lib/playbooks/types";
 import { base64ToBytes } from "@/lib/tsa/bytes";
 import { verifyTimestamp } from "@/lib/tsa/verify";
 import { fillSeal } from "@/lib/playbooks/render";
+import { humanSize } from "@/lib/case/format";
 import { canonicalBytes, fieldsDigest, manifestSha256, type Manifest } from "./manifest";
 
 export type SealInfo = {
@@ -66,7 +67,6 @@ function fmtTime(iso: string, tz: string): string {
   return `${local} (${d.toISOString().replace("T", " ").replace(/\.\d{3}Z$/, " UTC")})`;
 }
 
-const human = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
 // zero-width and bidi control characters: dropped from printed text
 const invisible = (cp: number) =>
@@ -286,7 +286,7 @@ export async function buildPdf(input: PdfInput, deps: PdfDeps = {}): Promise<Blo
     w.text(`This version replaces version ${manifest.version - 1} (pack ${manifest.prevPackId}). Files sealed in earlier versions still check against those versions.`, { gap: 8 });
   }
   w.label(`Files sealed (${manifest.files.length})`);
-  for (const f of manifest.files) w.text(`${f.name} · ${human(f.size)}`, { size: 9.5, gap: 0 });
+  for (const f of manifest.files) w.text(`${f.name} · ${humanSize(f.size)}`, { size: 9.5, gap: 0 });
   w.y -= 10;
 
   const n = manifest.files.length;

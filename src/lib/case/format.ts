@@ -122,8 +122,9 @@ export function formatUtc(iso: string | Date): string {
 
 export const formatAmount = (value: string, country: CountryCode) => formatMoney(value, country);
 
+/** The one file size format: the pack page, the verify page and the PDF certificate show the same size for a file. */
 export const humanSize = (n: number) =>
-  n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+  n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
 
 // ---- Indonesian documents (the police chronology): "20 November 2026 pukul 21.41 WIB" ----
 const ID_MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
