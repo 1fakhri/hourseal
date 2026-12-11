@@ -4,7 +4,7 @@ import type { RenderedPlaybook } from "@/lib/playbooks/types";
 import { digitsOf } from "@/lib/privacy/detect";
 import { formatMoney } from "@/lib/checks/crossChecks";
 import { applyReview, emptyReviewState, overrideFor, type ReviewInputs, type ReviewState } from "./model";
-import { buildBeats, chooseMismatch, gapLine, typeMismatch } from "./beats";
+import { buildBeats, chooseMismatch, clearMismatch, gapLine, typeMismatch } from "./beats";
 import { finish, india, indonesia, indonesiaModel, chatFx, report } from "./testkit";
 import { storyPaidToFlags } from "./storyCheck";
 
@@ -102,14 +102,36 @@ describe("M15: 'Your report says so' is true: the letter states what the receipt
     expect(letter).toContain(formatMoney("50000", "in"));
   });
 
-  it("India: a value typed over the receipt's side: the letter still says what the receipt shows", () => {
-    const inputs = india("rules");
+  /** "Neither is right" on the India demo: the user corrects the receipt's amount to ₹45,000 (the OCR read ₹49,999) */
+  const corrected = (inputs: ReviewInputs) => {
     const m = amountGap(inputs, emptyReviewState());
     const view = applyReview(inputs, emptyReviewState());
     const f = view.fields.find((x) => x.key === "payment.amount")!;
-    const s = typeMismatch(emptyReviewState(), overrideFor(f, "45000", view)!, m);
-    expect(amountGap(inputs, s).differs).toBeTruthy();
-    expect(letterOf(inputs, s, "bank-letter")).toContain(`My receipt for this payment shows the amount ${RECEIPT_AMOUNT}.`);
+    return { m, s: typeMismatch(emptyReviewState(), overrideFor(f, "45000", view)!, m) };
+  };
+
+  it("India: a value typed over the receipt's side is the receipt's now (the user's correction wins): no gap, no sentence", () => {
+    const inputs = india("rules");
+    const { s } = corrected(inputs);
+    expect(amountGap(inputs, s).differs).toBeUndefined();
+    const letter = letterOf(inputs, s, "bank-letter");
+    expect(letter).not.toContain("My receipt for this payment shows");
+    expect(letter).not.toContain(RECEIPT_AMOUNT); // the OCR reading the user replaced is in no letter
+  });
+
+  it("India: the chat side chosen after a receipt correction: the letter and the Check line state the corrected value, never the OCR one", () => {
+    const inputs = india("rules");
+    const { m, s: typed } = corrected(inputs);
+    const s = chooseMismatch(clearMismatch(typed, m), m, "chat");
+    const gap = amountGap(inputs, s);
+    expect(gap).toMatchObject({ chosen: "chat", typed: "receipt" });
+    expect(Number(gap.differs)).toBe(45000);
+    expect(gapLine(gap, "in", "Asia/Kolkata")).toBe(
+      `The amount differs from your receipt: you used ${formatMoney("50000", "in")}; your receipt says ${formatMoney("45000", "in")}. Your report says so.`,
+    );
+    const letter = letterOf(inputs, s, "bank-letter");
+    expect(letter).toContain(`My receipt for this payment shows the amount ${formatMoney("45000", "in")}.`);
+    expect(letter).not.toContain(RECEIPT_AMOUNT);
   });
 
   it("control: the receipt's own amount is used: no gap line, no sentence", () => {

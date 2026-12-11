@@ -263,3 +263,30 @@ describe("Neither is right (F4 M8)", () => {
     expect(lines.join(" ")).not.toMatch(/receipt said/);
   });
 });
+
+describe("the resolved line says only what the report does (final review residual M15)", () => {
+  it("receipt chosen: the report page shows the gap (the letters keep the receipt's value and say nothing more)", () => {
+    const { ctx, inputs } = setup();
+    const m = buildBeats(inputs, emptyReviewState()).mismatches.find((x) => x.kind === "amount")!;
+    const after = buildBeats(inputs, chooseMismatch(emptyReviewState(), m, "receipt")).mismatches.find((x) => x.kind === "amount")!;
+    const { container } = render(<Resolved m={after} ctx={ctx} />);
+    expect(container.textContent).toBe("Using ₹49,999 from your receipt. The chat said ₹50,000; your report page says so.");
+    // and it does: the report page's notice
+    const view = applyReview(inputs, chooseMismatch(emptyReviewState(), m, "receipt"));
+    expect(choiceLines(view.fields, { country: "in", tz: "Asia/Kolkata" } as LocalCase, view.edited)).toContain("You used ₹49,999 from your receipt. The chat said ₹50,000.");
+  });
+
+  it("a typed value used over the receipt: the report page and the letters say so, with the receipt as corrected, never the OCR reading", () => {
+    // payment mismatches always have the receipt as their source, so the typed side is the receipt today: the item is
+    // the corrected-receipt path with the typed side moved to the chat, as the wording would read it
+    const { ctx, inputs } = setup();
+    const m = buildBeats(inputs, emptyReviewState()).mismatches.find((x) => x.kind === "amount")!;
+    const view = applyReview(inputs, emptyReviewState());
+    const f = view.fields.find((x) => x.key === "payment.amount")!;
+    const s = chooseMismatch(clearMismatch(typeMismatch(emptyReviewState(), overrideFor(f, "45000", view)!, m), m), m, "chat");
+    const after = buildBeats(inputs, s).mismatches.find((x) => x.kind === "amount")!;
+    const { container } = render(<Resolved m={{ ...after, typed: "chat" }} ctx={ctx} />);
+    expect(container.textContent).toBe("Using ₹50,000, which you entered. Your receipt said ₹45,000; your report page and your letters say so.");
+    expect(container.textContent).not.toContain("49,999");
+  });
+});

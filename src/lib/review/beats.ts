@@ -9,7 +9,7 @@
 import { fmt, t } from "@/i18n";
 import type { Playbook } from "@/lib/playbooks/types";
 import { CASE_LIKE_REASON, type ChoiceFrom, type FieldKey, type ReviewField, type Side } from "./buildFields";
-import { applyReview, READ_AT_REPORT, receiptSaid, removalKey, sameTarget, stableKey, type Override, type ReviewInputs, type ReviewState, type ReviewView } from "./model";
+import { applyReview, READ_AT_REPORT, removalKey, sameTarget, stableKey, type Override, type ReviewInputs, type ReviewState, type ReviewView } from "./model";
 import type { CountryCode } from "@/lib/checks/crossChecks";
 import { formatAmount, formatClock, formatWhen } from "@/lib/case/format";
 import { quoteSafe, REMOVED, sanitizeFreeText } from "@/lib/ai/sanitize";
@@ -114,7 +114,7 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
     .map((f) => {
       const key = keyOf(f);
       const item: MismatchItem = { field: f, key, kind: KIND[f.key as keyof typeof KIND], receipt: f.sides.receipt, chat: f.sides.chat, chosen: f.chose ?? null, typed: typedSideOf(f, view.edited) };
-      const differs = receiptGap(item, inputs);
+      const differs = receiptGap(item);
       return differs ? { ...item, differs } : item;
     });
 
@@ -422,10 +422,11 @@ export function gapLine(m: Pick<MismatchItem, "kind" | "field" | "differs">, cou
   return fmt(t.review.differs, { what: t.review.differsWhat[m.kind], used: show(m.field.value), receipt: show(m.differs ?? "") });
 }
 
-/** UI gate 2, M15: the receipt's own value when the user settled a mismatch on something else (receiptSaid, which
- *  applyReview also writes on the field for the letter: one rule, so the line and the letter never disagree). */
-export function receiptGap(m: Pick<MismatchItem, "field" | "kind" | "chosen">, inputs: Pick<ReviewInputs, "receipts" | "opts">): string | undefined {
-  return m.chosen ? receiptSaid(m.field, m.field.value, inputs.receipts, inputs.opts) : undefined;
+/** UI gate 2, M15: the receipt's own value (as the user corrected it) when the user settled a mismatch on something else:
+ *  the field's receiptSays, which applyReview writes and the letter states. One source, so the line and the letter never
+ *  disagree. */
+export function receiptGap(m: Pick<MismatchItem, "field" | "chosen">): string | undefined {
+  return m.chosen ? m.field.receiptSays : undefined;
 }
 
 /** The group answer for the rows nobody was unsure about; a Check this row always waits for its own answer. */

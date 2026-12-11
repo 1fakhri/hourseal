@@ -280,9 +280,9 @@ describe("Neither is right (F4 M8)", () => {
   });
 });
 
-describe("a value the receipt does not show stays visible (UI gate 2, M15)", () => {
+describe("a value the receipt does not show stays visible (UI gate 2, M15; corrected receipts per the residual M15 ruling)", () => {
   const receiptAmount = (inputs: ReviewInputs) => inputs.receipts[0].fields.amount!.value;
-  it("the receipt's own amount when the chat's or a typed amount is used; nothing when the receipt's is", () => {
+  it("the receipt's own amount when the chat's is used; nothing when the receipt's, or the user's correction of it, is", () => {
     const inputs = india();
     const m = buildBeats(inputs, emptyReviewState()).mismatches.find((x) => x.kind === "amount")!;
     expect(m.differs).toBeUndefined(); // not settled yet: the mismatch itself is the question
@@ -292,11 +292,12 @@ describe("a value the receipt does not show stays visible (UI gate 2, M15)", () 
       `The amount differs from your receipt: you used ${formatAmount(chat.field.value, "in")}; your receipt says ${formatAmount(chat.differs!, "in")}. Your report says so.`,
     );
     expect(buildBeats(inputs, chooseMismatch(emptyReviewState(), m, "receipt")).mismatches.find((x) => x.kind === "amount")!.differs).toBeUndefined();
-    // typed over the receipt's side: the receipt's own value still shows
+    // typed over the receipt's side: the user's correction is the receipt's value now, so there is no gap (final review
+    // residual M15 reverses UI gate 2's "the OCR reading still shows"; the receipt image stays in the pack)
     const view = applyReview(inputs, emptyReviewState());
     const f = view.fields.find((x) => x.key === "payment.amount")!;
     const typed = buildBeats(inputs, typeMismatch(emptyReviewState(), overrideFor(f, "45000", view)!, m)).mismatches.find((x) => x.kind === "amount")!;
-    expect(Number(typed.differs)).toBe(Number(receiptAmount(inputs)));
+    expect(typed.differs).toBeUndefined();
   });
 });
 

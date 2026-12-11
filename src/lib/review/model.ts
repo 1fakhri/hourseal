@@ -549,9 +549,11 @@ const RECEIPT_KEY: Partial<Record<FieldKey, ReceiptKey>> = {
 const GAP_KEY: Partial<Record<FieldKey, "amount" | "time" | "ref">> = { "payment.amount": "amount", "payment.time": "time", "payment.ref": "ref" };
 /**
  * UI gate 2, M15: the receipt's own value when the user settled a mismatch on something else (the chat's value, or one
- * they typed), else undefined. Read from the receipt as OCR read it (the inputs, before any edit), so a value typed over
- * the receipt side still shows what the receipt says. Never a question: the Check screen and the report show it, the
- * letter says it (renderPlaybook), the seal keeps both. `used`: the value the field now has.
+ * they typed over the chat), else undefined. Read from the receipts as the user corrected them (`receipts`: applyReview's
+ * edited copy, as the story check reads them): the user's correction wins over the OCR reading (final review residual
+ * M15, reversing UI gate 2's rule), so a signed letter never states a reading the user replaced; the receipt image stays
+ * in the pack. Never a question: the Check screen and the report show it, the letter says it (renderPlaybook), the seal
+ * keeps both. `used`: the value the field now has.
  */
 export function receiptSaid(f: Pick<ReviewField, "key" | "source" | "sides">, used: string, receipts: ReceiptInput[], opts: Pick<ReviewInputs["opts"], "country" | "tz">): string | undefined {
   const kind = GAP_KEY[f.key];
@@ -702,7 +704,8 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
       const chose = state.choices[key] ?? (state.confirmed.includes(key) ? own : undefined);
       if (chose) {
         const value = f.sides[chose].value;
-        const said = receiptSaid(f, value, inputs.receipts, inputs.opts);
+        // the receipts as the user corrected them (the same copy the receipt side's value comes from)
+        const said = receiptSaid(f, value, receipts, inputs.opts);
         return { ...f, value, chose, confirmed: true, ...(said ? { receiptSays: said } : {}) };
       }
       return { ...f, confirmed: false };

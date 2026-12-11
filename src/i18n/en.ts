@@ -475,7 +475,9 @@ export const en = {
       typedNote: "You typed this in place of what we read from your receipt.",
       useTyped: "Use {value} (yours)",
       resolvedTyped: "Using {used}, which you entered. The chat said {other}; we'll mention it in your report.",
-      resolvedTypedReceipt: "Using {used}, which you entered. Your receipt said {other}; we'll mention it in your report.",
+      // final review residual M15: each says only what the report does. The report page lists every settled choice;
+      // the letters state the receipt's value only when the chat side is used
+      resolvedTypedReceipt: "Using {used}, which you entered. Your receipt said {other}; your report page and your letters say so.",
       resolvedReceiptOverTyped: "Using {used} from your receipt. You had entered {other}; we'll mention it in your report.",
       resolvedChatOverTyped: "Using {used} from the chat. You had entered {other}; we'll mention it in your report.",
       timeHint: "Your receipt shows when the bank sent the money. A chat time only shows when a message was sent.",
@@ -486,7 +488,7 @@ export const en = {
       useReceipt: "Use {value} (receipt)",
       useChat: "Use {value} (chat)",
       neither: "Neither is right",
-      resolvedReceipt: "Using {used} from your receipt. The chat said {other}; we'll mention it in your report.",
+      resolvedReceipt: "Using {used} from your receipt. The chat said {other}; your report page says so.",
       resolvedChat: "Using {used} from the chat. Your receipt said {other}; we'll mention it in your report.",
       change: "Change",
       changeLabel: "Change which {what} to use",

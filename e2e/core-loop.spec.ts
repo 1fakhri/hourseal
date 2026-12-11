@@ -39,8 +39,8 @@ test("core loop India", async ({ page }) => {
   await expect(page.getByRole("button", { name: /Matches the screenshot/ })).toHaveCount(0);
   await expect(amount.getByRole("button", { name: "Use ₹50,000 (chat)" })).toBeVisible();
   await amount.getByRole("button", { name: "Use ₹49,999 (receipt)" }).click();
-  // resolved: one line, and the report will mention it
-  await expect(page.getByText("Using ₹49,999 from your receipt. The chat said ₹50,000; we'll mention it in your report.").first()).toBeVisible();
+  // resolved: one line, and the report page will show it
+  await expect(page.getByText("Using ₹49,999 from your receipt. The chat said ₹50,000; your report page says so.").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Everything's right: make my report" })).toBeDisabled();
   await answerCheck(page);
   await page.getByRole("button", { name: "Everything's right: make my report" }).click();
