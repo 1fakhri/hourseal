@@ -97,14 +97,7 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
 
   const check = useCallback(
     async (list: FileList | File[]) => {
-      // the same file twice in one drop (same name, size and modified time) is checked and listed once
-      const seen = new Set<string>();
-      const files = Array.from(list).filter((f) => {
-        const key = `${f.name}\u0000${f.size}\u0000${f.lastModified}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
+      const files = Array.from(list);
       if (!files.length) return;
       const fresh: Row[] = files.map((f) => ({ id: nextId.current++, name: f.name, size: f.size }));
       // each drop is its own check: it replaces the previous batch (U9), so the verdict, the rows and the sealed-files
@@ -112,18 +105,27 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
       setRows(fresh);
       // the verdict sits at the top: bring it into view (results are right under it)
       requestAnimationFrame(() => verdictRef.current?.scrollIntoView({ block: "nearest" }));
-      await Promise.all(
-        files.map(async (f, i) => {
-          let patch: Partial<Row>;
+      const results = await Promise.all(
+        files.map(async (f): Promise<Partial<Row>> => {
           try {
             const sha256 = await sha256Hex(f);
-            patch = { sha256, verdict: judgeFile({ sha256, size: f.size, type: f.type }, sealed) };
+            return { sha256, verdict: judgeFile({ sha256, size: f.size, type: f.type }, sealed) };
           } catch {
-            patch = { unreadable: true };
+            return { unreadable: true };
           }
-          setRows((r) => r.map((x) => (x.id === fresh[i].id ? { ...x, ...patch } : x)));
         }),
       );
+      // the same file twice in one drop is listed and checked once: identical content (sha256) only, never metadata,
+      // so a tampered copy with the same name, size and modified time is still checked
+      const first = new Set<string>();
+      const dup = new Set<number>();
+      results.forEach((p, i) => {
+        if (!p.sha256) return;
+        if (first.has(p.sha256)) dup.add(fresh[i].id);
+        else first.add(p.sha256);
+      });
+      const patch = new Map(fresh.map((row, i) => [row.id, results[i]]));
+      setRows((r) => r.filter((x) => !dup.has(x.id)).map((x) => (patch.has(x.id) ? { ...x, ...patch.get(x.id) } : x)));
     },
     [sealed],
   );

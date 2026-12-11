@@ -58,9 +58,14 @@ describe("verify page title (U3)", () => {
 // U9 item 1 (mock-judge round 1, fix item 1): each drop is its own check. A tester dropped the 2 sealed files, then a
 // batch with one tampered copy, and saw "4 files checked: 3 unchanged, 1 different" with the first two listed twice.
 describe("verify drop: each batch is its own check (U9)", () => {
+  // jsdom has no scrollIntoView; patch it per test and put the global back afterwards
+  const hadScroll = "scrollIntoView" in Element.prototype;
+  const origScroll = Element.prototype.scrollIntoView;
   afterEach(() => {
     vi.clearAllMocks();
     vi.unstubAllGlobals();
+    if (hadScroll) Element.prototype.scrollIntoView = origScroll;
+    else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   });
 
   const file = (name: string, body: string, lastModified = 1) => new File([body], name, { type: "image/png", lastModified });
@@ -68,7 +73,7 @@ describe("verify drop: each batch is its own check (U9)", () => {
   async function setup() {
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }));
     // jsdom has no layout: the verdict's scroll into view is a no-op here
-    Element.prototype.scrollIntoView ??= () => {};
+    if (!hadScroll) Element.prototype.scrollIntoView = () => {};
     const a = file("receipt.png", "sealed receipt bytes");
     const b = file("chat.png", "sealed chat bytes!");
     const files = [
@@ -119,5 +124,17 @@ describe("verify drop: each batch is its own check (U9)", () => {
     await drop(a, a);
     expect(summary()).toBe("1 file checked: 1 unchanged, 0 different.");
     expect(rowNames()).toEqual(["receipt.png"]);
+  });
+
+  it("two different files with identical name, size and modified time are both checked (dedupe is by content)", async () => {
+    const { b, drop } = await setup();
+    // same name, size and lastModified as the sealed chat, one byte different
+    const twin = file("chat.png", "sealed chat byteZ!", 1);
+    expect(twin.size).toBe(b.size);
+    expect(twin.lastModified).toBe(b.lastModified);
+    await drop(b, twin);
+    expect(summary()).toBe("2 files checked: 1 unchanged, 1 different.");
+    expect(rowNames()).toEqual(["chat.png", "chat.png"]);
+    expect(screen.getByTestId("verdict")).toHaveAttribute("data-verdict", "different");
   });
 });
