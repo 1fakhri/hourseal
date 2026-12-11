@@ -43,11 +43,11 @@ export function parseInput(f: Pick<ReviewField, "key">, raw: string, country: Co
   return [v, null];
 }
 
-/** The line under an editor's label. Without a country, an amount or bank editor gets no country's example. */
-function defaultHelp(key: string, country: CountryCode | undefined): string {
+/** The line under an editor's label: an amount or bank editor gives the case's country's example. */
+function defaultHelp(key: string, country: CountryCode): string {
   if (key === "payment.time") return r.help.time;
-  if (key === "payment.amount" && country) return r.help.amount[country];
-  if (key === "victim.bank" && country) return r.bank.help[country];
+  if (key === "payment.amount") return r.help.amount[country];
+  if (key === "victim.bank") return r.bank.help[country];
   return r.help.text;
 }
 
@@ -82,8 +82,8 @@ export function InlineEdit({
   rows?: number;
   /** false for an editor that is open from the start (it must not steal the page's focus) */
   focus?: boolean;
-  /** the case's country: the amount and bank examples follow it (U9). Needed wherever an amount or the bank is edited. */
-  country?: CountryCode;
+  /** the case's country: the amount and bank examples follow it (U9) */
+  country: CountryCode;
 }) {
   const uid = useId();
   const [draft, setDraft] = useState(initial);

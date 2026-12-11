@@ -1,9 +1,10 @@
 "use client";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react";
-import { DeviceMobile, EyeSlash, Robot } from "@phosphor-icons/react/dist/ssr";
+import { ArrowCounterClockwise, CaretDown, DeviceMobile, EyeSlash, Robot } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
-import { TOKEN_SRC } from "@/lib/ai/schema";
+import { TOKEN_SRC, type ExtractionRequest } from "@/lib/ai/schema";
 import { chatBubbles, hiddenByKind, receiptValue } from "@/lib/case/aiSees";
+import { breakSegments } from "@/lib/case/breaks";
 import type { TokenMap } from "@/lib/privacy/tokenize";
 import { cn } from "@/ui/cn";
 import { Breakable } from "./Breakable";
@@ -13,6 +14,9 @@ const SPLIT = new RegExp(`(${TOKEN_SRC})`, "g");
 const IS_TOKEN = new RegExp(`^${TOKEN_SRC}$`);
 const STAGGER_MS = 60;
 const MAX_STEPS = 40;
+// the morph also starts this long after the panel mounts with data, seen or not: no view stays on the struck values
+const FALLBACK_MS = 9_000;
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 type Seg = { text: string; token: boolean; n: number };
 type Pane = "phone" | "ai";
@@ -28,14 +32,15 @@ function segments(text: string, counter: { n: number }): Seg[] {
 /**
  * "What the AI sees" as a before and after: "On your phone" (the chat and receipt as they are on this device)
  * next to "Sent to the AI" (exactly what /api/extract receives: the tokenized chat and receipt), both as chat
- * bubbles with human times. Side by side on desktop, a toggle on phones. When the panel comes into view, each
- * identifier in the AI pane turns into its label one by one (180 ms, 60 ms apart) and the counter ticks up with
- * it, so it always equals the labels on screen. Reduced motion: no stagger. Presentation only: the AI pane is the
- * sent text, read back; the phone pane puts each label's real value back from the case's token map.
+ * bubbles with human times. Side by side on desktop, a toggle on phones. When the panel comes into view (or
+ * FALLBACK_MS after it mounts, seen or not), each identifier in the AI pane turns into its label one by one (180 ms,
+ * 60 ms apart) and the counter ticks up with it, so it always equals the labels on screen; Replay reruns it. Reduced
+ * motion: no stagger. Presentation only: the AI pane is the sent text, read back; the phone pane puts each label's
+ * real value back from the case's token map. In the AI pane the label is always the text: the struck real value
+ * before the morph is drawn by CSS only (U8 item 1). "Show the exact text sent" is the request body, word for word.
  */
 export function AiSeesPanel({
-  chat,
-  receipt,
+  body,
   map,
   windowed,
   receiptCount,
@@ -45,10 +50,10 @@ export function AiSeesPanel({
   dateAmbiguous,
   raws,
 }: {
-  chat: string;
+  /** exactly what /api/extract receives (buildAiRequest's body): both the AI pane and "Show the exact text sent" read it */
+  body: ExtractionRequest;
   /** each chat token occurrence's own text on the phone, in reading order (a first name sharing a full name's label) */
   raws?: string[];
-  receipt: Record<string, string>;
   map: TokenMap;
   windowed?: { kept: number; total: number };
   receiptCount: number;
@@ -61,6 +66,8 @@ export function AiSeesPanel({
 }) {
   const ref = useRef<HTMLElement>(null);
   const [view, setView] = useState<Pane>("ai");
+  const chat = body.chat;
+  const receipt = body.receipt as Record<string, string>;
   const key = chat + "\u0000" + JSON.stringify(receipt);
   const { bubbles, rows, total, distinct, byKind, order, chatTokens } = useMemo(() => {
     const counter = { n: 0 };
@@ -93,6 +100,7 @@ export function AiSeesPanel({
   // the morph runs once per payload, when the panel is first seen
   const [run, setRun] = useState<{ key: string; shown: number } | null>(null);
   const [seenKey, setSeenKey] = useState<string | null>(null);
+  const [replays, setReplays] = useState(0);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -105,8 +113,13 @@ export function AiSeesPanel({
     return () => io.disconnect();
   }, [key]);
   useEffect(() => {
+    if (total === 0) return;
+    const id = setTimeout(() => setSeenKey(key), FALLBACK_MS);
+    return () => clearTimeout(id);
+  }, [key, total]);
+  useEffect(() => {
     if (seenKey !== key) return;
-    if (total === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (total === 0 || reducedMotion()) {
       const raf = requestAnimationFrame(() => setRun({ key, shown: total }));
       return () => cancelAnimationFrame(raf);
     }
@@ -118,7 +131,14 @@ export function AiSeesPanel({
       if (shown >= total) clearInterval(id);
     }, STAGGER_MS);
     return () => clearInterval(id);
-  }, [seenKey, key, total]);
+  }, [seenKey, key, total, replays]);
+  // from the struck values again (a demo recording can always show it); reduced motion: the labels at once
+  const replay = () => {
+    setSeenKey(key);
+    if (reducedMotion()) return setRun({ key, shown: total });
+    setRun({ key, shown: 0 });
+    setReplays((n) => n + 1);
+  };
 
   const shown = run?.key === key ? run.shown : 0;
   const done = shown >= total;
@@ -127,6 +147,23 @@ export function AiSeesPanel({
   const counter = hiddenNow === 1 ? a.hiddenOne : fmt(a.hidden, { n: hiddenNow });
   const kindList = [...byKind].map(([k, n]) => `${a.kinds[k] ?? k}${n > 1 ? ` (${n})` : ""}`).join(", ");
   const real = (tok: string) => map.get(tok)?.value;
+  // held in place (invisible) until the first morph has run, so nothing moves when it appears. On phones the icon only,
+  // so the counter, Replay and "What's hidden?" stay on one line (M11: the first bubbles in the first screen)
+  const replayButton = (phone: boolean) => (
+    <button
+      type="button"
+      onClick={replay}
+      title={phone ? a.replay : undefined}
+      className={cn(
+        "inline-flex min-h-12 items-center gap-1.5 rounded-control text-small font-medium text-accent-ink hover:bg-subtle",
+        phone ? "-mx-2 min-w-12 justify-center" : "px-2",
+        done || replays > 0 ? "" : "invisible",
+      )}
+    >
+      <ArrowCounterClockwise size={20} aria-hidden="true" />
+      <span className={phone ? "sr-only" : undefined}>{a.replay}</span>
+    </button>
+  );
   const isMine = (sender: string) => !!victim && (sender === victim || real(sender) === victim);
 
   // the two panes scroll together on desktop
@@ -157,6 +194,7 @@ export function AiSeesPanel({
   };
 
   const empty = bubbles.length === 0 && rows.length === 0;
+  const exact = useMemo(() => JSON.stringify(body, null, 2), [body]);
 
   const pane = (which: Pane) => {
     const ai = which === "ai";
@@ -258,13 +296,16 @@ export function AiSeesPanel({
         {/* ticks up as the labels arrive: always the number of details visibly hidden. Its place is held from the
             first frame, so nothing moves when it appears (M11) */}
         {distinct > 0 && (
-          <span
-            data-testid={shown > 0 ? "ai-hidden-count" : undefined}
-            aria-hidden={shown > 0 ? undefined : true}
-            className={cn("hidden shrink-0 rounded-full bg-info-wash px-3 py-1 text-small font-medium tabular-nums text-info md:inline", shown > 0 ? "" : "invisible")}
-          >
-            {counter}
-          </span>
+          <div className="hidden shrink-0 items-center gap-1 md:flex">
+            <span
+              data-testid={shown > 0 ? "ai-hidden-count" : undefined}
+              aria-hidden={shown > 0 ? undefined : true}
+              className={cn("rounded-full bg-info-wash px-3 py-1 text-small font-medium tabular-nums text-info", shown > 0 ? "" : "invisible")}
+            >
+              {counter}
+            </span>
+            {replayButton(false)}
+          </div>
         )}
       </div>
 
@@ -274,6 +315,7 @@ export function AiSeesPanel({
           {distinct > 0 && <li className={done ? undefined : "invisible"} aria-hidden={done ? undefined : true}>{fmt(a.hiddenKinds, { list: kindList })}</li>}
           <li>{a.notHidden}</li>
           {windowed && <li>{fmt(a.windowed, windowed)}</li>}
+          <li>{a.provider}</li>
         </ul>
       )}
 
@@ -285,12 +327,14 @@ export function AiSeesPanel({
               {counter}
             </span>
           )}
+          {distinct > 0 && replayButton(true)}
           <details className="group text-small text-ink-secondary">
             <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium text-accent-ink">{a.whatsHidden}</summary>
             <ul className="flex flex-col gap-1 pb-2">
               {distinct > 0 && <li>{fmt(a.hiddenKinds, { list: kindList })}</li>}
               <li>{a.notHidden}</li>
               {windowed && <li>{fmt(a.windowed, windowed)}</li>}
+              <li>{a.provider}</li>
             </ul>
           </details>
         </div>
@@ -320,6 +364,22 @@ export function AiSeesPanel({
         <div className="grid gap-5 md:grid-cols-2">
           {pane("phone")}
           {pane("ai")}
+          {/* under the AI pane: the request body as /api/extract receives it, word for word (U8 item 1) */}
+          <details className={cn("group/exact min-w-0 flex-col gap-2 text-small md:col-start-2", view === "ai" ? "flex" : "hidden md:flex")}>
+            <summary className="-ml-2 inline-flex min-h-12 cursor-pointer list-none items-center gap-1.5 self-start rounded-control px-2 font-medium text-accent-ink hover:bg-subtle [&::-webkit-details-marker]:hidden">
+              <CaretDown size={20} aria-hidden="true" className="transition-transform duration-150 group-open/exact:rotate-180" />
+              {a.exact}
+            </summary>
+            <p className="text-ink-secondary">{a.exactNote}</p>
+            <pre
+              data-testid="ai-exact"
+              tabIndex={0}
+              aria-label={a.exactLabel}
+              className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-control border border-info/25 bg-info-wash/40 p-3 text-caption text-ink"
+            >
+              <code>{exact}</code>
+            </pre>
+          </details>
         </div>
       )}
 
@@ -342,13 +402,18 @@ function Real({ value }: { value: string }) {
   );
 }
 
-/** On the AI side: the real value, struck through, until its label arrives (the morph); then only the label. */
+/**
+ * On the AI side: the real value, struck through, until its label arrives (the morph); then only the label. The
+ * struck value is decoration: drawn by CSS from a data attribute (zero-width spaces where <Breakable> would break it),
+ * aria-hidden, never text. The label is the text from the first frame, for screen readers and the page's text (U8).
+ */
 function Token({ seg, raw, shown, small = false }: { seg: Seg; raw?: string; shown: boolean; small?: boolean }) {
   if (!shown && raw)
     return (
-      <s className="rounded-[4px] bg-check-wash px-0.5 text-ink decoration-ink-secondary">
-        <Breakable value={raw} />
-      </s>
+      <span className="rounded-[4px] bg-check-wash px-0.5 text-ink line-through decoration-ink-secondary">
+        <span aria-hidden="true" data-raw={breakSegments(raw).join("\u200b")} className="before:content-[attr(data-raw)]" />
+        <span className="sr-only">{seg.text}</span>
+      </span>
     );
   return (
     <span

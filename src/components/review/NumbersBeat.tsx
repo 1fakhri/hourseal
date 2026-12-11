@@ -209,6 +209,7 @@ export function NumbersBody({
             initial=""
             label={r.numbers.enterAmount}
             help={r.numbers.enterHelp}
+            country={ctx.country}
             onSave={(raw) => {
               const [v, err] = parseInput(f, raw, ctx.country, ctx.tz);
               if (err !== null) return err;

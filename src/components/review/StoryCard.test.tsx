@@ -49,4 +49,40 @@ describe("StoryCard", () => {
     // reading the chronology never stands in for writing the story
     expect(screen.getByRole("button", { name: "I've read the chronology" })).toBeVisible();
   });
+
+  // U8 item 2: the story names an identifier no confirmed receipt shows as where the money went (storyCheck.ts)
+  describe("a payment destination the receipt does not show", () => {
+    const story = field("scam.narrative", "I transferred ₹49,999 using account 50100482916375.", false);
+    const timeline = field("scam.timeline", "20 Nov 2026, 10:05 PM: I transferred ₹49,999.", false);
+    const flag = { key: "scam.narrative" as const, said: "50100482916375", paid: ["secure.helpdesk.mh@okaxis"] };
+    const NOTE = "The story says you paid to 50100482916375. Your receipt shows secure.helpdesk.mh@okaxis. Edit the story before it goes in.";
+
+    it("says so, and the story can't be marked read until the user keeps it as written", () => {
+      const onRead = vi.fn();
+      render(<StoryCard fields={[story, timeline]} rules={false} pending={[story, timeline]} amountNote={null} paidTo={[flag]} onRead={onRead} onLeaveOut={() => {}} onEdit={() => null} />);
+      expect(screen.getByText(NOTE)).toBeVisible();
+      expect(screen.queryByRole("button", { name: "I've read it" })).toBeNull();
+      // editing stays open, and so does leaving the story out
+      expect(screen.getByRole("button", { name: "Edit: What happened" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Leave the story out for now" })).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "Keep it as written" }));
+      expect(screen.queryByText(NOTE)).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "I've read it" }));
+      expect(onRead).toHaveBeenCalledOnce();
+    });
+
+    it("an edited story has no note (an edit confirms it); the chronology is read as before", () => {
+      const edited = { ...story, value: "I paid ₹49,999 to secure.helpdesk.mh@okaxis.", source: { kind: "user" as const }, confirmed: true };
+      render(<StoryCard fields={[edited, timeline]} rules={false} pending={[timeline]} amountNote={null} paidTo={[flag]} onRead={() => {}} onLeaveOut={() => {}} onEdit={() => null} />);
+      expect(screen.queryByText(NOTE)).toBeNull();
+      expect(screen.getByRole("button", { name: "I've read the chronology" })).toBeVisible();
+    });
+
+    it("names the chronology when the line is there, and every receipt's payee", () => {
+      const f = { key: "scam.timeline" as const, said: "5550001112", paid: ["7712 0100 9834 105", "0231847562"] };
+      render(<StoryCard fields={[story, timeline]} country="id" rules={false} pending={[story, timeline]} amountNote={null} paidTo={[f]} onRead={() => {}} onLeaveOut={() => {}} onEdit={() => null} />);
+      expect(screen.getByText("The chronology says you paid to 5550001112. Your receipts show 7712 0100 9834 105 and 0231847562. Edit the chronology before it goes in.")).toBeVisible();
+      expect(screen.queryByRole("button", { name: "I've read it" })).toBeNull();
+    });
+  });
 });

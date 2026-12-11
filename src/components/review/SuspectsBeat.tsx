@@ -182,6 +182,7 @@ function ChangeLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; onC
         <InlineEdit
           f={f}
           initial={value}
+          country={ctx.country}
           onSave={(raw) => {
             const err = ctx.edit(f, raw);
             if (!err) setFixing(false);
@@ -332,6 +333,7 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
         <InlineEdit
           f={f}
           initial={value}
+          country={ctx.country}
           onSave={(raw) => {
             const err = ctx.edit(f, raw);
             if (!err) setFixing(false);

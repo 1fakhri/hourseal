@@ -56,9 +56,18 @@ export async function addEvidence(page: Page, id: string, files: string[], me: s
  */
 export async function checkAiSees(page: Page, raw: string[], token = "[UPI-1]") {
   const panel = page.getByRole("region", { name: "What the AI sees" });
-  await panel.scrollIntoViewIfNeeded(); // the morph starts when the panel comes into view
-  await expect(panel).toHaveAttribute("data-state", "done", { timeout: 15_000 });
   const sent = panel.getByTestId("ai-sent");
+  // in any view, before the morph too, the sent column's page text is the labels: the struck real values are drawn by
+  // CSS only (U8 item 1, mock-judge round 1: a screenshot taken without scrolling showed them, and the text held them)
+  const readNow = async () => {
+    const t = await sent.innerText();
+    expect(t).toContain(token);
+    for (const r of raw) expect(t).not.toContain(r);
+  };
+  await readNow();
+  await panel.scrollIntoViewIfNeeded(); // the morph starts when the panel comes into view (or after a fallback delay)
+  await expect(panel).toHaveAttribute("data-state", "done", { timeout: 15_000 });
+  await readNow();
   await expect(sent.getByText(token, { exact: true }).first()).toBeVisible();
   const text = (await sent.textContent()) ?? "";
   expect(text).not.toMatch(/\d{9,}/);

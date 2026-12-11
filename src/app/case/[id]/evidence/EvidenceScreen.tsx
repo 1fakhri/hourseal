@@ -431,8 +431,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
 
       {preview && (
         <AiSeesPanel
-          chat={preview.body.chat}
-          receipt={preview.body.receipt as Record<string, string>}
+          body={preview.body}
           map={preview.map}
           windowed={preview.chat.windowed ? { kept: preview.chat.kept, total: preview.chat.total } : undefined}
           receiptCount={receipts.length}

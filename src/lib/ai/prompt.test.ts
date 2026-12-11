@@ -107,3 +107,20 @@ describe("prompt: how contact happened, and one amount format per currency", () 
     expect(system).not.toMatch(/Rathore|Mumbai|Meera|49,999/);
   });
 });
+
+// U8 item 2 (mock-judge round 1): the India story said the money went "using account 50100482916375", an account the
+// scammer only asked for in the chat; the receipt shows the payment went to a UPI ID. Code flags it too (storyCheck.ts).
+describe("prompt: where the money went is the receipt's payee", () => {
+  const { system } = buildPrompt({ country: "in", chat: "", receipt: {} });
+  it("the receipt's payee is the destination; other chat identifiers are only what the scammer asked for", () => {
+    expect(system).toMatch(/DESTINATION: .*where the victim's money went is the receipt's payee/i);
+    expect(system).toMatch(/other UPI IDs, accounts or phone numbers in the chat are only what the scammer asked for/i);
+    expect(system).toMatch(/describe them that way/i);
+  });
+  it("gives generic examples in both languages", () => {
+    expect(system).toContain('"I paid ₹10,000 to [UPI-2]"');
+    expect(system).toContain('"he asked me to send money to [ACC-1]"');
+    expect(system).toContain('"Pelaku meminta saya mentransfer ke rekening [ACC-1]"');
+    expect(system).not.toMatch(/okaxis|50100482916375|Rathore|Meera/);
+  });
+});

@@ -16,6 +16,7 @@ import type { RenderedPlaybook } from "@/lib/playbooks/types";
 import type { ReviewField } from "@/lib/review/buildFields";
 import { applyEdit, buildBeats, choiceWording, gapLine, leaveStoryOut, readStory, storyGate, typedSideOf, type ChoiceWording } from "@/lib/review/beats";
 import { applyReview, overrideFor, stableKey } from "@/lib/review/model";
+import { storyPaidToFlags } from "@/lib/review/storyCheck";
 import type { ScamType } from "@/lib/ai/schema";
 import { parseInput } from "@/components/review/FieldEdit";
 import { StoryCard } from "@/components/review/StoryCard";
@@ -133,6 +134,8 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
         used: formatAmount(differing.sides!.receipt.value, c.country),
       })
     : null;
+  // the story says the money went somewhere no confirmed receipt shows: said next to it, by code (U8 item 2)
+  const paidTo = useMemo(() => (inputs ? storyPaidToFlags(inputs, review.state, fields) : []), [inputs, review.state, fields]);
 
   // "Paid at" follows the confirmed receipt time when the user did not give one (not sure, or left the default "now")
   useEffect(() => {
@@ -153,6 +156,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           rules={inputs.x.provider === "rules"}
           pending={story.pending}
           amountNote={amountNote}
+          paidTo={paidTo}
           onRead={() => commitStory(readStory(review.state, applyReview(inputs, review.state), { rules: inputs.x.provider === "rules" }))}
           onLeaveOut={() => commitStory(leaveStoryOut(review.state, applyReview(inputs, review.state)))}
           onEdit={editText}

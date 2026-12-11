@@ -7,6 +7,7 @@ import { BookOpenText, PencilSimple } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { REMOVED_NOTE } from "@/lib/ai/sanitize";
 import { SCAM_TYPE_REASON, type ReviewField } from "@/lib/review/buildFields";
+import type { StoryFlag } from "@/lib/review/storyCheck";
 import { Notice } from "@/components/case/step";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
@@ -21,6 +22,7 @@ export function StoryCard({
   rules,
   pending,
   amountNote,
+  paidTo = [],
   onRead,
   onLeaveOut,
   onEdit,
@@ -31,6 +33,9 @@ export function StoryCard({
   rules: boolean;
   pending: ReviewField[];
   amountNote: string | null;
+  /** the story or the chronology says the money went somewhere no confirmed receipt shows (U8 item 2): it waits for an
+   *  edit or "Keep it as written" before it can be marked read */
+  paidTo?: StoryFlag[];
   onRead: () => void;
   /** "Leave the story out for now": the letters go without it; nothing else waits on it */
   onLeaveOut: () => void;
@@ -49,6 +54,9 @@ export function StoryCard({
   const storyHelp = id ? s.storyHelpId : s.storyHelp;
   const leftOut = !!story && story.confirmed && !story.value.trim();
   const [writing, setWriting] = useState(false);
+  const [kept, setKept] = useState(false);
+  // a note goes once its text is read or edited (both confirm it), or the user keeps the text as written
+  const paidNotes = kept ? [] : paidTo.filter((f) => fields.some((x) => x.key === f.key && !x.confirmed));
   const minLength = (raw: string) => raw.trim().length <= starter.trim().length + 10;
   if (!story && !timeline) return null;
   const removed = [story, timeline].some((f) => f?.notes?.includes(REMOVED_NOTE));
@@ -83,6 +91,7 @@ export function StoryCard({
           {type && (
             <TextBlock
               f={type}
+              country={country}
               title={s.type}
               // the Indonesian forms' name for it first (U4 item 4)
               display={id && type.code && s.scamTypesId[type.code] ? fmt(s.typeId, { id: s.scamTypesId[type.code], en: type.value }) : undefined}
@@ -99,6 +108,7 @@ export function StoryCard({
                 <InlineEdit
                   f={story}
                   initial={starter}
+                  country={country}
                   label={s.story}
                   help={storyHelp}
                   saveText={s.saveStory}
@@ -124,13 +134,29 @@ export function StoryCard({
                 </div>
               </div>
             ) : (
-              <TextBlock f={story} title={s.story} help={storyHelp} onEdit={onEdit} long />
+              <TextBlock f={story} country={country} title={s.story} help={storyHelp} onEdit={onEdit} long />
             ))}
-          {timeline && <TextBlock f={timeline} title={s.chronology} help={s.chronologyHelp} onEdit={onEdit} long lines />}
+          {timeline && <TextBlock f={timeline} country={country} title={s.chronology} help={s.chronologyHelp} onEdit={onEdit} long lines />}
           {removed && <p className="text-small text-ink-secondary">{s.removed}</p>}
           {amountNote && <Notice tone="check">{amountNote}</Notice>}
+          {paidNotes.length > 0 && (
+            <Notice
+              tone="check"
+              action={
+                <Button variant="ghost" className="shrink-0 self-start px-3" onClick={() => setKept(true)}>
+                  {s.keep}
+                </Button>
+              }
+            >
+              {paidNotes.map((f) => (
+                <p key={f.key + f.said}>
+                  {fmt(f.paid.length > 1 ? s.paidToMany : s.paidTo, { where: s.paidWhere[f.key], said: f.said, paid: f.paid.join(s.paidAnd) })}
+                </p>
+              ))}
+            </Notice>
+          )}
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            {needs && (!writeStory || timelinePending) && (
+            {needs && (!writeStory || timelinePending) && paidNotes.length === 0 && (
               <Button variant="secondary" size="lg" className="w-full border-accent-ink/40 sm:w-auto" onClick={onRead}>
                 {pending.every((f) => f.key === "scam.type") ? s.read : writeStory || story?.confirmed ? s.readChronology : s.read}
               </Button>
@@ -164,6 +190,7 @@ function TextBlock({
   long = false,
   lines = false,
   reason,
+  country,
 }: {
   f: ReviewField;
   title: string;
@@ -176,6 +203,7 @@ function TextBlock({
   onEdit: (f: ReviewField, raw: string) => string | null;
   long?: boolean;
   lines?: boolean;
+  country: "in" | "id";
 }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -196,6 +224,7 @@ function TextBlock({
         <InlineEdit
           f={f}
           initial={editValue ?? f.value}
+          country={country}
           label={title}
           help={help}
           rows={lines ? 8 : 6}
