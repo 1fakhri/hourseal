@@ -30,7 +30,7 @@ Every answer has a one-tap copy button. Nothing is ever filed for you.
 
 I kept the AI's job narrow on purpose: it turns a frightening chat into a timeline and a story, and it never decides a number.
 
-- **What Gemini gets.** Before anything leaves the phone, account and card numbers, UPI IDs, phone numbers, ID and case numbers, one-time codes and the names it recognises are swapped for labels like `[UPI-1]`. A "What the AI sees" panel shows your chat and receipt next to exactly what is sent. The server refuses any request that still contains a run of nine or more digits or a UPI handle.
+- **What Gemini gets.** Before anything leaves the phone, account and card numbers, UPI IDs, phone numbers, ID and case numbers, one-time codes and the names it recognises are swapped for labels like `[UPI-1]`. A "What the AI sees" panel shows your chat and receipt next to exactly what is sent, and "Show the exact text sent" opens the request word for word. The server refuses any request that still contains a run of nine or more digits or a UPI handle.
 - **What Gemini does.** Google Gemini returns structured JSON: a timeline, the payments, the scam type and a short story. For Indonesia it writes the story and chronology in Bahasa Indonesia, because the IASC form and the police need it. The server rejects any answer that mentions a label that wasn't in the input, and filters what the AI wrote: links, contact details and sentences that tell the reader to do something or undermine the complaint (a scammer's "it was a gift") are taken out, and the user is told.
 - **Hedged models.** `gemini-3.5-flash-lite` goes first. If it hasn't answered within a few seconds, `gemini-3.1-flash-lite` starts alongside it and the first good answer wins. The order is set by `GEMINI_MODELS`.
 - **Rules fallback.** If no model answers in time, plain rules fill what they can from the receipt and the screen says so ("The AI is busy, so we filled what we could from your receipt"), and you write the story yourself. The rules also run alongside the AI: a payment or suspect account the rules found that the AI left out comes back as a check for you.
@@ -39,7 +39,7 @@ I kept the AI's job narrow on purpose: it turns a frightening chat into a timeli
   - **The numbers.** Each one read from your receipt, with a link to where it came from.
   - **Who you paid.** Only what you mark as the scammer's goes in the report. A fake FIR number that looks like an account is flagged "This may be a case number, not a bank account".
 
-  The AI's story only goes into the report after you've read it, and you can edit it or leave it out.
+  The AI's story only goes into the report after you've read it, and you can edit it or leave it out. If the story says you paid an account or UPI ID that isn't on your receipt, code flags it on the story card before it can go in.
 
 ![Check screen: the receipt says ₹49,999, the chat says ₹50,000, and the victim chooses](docs/check-mismatch.png)
 
@@ -74,7 +74,7 @@ npm run dev                       # http://localhost:3000
 - Only the most recent 12,000 characters of a long chat are checked; an earlier payment can be added by hand on Check, and the screen says so.
 - OCR works well on screenshots, less well on photos of a screen. Every number is shown next to where it came from so you can catch a misread.
 - The India portal field names come from published guides, not a live login.
-- It runs on Gemini's free tier, so at busy times the rules fallback fills the form and you write the story yourself.
+- It runs on Gemini's free tier, so at busy times the rules fallback fills the form and you write the story yourself. On the free tier Google may use the labelled text it receives to improve its products; the app says so before you extract.
 - Usage limits are per session and per IP, so many people behind one mobile network IP share a budget. Anonymous sign-in has no CAPTCHA, so no one in a panic (or judging) is blocked.
 - Sealed packs (fingerprints and the timestamp token) stay on the server so the verify link keeps working.
 - A seal proves the files haven't changed since sealing, not that they are genuine. HourSeal isn't legal advice, and it makes no promise about what a court will accept.
