@@ -226,7 +226,8 @@ export function NumbersBody({
             f={f}
             initial={f.key === "victim.bank" ? "" : displayValue(f, ctx.country, ctx.tz)}
             label={f.key === "victim.bank" ? r.bank.add : undefined}
-            placeholder={f.key === "victim.bank" ? r.bank.placeholder : undefined}
+            placeholder={f.key === "victim.bank" ? r.bank.placeholder[ctx.country] : undefined}
+            country={ctx.country}
             focus={!empty}
             onSave={(raw) => {
               const err = ctx.edit(f, raw);

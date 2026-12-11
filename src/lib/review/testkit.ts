@@ -40,8 +40,9 @@ export function india(provider: "rules" | "gemini" = "rules", misread: Partial<R
   return { x: asModel(rulesExtract(req.body), provider), input: req.body, receipts: [{ fileId: "r1", fields: receipt }], map, opts: { tz: "Asia/Kolkata", country: "in", messages: parsed.messages } };
 }
 
-export function indonesia(provider: "rules" | "gemini" = "rules"): ReviewInputs {
-  const parsed = parseWhatsAppExport(chatFx("android-id.txt"), { tz: "Asia/Jakarta" });
+/** The Indonesia demo. `chat`: the export to use instead of the demo's own (a variant of it). */
+export function indonesia(provider: "rules" | "gemini" = "rules", chat = chatFx("android-id.txt")): ReviewInputs {
+  const parsed = parseWhatsAppExport(chat, { tz: "Asia/Jakarta" });
   const r1 = parseReceipt(ocr("bca-receipt.ocr.json"), "ID");
   const r2 = parseReceipt(ocr("bca-receipt-2.ocr.json"), "ID");
   const map: TokenMap = new Map();

@@ -9,7 +9,8 @@
 //  - assignPayees: a payment a receipt backs went to the payee that receipt shows (the chat's other suggestion stays a
 //    suspect, asked about); a payment with no destination takes its receipt's payee, so the report names one payee.
 //  - applyReview: the user's edits (as overrides of the inputs, so every deterministic check re-runs),
-//    removed suspects, kept suspects and confirmations (by keys that survive a rebuild) -> the fields.
+//    removed suspects, kept suspects and confirmations (by keys that survive a rebuild) -> the fields. A row only the
+//    AI reported that copies a receipt's payment (its reference and amount: receiptCopies) is left out.
 // Pure: nothing here touches storage or the network.
 import { usableAsIndonesian } from "@/lib/ai/language";
 import { rulesExtract } from "@/lib/ai/rules";
@@ -251,6 +252,37 @@ export function pairReceipts(payments: Pay[], receipts: ReceiptInput[], opts: Pi
     if (i >= 0) taken.add(i);
     return i;
   });
+}
+
+/**
+ * Rows only the AI reported that are the same payment as a receipt's own row (U9: the model reported the receipt's
+ * transfer twice, and the copy was asked as "Only the AI found this payment"). The same payment: the receipt's
+ * reference (6 digits or more) is the row's, read from the messages it cites or from its own reference token, and its
+ * amount and currency are the receipt's. Every receipt that has an amount and a reference shows a row of its own (the
+ * payment it pairs with, or its own row), so the copy adds nothing to the report.
+ * Folding only removes the copy's fields (like "Not my payment"); it never pairs, merges or writes anything into the
+ * receipt's row (security review gate 2, H-1). That row is built without it anyway: a row only the AI reported never
+ * pairs with a receipt (pairReceipt) and is never a chat reference that could hide the receipt's mismatch. An AI-only
+ * row that shares only the amount, or names another reference, is still asked about.
+ */
+function receiptCopies(payments: Pay[], receipts: ReceiptInput[], map: TokenMap, messages: ChatMessage[]): Set<number> {
+  const byId = new Map(messages.map((m) => [m.id, m]));
+  const backed = receipts.flatMap(({ fields: r }) => {
+    const ref = digitsOf(r.ref?.value ?? "");
+    return ref.length >= 6 && r.amount ? [{ ref, amount: r.amount.value, cur: r.currency?.value }] : [];
+  });
+  const copies = new Set<number>();
+  payments.forEach((p, i) => {
+    if (p.origin !== "ai") return;
+    const tokenRef = p.refToken ? digitsOf(map.get(p.refToken)?.value ?? "") : "";
+    const cited = p.sourceIds.filter(isMsg).map((id) => digitsOf(byId.get(id)?.text ?? ""));
+    const same = (b: (typeof backed)[number]) =>
+      cents(p.amount) === cents(b.amount) &&
+      (!b.cur || !/^(INR|IDR)$/.test(b.cur) || p.currency === b.cur) &&
+      (tokenRef === b.ref || cited.some((d) => d.includes(b.ref)));
+    if (backed.some(same)) copies.add(i);
+  });
+  return copies;
 }
 
 const KINDS_TO = new Set(["UPI", "ACC", "PH", "CASE"]);
@@ -546,7 +578,11 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
   x.suspects = x.suspects.filter((s) => !state.removed.includes(s.token) && !(refs.has(s.token) && s.kind === "ACC" && !x.payments.some((p) => p.toToken === s.token)));
 
   const removedNames = state.removed.flatMap((k) => [inputs.map.get(k), map.get(k)]).filter((v) => v?.kind === "NAME").map((v) => v!.value);
-  const built = buildFieldsForReceipts(x, receipts, map, inputs.opts, removedNames);
+  // an AI-only copy of a receipt's payment goes, on the values as edited (U9); indexes stay, like a removed payment's
+  const copies = receiptCopies(x.payments as Pay[], receipts, map, messages);
+  const built = buildFieldsForReceipts(x, receipts, map, inputs.opts, removedNames).filter(
+    (f) => !(f.key.startsWith("payment.") && f.payIdx !== undefined && copies.has(f.payIdx)),
+  );
 
   const tokens = new Map<string, string>();
   const needsReview = new Set<string>();

@@ -149,6 +149,7 @@ export function MismatchBody({
             <InlineEdit
               f={current.field}
               initial={showValue(current.field.key, current.receipt.value, ctx.country, ctx.tz)}
+              country={ctx.country}
               onSave={(raw) => {
                 const err = onType(current, raw);
                 if (!err) setFixing(null);

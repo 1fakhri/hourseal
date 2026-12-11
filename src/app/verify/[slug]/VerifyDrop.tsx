@@ -97,10 +97,19 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
 
   const check = useCallback(
     async (list: FileList | File[]) => {
-      const files = Array.from(list);
+      // the same file twice in one drop (same name, size and modified time) is checked and listed once
+      const seen = new Set<string>();
+      const files = Array.from(list).filter((f) => {
+        const key = `${f.name}\u0000${f.size}\u0000${f.lastModified}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
       if (!files.length) return;
       const fresh: Row[] = files.map((f) => ({ id: nextId.current++, name: f.name, size: f.size }));
-      setRows((r) => [...r, ...fresh]);
+      // each drop is its own check: it replaces the previous batch (U9), so the verdict, the rows and the sealed-files
+      // list count only these files. A late result from an earlier batch matches no row id and is dropped.
+      setRows(fresh);
       // the verdict sits at the top: bring it into view (results are right under it)
       requestAnimationFrame(() => verdictRef.current?.scrollIntoView({ block: "nearest" }));
       await Promise.all(

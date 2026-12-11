@@ -66,6 +66,9 @@ export const en = {
   demo: {
     title: "Try the demo case",
     lead: "Pick a scam. You get your own fresh case with sample files, and you press every button yourself.",
+    // what you walk away with (U9: the page did not say)
+    outcome:
+      "In a few minutes you have your country's report filled in: the 1930 call lines and the cybercrime.gov.in answers in India, the IASC report in Indonesia. You also get a sealed evidence pack anyone can check.",
     inTitle: "India: digital-arrest scam (₹49,999, UPI)",
     inDesc: "A fake police call, one UPI payment, and a receipt that disagrees with the chat.",
     idTitle: "Indonesia: fake bank customer service (2 transfers, 2 accounts)",
@@ -577,9 +580,14 @@ export const en = {
     editLabel: "Edit {label}",
     save: "Save",
     cancel: "Cancel",
-    help: { amount: "As on your receipt, for example 49,999", time: "For example 20 Nov 2026, 9:41 PM", text: "As on your screenshot" },
+    // examples follow the case's country, written the way it writes amounts (U9)
+    help: {
+      amount: { in: "As on your receipt, for example 49,999", id: "As on your receipt, for example 2.500.000" },
+      time: "For example 20 Nov 2026, 9:41 PM",
+      text: "As on your screenshot",
+    },
     errors: {
-      amount: "Enter the amount in digits, for example 49,999",
+      amount: { in: "Enter the amount in digits, for example 49,999", id: "Enter the amount in digits, for example 2.500.000" },
       time: "Enter a date and time like 20 Nov 2026, 9:41 PM",
       empty: "Enter a value, or cancel",
     },
@@ -594,7 +602,11 @@ export const en = {
       marketplace: "Marketplace scam",
       other: "Other",
     } as Record<string, string>,
-    bank: { help: "The 1930 operator will ask for it.", placeholder: "For example State Bank of India", add: "Add your bank" },
+    bank: {
+      help: { in: "The 1930 operator will ask for it.", id: "The IASC report asks for it." },
+      placeholder: { in: "For example State Bank of India", id: "For example BCA" },
+      add: "Add your bank",
+    },
     primary: "Everything's right: make my report",
     gate: {
       mismatch: "Choose which one is right first.",

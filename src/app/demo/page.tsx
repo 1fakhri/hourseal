@@ -16,6 +16,7 @@ export default function DemoPage() {
           <div className="flex flex-col gap-2">
             <h1>{t.demo.title}</h1>
             <p className="max-w-[56ch] text-ink-secondary">{t.demo.lead}</p>
+            <p className="max-w-[56ch] text-ink-secondary">{t.demo.outcome}</p>
           </div>
           <DemoChooser />
         </Container>

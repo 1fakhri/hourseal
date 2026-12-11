@@ -34,13 +34,21 @@ export function parseInput(f: Pick<ReviewField, "key">, raw: string, country: Co
   if (!v) return [null, r.errors.empty];
   if (f.key === "payment.amount") {
     const n = normalizeAmountInput(v, country);
-    return n ? [n, null] : [null, r.errors.amount];
+    return n ? [n, null] : [null, r.errors.amount[country]];
   }
   if (f.key === "payment.time") {
     const ms = parseTime(v, tz);
     return ms === null ? [null, r.errors.time] : [isoInZone(ms, tz), null];
   }
   return [v, null];
+}
+
+/** The line under an editor's label. Without a country, an amount or bank editor gets no country's example. */
+function defaultHelp(key: string, country: CountryCode | undefined): string {
+  if (key === "payment.time") return r.help.time;
+  if (key === "payment.amount" && country) return r.help.amount[country];
+  if (key === "victim.bank" && country) return r.bank.help[country];
+  return r.help.text;
 }
 
 const inputCls =
@@ -61,6 +69,7 @@ export function InlineEdit({
   onCancel,
   rows,
   focus = true,
+  country,
 }: {
   f: Pick<ReviewField, "key" | "label">;
   initial: string;
@@ -73,6 +82,8 @@ export function InlineEdit({
   rows?: number;
   /** false for an editor that is open from the start (it must not steal the page's focus) */
   focus?: boolean;
+  /** the case's country: the amount and bank examples follow it (U9). Needed wherever an amount or the bank is edited. */
+  country?: CountryCode;
 }) {
   const uid = useId();
   const [draft, setDraft] = useState(initial);
@@ -85,7 +96,7 @@ export function InlineEdit({
     // a sentence starter: the cursor goes after it
     if ("setSelectionRange" in el && el.tagName !== "SELECT") el.setSelectionRange(el.value.length, el.value.length);
   }, [focus]);
-  const helpText = help ?? (f.key === "payment.amount" ? r.help.amount : f.key === "payment.time" ? r.help.time : f.key === "victim.bank" ? r.bank.help : r.help.text);
+  const helpText = help ?? defaultHelp(f.key, country);
   const describedBy = [`${uid}-help`, error ? `${uid}-err` : ""].filter(Boolean).join(" ");
   const text = AI_TEXT.has(f.key as ReviewField["key"]);
   return (
