@@ -259,7 +259,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
             keepSummary={!open}
             summary={<DoneLine plain>{no ? fmt(r.suspects.summary, { yes, no }) : fmt(r.suspects.summaryAll, { yes })}</DoneLine>}
           >
-            <SuspectsBody rows={beats.suspects} ctx={ctx} onChoose={(row, choice) => act(chooseSuspect(state, row, choice))} onConfirmRest={() => act(confirmSuggested(state, beats))}
+            <SuspectsBody rows={beats.suspects} paid={beats.paid} ctx={ctx} onChoose={(row, choice) => act(chooseSuspect(state, row, choice))} onConfirmRest={() => act(confirmSuggested(state, beats))}
               onChooseMany={(rows, choice) => act(rows.reduce((s, row) => chooseSuspect(s, row, choice), state))}
             />
           </BeatShell>

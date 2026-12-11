@@ -56,7 +56,8 @@ export const indiaPlaybook: Playbook = {
             { label: "Suspect account number", from: "suspect.account", expand: true, optional: true },
             { label: "Suspect bank", from: "suspect.bank", optional: true },
             { label: "Suspect phone number", from: "suspect.phone", optional: true },
-            { label: "Name the suspect used", from: "suspect.name", optional: true },
+            // every name or organisation the user marked as the scammer's, one row each (U10 item 1)
+            { label: "Name the suspect used", from: "suspect.name", expand: true, optional: true },
           ],
         },
         {

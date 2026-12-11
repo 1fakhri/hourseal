@@ -434,6 +434,8 @@ export const en = {
       upcoming: "not started",
       progressLabel: "Extraction progress",
       takes: "This takes about 10 seconds.",
+      // after 15 s (U10 item 4): a slow model may still answer, else the rules fill in
+      slow: "Still working. The AI is slow right now; we'll fill what we can from your receipt if it doesn't answer.",
       ready: "Details found. Check them next.",
       readyCta: "Check what we found",
       stale: "Your files changed since the last extraction. Extract again to update the details.",
@@ -575,6 +577,12 @@ export const en = {
       summaryAll: "{yes} marked as the scammer's",
       payeeQuestion: "Your receipt shows the money went to {value}. Is this one the scammer's too?",
       pillSep: ": ",
+      // the payees the receipts show, checked in the numbers beat: listed as already included (U10 item 2)
+      paid: {
+        title: "From your receipts (you checked these above)",
+        included: "Already in your report.",
+        bank: "{label} · {bank}",
+      },
     },
     beat: { change: "Change", next: "Next", changeLabel: "Change: {title}", nextLabel: "Next: {title}" },
     transfer: "Transfer {n}",

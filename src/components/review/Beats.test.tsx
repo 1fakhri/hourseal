@@ -8,7 +8,8 @@ import { buildAiRequest } from "@/lib/ai/request";
 import { parseWhatsAppExport } from "@/lib/chat/parse";
 import { parseReceipt, type OcrResult } from "@/lib/ocr/receipt";
 import type { TokenMap } from "@/lib/privacy/tokenize";
-import { buildBeats, chooseMismatch, chooseSuspect, clearMismatch, typeMismatch, type SuspectRow } from "@/lib/review/beats";
+import { buildBeats, chooseMismatch, chooseSuspect, clearMismatch, confirmNumbers, confirmSuggested, typeMismatch, type SuspectRow } from "@/lib/review/beats";
+import { india, indonesia } from "@/lib/review/testkit";
 import { choiceLines } from "@/app/case/[id]/report/ReportScreen";
 import type { LocalCase } from "@/lib/store/db";
 import { applyReview, emptyReviewState, overrideFor } from "@/lib/review/model";
@@ -160,6 +161,69 @@ describe("Who did you pay?", () => {
     expect(within(row).queryByRole("button", { name: "Scammer's" })).toBeNull();
     fireEvent.click(toggle);
     expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ key: rest[0].key }), "not");
+  });
+});
+
+// U10 item 2 (mock-judge round 2, fix item 3): on the Indonesia sample "Who did you pay?" listed only "CS Bank
+// Nusantara"; the two scammer accounts from the receipts, already checked under "Check the numbers", were never
+// mentioned there, so the step read as if it had skipped them. They are shown at the top of the step as already
+// included: read-only, no buttons, not counted among the ones the user marks.
+describe("Who did you pay? shows the receipts' payees as already in the report (U10 item 2)", () => {
+  const ctxOf = (inputs: ReturnType<typeof indonesia>, victim: string): BeatCtx => ({
+    country: inputs.opts.country,
+    tz: inputs.opts.tz,
+    byId: new Map(inputs.opts.messages!.map((m) => [m.id, m])),
+    victim,
+    receipts: [],
+    urls: new Map(),
+    see: () => {},
+    edit: () => null,
+  });
+  const fromReceipts = () => screen.getByRole("region", { name: "From your receipts (you checked these above)" });
+
+  it("Indonesia: both receipt accounts, each with its bank, shown as included; only the chat's name is asked about", () => {
+    const inputs = indonesia("gemini");
+    const beats = buildBeats(inputs, confirmNumbers(emptyReviewState(), buildBeats(inputs, emptyReviewState())));
+    expect(beats.paid.map((p) => [p.field.value, p.bank])).toEqual([
+      ["7712 0100 9834 105", "BRI"],
+      ["0231847562", "BCA"],
+    ]);
+    const { rerender } = render(<SuspectsBody rows={beats.suspects} paid={beats.paid} ctx={ctxOf(inputs, "Dewi Lestari")} onChoose={() => {}} onConfirmRest={() => {}} />);
+    const box = fromReceipts();
+    const rows = within(box).getAllByRole("listitem");
+    expect(rows.map((li) => li.textContent)).toEqual(["7712 0100 9834 105Scammer's bank account · BRI", "0231847562Scammer's bank account · BCA"]);
+    expect(box).toHaveTextContent("Already in your report.");
+    // read-only: nothing to press, and never one of the questions
+    expect(within(box).queryAllByRole("button")).toHaveLength(0);
+    expect(within(box).queryAllByRole("group")).toHaveLength(0);
+    // the group sits above the step's own question list
+    const list = screen.getByText("CS Bank Nusantara").closest("li")!;
+    expect(box.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // "N marked as the scammer's" counts only what the user marked here: the one chat name, not the receipt accounts
+    const s = confirmSuggested(confirmNumbers(emptyReviewState(), beats), beats);
+    const after = buildBeats(inputs, s);
+    rerender(<SuspectsBody rows={after.suspects} paid={after.paid} ctx={ctxOf(inputs, "Dewi Lestari")} onChoose={() => {}} onConfirmRest={() => {}} />);
+    expect(screen.getByText("1 marked as the scammer's")).toBeTruthy();
+    expect(within(fromReceipts()).getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("India: the receipt's payee UPI ID is shown the same way, and the chat's UPI IDs are still asked about", () => {
+    const inputs = india("gemini");
+    const beats = buildBeats(inputs, emptyReviewState());
+    expect(beats.paid.map((p) => [p.field.value, p.bank])).toEqual([["secure.helpdesk.mh@okaxis", undefined]]);
+    render(<SuspectsBody rows={beats.suspects} paid={beats.paid} ctx={ctxOf(inputs, "Meera Iyer")} onChoose={() => {}} onConfirmRest={() => {}} />);
+    const box = fromReceipts();
+    expect(within(box).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["secure.helpdesk.mh@okaxisScammer's UPI ID"]);
+    expect(box).toHaveTextContent("Already in your report.");
+    expect(within(box).queryAllByRole("button")).toHaveLength(0);
+    expect(within(box).queryByText("rbi.safecustody@oksbi")).toBeNull();
+    expect(screen.getByText("rbi.safecustody@oksbi").closest("li")!).toHaveAttribute("data-suspect");
+  });
+
+  it("no receipt payee: no group", () => {
+    const { beats, ctx } = setup();
+    render(<SuspectsBody rows={beats.suspects} paid={[]} ctx={ctx} onChoose={() => {}} onConfirmRest={() => {}} />);
+    expect(screen.queryByRole("region", { name: "From your receipts (you checked these above)" })).toBeNull();
   });
 });
 

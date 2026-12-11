@@ -7,7 +7,7 @@ import { Check, CheckCircle, FileMagnifyingGlass, PencilSimple } from "@phosphor
 import { fmt, t } from "@/i18n";
 import { formatClock } from "@/lib/case/format";
 import type { ReviewField } from "@/lib/review/buildFields";
-import type { SuspectChoice, SuspectRow } from "@/lib/review/beats";
+import type { PaidRow, SuspectChoice, SuspectRow } from "@/lib/review/beats";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
 import { DoneLine, IconAction, StickyAnswer, labelOf, sourceRef, valueClass, type BeatCtx } from "./Beats";
@@ -29,12 +29,15 @@ function labelFor(row: SuspectRow, ctx: BeatCtx): string {
 
 export function SuspectsBody({
   rows,
+  paid = [],
   ctx,
   onChoose,
   onConfirmRest,
   onChooseMany,
 }: {
   rows: SuspectRow[];
+  /** the payees the receipts show, checked in the numbers beat: shown first, read-only, as already included */
+  paid?: PaidRow[];
   ctx: BeatCtx;
   onChoose: (row: SuspectRow, c: SuspectChoice) => void;
   onConfirmRest: () => void;
@@ -65,6 +68,7 @@ export function SuspectsBody({
   );
   return (
     <div className="flex flex-col gap-5">
+      {paid.length > 0 && <FromReceipts rows={paid} ctx={ctx} />}
       <p className="text-small text-ink-secondary">{r.suspects.lead}</p>
       {check.length > 0 && (
         <div className="flex flex-col gap-2">
@@ -118,6 +122,39 @@ export function SuspectsBody({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * "From your receipts (you checked these above)" (U10 item 2): the scammer's accounts and UPI IDs the receipts show,
+ * already confirmed in the numbers beat, so the step never reads as if it skipped them. Styled as the short list below
+ * (two columns from md), with no buttons: nothing to answer here, and they are not counted among the marked ones.
+ */
+function FromReceipts({ rows, ctx }: { rows: PaidRow[]; ctx: BeatCtx }) {
+  return (
+    <section aria-labelledby="paid-title" data-paid-list className="flex flex-col gap-2">
+      <h3 id="paid-title" className="text-small font-semibold text-ink-secondary">
+        {r.suspects.paid.title}
+      </h3>
+      <div className="overflow-hidden rounded-panel border border-line bg-surface">
+        <ul className="grid gap-px bg-line md:grid-cols-2 [&>li]:bg-surface md:[&>li:last-child:nth-child(odd)]:col-span-2">
+          {rows.map((row) => {
+            const label = labelOf(row.field, ctx.country);
+            return (
+              <li key={row.key} data-paid={row.key} className="flex min-w-0 flex-col px-4 py-2">
+                <span className={cn("min-w-0 text-[17px] font-semibold leading-7 text-ink", valueClass(row.field.key, row.field.value))}>
+                  <Breakable value={displayValue(row.field, ctx.country, ctx.tz)} />
+                </span>
+                <span className="text-caption text-ink-secondary">{row.bank ? fmt(r.suspects.paid.bank, { label, bank: row.bank }) : label}</span>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="border-t border-line bg-subtle/40 p-3 md:px-4">
+          <DoneLine>{r.suspects.paid.included}</DoneLine>
+        </div>
+      </div>
+    </section>
   );
 }
 

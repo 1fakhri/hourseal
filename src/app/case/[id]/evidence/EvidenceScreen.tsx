@@ -21,6 +21,7 @@ import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { AiSeesPanel } from "@/components/case/AiSeesPanel";
 import { STICKY_BAR, scrollUnderHeader, useHydrated, useTouch } from "@/ui/client";
 import { DataError, Notice, Skeleton, StepHeader, StepList, useCaseData } from "@/components/case/step";
+import { ExtractTakes } from "@/components/case/ExtractTakes";
 import { Button } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
 import { Panel } from "@/ui/Panel";
@@ -451,7 +452,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
         </h2>
         {progress && (
           <Panel className="flex flex-col gap-3">
-            {!progress.failed && <p className="text-small text-ink-secondary">{e.extract.takes}</p>}
+            {!progress.failed && <ExtractTakes />}
             <StepList
               label={e.extract.progressLabel}
               steps={e.extract.steps}

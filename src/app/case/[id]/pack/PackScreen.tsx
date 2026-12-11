@@ -269,7 +269,7 @@ export function Certificate({ c, data, pack, justSealed = false }: { c: LocalCas
     if (!originals) return;
     setZip("building");
     try {
-      const u = URL.createObjectURL(await buildSealedZip(originals));
+      const u = URL.createObjectURL(await buildSealedZip(originals, pack.manifest));
       save(u, sealedZipName(pack.version));
       setTimeout(() => URL.revokeObjectURL(u), 60_000);
       setZip("idle");

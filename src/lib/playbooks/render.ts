@@ -221,6 +221,23 @@ const sameSource = (a: ReviewField["source"], b: ReviewField["source"]) =>
 const holderNames = (ctx: Ctx): ReviewField[] => (ctx.by.get("suspect.name") ?? []).filter((f) => f.source.kind === "receipt");
 
 /**
+ * Every name the scammer used that the user kept (U10 item 1): the receipt's payee name first, then the names and
+ * organisations from the chat ("Mumbai Cyber Cell", a name only the AI found and the user confirmed), in the order the
+ * case found them, each once (case and spacing ignored). A name the user marked not the scammer's is no longer a field,
+ * and the victim's own name never was one (the request's role rules drop it).
+ */
+function namesUsed(ctx: Ctx): ReviewField[] {
+  const all = (ctx.by.get("suspect.name") ?? []).filter((f) => f.value.trim() !== "");
+  const seen = new Set<string>();
+  return [...all.filter((f) => f.source.kind === "receipt"), ...all.filter((f) => f.source.kind !== "receipt")].filter((f) => {
+    const k = f.value.trim().replace(/\s+/g, " ").toLowerCase();
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+/**
  * Holder name / bank for the current account: same source first, then (bank only) a lone value, then index-pair
  * (flagged). Never another account's value. A holder name is only the one the account's own receipt shows: never paired
  * by count or order.
@@ -252,7 +269,8 @@ function pickG(ctx: Ctx, key: string): { list: ReviewField[]; guess: boolean; am
   } else if (ctx.pay && key.startsWith("payment.")) {
     const f = ctx.pay[key.slice(8) as "amount" | "time" | "ref"];
     list = f ? [f] : [];
-  } else list = ctx.by.get(key) ?? [];
+  } else if (key === "suspect.name") list = namesUsed(ctx);
+  else list = ctx.by.get(key) ?? [];
   return { list: list.filter((f) => f.value.trim() !== ""), guess, ambiguous };
 }
 

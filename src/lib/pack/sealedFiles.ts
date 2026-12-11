@@ -1,10 +1,10 @@
 // "Download the sealed files": one zip of a pack's originals as they were sealed, for checking them on the
-// verify page or sending them on. Each file goes in under its own name with exactly the bytes whose SHA-256 is in
-// the manifest (re-hashed here before zipping). Nothing else goes in: no fields, no PDF, no notes.
+// verify page or sending them on. Each file goes in under its neutral manifest name with exactly the bytes whose
+// SHA-256 is in the manifest (re-hashed here before zipping). Nothing else goes in: no fields, no PDF, no notes.
 import JSZip from "jszip";
 import { sha256Hex } from "@/lib/evidence/hash";
 import type { LocalFile } from "@/lib/store/db";
-import type { Manifest } from "./manifest";
+import type { Manifest, ManifestFile } from "./manifest";
 
 export class SealedFilesError extends Error {}
 
@@ -27,34 +27,24 @@ export function sealedOriginals<F extends SealedFile>(pack: { fileIds: string[];
   return out.length ? out : null;
 }
 
-/** A plain file name: no folders, no control characters. */
-function baseName(name: string): string {
-  const base = name.split(/[\\/]/).pop()!.replace(/[\u0000-\u001f\u007f]/g, "").trim();
-  return base && base !== "." && base !== ".." ? base : "file";
-}
-
-/** "name.ext" -> "name (2).ext" for the second file with the same name (case-insensitive). */
-function uniqueNames(names: string[]): string[] {
-  const used = new Set<string>();
-  return names.map((n) => {
-    let candidate = n;
-    const dot = n.lastIndexOf(".");
-    const [stem, ext] = dot > 0 ? [n.slice(0, dot), n.slice(dot)] : [n, ""];
-    for (let i = 2; used.has(candidate.toLowerCase()); i++) candidate = `${stem} (${i})${ext}`;
-    used.add(candidate.toLowerCase());
-    return candidate;
-  });
-}
-
-/** The zip. Throws SealedFilesError when a file's bytes no longer hash to its sealed fingerprint. */
-export async function buildSealedZip(files: Array<Pick<LocalFile, "name" | "sha256" | "blob" | "addedAt">>): Promise<Blob> {
+/**
+ * The zip. Each file goes in under the neutral name the manifest gives it ("receipt-1.png"), the name the pack page
+ * ("Stored as"), the PDF and the verify page show, never the device's own name (a chat export's name carries the
+ * contact's: U10 item 3). Throws SealedFilesError when a file is not in the manifest, or its bytes no longer hash to
+ * its sealed fingerprint.
+ */
+export async function buildSealedZip(files: Array<Pick<LocalFile, "kind" | "sha256" | "blob" | "addedAt">>, manifest: Pick<Manifest, "files">): Promise<Blob> {
   const zip = new JSZip();
-  const names = uniqueNames(files.map((f) => baseName(f.name)));
-  for (const [i, f] of files.entries()) {
+  const used = new Set<ManifestFile>();
+  for (const f of files) {
+    // the same lookup as the pack page's "Stored as"; a second copy of the same bytes takes the next label
+    const m = manifest.files.find((x) => x.sha256 === f.sha256 && x.kind === f.kind && !used.has(x));
+    if (!m) throw new SealedFilesError("a file is not in the sealed manifest");
+    used.add(m);
     const bytes = new Uint8Array(await f.blob.arrayBuffer());
     if ((await sha256Hex(bytes)) !== f.sha256) throw new SealedFilesError("a sealed file changed on this device");
     const date = new Date(f.addedAt);
-    zip.file(names[i], bytes, { binary: true, ...(Number.isNaN(date.getTime()) ? {} : { date }) });
+    zip.file(m.name, bytes, { binary: true, ...(Number.isNaN(date.getTime()) ? {} : { date }) });
   }
   return zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 }, mimeType: "application/zip" });
 }

@@ -38,12 +38,15 @@ test("download the sealed files: green on verify as they are, red with one byte 
   await expect(page.getByTestId("pack-verify-link")).toHaveText(`https://hourseal.vercel.app/verify/${pack.public_slug}`);
   await verifyLinkFits(page);
 
-  // the zip: hourseal-sealed-files-v1.zip, the two sealed files under their own names, nothing else
+  // the zip: hourseal-sealed-files-v1.zip, the two sealed files under the neutral names the pack page shows ("Stored as
+  // chat-export-1.zip / receipt-1.png", the manifest's labels; U10 item 3), nothing else
+  const stored = (await page.locator("li").filter({ hasText: "Stored as" }).locator(".mono").allTextContents()).sort();
+  expect(stored).toEqual(["chat-export-1.zip", "receipt-1.png"]);
   const zipFile = await download(page, "Download the sealed files");
   expect(zipFile.name).toBe(`hourseal-sealed-files-v${pack.version}.zip`);
   const zip = await JSZip.loadAsync(zipFile.bytes);
   const entries = Object.values(zip.files).filter((f) => !f.dir);
-  expect(entries.map((f) => f.name).sort()).toEqual(["in-chat.zip", "in-receipt.png"]);
+  expect(entries.map((f) => f.name).sort()).toEqual(stored);
   const files = await Promise.all(
     entries.map(async (f) => ({ name: f.name, mimeType: f.name.endsWith(".png") ? "image/png" : "application/zip", buffer: Buffer.from(await f.async("uint8array")) })),
   );
@@ -63,7 +66,7 @@ test("download the sealed files: green on verify as they are, red with one byte 
   await expect(verdict.getByRole("heading")).toHaveText("2 files unchanged since sealing");
 
   // one byte of the receipt changed: red
-  const receipt = files.find((f) => f.name === "in-receipt.png")!;
+  const receipt = files.find((f) => f.name === "receipt-1.png")!;
   const edited = Buffer.from(receipt.buffer);
   const at = Math.floor(edited.length / 2);
   edited[at] = edited[at] ^ 0xff;

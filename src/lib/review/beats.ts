@@ -69,6 +69,8 @@ export type SuspectRow = {
   /** what the screen points at before the user answers (a hint, never an answer) */
   suggest: SuspectChoice | null;
 };
+/** A payee a receipt shows (its account or UPI ID, with the bank the same receipt names), checked in beat 2. */
+export type PaidRow = { field: ReviewField; key: string; bank?: string };
 export type BeatId = "mismatch" | "numbers" | "suspects";
 export type Beats = {
   rules: boolean;
@@ -77,6 +79,8 @@ export type Beats = {
   /** every number is from the receipt (or the user) and none is flagged */
   allFromReceipt: boolean;
   suspects: SuspectRow[];
+  /** beat 3's read-only "From your receipts" group (U10 item 2): never asked there, never counted as marked */
+  paid: PaidRow[];
   done: Record<BeatId, boolean>;
   steps: Array<{ id: BeatId; done: boolean }>;
   ready: boolean;
@@ -211,6 +215,7 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
     // "These match your receipt" only when nothing in the list is flagged (a flagged row is not a match yet)
     allFromReceipt: numbers.every((r) => !r.field.value.trim() || ((r.field.source.kind === "receipt" || r.field.source.kind === "user") && !r.flagged)),
     suspects,
+    paid: receiptPayees(numbers),
     done,
     steps,
     ready: !open && fieldsDone,
@@ -218,6 +223,22 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
     over: view.over,
     view,
   };
+}
+
+/**
+ * The scammer's accounts and UPI IDs the receipts show, as beat 2 lists them (U10 item 2): each with the bank read
+ * from the same receipt, when that receipt names exactly one. Read from the rows as they are built, never re-paired:
+ * a payee a question moved to beat 3 is asked there instead, so it is not here.
+ */
+function receiptPayees(numbers: NumberRow[]): PaidRow[] {
+  const fileOfRow = (f: ReviewField) => (f.source.kind === "receipt" ? f.source.fileId : undefined);
+  return numbers
+    .filter((r) => (r.field.key === "suspect.account" || r.field.key === "suspect.upi") && r.field.source.kind === "receipt" && r.field.value.trim())
+    .map((r) => {
+      const file = fileOfRow(r.field);
+      const banks = numbers.filter((b) => b.field.key === "suspect.bank" && b.field.value.trim() && fileOfRow(b.field) === file);
+      return { field: r.field, key: r.key, ...(banks.length === 1 ? { bank: banks[0].field.value.trim() } : {}) };
+    });
 }
 
 /** Where each amount choice was read, in the choices' order (never shorter than them); unrecorded reads neutrally. */
