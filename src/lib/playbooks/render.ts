@@ -82,7 +82,7 @@ type Ctx = {
   by: Map<string, ReviewField[]>;
   meta: CaseMeta;
   pays: Pay[];
-  suspects: ReviewField[]; // UPI + account fields, in field order
+  suspects: ReviewField[]; // UPI + account fields, and a phone number a payment went to, in field order
   accounts: ReviewField[];
   exact: boolean; // every payment is tied to its recipient through payIdxs
   acct?: { f: ReviewField; i: number }; // account-scoped form
@@ -186,8 +186,9 @@ function payeesOf(ctx: Ctx, pay: Pay): { list: ReviewField[]; guess: boolean } {
 function payeeText(list: ReviewField[], style: "prose" | "raw"): string {
   const upis = list.filter((f) => f.key === "suspect.upi");
   const accs = list.filter((f) => f.key === "suspect.account");
-  if (style === "raw") return [...upis, ...accs].map((f) => f.value).join(", ");
-  return [...upis.map((f) => `UPI ID ${f.value}`), ...accs.map((f) => `account ${f.value}`)].join(" / ");
+  const phones = list.filter((f) => f.key === "suspect.phone");
+  if (style === "raw") return [...upis, ...accs, ...phones].map((f) => f.value).join(", ");
+  return [...upis.map((f) => `UPI ID ${f.value}`), ...accs.map((f) => `account ${f.value}`), ...phones.map((f) => `phone number ${f.value}`)].join(" / ");
 }
 
 /**
@@ -335,6 +336,7 @@ function rowText(ctx: Ctx, pay: Pay, k: number, style: string | undefined, acc: 
   const ref = part(pay.ref, "payment.ref", id);
   const py = payeesOf(ctx, pay);
   if (py.guess && py.list.length) acc.needs.push("Check which account each payment went to");
+  const gap = receiptGapSentence(ctx, pay, id);
   if (id) {
     const accs = py.list.filter((x) => x.key === "suspect.account");
     let dest: string;
@@ -346,10 +348,30 @@ function rowText(ctx: Ctx, pay: Pay, k: number, style: string | undefined, acc: 
           return `ke rekening ${a.value}${d.bank ? ` (${d.bank})` : ""}${d.name ? ` atas nama ${d.name}` : ""}`;
         })
         .join(" dan ");
-    return `${k}. Pada ${time}, saya mentransfer ${amount} ${dest}${ref ? `, nomor referensi ${ref}` : ""}.`;
+    return `${k}. Pada ${time}, saya mentransfer ${amount} ${dest}${ref ? `, nomor referensi ${ref}` : ""}.${gap}`;
   }
   const payee = py.list.length ? payeeText(py.list, "prose") : missingHere(acc, "suspect.payee", ctx);
-  return `${k}. ${amount} on ${time}, transaction ID / UTR ${ref}, paid to ${payee}`;
+  return `${k}. ${amount} on ${time}, transaction ID / UTR ${ref}, paid to ${payee}${gap}`;
+}
+
+/**
+ * M15: the user settled a mismatch on a value the receipt does not show (receiptSays: the chat's, or one they typed), so
+ * the letter says what the receipt shows, in one plain sentence on the line under the payment, in the letter's language.
+ * "" when every value of the payment is the receipt's own.
+ */
+function receiptGapSentence(ctx: Ctx, pay: Pay, id: boolean): string {
+  const parts: string[] = [];
+  for (const f of [pay.amount, pay.time, pay.ref]) {
+    const v = f?.receiptSays?.trim();
+    if (!f || !v) continue;
+    if (f.key === "payment.amount") parts.push(`${id ? "jumlah" : "the amount"} ${money(v, ctx)}`);
+    else if (f.key === "payment.time") parts.push(id ? `waktu ${formatWhenId(v, ctx.meta.tz)}` : `the time ${fmtTime(v, ctx.meta, "full")}`);
+    else parts.push(id ? `nomor referensi ${v}` : `the ${ctx.meta.country === "in" ? "UTR" : "reference"} ${v}`);
+  }
+  if (!parts.length) return "";
+  return id
+    ? `\nBukti transfer saya untuk transfer ini menunjukkan ${parts.join(" dan ")}.`
+    : `\nMy receipt for this payment shows ${parts.join(" and ")}.`;
 }
 
 function token(name: string, star: boolean, fmt: string | undefined, ctx: Ctx, acc: Acc): string | null {
@@ -576,7 +598,9 @@ export function renderPlaybook(pb: Playbook, all: ReviewField[], meta: CaseMeta)
   const by = new Map<string, ReviewField[]>();
   for (const f of fields) by.set(f.key, [...(by.get(f.key) ?? []), f]);
   const pays = buildPays(by);
-  const suspects = fields.filter((f) => f.key === "suspect.upi" || f.key === "suspect.account");
+  // a phone number counts only once a payment went to it (UPI to a mobile number: final review, Minor 8); a call-back
+  // number nothing was paid to is never offered as a payee
+  const suspects = fields.filter((f) => f.key === "suspect.upi" || f.key === "suspect.account" || (f.key === "suspect.phone" && !!f.payIdxs?.length));
   const accounts = by.get("suspect.account") ?? [];
   const exact = pays.length > 0 && pays.every((p) => suspects.some((s) => s.payIdxs?.includes(p.idx)));
   const unread = new Set(all.filter((f) => READ.has(f.key) && !f.confirmed).map((f) => f.key));

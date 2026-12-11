@@ -15,7 +15,7 @@
 import { usableAsIndonesian } from "@/lib/ai/language";
 import { rulesExtract } from "@/lib/ai/rules";
 import { SCAM_TYPES, type ExtractionInput, type ExtractionResult, type ScamType } from "@/lib/ai/schema";
-import { zoneOffsetMs, type CountryCode } from "@/lib/checks/crossChecks";
+import { parseTime, zoneOffsetMs, type CountryCode } from "@/lib/checks/crossChecks";
 import type { ReceiptFields } from "@/lib/ocr/receipt";
 import type { ChatMessage } from "@/lib/chat/parse";
 import { digitsOf } from "@/lib/privacy/detect";
@@ -306,10 +306,15 @@ export function assignPayees(
   if (!receipts.length) return x;
   const payments: Pay[] = x.payments.map((p) => ({ ...p }));
   const suspects = [...x.suspects];
+  // the receipt's payee as a token: the same value first, across the whole map; a UPI ID ("9876543210@ybl") is only
+  // ever its own value, never a phone or account token with the same digits (final review, Important 1; buildFields'
+  // sameValue refuses the same); the digit fallback is for an account or phone number written another way only
   const tokenFor = (value: string) => {
     const v = value.trim().toLowerCase();
+    const exact = [...map].find(([, e]) => KINDS_TO.has(e.kind) && e.value.trim().toLowerCase() === v)?.[0];
+    if (exact || v.includes("@")) return exact;
     const d = digitsOf(value);
-    return [...map].find(([, e]) => KINDS_TO.has(e.kind) && (e.value.trim().toLowerCase() === v || (d.length >= 6 && digitsOf(e.value) === d)))?.[0];
+    return d.length >= 6 ? [...map].find(([, e]) => (e.kind === "ACC" || e.kind === "PH") && digitsOf(e.value) === d)?.[0] : undefined;
   };
   const ensureSuspect = (token: string, sourceIds: string[]) => {
     const kind = map.get(token)?.kind;
@@ -530,6 +535,35 @@ const RECEIPT_KEY: Partial<Record<FieldKey, ReceiptKey>> = {
   "victim.account": "payerAccount",
 };
 
+const GAP_KEY: Partial<Record<FieldKey, "amount" | "time" | "ref">> = { "payment.amount": "amount", "payment.time": "time", "payment.ref": "ref" };
+/**
+ * UI gate 2, M15: the receipt's own value when the user settled a mismatch on something else (the chat's value, or one
+ * they typed), else undefined. Read from the receipt as OCR read it (the inputs, before any edit), so a value typed over
+ * the receipt side still shows what the receipt says. Never a question: the Check screen and the report show it, the
+ * letter says it (renderPlaybook), the seal keeps both. `used`: the value the field now has.
+ */
+export function receiptSaid(f: Pick<ReviewField, "key" | "source" | "sides">, used: string, receipts: ReceiptInput[], opts: Pick<ReviewInputs["opts"], "country" | "tz">): string | undefined {
+  const kind = GAP_KEY[f.key];
+  if (!kind) return undefined;
+  const src = [f.sides?.receipt.source, f.source].find((x) => x?.kind === "receipt");
+  const fileId = src?.kind === "receipt" ? src.fileId : undefined;
+  const slot = receipts.find((r) => r.fileId === fileId) ?? (receipts.length === 1 ? receipts[0] : undefined);
+  const raw = slot?.fields[kind]?.value?.trim();
+  if (!raw) return undefined;
+  const v = used.trim();
+  if (kind === "amount") {
+    const c = (x: string) => Math.round(Number(normalizeAmountInput(x, opts.country) ?? NaN) * 100);
+    const a = c(raw);
+    return Number.isFinite(a) && a !== c(v) ? (normalizeAmountInput(raw, opts.country) ?? raw) : undefined;
+  }
+  if (kind === "time") {
+    const a = parseTime(raw, opts.tz);
+    const b = parseTime(v, opts.tz);
+    return a !== null && (b === null || Math.abs(a - b) >= 60_000) ? raw : undefined;
+  }
+  return raw.replace(/\s+/g, "") !== v.replace(/\s+/g, "") ? raw : undefined;
+}
+
 function clone<T>(v: T): T {
   return structuredClone(v);
 }
@@ -655,7 +689,11 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
       const key = stableKey(f, view);
       const own = f.source.kind === "receipt" ? "receipt" : "chat";
       const chose = state.choices[key] ?? (state.confirmed.includes(key) ? own : undefined);
-      if (chose) return { ...f, value: f.sides[chose].value, chose, confirmed: true };
+      if (chose) {
+        const value = f.sides[chose].value;
+        const said = receiptSaid(f, value, inputs.receipts, inputs.opts);
+        return { ...f, value, chose, confirmed: true, ...(said ? { receiptSays: said } : {}) };
+      }
       return { ...f, confirmed: false };
     }
     if (needsConfirm.has(f.id)) return { ...f, confirmed: state.confirmed.includes(stableKey(f, view)) };

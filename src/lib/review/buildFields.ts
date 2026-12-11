@@ -58,6 +58,9 @@ export type ReviewField = {
   sides?: { receipt: Side; chat: Side };
   /** the side the user chose for a mismatch; `value` is that side's value */
   chose?: "receipt" | "chat";
+  /** a mismatch settled on a value the receipt does not show (the chat's, or one the user typed): the receipt's own
+   *  value as read from it (applyReview). The Check screen and the report show it, and the letter says it (M15) */
+  receiptSays?: string;
   /** still waiting for the user's keep / remove (a payment the AI left out, a suspect someone was unsure of): never in
    *  a letter or a form until decided (applyReview sets it, renderPlaybook leaves it out) */
   undecided?: true;

@@ -9,8 +9,8 @@
 import { fmt, t } from "@/i18n";
 import type { Playbook } from "@/lib/playbooks/types";
 import { CASE_LIKE_REASON, type ChoiceFrom, type FieldKey, type ReviewField, type Side } from "./buildFields";
-import { applyReview, normalizeAmountInput, READ_AT_REPORT, removalKey, sameTarget, stableKey, type Override, type ReviewInputs, type ReviewState, type ReviewView } from "./model";
-import { parseTime, type CountryCode } from "@/lib/checks/crossChecks";
+import { applyReview, READ_AT_REPORT, receiptSaid, removalKey, sameTarget, stableKey, type Override, type ReviewInputs, type ReviewState, type ReviewView } from "./model";
+import type { CountryCode } from "@/lib/checks/crossChecks";
 import { formatAmount, formatClock, formatWhen } from "@/lib/case/format";
 import { quoteSafe, REMOVED, sanitizeFreeText } from "@/lib/ai/sanitize";
 import type { ChatMessage } from "@/lib/chat/parse";
@@ -416,38 +416,16 @@ export function caseQuote(f: ReviewField, inputs: Pick<ReviewInputs, "opts">): s
   return m ? `${m[1]}${f.value}` : f.value;
 }
 
-const RECEIPT_KEY = { amount: "amount", time: "time", ref: "ref" } as const;
-
 /** "The amount differs from your receipt: you used ₹50,000; your receipt says ₹49,999." (UI gate 2, M15) */
 export function gapLine(m: Pick<MismatchItem, "kind" | "field" | "differs">, country: CountryCode, tz: string): string {
   const show = (v: string) => (m.kind === "amount" ? formatAmount(v, country) : m.kind === "time" ? formatWhen(v, tz) : v);
   return fmt(t.review.differs, { what: t.review.differsWhat[m.kind], used: show(m.field.value), receipt: show(m.differs ?? "") });
 }
 
-/**
- * UI gate 2, M15: the receipt's own value when the user settled a mismatch on something else (the chat's value, or one
- * they typed), else undefined. Read from the receipt as OCR read it, so a value typed over the receipt side still
- * shows what the receipt says. Never a question: the report says it, the seal keeps both.
- */
+/** UI gate 2, M15: the receipt's own value when the user settled a mismatch on something else (receiptSaid, which
+ *  applyReview also writes on the field for the letter: one rule, so the line and the letter never disagree). */
 export function receiptGap(m: Pick<MismatchItem, "field" | "kind" | "chosen">, inputs: Pick<ReviewInputs, "receipts" | "opts">): string | undefined {
-  if (!m.chosen) return undefined;
-  const src = [m.field.sides?.receipt.source, m.field.source].find((x) => x?.kind === "receipt");
-  const fileId = src?.kind === "receipt" ? src.fileId : undefined;
-  const slot = inputs.receipts.find((r) => r.fileId === fileId) ?? (inputs.receipts.length === 1 ? inputs.receipts[0] : undefined);
-  const raw = slot?.fields[RECEIPT_KEY[m.kind]]?.value?.trim();
-  if (!raw) return undefined;
-  const used = m.field.value.trim();
-  if (m.kind === "amount") {
-    const cents = (v: string) => Math.round(Number(normalizeAmountInput(v, inputs.opts.country) ?? NaN) * 100);
-    const a = cents(raw);
-    return Number.isFinite(a) && a !== cents(used) ? (normalizeAmountInput(raw, inputs.opts.country) ?? raw) : undefined;
-  }
-  if (m.kind === "time") {
-    const a = parseTime(raw, inputs.opts.tz);
-    const b = parseTime(used, inputs.opts.tz);
-    return a !== null && (b === null || Math.abs(a - b) >= 60_000) ? raw : undefined;
-  }
-  return raw.replace(/\s+/g, "") !== used.replace(/\s+/g, "") ? raw : undefined;
+  return m.chosen ? receiptSaid(m.field, m.field.value, inputs.receipts, inputs.opts) : undefined;
 }
 
 /** The group answer for the rows nobody was unsure about; a Check this row always waits for its own answer. */

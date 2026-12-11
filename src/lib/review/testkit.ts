@@ -26,9 +26,14 @@ export const meta = (country: "in" | "id", tz: string) => ({ country, role: "vic
 export const asModel = (r: ExtractionResult, provider: "rules" | "gemini"): ExtractionResult =>
   provider === "rules" ? r : { ...r, provider, rulePayments: r.payments.filter((p) => p.sourceIds.some((i) => /^m\d+$/.test(i))) };
 
-/** The India demo. `misread`: what the receipt's OCR read differently (null: not read), before anything is sent. */
-export function india(provider: "rules" | "gemini" = "rules", misread: Partial<Record<keyof ReceiptFields, string | null>> = {}): ReviewInputs {
-  const parsed = parseWhatsAppExport(chatFx("android-in.txt"), { tz: "Asia/Kolkata" });
+/** The India demo. `misread`: what the receipt's OCR read differently (null: not read), before anything is sent.
+ *  `chat`: the export to use instead of the demo's own (a variant of it). */
+export function india(
+  provider: "rules" | "gemini" = "rules",
+  misread: Partial<Record<keyof ReceiptFields, string | null>> = {},
+  chat = chatFx("android-in.txt"),
+): ReviewInputs {
+  const parsed = parseWhatsAppExport(chat, { tz: "Asia/Kolkata" });
   const read = parseReceipt(ocr("upi-receipt.ocr.json"), "IN");
   const receipt: ReceiptFields = { ...read };
   for (const [k, v] of Object.entries(misread) as [keyof ReceiptFields, string | null][]) {
