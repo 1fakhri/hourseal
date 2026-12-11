@@ -212,7 +212,7 @@ export function Certificate({ c, data, pack, justSealed = false }: { c: LocalCas
   const files = pack.fileIds.map((id) => data.files.find((f) => f.id === id)).filter((f) => !!f);
   const earlier = data.packs.filter((p) => p.version < pack.version).reverse();
   const prev = data.packs.find((p) => p.version === pack.version - 1);
-  const changes = prev ? packChanges(prev.manifest, pack.manifest) : null;
+  const changes = prev ? packChanges(prev, pack) : null;
   const addedList = changes ? [...(changes.report ? [k.addsReport] : []), ...changes.files] : [];
   const added = addedList.length ? fmt(k.adds, { v: pack.version, list: addedList.join(", ") }) : null;
   // the originals as sealed, when this device still holds every one of them (a demo case, or the phone that sealed it)
