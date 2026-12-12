@@ -61,21 +61,26 @@ export const Nowrap = ({ children }: { children: ReactNode }) => <span className
 
 type ShellState = "open" | "done" | "upcoming";
 
-/** One beat: open with its body, or folded to a header line (done: its summary and Change; upcoming: Next). */
+/**
+ * One beat, on the ground between rules (no card): open with its body under "Question n of N" and its heading, or
+ * folded to one line (done: a check in ok, its summary and Change; upcoming: the title in ink-2 and Next).
+ */
 export function BeatShell({
   id,
   n,
+  total = 3,
   title,
   aside,
   state,
   summary,
   keepSummary = true,
   onOpen,
-  tone = "neutral",
   children,
 }: {
   id: BeatId;
   n: number;
+  /** the number of beats on the page (the "Question n of N" kicker) */
+  total?: number;
   title: string;
   aside?: ReactNode;
   state: ShellState;
@@ -83,6 +88,7 @@ export function BeatShell({
   /** phones: the summary line stays under a folded beat (else only the title and Change show while another beat is open) */
   keepSummary?: boolean;
   onOpen: () => void;
+  /** kept for callers: every open beat now reads the same (the evidence's pen marks carry the alarm) */
   tone?: "neutral" | "hero";
   children: ReactNode;
 }) {
@@ -93,41 +99,47 @@ export function BeatShell({
       aria-labelledby={head}
       data-beat={id}
       data-state={state}
-      className={cn(
-        "gh-fill scroll-mt-28 rounded-panel border bg-surface",
-        state === "open" ? (tone === "hero" ? "border-mismatch/35 p-4 md:p-6 dark:border-mismatch/60" : "border-line p-4 md:p-6") : "border-line px-4 py-1.5 md:px-6",
-      )}
+      className={cn("gh-fill scroll-mt-28 border-t border-line", state === "open" ? "pb-10 pt-6 lg:pt-8" : "py-1")}
     >
-      <div className={cn("flex items-center justify-between gap-3", state === "open" && "mb-4")}>
-        <div className="flex min-w-0 items-center gap-3 md:shrink-0">
-          <span
-            aria-hidden="true"
-            className={cn(
-              "grid size-8 shrink-0 place-items-center rounded-full text-small font-semibold",
-              state === "done" ? "bg-ok-wash text-ok" : state === "open" ? "bg-accent-wash text-accent-ink" : "bg-subtle text-ink-secondary",
-            )}
-          >
-            {state === "done" ? <Check size={16} weight="bold" /> : <span className="tabular-nums">{n}</span>}
-          </span>
-          <h2 id={head} className={cn("min-w-0", state !== "open" && "text-[17px] leading-[26px]", state === "upcoming" && "font-medium text-ink-secondary")}>
-            {title}
-          </h2>
-          {state === "open" && aside}
+      {state === "open" ? (
+        <div className="mb-6 flex flex-col gap-1">
+          <p className="text-small text-ink-2">{fmt(r.beat.counter, { n, total })}</p>
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <h2 id={head} className="min-w-0">
+              {title}
+            </h2>
+            {aside}
+          </div>
         </div>
-        {/* desktop: a finished beat is one line, its summary beside the title */}
-        {state === "done" && summary && <div className="hidden min-w-0 flex-1 md:block">{summary}</div>}
-        {state === "done" && (
-          <Button variant="ghost" className="-mr-2 shrink-0 px-3" aria-label={fmt(r.beat.changeLabel, { title })} onClick={onOpen}>
-            {r.beat.change}
-          </Button>
-        )}
-        {state === "upcoming" && (
-          <Button variant="ghost" className="-mr-2 shrink-0 px-3 text-ink-secondary" aria-label={fmt(r.beat.nextLabel, { title })} onClick={onOpen}>
-            {r.beat.next}
-          </Button>
-        )}
-      </div>
-      {state === "done" && summary && <div className={cn("mt-1 pb-1 sm:pl-11 md:hidden", !keepSummary && "hidden")}>{summary}</div>}
+      ) : (
+        <div className="flex min-h-12 items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3 md:shrink-0">
+            {state === "done" ? (
+              <CheckCircle size={22} weight="fill" aria-hidden="true" className="shrink-0 text-ok" />
+            ) : (
+              <span aria-hidden="true" className="w-[22px] shrink-0 text-center tabular-nums text-ink-2">
+                {n}
+              </span>
+            )}
+            <h2 id={head} className={cn("min-w-0 text-[19px] leading-[26px]", state === "upcoming" && "text-ink-2")}>
+              {title}
+            </h2>
+          </div>
+          {/* desktop: a finished beat is one line, its summary beside the title */}
+          {state === "done" && summary && <div className="hidden min-w-0 flex-1 md:block">{summary}</div>}
+          {state === "done" && (
+            <Button variant="ghost" className="shrink-0" aria-label={fmt(r.beat.changeLabel, { title })} onClick={onOpen}>
+              {r.beat.change}
+            </Button>
+          )}
+          {state === "upcoming" && (
+            <Button variant="ghost" className="shrink-0" aria-label={fmt(r.beat.nextLabel, { title })} onClick={onOpen}>
+              {r.beat.next}
+            </Button>
+          )}
+        </div>
+      )}
+      {state === "done" && summary && <div className={cn("pb-2 pl-[34px] md:hidden", !keepSummary && "hidden")}>{summary}</div>}
       {state === "open" && children}
     </section>
   );
@@ -142,7 +154,7 @@ export function BeatShell({
  */
 export function StickyAnswer({ children }: { children: ReactNode }) {
   return (
-    <div data-beat-primary className="sticky bottom-0 z-10 -mx-4 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur md:hidden">
+    <div data-beat-primary className="sticky bottom-0 z-10 -mx-5 border-t border-line bg-ground/95 px-5 py-3 backdrop-blur md:hidden">
       {children}
     </div>
   );
@@ -152,34 +164,24 @@ export function StickyAnswer({ children }: { children: ReactNode }) {
 /** `plain`: a done beat's summary, beside the beat's own check, takes no second one (UI gate 2, m14). */
 export function DoneLine({ children, plain = false }: { children: ReactNode; plain?: boolean }) {
   return (
-    <p className="flex items-start gap-2 text-small font-medium text-ok">
-      {!plain && <CheckCircle size={20} aria-hidden="true" className="mt-px shrink-0" />}
+    <p className="flex items-start gap-2 text-small font-medium text-ink">
+      {!plain && <CheckCircle size={20} weight="fill" aria-hidden="true" className="mt-px shrink-0 text-ok" />}
       <span>{children}</span>
     </p>
   );
 }
 
 /**
- * A two-way answer as two 48 px toggles (aria-pressed), styled as the suspects' Scammer's | Not the scammer's: the
- * selected side is the accent wash with an accent-ink ring.
+ * A two-way answer as two 48 px toggles (aria-pressed) in one segmented control (Scammer's | Not the scammer's): the
+ * chosen side filled with ink and checked.
  */
 export function TwoWay<T extends string>({ label, value, options, onChoose }: { label: string; value: T | null; options: [T, string][]; onChoose: (v: T) => void }) {
   return (
-    <div role="group" aria-label={label} className="flex w-full shrink-0 gap-1 rounded-control border border-line bg-subtle p-1 md:w-[310px]">
+    <div role="group" aria-label={label} className="seg seg-fill w-full shrink-0 md:w-[330px]">
       {options.map(([v, text]) => {
         const on = value === v;
         return (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={on}
-            onClick={() => onChoose(v)}
-            className={cn(
-              // a label longer than its half wraps inside its own button, never past its edge (U6 item 4)
-              "inline-flex min-h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[8px] px-3 py-1.5 text-center text-small leading-5 font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.98]",
-              on ? "bg-accent-wash text-ink shadow-[inset_0_0_0_2px_var(--accent-ink)]" : "text-ink-secondary hover:bg-surface hover:text-ink",
-            )}
-          >
+          <button key={v} type="button" aria-pressed={on} onClick={() => onChoose(v)} className="min-w-0 px-3! text-center text-[15px]! leading-5!">
             {on && <Check size={16} weight="bold" aria-hidden="true" />}
             {text}
           </button>
@@ -190,64 +192,35 @@ export function TwoWay<T extends string>({ label, value, options, onChoose }: { 
 }
 
 /**
- * A one-of-several answer as 48 px toggles (aria-pressed): two to a row on phones, in one row from md up when they fit.
- * Used for "How much did you send here?" (each amount, "Enter the amount", "Not my payment"). Each option is its own
- * bordered surface with a gap between them, so they read as separate buttons (U6 item 7: on one grey track they read
- * as one block); the selected one is the accent wash with an accent-ink ring and a check.
+ * A one-of-several answer that acts at once ("How much did you send here?": each amount, "Enter the amount", "Not my
+ * payment"): the radio rows of every other question, as toggle buttons (aria-pressed) since each answer saves on the
+ * spot. `stacked` is kept for callers: the rows are always one flush column.
  */
 export function Choices<T extends string>({
   label,
   value,
   options,
   onChoose,
-  stacked = false,
 }: {
   label: string;
   value: T | null;
   options: [T, ReactNode][];
   onChoose: (v: T) => void;
-  /** one choice per row, full width, its words left-aligned (choices that carry a line of their own, U4 item 6) */
   stacked?: boolean;
 }) {
   return (
-    <div
-      role="group"
-      aria-label={label}
-      className={cn("w-full gap-2", stacked ? "flex flex-col" : "grid grid-cols-2 md:flex md:flex-wrap")}
-    >
-      {options.map(([v, text]) => {
-        const on = value === v;
-        return (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={on}
-            onClick={() => onChoose(v)}
-            className={cn(
-              // each choice as wide as its words (never painted over the next one in a narrow column): they wrap instead
-              "inline-flex min-h-12 min-w-0 items-center gap-2 rounded-control border px-3 text-small font-medium transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98]",
-              stacked ? "w-full justify-start py-2.5 text-left" : "justify-center text-center md:min-w-fit md:flex-auto md:whitespace-nowrap",
-              on
-                ? "border-accent-ink bg-accent-wash text-ink shadow-[inset_0_0_0_1px_var(--accent-ink)]"
-                : "border-line-strong bg-surface text-ink hover:bg-subtle",
-            )}
-          >
-            {/* a radio-like mark on every option: empty until chosen, then a check (the selected state is never colour alone) */}
-            <span
-              aria-hidden="true"
-              className={cn("grid size-5 shrink-0 place-items-center rounded-full border-2", on ? "border-accent-ink bg-accent-ink text-surface" : "border-line-strong bg-surface")}
-            >
-              {on && <Check size={12} weight="bold" />}
-            </span>
-            {text}
-          </button>
-        );
-      })}
+    <div role="group" aria-label={label} className="choices w-full">
+      {options.map(([v, text]) => (
+        <button key={v} type="button" aria-pressed={value === v} onClick={() => onChoose(v)} className="choice">
+          <span className="choice-dot" aria-hidden="true" />
+          <span className="min-w-0">{text}</span>
+        </button>
+      ))}
     </div>
   );
 }
 
-/** A quiet action as an icon: a 48 px target, named for screen readers and shown as a tooltip. `text` shows from lg up. */
+/** A quiet action: a brand text action with its icon, a 48 px target, named for screen readers; `text` shows from lg up. */
 export function IconAction({ label, onClick, children, text, textClass = "hidden lg:inline" }: { label: string; onClick: () => void; children: ReactNode; text?: string; textClass?: string }) {
   return (
     <button
@@ -255,7 +228,7 @@ export function IconAction({ label, onClick, children, text, textClass = "hidden
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-control px-3 text-[17px] font-medium text-ink transition-colors duration-150 hover:bg-subtle active:scale-[0.98]"
+      className="btn btn-text min-w-12 gap-2"
     >
       {children}
       {text && <span className={textClass}>{text}</span>}

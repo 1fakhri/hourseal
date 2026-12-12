@@ -9,7 +9,7 @@ import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { contrastFailures, smallTargets, textUnderActions } from "./helpers/contrast";
 import { hasSupabaseEnv, ownSession } from "./helpers/cases";
-import { answerCheck, cleanupCoreCases, demoFilesReady, extract, startDemo } from "./helpers/coreLoop";
+import { answerCheck, cleanupCoreCases, demoFilesReady, extract, startDemo, pickMismatchSide } from "./helpers/coreLoop";
 
 test.skip(!hasSupabaseEnv || !process.env.SHOTS, "set SHOTS=1 (needs .env.local)");
 test.describe.configure({ mode: "serial" });
@@ -67,7 +67,7 @@ test("India demo: every Check state and the report's story card", async ({ page 
   // beat 1 resolved: one line in one colour, beat 2 opens
   while (await page.locator("[data-mismatch]").count()) {
     const n = await page.locator("[data-mismatch]").count();
-    await beat(page, "mismatch").getByRole("button", { name: /^Use .+ \(receipt\)$/ }).click();
+    await pickMismatchSide(page, "receipt");
     await expect(page.locator("[data-mismatch]")).toHaveCount(n - 1);
   }
   await expect(beat(page, "mismatch")).toHaveAttribute("data-state", "done");
@@ -146,7 +146,7 @@ test("India demo: the rules fallback (AI unavailable)", async ({ page }) => {
   await shot(page, "rules");
   while (await page.locator("[data-mismatch]").count()) {
     const n = await page.locator("[data-mismatch]").count();
-    await beat(page, "mismatch").getByRole("button", { name: /^Use .+ \(receipt\)$/ }).click();
+    await pickMismatchSide(page, "receipt");
     await expect(page.locator("[data-mismatch]")).toHaveCount(n - 1);
   }
   await shot(page, "rules-numbers");
@@ -188,7 +188,7 @@ test("India demo: two mismatches, one at a time (1 of 2)", async ({ page }) => {
   await page.unroute("**/api/extract");
   await expect(beat(page, "mismatch").getByText("1 of 2")).toBeVisible();
   await shot(page, "mismatch-multi");
-  await beat(page, "mismatch").getByRole("button", { name: /^Use .+ \(receipt\)$/ }).click();
+  await pickMismatchSide(page, "receipt");
   await expect(beat(page, "mismatch").getByText("2 of 2")).toBeVisible();
   await shot(page, "mismatch-multi-2");
 });
@@ -204,7 +204,7 @@ test.describe("Indonesia", () => {
     while (await page.locator("[data-mismatch]").count()) {
       const n = await page.locator("[data-mismatch]").count();
       await shot(page, `id-mismatch-${n}`);
-      await beat(page, "mismatch").getByRole("button", { name: /^Use .+ \(receipt\)$/ }).click();
+      await pickMismatchSide(page, "receipt");
       await expect(page.locator("[data-mismatch]")).toHaveCount(n - 1);
     }
     await shot(page, "id-numbers");

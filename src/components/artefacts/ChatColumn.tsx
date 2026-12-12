@@ -26,7 +26,7 @@ export function ChatColumn({
 }
 
 /** One message: `in` (white, from the other side) or `out` (green, the user's), with its time and, outgoing, read ticks. */
-export function Bubble({ dir, time, read = false, children, className }: { dir: "in" | "out"; time?: string; read?: boolean; children: ReactNode; className?: string }) {
+export function Bubble({ dir, time, read = false, children, className }: { dir: "in" | "out"; time?: ReactNode; read?: boolean; children: ReactNode; className?: string }) {
   return (
     <div className={cn("bub", dir === "in" ? "bub-in" : "bub-out", className)} data-bubble="">
       <p>{children}</p>

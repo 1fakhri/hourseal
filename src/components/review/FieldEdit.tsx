@@ -1,7 +1,7 @@
 "use client";
 // How a field's value reads, and the inline editor behind "Fix this" (the checks re-run on the new value).
 import { useEffect, useId, useRef, useState } from "react";
-import { Check } from "@phosphor-icons/react/dist/ssr";
+import { WarningOctagon } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { SCAM_TYPES } from "@/lib/ai/schema";
 import { parseTime, type CountryCode } from "@/lib/checks/crossChecks";
@@ -15,7 +15,7 @@ const r = t.review;
 
 /** Identifiers a user copies or checks: set in mono (UTR and references, accounts, UPI IDs, phone numbers). */
 export const MONO = new Set(["payment.ref", "suspect.upi", "suspect.account", "suspect.phone", "victim.account"]);
-/** Amounts and times: Geist with tabular figures (UI gate 2 Type ruling), never mono. */
+/** Amounts and times: the sans with tabular figures (UI gate 2 Type ruling), never mono. */
 export const NUM = new Set(["payment.amount", "payment.time"]);
 
 /** A value as the user reads it: money in the country's style, times in the case's zone. */
@@ -51,8 +51,8 @@ function defaultHelp(key: string, country: CountryCode): string {
   return r.help.text;
 }
 
-const inputCls =
-  "w-full rounded-control border border-line-strong bg-surface px-4 text-[17px] text-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink";
+/** The shared text input (handoff "Input": the one place a thin outline is allowed). */
+const inputCls = "input";
 
 /**
  * The editor for one field, opened in place. `onSave` returns an error to show under the input, or null when the
@@ -107,10 +107,10 @@ export function InlineEdit({
         setError(onSave(draft));
       }}
     >
-      <label htmlFor={`${uid}-input`} className="text-small font-semibold text-ink">
+      <label htmlFor={`${uid}-input`} className="font-medium text-ink">
         {label ?? fmt(r.editLabel, { label: f.label })}
       </label>
-      <p id={`${uid}-help`} className="text-small text-ink-secondary">
+      <p id={`${uid}-help`} className="text-small text-ink-2">
         {helpText}
       </p>
       {f.key === "scam.type" ? (
@@ -131,7 +131,7 @@ export function InlineEdit({
           onChange={(ev) => setDraft(ev.target.value)}
           aria-describedby={describedBy}
           aria-invalid={error ? true : undefined}
-          className={cn(inputCls, "py-3 leading-[26px]")}
+          className={cn(inputCls, "py-3 leading-[26px]!")}
         />
       ) : (
         <input
@@ -143,17 +143,17 @@ export function InlineEdit({
           onChange={(ev) => setDraft(ev.target.value)}
           aria-describedby={describedBy}
           aria-invalid={error ? true : undefined}
-          className={cn(inputCls, "min-h-12", MONO.has(f.key) && "mono", NUM.has(f.key) && "tabular-nums")}
+          className={cn(inputCls, MONO.has(f.key) && "mono", NUM.has(f.key) && "tabular-nums")}
         />
       )}
       {error && (
-        <p id={`${uid}-err`} role="alert" className="text-small font-medium text-mismatch">
+        <p id={`${uid}-err`} role="alert" className="flex items-center gap-2 text-small font-medium text-red">
+          <WarningOctagon size={20} aria-hidden="true" className="shrink-0" />
           {error}
         </p>
       )}
       <div className="flex flex-col gap-2 pt-1 sm:flex-row">
         <Button type="submit" variant="secondary" className="w-full sm:w-auto">
-          <Check size={20} aria-hidden="true" />
           {saveText}
         </Button>
         {onCancel && (

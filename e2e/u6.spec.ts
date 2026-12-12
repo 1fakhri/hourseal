@@ -282,20 +282,17 @@ test("U6: Indonesia demo (items 2, 3, 7)", async ({ page }) => {
   await page.evaluate(() => window.scrollBy(0, -200));
   await shot(page, "id-09b-check-amount-question");
   expect.soft(opts.length).toBeGreaterThanOrEqual(2);
-  for (const o of opts) {
-    expect.soft(o.height, `${o.text}: 48 px`).toBeGreaterThanOrEqual(48);
-    expect.soft(o.border, `${o.text}: its own border`).toBeGreaterThanOrEqual(1);
-    expect.soft(o.borderColor, `${o.text}: a visible border`).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
-  }
-  for (let i = 1; i < opts.length; i++) expect.soft(opts[i].top - opts[i - 1].bottom, "a gap between options").toBeGreaterThanOrEqual(6);
+  // R2: the options are the radio rows of every other question (taste-6 ruling 6: flush rows, no boxes), each 48 px+
+  for (const o of opts) expect.soft(o.height, `${o.text}: 48 px`).toBeGreaterThanOrEqual(48);
   const first = ask.getByRole("button").first();
   await first.click();
   await expect(first).toHaveAttribute("aria-pressed", "true");
   await page.mouse.move(0, 0);
   await page.waitForTimeout(400); // past the 150 ms colour transition
-  const picked = await first.evaluate((b) => getComputedStyle(b).backgroundColor);
-  note("item7-picked-bg", { picked, before: opts[0].bg });
-  expect.soft(picked, "the chosen option looks chosen").not.toBe(opts[0].bg);
+  // the chosen row's ring fills with ink (never colour alone: the dot is a shape)
+  const picked = await first.evaluate((b) => getComputedStyle(b.querySelector(".choice-dot")!, "::after").backgroundColor);
+  note("item7-picked-dot", { picked });
+  expect.soft(picked, "the chosen option looks chosen").not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
   await page.mouse.move(0, 0);
   await shot(page, "id-09c-check-amount-answered");
   await page.setViewportSize(DESKTOP);

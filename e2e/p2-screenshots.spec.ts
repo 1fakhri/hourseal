@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { contrastFailures, smallTargets, textUnderActions } from "./helpers/contrast";
 import { hasSupabaseEnv, ownSession } from "./helpers/cases";
-import { cleanupCoreCases, confirmAll, demoFilesReady, extract, seal, startDemo } from "./helpers/coreLoop";
+import { cleanupCoreCases, confirmAll, demoFilesReady, extract, seal, startDemo, pickMismatchSide } from "./helpers/coreLoop";
 
 test.skip(!hasSupabaseEnv || !process.env.SHOTS, "set SHOTS=1 (needs .env.local)");
 test.describe.configure({ mode: "serial" });
@@ -103,9 +103,9 @@ test("Neither is right: the typed amount is yours", async ({ page }) => {
   await demoFilesReady(page, 2);
   await extract(page, id);
   const m = beat(page, "mismatch");
-  await m.getByRole("button", { name: "Neither is right" }).click();
-  await m.getByRole("textbox").fill("45000");
-  await m.getByRole("button", { name: "Save" }).click();
+  await m.getByRole("radio", { name: "Neither. I'll type the amount" }).check();
+  await m.getByRole("textbox", { name: "The amount you paid" }).fill("45000");
+  await m.getByRole("button", { name: "Continue" }).click();
   await expect(m).toHaveAttribute("data-state", "done");
   await expect(m.getByText(/which you entered/).first()).toBeVisible();
   await shot(page, "typed-resolved");
@@ -115,7 +115,7 @@ test("Neither is right: the typed amount is yours", async ({ page }) => {
   await expect(m.getByText(/^You entered ₹45,000\. The chat says ₹50,000\.$/)).toBeVisible();
   await shot(page, "typed-reopened", m);
   // the chat's side chosen instead: the typed value is still the user's own, never "Your receipt said"
-  await m.getByRole("button", { name: /^Use ₹50,000 \(chat\)$/ }).click();
+  await pickMismatchSide(page, "chat");
   await expect(m).toHaveAttribute("data-state", "done");
   await expect(m.getByText(/Using ₹50,000 from the chat\. You had entered ₹45,000/).first()).toBeVisible();
   await expect(m.getByText(/Your receipt said ₹45,000/)).toHaveCount(0);

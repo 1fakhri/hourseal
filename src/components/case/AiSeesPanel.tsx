@@ -1,12 +1,14 @@
 "use client";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react";
-import { ArrowCounterClockwise, CaretDown, DeviceMobile, EyeSlash, Robot } from "@phosphor-icons/react/dist/ssr";
+import { ArrowCounterClockwise, CaretDown } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { TOKEN_SRC, type ExtractionRequest } from "@/lib/ai/schema";
 import { chatBubbles, hiddenByKind, receiptValue } from "@/lib/case/aiSees";
 import { breakSegments } from "@/lib/case/breaks";
 import type { TokenMap } from "@/lib/privacy/tokenize";
 import { cn } from "@/ui/cn";
+import { Bubble, ChatColumn } from "@/components/artefacts/ChatColumn";
+import { ReceiptSlip } from "@/components/artefacts/ReceiptSlip";
 import { Breakable } from "./Breakable";
 
 const a = t.evidence.aiSees;
@@ -154,17 +156,15 @@ export function AiSeesPanel({
       type="button"
       onClick={replay}
       title={phone ? a.replay : undefined}
-      className={cn(
-        "inline-flex min-h-12 items-center gap-1.5 rounded-control text-small font-medium text-accent-ink hover:bg-subtle",
-        phone ? "-mx-2 min-w-12 justify-center" : "px-2",
-        done || replays > 0 ? "" : "invisible",
-      )}
+      className={cn("btn btn-text gap-1.5", phone && "min-w-12", done || replays > 0 ? "" : "invisible")}
     >
       <ArrowCounterClockwise size={20} aria-hidden="true" />
       <span className={phone ? "sr-only" : undefined}>{a.replay}</span>
     </button>
   );
   const isMine = (sender: string) => !!victim && (sender === victim || real(sender) === victim);
+  // the chat's other side names the column (WhatsApp's header)
+  const head = bubbles.find((b) => !b.system && !isMine(b.sender));
 
   // the two panes scroll together on desktop
   const scrollers = useRef<Partial<Record<Pane, HTMLDivElement | null>>>({});
@@ -198,26 +198,22 @@ export function AiSeesPanel({
 
   const pane = (which: Pane) => {
     const ai = which === "ai";
-    const value = (s: Seg, k: number, small = false): ReactNode => {
+    const value = (s: Seg, k: number): ReactNode => {
       if (!s.token) return <Fragment key={k}>{s.text}</Fragment>;
       // the occurrence's own text where the chat has it ("Ibu Dewi"), else the label's value
       const own = (raws && s.n < chatTokens ? raws[s.n] : undefined) ?? real(s.text);
       if (!ai) return <Real key={k} value={own ?? s.text} />;
-      return <Token key={k} seg={s} raw={own} shown={shown > s.n} small={small} />;
+      return <Token key={k} seg={s} raw={own} shown={shown > s.n} />;
     };
     return (
       <div
         data-testid={ai ? "ai-sent" : "ai-phone"}
-        className={cn("min-w-0 flex-col gap-3", view === which ? "flex" : "hidden md:flex")}
+        className={cn("min-w-0 flex-col gap-2", view === which ? "flex" : "hidden md:flex")}
         aria-labelledby={`ai-pane-${which}`}
         role="group"
       >
-        <h3
-          id={`ai-pane-${which}`}
-          // on phones the toggle shows which pane this is; the heading stays for screen readers (heading order)
-          className="sr-only items-center gap-2 text-small font-semibold text-ink md:not-sr-only md:flex"
-        >
-          {ai ? <Robot size={20} aria-hidden="true" className="shrink-0 text-info" /> : <DeviceMobile size={20} aria-hidden="true" className="shrink-0 text-accent-ink" />}
+        {/* on phones the switch above says which pane this is; the heading stays for screen readers (heading order) */}
+        <h3 id={`ai-pane-${which}`} className="sr-only text-[17px] leading-6 md:not-sr-only">
           {ai ? a.sentPane : a.phonePane}
         </h3>
         {bubbles.length > 0 && (
@@ -230,44 +226,32 @@ export function AiSeesPanel({
             aria-live="off"
             tabIndex={0}
             aria-label={ai ? a.chatSent : a.chatPhone}
-            className={cn("flex max-h-[480px] flex-col gap-2 overflow-y-auto rounded-control border p-3", ai ? "border-info/25 bg-info-wash/40" : "border-line bg-paper")}
+            className="chat-scroll"
           >
-            {bubbles.map((b) =>
-              b.system ? (
-                <p key={b.id} data-bubble className="mx-auto max-w-[90%] rounded-full bg-subtle px-3 py-1 text-center text-caption text-ink-secondary">
-                  {b.segs.map((x, k) => value(x, k))}
-                </p>
-              ) : (
-                <div
-                  data-bubble
-                  key={b.id}
-                  className={cn(
-                    "flex max-w-[88%] flex-col gap-0.5 rounded-[14px] border px-3 py-2",
-                    isMine(b.sender) ? "self-end rounded-br-[4px] border-accent/40 bg-accent-wash" : "self-start rounded-bl-[4px] border-line bg-surface",
-                  )}
-                >
-                  <span className="text-caption font-semibold text-ink-secondary">{b.senderSegs.map((x, k) => value(x, k, true))}</span>
-                  <span className="whitespace-pre-wrap text-[17px] leading-[26px] text-ink [overflow-wrap:anywhere]">{b.segs.map((x, k) => value(x, k))}</span>
-                  <span className="self-end text-caption text-ink-secondary">{b.time}</span>
-                </div>
-              ),
-            )}
+            {/* the chat as WhatsApp shows it, on this phone and as sent: the same column, labels in place of values */}
+            <ChatColumn name={head ? head.senderSegs.map((x, k) => value(x, k)) : ai ? a.sentPane : a.phonePane}>
+              {bubbles.map((b) =>
+                b.system ? (
+                  <p key={b.id} data-bubble className="chat-day chat-sys">
+                    {b.segs.map((x, k) => value(x, k))}
+                  </p>
+                ) : (
+                  <Bubble key={b.id} dir={isMine(b.sender) ? "out" : "in"} time={b.time} className="bub-pre">
+                    {/* every message carries its sender, as the AI gets it (a name is a hidden detail too: the counter
+                        counts only what the column shows) */}
+                    <span className="bub-from">{b.senderSegs.map((x, k) => value(x, k))}</span>
+                    {b.segs.map((x, k) => value(x, k))}
+                  </Bubble>
+                ),
+              )}
+            </ChatColumn>
           </div>
         )}
         {rows.length > 0 && (
-          <div className="flex flex-col gap-2">
-            <h4 className="text-small font-semibold text-ink-secondary">{a.receipt}</h4>
-            <dl
-              data-testid={ai ? "ai-receipt" : undefined}
-              className={cn("grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-control border p-3 text-small", ai ? "border-info/25 bg-info-wash/40" : "border-line bg-paper")}
-            >
-              {rows.map((r) => (
-                <div key={r.k} className="contents">
-                  <dt className="text-ink-secondary">{a.receiptKeys[r.k] ?? r.k}</dt>
-                  <dd className="min-w-0 text-ink [overflow-wrap:anywhere]">{r.segs.map((x, k) => value(x, k))}</dd>
-                </div>
-              ))}
-            </dl>
+          <div className="mt-3 flex flex-col gap-2">
+            <h4 className="text-small text-ink-2">{a.receipt}</h4>
+            {/* the receipt as the AI gets it: its rows only, on the slip, labels in place of values */}
+            <ReceiptSlip data-testid={ai ? "ai-receipt" : undefined} rows={rows.map((r) => [a.receiptKeys[r.k] ?? r.k, <Fragment key={r.k}>{r.segs.map((x, k) => value(x, k))}</Fragment>] as const)} />
           </div>
         )}
       </div>
@@ -275,32 +259,22 @@ export function AiSeesPanel({
   };
 
   return (
-    <section
-      ref={ref}
-      aria-labelledby="ai-sees-title"
-      data-state={done ? "done" : "animating"}
-      className="flex flex-col gap-4 rounded-panel border border-line bg-surface p-5 md:p-6 lg:w-[960px] lg:max-w-[calc(100vw-64px)] lg:self-center"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-info-wash text-info">
-            <EyeSlash size={20} aria-hidden="true" />
-          </span>
-          <div className="flex flex-col gap-1">
-            <h2 id="ai-sees-title">{a.title}</h2>
-            {/* on a phone one line, so the first bubbles are in the first screen (UI gate 2, M11) */}
-            <p className="text-small text-ink-secondary md:hidden">{a.leadShort}</p>
-            <p className="hidden text-small text-ink-secondary md:block">{a.lead}</p>
-          </div>
+    <section ref={ref} aria-labelledby="ai-sees-title" data-state={done ? "done" : "animating"} className="flex flex-col gap-4 border-t border-line pt-8">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        <div className="flex max-w-[640px] flex-col gap-1">
+          <h2 id="ai-sees-title">{a.title}</h2>
+          {/* on a phone one line, so the first bubbles are in the first screen (UI gate 2, M11) */}
+          <p className="text-ink-2 md:hidden">{a.leadShort}</p>
+          <p className="hidden text-ink-2 md:block">{a.lead}</p>
         </div>
         {/* ticks up as the labels arrive: always the number of details visibly hidden. Its place is held from the
             first frame, so nothing moves when it appears (M11) */}
         {distinct > 0 && (
-          <div className="hidden shrink-0 items-center gap-1 md:flex">
+          <div className="hidden shrink-0 items-center gap-5 md:flex">
             <span
               data-testid={shown > 0 ? "ai-hidden-count" : undefined}
               aria-hidden={shown > 0 ? undefined : true}
-              className={cn("rounded-full bg-info-wash px-3 py-1 text-small font-medium tabular-nums text-info", shown > 0 ? "" : "invisible")}
+              className={cn("font-semibold tabular-nums text-ink", shown > 0 ? "" : "invisible")}
             >
               {counter}
             </span>
@@ -310,9 +284,13 @@ export function AiSeesPanel({
       </div>
 
       {!empty && (
-        // wide screens: the notes as a list, the hidden kinds' line held in place before it fills in (M11)
-        <ul className="hidden flex-col gap-1 text-small text-ink-secondary md:flex">
-          {distinct > 0 && <li className={done ? undefined : "invisible"} aria-hidden={done ? undefined : true}>{fmt(a.hiddenKinds, { list: kindList })}</li>}
+        // wide screens: the notes as plain lines, the hidden kinds' line held in place before it fills in (M11)
+        <ul className="hidden max-w-[760px] flex-col gap-1 text-small text-ink-2 md:flex">
+          {distinct > 0 && (
+            <li className={done ? undefined : "invisible"} aria-hidden={done ? undefined : true}>
+              {fmt(a.hiddenKinds, { list: kindList })}
+            </li>
+          )}
           <li>{a.notHidden}</li>
           {windowed && <li>{fmt(a.windowed, windowed)}</li>}
           <li>{a.provider}</li>
@@ -320,16 +298,19 @@ export function AiSeesPanel({
       )}
 
       {!empty && (
-        // phones: the counter and "What's hidden?" beside the toggle, the notes behind the disclosure (M11)
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 md:hidden">
+        // phones: the counter and "What's hidden?" on one line, the notes behind the disclosure (M11)
+        <div className="flex flex-wrap items-center gap-x-4 md:hidden">
           {distinct > 0 && (
-            <span data-testid={shown > 0 ? "ai-hidden-count-phone" : undefined} className={cn("text-small font-medium tabular-nums text-info", shown > 0 ? "" : "invisible")}>
+            <span data-testid={shown > 0 ? "ai-hidden-count-phone" : undefined} className={cn("font-semibold tabular-nums text-ink", shown > 0 ? "" : "invisible")}>
               {counter}
             </span>
           )}
           {distinct > 0 && replayButton(true)}
-          <details className="group text-small text-ink-secondary">
-            <summary className="inline-flex min-h-12 cursor-pointer items-center font-medium text-accent-ink">{a.whatsHidden}</summary>
+          <details className="disc w-full text-small text-ink-2">
+            <summary>
+              <span className="disc-label">{a.whatsHidden}</span>
+              <CaretDown aria-hidden="true" />
+            </summary>
             <ul className="flex flex-col gap-1 pb-2">
               {distinct > 0 && <li>{fmt(a.hiddenKinds, { list: kindList })}</li>}
               <li>{a.notHidden}</li>
@@ -341,19 +322,10 @@ export function AiSeesPanel({
       )}
 
       {!empty && (
-        <div role="group" aria-label={a.toggle} className="grid grid-cols-2 gap-1 rounded-control border border-line bg-subtle p-1 md:hidden">
+        // phones: which side to look at, a segmented control (a content switch, never a step nav)
+        <div role="group" aria-label={a.toggle} className="seg seg-fill md:hidden">
           {(["phone", "ai"] as const).map((p) => (
-            <button
-              key={p}
-              type="button"
-              aria-pressed={view === p}
-              onClick={() => setView(p)}
-              className={cn(
-                "flex min-h-12 items-center justify-center gap-2 rounded-[8px] px-2 text-small font-medium transition-colors duration-150",
-                view === p ? "bg-surface text-ink shadow-[0_1px_2px_rgba(28,25,23,0.08)]" : "text-ink-secondary hover:text-ink",
-              )}
-            >
-              {p === "ai" ? <Robot size={20} aria-hidden="true" className="shrink-0" /> : <DeviceMobile size={20} aria-hidden="true" className="shrink-0" />}
+            <button key={p} type="button" aria-pressed={view === p} onClick={() => setView(p)}>
               {p === "ai" ? a.sentPane : a.phonePane}
             </button>
           ))}
@@ -361,21 +333,22 @@ export function AiSeesPanel({
       )}
 
       {!empty && (
-        <div className="grid gap-5 md:grid-cols-2">
+        <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
           {pane("phone")}
           {pane("ai")}
           {/* under the AI pane: the request body as /api/extract receives it, word for word (U8 item 1) */}
-          <details className={cn("group/exact min-w-0 flex-col gap-2 text-small md:col-start-2", view === "ai" ? "flex" : "hidden md:flex")}>
-            <summary className="-ml-2 inline-flex min-h-12 cursor-pointer list-none items-center gap-1.5 self-start rounded-control px-2 font-medium text-accent-ink hover:bg-subtle [&::-webkit-details-marker]:hidden">
-              <CaretDown size={20} aria-hidden="true" className="transition-transform duration-150 group-open/exact:rotate-180" />
-              {a.exact}
+          <details className={cn("disc min-w-0 flex-col gap-2 text-small md:col-start-2", view === "ai" ? "flex" : "hidden md:flex")}>
+            <summary>
+              <span className="disc-label">{a.exact}</span>
+              <CaretDown aria-hidden="true" />
             </summary>
-            <p className="text-ink-secondary">{a.exactNote}</p>
+            <p className="text-ink-2">{a.exactNote}</p>
+            {/* the request printed out: a paper sheet, the body in mono (a literal machine text, like a fingerprint) */}
             <pre
               data-testid="ai-exact"
               tabIndex={0}
               aria-label={a.exactLabel}
-              className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-control border border-info/25 bg-info-wash/40 p-3 text-caption text-ink"
+              className="mt-2 max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-[2px] bg-white p-4 font-mono text-[13px] leading-5 text-ink shadow-[var(--paper-shadow)]"
             >
               <code>{exact}</code>
             </pre>
@@ -383,8 +356,8 @@ export function AiSeesPanel({
         </div>
       )}
 
-      {receiptCount > 1 && <p className="text-small text-ink-secondary">{a.receiptOnlyFirst}</p>}
-      {empty && <p className="text-small text-ink-secondary">{a.empty}</p>}
+      {receiptCount > 1 && <p className="text-small text-ink-2">{a.receiptOnlyFirst}</p>}
+      {empty && <p className="text-small text-ink-2">{a.empty}</p>}
 
       <p role="status" className="sr-only">
         {done && distinct > 0 ? fmt(a.srDone, { hidden: counter }) : ""}
@@ -393,37 +366,28 @@ export function AiSeesPanel({
   );
 }
 
-/** On the phone side: the real value, marked as one that will be hidden. */
+/** On the phone side: the real value, marked (underlined in the brand ink) as one that will be hidden. */
 function Real({ value }: { value: string }) {
   return (
-    <mark className="rounded-[4px] bg-accent-wash px-0.5 font-medium text-ink">
+    <mark className="tok-real">
       <Breakable value={value} />
     </mark>
   );
 }
 
 /**
- * On the AI side: the real value, struck through, until its label arrives (the morph); then only the label. The
- * struck value is decoration: drawn by CSS from a data attribute (zero-width spaces where <Breakable> would break it),
- * aria-hidden, never text. The label is the text from the first frame, for screen readers and the page's text (U8).
+ * On the AI side: the real value, struck through in the red pen, until its label arrives (the morph); then only the
+ * label, in plain ink (never a pill). The struck value is decoration: drawn by CSS from a data attribute (zero-width
+ * spaces where <Breakable> would break it), aria-hidden, never text. The label is the text from the first frame, for
+ * screen readers and the page's text (U8).
  */
-function Token({ seg, raw, shown, small = false }: { seg: Seg; raw?: string; shown: boolean; small?: boolean }) {
+function Token({ seg, raw, shown }: { seg: Seg; raw?: string; shown: boolean }) {
   if (!shown && raw)
     return (
-      <span className="rounded-[4px] bg-check-wash px-0.5 text-ink line-through decoration-ink-secondary">
-        <span aria-hidden="true" data-raw={breakSegments(raw).join("\u200b")} className="before:content-[attr(data-raw)]" />
+      <span className="tok-raw">
+        <span aria-hidden="true" data-raw={breakSegments(raw).join("\u200b")} />
         <span className="sr-only">{seg.text}</span>
       </span>
     );
-  return (
-    <span
-      className={cn(
-        "whitespace-nowrap rounded-[6px] border border-info/30 bg-info-wash font-semibold text-info",
-        small ? "px-1 text-caption" : "px-1.5 text-[17px] leading-[24px]",
-        raw && "gh-chip-in",
-      )}
-    >
-      {seg.text}
-    </span>
-  );
+  return <span className={cn("tok", raw && "gh-chip-in")}>{seg.text}</span>;
 }

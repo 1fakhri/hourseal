@@ -29,4 +29,4 @@ export function scrollUnderHeader(el: Element, gap = 16) {
 
 /** The one primary action pinned to the bottom of the screen on phones (in the page's flow from md up). */
 export const STICKY_BAR =
-  "max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-5 max-md:border-t max-md:border-line max-md:bg-paper/95 max-md:px-5 max-md:py-3 max-md:backdrop-blur";
+  "max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-5 max-md:border-t max-md:border-line max-md:bg-ground/95 max-md:px-5 max-md:py-3 max-md:backdrop-blur";

@@ -72,7 +72,7 @@ async function mismatchInView(page: Page) {
     };
     const m = document.querySelector("[data-mismatch]");
     const sides = m ? [...m.querySelectorAll("[data-side]")] : [];
-    const uses = m ? [...m.querySelectorAll("button")].filter((b) => /^Use /.test(b.textContent ?? "")) : [];
+    const uses = m ? [...m.querySelectorAll<HTMLElement>(".choice")] : [];
     const rings = m ? [...m.querySelectorAll("mark, [class*='outline-accent-ink']")].filter((x) => (x as HTMLElement).checkVisibility?.() !== false) : [];
     return {
       mismatchTop: m?.getBoundingClientRect().top ?? null,

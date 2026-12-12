@@ -7,6 +7,7 @@ import type { ReceiptSlot } from "@/lib/case/data";
 import { formatWhen } from "@/lib/case/format";
 import type { ReviewSource } from "@/lib/review/buildFields";
 import type { LocalFile } from "@/lib/store/db";
+import { ReceiptShot } from "@/components/review/ReceiptShot";
 import { cn } from "@/ui/cn";
 
 const p = t.review.pane;
@@ -30,7 +31,7 @@ export function useImageUrls(files: LocalFile[]): Map<string, string> {
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Finds the value in a message: digits may be grouped differently ("50000" in "₹50,000"). */
-function findIn(text: string, value?: string): [number, number] | null {
+export function findIn(text: string, value?: string): [number, number] | null {
   const v = value?.trim();
   if (!v) return null;
   const digits = v.replace(/\.0+$/, "").replace(/\D/g, "");
@@ -53,7 +54,7 @@ export function Highlighted({ text, value }: { text: string; value?: string }) {
   return (
     <>
       {text.slice(0, at[0])}
-      <mark className="rounded-[4px] bg-accent-wash px-0.5 font-semibold text-ink outline-2 outline-accent">{text.slice(at[0], at[1])}</mark>
+      <mark className="tok-real">{text.slice(at[0], at[1])}</mark>
       {text.slice(at[1])}
     </>
   );
@@ -61,7 +62,7 @@ export function Highlighted({ text, value }: { text: string; value?: string }) {
 
 function Head({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
-    <p className="flex items-center gap-2 text-small font-semibold text-ink-secondary">
+    <p className="flex items-center gap-2 text-small font-semibold text-ink-2">
       {icon}
       {children}
     </p>
@@ -85,7 +86,7 @@ export function SourceView({
   const s = r.source;
   if (s.kind === "chat") {
     const i = messages.findIndex((m) => m.id === s.messageId);
-    if (i < 0) return <p className="text-small text-ink-secondary">{p.none}</p>;
+    if (i < 0) return <p className="text-small text-ink-2">{p.none}</p>;
     const around = messages.slice(Math.max(0, i - 1), i + 2);
     return (
       <div className="flex flex-col gap-3">
@@ -97,13 +98,13 @@ export function SourceView({
               <li
                 key={m.id}
                 aria-current={main ? "true" : undefined}
-                className={cn("flex flex-col gap-1 rounded-control border px-3 py-2.5", main ? "border-accent bg-surface" : "border-line bg-paper")}
+                className={cn("flex flex-col gap-1 border-t border-line py-2.5", main ? "border-l-4 border-l-brand pl-3" : "")}
               >
-                <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-caption text-ink-secondary">
+                <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-small text-ink-2">
                   <span className="font-medium text-ink">{m.system ? "WhatsApp" : m.sender}</span>
                   <span className="num">{formatWhen(m.at, tz)}</span>
                 </span>
-                <span className={cn("whitespace-pre-wrap text-small [overflow-wrap:anywhere]", main ? "text-ink" : "text-ink-secondary")}>
+                <span className={cn("whitespace-pre-wrap text-small [overflow-wrap:anywhere]", main ? "text-ink" : "text-ink-2")}>
                   {main ? <Highlighted text={m.text} value={r.value} /> : m.text}
                 </span>
               </li>
@@ -116,39 +117,23 @@ export function SourceView({
   if (s.kind === "receipt") {
     const slot = receipts.find((x) => x.fileId === s.fileId);
     const url = urls.get(s.fileId);
-    if (!url || !slot) return <p className="text-small text-ink-secondary">{p.noImage}</p>;
+    if (!url || !slot) return <p className="text-small text-ink-2">{p.noImage}</p>;
     const b = s.bbox;
-    const pad = 6;
     return (
       <div className="flex flex-col gap-3">
         <Head icon={<Receipt size={20} aria-hidden="true" />}>{p.receipt}</Head>
-        <div className="relative overflow-hidden rounded-control border border-line bg-white">
-          {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL, never optimised */}
-          <img src={url} alt={p.imageAlt} className="block h-auto w-full" />
-          {b && (
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute rounded-[6px] bg-accent/25 outline-2 outline-accent-ink"
-              style={{
-                left: `${((b.x0 - pad) / slot.width) * 100}%`,
-                top: `${((b.y0 - pad) / slot.height) * 100}%`,
-                width: `${((b.x1 - b.x0 + 2 * pad) / slot.width) * 100}%`,
-                height: `${((b.y1 - b.y0 + 2 * pad) / slot.height) * 100}%`,
-              }}
-            />
-          )}
-        </div>
+        <ReceiptShot slot={slot} url={url} bbox={b} mode="whole" />
         {r.display && (
-          <p className="text-small text-ink-secondary">
+          <p className="text-small text-ink-2">
             {fmt(p.highlight, { value: "" })}
-            <span className={cn("font-medium text-ink", /@|\d{5,}/.test(r.display) && !/^(?:₹|Rp )/.test(r.display) ? "mono" : "num")}>{r.display}</span>
+            <span className={cn("font-medium text-ink", /@|\d{5,}/.test(r.display) && !/^(?:₹|Rp )/.test(r.display) ? "id" : "num")}>{r.display}</span>
           </p>
         )}
       </div>
     );
   }
   return (
-    <div className="flex items-start gap-2 text-small text-ink-secondary">
+    <div className="flex items-start gap-2 text-small text-ink-2">
       {r.value ? <PencilSimple size={20} aria-hidden="true" className="mt-px shrink-0" /> : <Question size={20} aria-hidden="true" className="mt-px shrink-0" />}
       <span>{r.value ? p.user : p.none}</span>
     </div>
@@ -158,14 +143,14 @@ export function SourceView({
 /** Desktop: the sticky left pane showing the selected field's source. */
 export function SourcePane(props: { r: SourceRef | null } & Omit<Parameters<typeof SourceView>[0], "r">) {
   return (
-    <aside aria-labelledby="source-title" className="flex flex-col gap-4 rounded-panel border border-line bg-surface p-5">
+    <aside aria-labelledby="source-title" className="flex flex-col gap-4 border-t border-line pt-5">
       <div className="flex flex-col gap-0.5">
         <h2 id="source-title" className="text-[17px] leading-[26px]">
           {p.title}
         </h2>
-        {props.r && <p className="text-small text-ink-secondary">{props.r.label}</p>}
+        {props.r && <p className="text-small text-ink-2">{props.r.label}</p>}
       </div>
-      <div aria-live="polite">{props.r ? <SourceView {...props} r={props.r} /> : <p className="text-small text-ink-secondary">{p.empty}</p>}</div>
+      <div aria-live="polite">{props.r ? <SourceView {...props} r={props.r} /> : <p className="text-small text-ink-2">{p.empty}</p>}</div>
     </aside>
   );
 }

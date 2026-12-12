@@ -156,6 +156,16 @@ export async function extract(page: Page, id: string) {
 }
 
 /**
+ * Answers the open mismatch with one side: its radio sentence ("₹49,999, as on the receipt"), then Continue (which
+ * waits for an answer).
+ */
+export async function pickMismatchSide(page: Page, side: "receipt" | "chat") {
+  const q = page.locator('section[data-beat="mismatch"] [data-mismatch]').first();
+  await q.getByRole("radio", { name: side === "receipt" ? /, as on the receipt$/ : /, as in the chat$/ }).check();
+  await q.getByRole("button", { name: "Continue" }).click();
+}
+
+/**
  * Answers the Check step the way a careful user would: the receipt's side of each mismatch, the receipt's numbers
  * as a group, a possible case number as not the scammer's and every other unsure detail as the scammer's, the rest
  * as a group. Each answer is waited on (the beat it finishes folds and the next one opens).
@@ -170,8 +180,7 @@ export async function answerCheck(page: Page) {
     if (beat === "mismatch") {
       // one mismatch shows at a time ("1 of 2"): wait for this one to go, not for the count to drop
       const kind = await open.locator("[data-mismatch]").first().getAttribute("data-mismatch");
-      const use = open.getByRole("button", { name: /^Use .+ \(receipt\)$/ });
-      await use.click();
+      await pickMismatchSide(page, "receipt");
       await expect(page.locator(`[data-mismatch="${kind}"]`)).toHaveCount(0);
     } else if (beat === "numbers") {
       // "How much did you send here?" (an amountless "I have transferred"): the first choice, the receipt's amount

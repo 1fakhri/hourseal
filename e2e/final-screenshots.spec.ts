@@ -21,7 +21,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { demoFilesReady, slot } from "./helpers/coreLoop";
+import { demoFilesReady, pickMismatchSide, slot } from "./helpers/coreLoop";
 
 test.skip(!process.env.FINAL, "set FINAL=1");
 test.describe.configure({ mode: "serial" });
@@ -107,7 +107,7 @@ const near = (text: string, lift = 0) => async (page: Page) => {
   if (lift) await page.evaluate((y) => window.scrollBy({ top: -y, behavior: "instant" }), lift);
 };
 
-/** On the phone's first screen (no scroll): the open mismatch's visible "Use ..." buttons. */
+/** On the phone's first screen (no scroll): the open mismatch's visible answers (R2: the radio sentences). */
 async function mismatchAnswersAt390(page: Page) {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(500);
@@ -115,7 +115,7 @@ async function mismatchAnswersAt390(page: Page) {
   const m = await page.evaluate(() => {
     const vh = window.innerHeight;
     const box = document.querySelector("[data-mismatch]");
-    const uses = box ? [...box.querySelectorAll("button")].filter((b) => /^Use /.test(b.textContent ?? "") && b.checkVisibility()) : [];
+    const uses = box ? [...box.querySelectorAll<HTMLElement>(".choice")].filter((b) => b.checkVisibility()) : [];
     return uses.map((b) => {
       const r = b.getBoundingClientRect();
       return { text: b.textContent, top: Math.round(r.top), bottom: Math.round(r.bottom), inView: r.top >= 0 && r.bottom <= vh };
@@ -229,7 +229,7 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
     const open = page.locator('section[data-state="open"]');
     if ((await open.getAttribute("data-beat")) !== "mismatch") break;
     if (m > 1) await shot(page, `${t}-08-check-mismatch-${m}`);
-    await open.getByRole("button", { name: /^Use .+ \(receipt\)$/ }).filter({ visible: true }).first().click();
+    await pickMismatchSide(page, "receipt");
     await page.waitForTimeout(600);
     if (m === 1) await shot(page, `${t}-08b-check-mismatch-answered`, { at: under("section[data-beat]") });
     m++;

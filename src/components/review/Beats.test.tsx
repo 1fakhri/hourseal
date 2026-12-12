@@ -68,7 +68,8 @@ describe("Who did you pay?", () => {
     const [yes, no] = within(group).getAllByRole("button");
     for (const b of [yes, no]) expect(b).toHaveAttribute("aria-pressed", "false");
     expect(no).toHaveAccessibleName("Not the scammer's (likely)");
-    for (const b of [yes, no]) expect(b.className).toContain("min-h-12");
+    // 48 px targets: the two parts of one segmented control (.seg sets their min-height)
+    for (const b of [yes, no]) expect(b.parentElement!.className).toContain("seg");
     // the hint is words only: both buttons are drawn alike until one is tapped (U4 item 8)
     expect(no.className).toBe(yes.className);
     expect(no.className).not.toMatch(/shadow|border/);
@@ -191,7 +192,7 @@ describe("Who did you pay? shows the receipts' payees as already in the report (
     const { rerender } = render(<SuspectsBody rows={beats.suspects} paid={beats.paid} ctx={ctxOf(inputs, "Dewi Lestari")} onChoose={() => {}} onConfirmRest={() => {}} />);
     const box = fromReceipts();
     const rows = within(box).getAllByRole("listitem");
-    expect(rows.map((li) => li.textContent)).toEqual(["7712 0100 9834 105Scammer's bank account · BRI", "0231847562Scammer's bank account · BCA"]);
+    expect(rows.map((li) => li.textContent)).toEqual(["Scammer's bank account, BRI7712 0100 9834 105", "Scammer's bank account, BCA0231847562"]);
     expect(box).toHaveTextContent("Already in your report.");
     // read-only: nothing to press, and never one of the questions
     expect(within(box).queryAllByRole("button")).toHaveLength(0);
@@ -213,7 +214,7 @@ describe("Who did you pay? shows the receipts' payees as already in the report (
     expect(beats.paid.map((p) => [p.field.value, p.bank])).toEqual([["secure.helpdesk.mh@okaxis", undefined]]);
     render(<SuspectsBody rows={beats.suspects} paid={beats.paid} ctx={ctxOf(inputs, "Meera Iyer")} onChoose={() => {}} onConfirmRest={() => {}} />);
     const box = fromReceipts();
-    expect(within(box).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["secure.helpdesk.mh@okaxisScammer's UPI ID"]);
+    expect(within(box).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Scammer's UPI IDsecure.helpdesk.mh@okaxis"]);
     expect(box).toHaveTextContent("Already in your report.");
     expect(within(box).queryAllByRole("button")).toHaveLength(0);
     expect(within(box).queryByText("rbi.safecustody@oksbi")).toBeNull();
@@ -224,6 +225,29 @@ describe("Who did you pay? shows the receipts' payees as already in the report (
     const { beats, ctx } = setup();
     render(<SuspectsBody rows={beats.suspects} paid={[]} ctx={ctx} onChoose={() => {}} onConfirmRest={() => {}} />);
     expect(screen.queryByRole("region", { name: "From your receipts (you checked these above)" })).toBeNull();
+  });
+});
+
+describe("the mismatch question (R2: radio sentences, a Continue that waits)", () => {
+  it("Continue waits for an answer, then uses the chosen side; Neither asks for the value and types it", () => {
+    const { ctx, inputs } = setup();
+    const items = buildBeats(inputs, emptyReviewState()).mismatches;
+    const onChoose = vi.fn();
+    const onType = vi.fn(() => null);
+    render(<MismatchBody items={items} ctx={ctx} onChoose={onChoose} onClear={() => {}} onType={onType} />);
+    const go = screen.getByRole("button", { name: "Continue" });
+    expect(go).toBeDisabled();
+    expect(go).toHaveAccessibleDescription("Choose one to continue");
+    expect(screen.getByRole("group", { name: "Which did you pay?" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "₹49,999, as on the receipt" }));
+    expect(go).toBeEnabled();
+    fireEvent.click(go);
+    expect(onChoose).toHaveBeenCalledWith(items[0], "receipt");
+    fireEvent.click(screen.getByRole("radio", { name: "Neither. I'll type the amount" }));
+    const input = screen.getByRole("textbox", { name: "The amount you paid" });
+    fireEvent.change(input, { target: { value: "45000" } });
+    fireEvent.click(go);
+    expect(onType).toHaveBeenCalledWith(items[0], "45000");
   });
 });
 
@@ -240,8 +264,9 @@ describe("Neither is right (F4 M8)", () => {
     expect(screen.getByText(/^You entered/).textContent).toBe("You entered ₹45,000. The chat says ₹50,000.");
     expect(screen.queryByText(/^Your receipt says/)).toBeNull();
     expect(screen.getByText("What you entered")).toBeTruthy();
-    // twice in the DOM: under the sentence on a phone, in its side's card from md up (CSS shows one; U4 item 7)
-    expect(screen.getAllByRole("button", { name: "Use ₹45,000 (yours)" })).toHaveLength(2);
+    // the answer is a radio sentence that says the value is the user's own
+    expect(screen.getByRole("radio", { name: "₹45,000, as you entered it" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "₹50,000, as in the chat" })).toBeTruthy();
   });
 
   it("type, reopen, choose the chat: the set-aside value is still 'You had entered', not the receipt's (P2 review I2)", () => {

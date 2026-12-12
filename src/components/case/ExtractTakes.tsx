@@ -15,7 +15,7 @@ export function ExtractTakes() {
     return () => clearTimeout(id);
   }, []);
   return (
-    <p aria-live="polite" className="text-small text-ink-secondary">
+    <p aria-live="polite" className="text-small text-ink-2">
       {slow ? t.evidence.extract.slow : t.evidence.extract.takes}
     </p>
   );

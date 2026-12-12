@@ -13,7 +13,7 @@ import { rulesExtract } from "../src/lib/ai/rules";
 import { SCAM_TYPES, type ExtractionInput } from "../src/lib/ai/schema";
 import { contrastFailures, smallTargets, textUnderActions } from "./helpers/contrast";
 import { hasSupabaseEnv, ownSession } from "./helpers/cases";
-import { cleanupCoreCases, demoFilesReady, extract, startDemo } from "./helpers/coreLoop";
+import { cleanupCoreCases, demoFilesReady, extract, startDemo, pickMismatchSide } from "./helpers/coreLoop";
 
 test.skip(!hasSupabaseEnv || !process.env.SHOTS, "set SHOTS=1 (needs .env.local)");
 test.describe.configure({ mode: "serial" });
@@ -89,7 +89,7 @@ test("Indonesia demo: a left-out payment, a model-only name and a disputed scam 
   // beat 1 (if any): the receipt's side
   while (await page.locator("[data-mismatch]").count()) {
     const kind = await page.locator("[data-mismatch]").first().getAttribute("data-mismatch");
-    await beat(page, "mismatch").getByRole("button", { name: /^Use .+ \(receipt\)$/ }).click();
+    await pickMismatchSide(page, "receipt");
     await expect(page.locator(`[data-mismatch="${kind}"]`)).toHaveCount(0);
   }
 

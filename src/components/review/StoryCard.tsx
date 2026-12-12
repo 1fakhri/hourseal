@@ -3,12 +3,13 @@
 // ("I've read it") or edited. Letters use the story only once it is read (render.ts filters unread AI text).
 // In the AI fallback the story is the user's own words, started from a sentence starter.
 import { useState } from "react";
-import { BookOpenText, PencilSimple } from "@phosphor-icons/react/dist/ssr";
+import { PencilSimple, Question } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { REMOVED_NOTE } from "@/lib/ai/sanitize";
 import { SCAM_TYPE_REASON, type ReviewField } from "@/lib/review/buildFields";
 import type { StoryFlag } from "@/lib/review/storyCheck";
 import { Notice } from "@/components/case/step";
+import { Paper } from "@/components/artefacts/Paper";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
 import { InlineEdit } from "./FieldEdit";
@@ -67,27 +68,30 @@ export function StoryCard({
     <section
       id="story"
       aria-labelledby="story-title"
-      className={cn("flex scroll-mt-28 flex-col gap-4 rounded-panel border bg-surface p-4 md:p-6", needs ? "border-check/40" : "border-line")}
+      className="flex scroll-mt-28 flex-col gap-4 border-t border-line pt-6"
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <h2 id="story-title" className="flex items-center gap-2">
-          <BookOpenText size={24} aria-hidden="true" className="shrink-0 text-accent-ink" />
-          {s.title}
-        </h2>
-        {needs && <span className="rounded-full bg-check-wash px-3 py-1 text-small font-semibold text-check">{s.needs}</span>}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id="story-title">{s.title}</h2>
+        {/* waiting on the user: said in words in the needs-checking ink, never a pill */}
+        {needs && (
+          <span className="inline-flex items-center gap-1.5 text-small font-semibold text-needs">
+            <Question size={18} aria-hidden="true" />
+            {s.needs}
+          </span>
+        )}
       </div>
 
       {!needs && !expanded ? (
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <DoneLine>{leftOut ? s.doneLeftOut : s.done}</DoneLine>
-          <Button variant="ghost" className="-mr-2 px-3" onClick={() => setExpanded(true)}>
+          <Button variant="ghost" onClick={() => setExpanded(true)}>
             <PencilSimple size={20} aria-hidden="true" />
             {s.edit}
           </Button>
         </div>
       ) : (
         <>
-          <p className="text-small text-ink-secondary">
+          <p className="text-ink-2">
             {writeStory ? (rules ? (id ? s.leadRulesId : s.leadRules) : id ? s.leadOwnId : s.leadOwn) : id ? s.leadId : s.lead}
           </p>
           {type && (
@@ -126,10 +130,10 @@ export function StoryCard({
               </div>
             ) : leftOut ? (
               <div className="flex flex-col gap-2 border-t border-line pt-4">
-                <h3 className="text-small font-semibold text-ink-secondary">{s.story}</h3>
+                <h3>{s.story}</h3>
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                  <p className="text-small text-ink-secondary">{s.leftOut}</p>
-                  <Button variant="ghost" className="-mr-2 px-3" onClick={() => setWriting(true)}>
+                  <p className="text-small text-ink-2">{s.leftOut}</p>
+                  <Button variant="ghost" onClick={() => setWriting(true)}>
                     <PencilSimple size={20} aria-hidden="true" />
                     {s.write}
                   </Button>
@@ -139,13 +143,13 @@ export function StoryCard({
               <TextBlock f={story} country={country} title={s.story} help={storyHelp} onEdit={onEdit} long />
             ))}
           {timeline && <TextBlock f={timeline} country={country} title={s.chronology} help={s.chronologyHelp} onEdit={onEdit} long lines />}
-          {removed && <p className="text-small text-ink-secondary">{s.removed}</p>}
+          {removed && <p className="text-small text-ink-2">{s.removed}</p>}
           {amountNote && <Notice tone="check">{amountNote}</Notice>}
           {paidNotes.length > 0 && (
             <Notice
               tone="check"
               action={
-                <Button variant="ghost" className="shrink-0 self-start px-3" onClick={() => setKept((k) => [...k, ...paidNotes.map(flagId)])}>
+                <Button variant="ghost" className="shrink-0 self-start" onClick={() => setKept((k) => [...k, ...paidNotes.map(flagId)])}>
                   {s.keep}
                 </Button>
               }
@@ -159,18 +163,18 @@ export function StoryCard({
           )}
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             {needs && (!writeStory || timelinePending) && paidNotes.length === 0 && (
-              <Button variant="secondary" size="lg" className="w-full border-accent-ink/40 sm:w-auto" onClick={onRead}>
+              <Button variant="secondary" size="lg" className="w-full sm:w-auto" onClick={onRead}>
                 {pending.every((f) => f.key === "scam.type") ? s.read : writeStory || story?.confirmed ? s.readChronology : s.read}
               </Button>
             )}
             {/* the story is never required: the letters can go without it */}
             {story && !story.confirmed && (
-              <Button variant="ghost" className="w-full sm:w-auto" onClick={onLeaveOut}>
+              <Button variant="ghost" className="self-start sm:self-auto" onClick={onLeaveOut}>
                 {s.leaveOut}
               </Button>
             )}
             {!needs && (
-              <Button variant="ghost" className="-ml-3 self-start px-3" onClick={() => setExpanded(false)}>
+              <Button variant="ghost" className="self-start" onClick={() => setExpanded(false)}>
                 {s.showLess}
               </Button>
             )}
@@ -214,9 +218,9 @@ function TextBlock({
   return (
     <div className="flex flex-col gap-2 border-t border-line pt-4">
       <div className="flex flex-wrap items-center justify-between gap-x-3">
-        <h3 className="text-small font-semibold text-ink-secondary">{title}</h3>
+        <h3>{title}</h3>
         {!editing && (
-          <Button variant="ghost" className="-mr-2 px-3" aria-label={fmt(s.editLabel, { title })} onClick={() => setEditing(true)}>
+          <Button variant="ghost" aria-label={fmt(s.editLabel, { title })} onClick={() => setEditing(true)}>
             <PencilSimple size={20} aria-hidden="true" />
             {s.edit}
           </Button>
@@ -238,23 +242,37 @@ function TextBlock({
           onCancel={() => setEditing(false)}
         />
       ) : lines ? (
-        <ol className="flex flex-col gap-2">
+        <ol className="flex flex-col border-b border-line">
           {(open || !cut ? rows : rows.slice(0, 3)).map((l, i) => {
             const at = l.indexOf(": ");
             return (
-              <li key={i} className="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
-                {at > 0 && <span className="num shrink-0 text-caption text-ink-secondary sm:w-44 sm:pt-0.5">{l.slice(0, at)}</span>}
-                <span className="text-small text-ink">{at > 0 ? l.slice(at + 2) : l}</span>
+              <li key={i} className="flex flex-col gap-0.5 border-t border-line py-2 sm:flex-row sm:gap-4">
+                {at > 0 && <span className="num shrink-0 text-small text-ink-2 sm:w-44">{l.slice(0, at)}</span>}
+                <span className="text-ink">{at > 0 ? l.slice(at + 2) : l}</span>
               </li>
             );
           })}
         </ol>
       ) : (
-        <p className={cn("whitespace-pre-line text-ink", long ? "text-small" : "font-medium", cut && !open && "line-clamp-4")}>{display ?? (f.value || s.empty)}</p>
+        long ? (
+          // the story is the letters' text: on paper, in the serif (handoff "Paper document")
+          <Paper className="max-w-[680px]">
+            <div className="serif">
+              <p className={cn("whitespace-pre-line", cut && !open && "line-clamp-4")}>{display ?? (f.value || s.empty)}</p>
+            </div>
+          </Paper>
+        ) : (
+          <p className="whitespace-pre-line font-medium text-ink">{display ?? (f.value || s.empty)}</p>
+        )
       )}
-      {reason && !editing && <p className="text-small font-medium text-check">{reason}</p>}
+      {reason && !editing && (
+        <p className="flex items-start gap-2 text-small font-medium text-needs">
+          <Question size={20} aria-hidden="true" className="mt-px shrink-0" />
+          {reason}
+        </p>
+      )}
       {cut && !editing && (
-        <Button variant="ghost" className="-ml-3 self-start px-3" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <Button variant="ghost" className="self-start" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           {open ? s.showLess : s.showAll}
         </Button>
       )}

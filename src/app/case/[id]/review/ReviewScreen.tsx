@@ -4,7 +4,6 @@
 // chronology are read at the report step, where they are used.
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ListChecks } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import type { ScamType } from "@/lib/ai/schema";
 import { extractionCurrent, orderedReceipts, type CaseData } from "@/lib/case/data";
@@ -61,7 +60,7 @@ function Review({ c, update }: { c: LocalCase; update: CaseUpdate }) {
           <Loaded key={d.version} c={c} update={update} data={d.data} />
         ) : (
           <div className="max-w-[640px]">
-            <StepEmpty icon={<ListChecks size={24} aria-hidden="true" />} title={r.empty.title} body={r.empty.body} href={`/case/${c.id}/evidence`} cta={r.empty.cta} />
+            <StepEmpty title={r.empty.title} body={r.empty.body} href={`/case/${c.id}/evidence`} cta={r.empty.cta} />
           </div>
         ))}
     </>
@@ -72,10 +71,10 @@ function Review({ c, update }: { c: LocalCase; update: CaseUpdate }) {
 function ReviewSkeleton() {
   return (
     <div role="status" aria-label={r.loading} className="flex flex-col gap-4">
-      <span className="gh-skeleton h-8 w-80 max-w-full rounded-full" />
-      <span className="gh-skeleton h-[420px] rounded-panel" />
-      <span className="gh-skeleton h-16 rounded-panel" />
-      <span className="gh-skeleton h-16 rounded-panel" />
+      <span className="gh-skeleton h-8 w-80 max-w-full rounded-[2px]" />
+      <span className="gh-skeleton h-[420px] rounded-[2px]" />
+      <span className="gh-skeleton h-16 rounded-[2px]" />
+      <span className="gh-skeleton h-16 rounded-[2px]" />
     </div>
   );
 }
@@ -161,7 +160,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   const no = beats.suspects.filter((s) => s.choice === "not").length;
 
   return (
-    <div className="flex flex-col gap-4 pb-4 md:gap-5">
+    <div className="flex flex-col gap-6 pb-4">
       {stale && (
         <Notice
           tone="check"
@@ -187,15 +186,15 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
       {/* more victim payments than the rules protect (S2b item 4): never dropped silently */}
       {beats.over && <Notice tone="check">{r.overCap}</Notice>}
 
-      {/* the beats; finished beats next to each other fold into one card (one rule between them, no gap) */}
-      <div className="flex flex-col gap-4 md:gap-5 [&>[data-state=done]:has(+[data-state=done])]:rounded-b-none [&>[data-state=done]+[data-state=done]]:-mt-[calc(1rem+1px)] [&>[data-state=done]+[data-state=done]]:rounded-t-none md:[&>[data-state=done]+[data-state=done]]:-mt-[calc(1.25rem+1px)]">
+      {/* the beats, one after another on rules (no cards): a finished beat is one line, the open one its question */}
+      <div className="flex flex-col border-b border-line">
         {beats.mismatches.length > 0 && (
           <BeatShell
             id="mismatch"
             n={nOf("mismatch")}
+            total={beats.steps.length}
             title={beats.mismatches.length > 1 ? fmt(r.mismatch.titleMany, { n: beats.mismatches.length }) : r.mismatch.title}
             state={stateOf("mismatch")}
-            tone="hero"
             onOpen={() => setManual("mismatch")}
             summary={
               <div className="flex flex-col gap-1">
@@ -224,6 +223,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           <BeatShell
             id="numbers"
             n={nOf("numbers")}
+            total={beats.steps.length}
             title={r.numbers.title}
             state={stateOf("numbers")}
             onOpen={() => setManual("numbers")}
@@ -253,6 +253,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           <BeatShell
             id="suspects"
             n={nOf("suspects")}
+            total={beats.steps.length}
             title={r.suspects.title}
             state={stateOf("suspects")}
             onOpen={() => setManual("suspects")}
@@ -291,17 +292,16 @@ function Primary({ beats, going, onNext }: { beats: Beats; going: boolean; onNex
       {...(beats.ready ? { "data-sticky-bar": true } : {})}
       data-ready={beats.ready}
       className={cn(
-        "mt-2 flex flex-col gap-2 md:flex-row md:items-center md:gap-4",
-        beats.ready &&
-          "sticky bottom-0 z-10 -mx-5 border-t border-line bg-paper px-5 py-3 md:bottom-4 md:mx-0 md:rounded-panel md:border md:bg-surface md:px-4 md:shadow-[var(--shadow-overlay)]",
+        "mt-2 flex flex-col gap-1 lg:items-start",
+        beats.ready && "sticky bottom-0 z-10 -mx-5 border-t border-line bg-ground/95 px-5 py-3 backdrop-blur lg:mx-0 lg:px-0",
       )}
     >
-      <Button size="lg" disabled={!beats.ready} loading={going} aria-describedby={why ? "gate-why" : undefined} onClick={onNext} className="w-full md:w-auto">
+      <Button size="lg" disabled={!beats.ready} loading={going} aria-describedby={why ? "gate-why" : undefined} onClick={onNext} className="w-full lg:w-auto">
         {r.primary}
-        <ArrowRight size={20} aria-hidden="true" />
       </Button>
+      {/* a waiting primary says what it waits for (taste-6 ruling 7) */}
       {why && (
-        <p id="gate-why" className="text-small text-ink-secondary" aria-live="polite">
+        <p id="gate-why" className="btn-hint" aria-live="polite">
           {why}
         </p>
       )}

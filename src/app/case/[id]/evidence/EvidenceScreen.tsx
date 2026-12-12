@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CaretDown, CaretUp, ChatsCircle, FileArrowUp, Flask, Lock, Receipt, SealCheck, ShieldCheck, Trash, X } from "@phosphor-icons/react/dist/ssr";
+import { CaretDown, CaretUp, CheckCircle, Question, SealCheck, Trash } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { buildAiRequest } from "@/lib/ai/request";
 import { ExtractionResult } from "@/lib/ai/schema";
@@ -22,9 +22,9 @@ import { AiSeesPanel } from "@/components/case/AiSeesPanel";
 import { STICKY_BAR, scrollUnderHeader, useHydrated, useTouch } from "@/ui/client";
 import { DataError, Notice, Skeleton, StepHeader, StepList, useCaseData } from "@/components/case/step";
 import { ExtractTakes } from "@/components/case/ExtractTakes";
-import { Button } from "@/ui/Button";
+import { Button, ButtonHint } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
-import { Panel } from "@/ui/Panel";
+import { Choice } from "@/ui/Choice";
 import { cn } from "@/ui/cn";
 
 const e = t.evidence;
@@ -36,16 +36,26 @@ const NOT_LOADING: OcrLoad = { loaded: 0, total: 0, ready: false };
 const useOcrLoad = () => useSyncExternalStore(onOcrLoad, ocrLoad, () => NOT_LOADING);
 
 export function EvidenceScreen({ id }: { id: string }) {
-  return <CaseFrame id={id}>{(c, update) => <Evidence c={c} update={update} />}</CaseFrame>;
+  return <CaseFrame id={id} wide>{(c, update) => <Evidence c={c} update={update} />}</CaseFrame>;
 }
 
 function Evidence({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const d = useCaseData(c.id);
   return (
     <>
-      <StepHeader c={c} at="evidence" title={e.title} lead={e.lead} />
-      {d.state === "loading" && <Skeleton label={t.step.loading} blocks={["h-36", "h-48", "h-24"]} />}
-      {d.state === "error" && <DataError onRetry={d.retry} />}
+      <div className="max-w-[640px]">
+        <StepHeader c={c} at="evidence" title={e.title} lead={e.lead} />
+      </div>
+      {d.state === "loading" && (
+        <div className="max-w-[640px]">
+          <Skeleton label={t.step.loading} blocks={["h-36", "h-48", "h-24"]} />
+        </div>
+      )}
+      {d.state === "error" && (
+        <div className="max-w-[640px]">
+          <DataError onRetry={d.retry} />
+        </div>
+      )}
       {d.state === "ready" && <Loaded key={d.version} c={c} update={update} initial={d.data} />}
     </>
   );
@@ -378,57 +388,59 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
 
   return (
     <>
-      <Consent hasFiles={data.files.length > 0} />
+      {/* the task column (640): the note, the upload and the files; "What the AI sees" takes the content width below */}
+      <div className="flex max-w-[640px] flex-col gap-8">
+        <Consent hasFiles={data.files.length > 0} />
 
-      {errors.length > 0 && (
-        <ul className="flex flex-col gap-2" aria-label="Problems with your files">
-          {errors.map((x) => (
-            <li key={x.id}>
-              <Notice
-                tone="mismatch"
-                alert
-                action={
-                  <Button variant="ghost" className="shrink-0 self-end px-3 sm:self-start" onClick={() => setErrors((xs) => xs.filter((y) => y.id !== x.id))}>
-                    <X size={20} aria-hidden="true" />
-                    {e.errors.dismiss}
-                  </Button>
-                }
-              >
-                {x.text}
-              </Notice>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <DropZone onFiles={addAll} compact={data.files.length > 0} demo={c.isDemo ? { country: c.country, openedAt: c.openedAt } : null} />
-
-      <p role="status" className="sr-only">
-        {notice}
-      </p>
-
-      {data.files.length > 0 && (
-        <section aria-labelledby="files-title" className="flex flex-col gap-3">
-          <h2 id="files-title">{e.files.title}</h2>
-          <ul aria-label={e.files.title} className="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
-            {data.files.map((f) => (
-              <FileRow
-                key={f.id}
-                f={f}
-                reading={reading.has(f.id)}
-                chat={f.id === chatFile ? data.chat : undefined}
-                receipt={data.receipts.find((r) => r.fileId === f.id)}
-                unused={f.kind === "chat_export" && f.id !== chatFile}
-                sealed={sealedIn(f.id)}
-                onRemove={() => remove(f)}
-              />
+        {errors.length > 0 && (
+          <ul className="flex flex-col gap-3" aria-label="Problems with your files">
+            {errors.map((x) => (
+              <li key={x.id}>
+                <Notice
+                  tone="mismatch"
+                  alert
+                  action={
+                    <Button variant="ghost" className="shrink-0 self-start" onClick={() => setErrors((xs) => xs.filter((y) => y.id !== x.id))}>
+                      {e.errors.dismiss}
+                    </Button>
+                  }
+                >
+                  {x.text}
+                </Notice>
+              </li>
             ))}
           </ul>
-        </section>
-      )}
+        )}
 
-      {data.chat && needsOrder && <DateOrder chat={data.chat} onChoose={chooseOrder} />}
-      {data.chat && <VictimPicker chat={data.chat} role={c.role} onChoose={chooseVictim} settled={!busy && !needsOrder} />}
+        <DropZone onFiles={addAll} compact={data.files.length > 0} demo={c.isDemo ? { country: c.country, openedAt: c.openedAt } : null} />
+
+        <p role="status" className="sr-only">
+          {notice}
+        </p>
+
+        {data.files.length > 0 && (
+          <section aria-labelledby="files-title" className="flex flex-col gap-2">
+            <h2 id="files-title">{e.files.title}</h2>
+            <ul aria-label={e.files.title} className="flex flex-col border-b border-line">
+              {data.files.map((f) => (
+                <FileRow
+                  key={f.id}
+                  f={f}
+                  reading={reading.has(f.id)}
+                  chat={f.id === chatFile ? data.chat : undefined}
+                  receipt={data.receipts.find((r) => r.fileId === f.id)}
+                  unused={f.kind === "chat_export" && f.id !== chatFile}
+                  sealed={sealedIn(f.id)}
+                  onRemove={() => remove(f)}
+                />
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {data.chat && needsOrder && <DateOrder chat={data.chat} onChoose={chooseOrder} />}
+        {data.chat && <VictimPicker chat={data.chat} role={c.role} onChoose={chooseVictim} settled={!busy && !needsOrder} />}
+      </div>
 
       {preview && (
         <AiSeesPanel
@@ -445,13 +457,12 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
       )}
 
       {/* on phones the section dissolves into the page column, so its sticky bar can stay on screen while you scroll */}
-      {/* beside a wide What the AI sees panel the Extract button lines up with the panel's edge (UI gate 2, M6) */}
-      <section aria-labelledby="extract-title" className={cn("flex flex-col gap-4 max-md:contents", preview && "lg:w-[960px] lg:max-w-[calc(100vw-64px)] lg:self-center")}>
+      <section aria-labelledby="extract-title" className="flex max-w-[640px] flex-col gap-4 max-md:contents">
         <h2 id="extract-title" className="sr-only">
           {e.extract.cta}
         </h2>
         {progress && (
-          <Panel className="flex flex-col gap-3">
+          <div className="flex flex-col gap-3 border-t border-line pt-6">
             {!progress.failed && <ExtractTakes />}
             <StepList
               label={e.extract.progressLabel}
@@ -464,7 +475,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
                 upcoming: e.extract.upcoming,
               }}
             />
-          </Panel>
+          </div>
         )}
         {apiError && (
           <Notice tone="mismatch" alert>
@@ -473,11 +484,13 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
         )}
         {current && !progress ? (
           <>
-            <Notice tone="info">{e.extract.ready}</Notice>
+            <p className="flex items-center gap-2 text-ink">
+              <CheckCircle size={22} aria-hidden="true" className="shrink-0 text-ok" />
+              {e.extract.ready}
+            </p>
             <div data-sticky-bar className={STICKY_BAR}>
-              <ButtonLink href={`/case/${c.id}/review`} size="lg" className="w-full sm:w-auto sm:self-start">
+              <ButtonLink href={`/case/${c.id}/review`} size="lg" className="w-full sm:w-auto">
                 {e.extract.readyCta}
-                <ArrowRight size={20} aria-hidden="true" />
               </ButtonLink>
             </div>
           </>
@@ -485,10 +498,10 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
           // while extracting, the step list above is the progress: no disabled button under it
           <>
             {stale && !progress && <Notice tone="check">{e.extract.stale}</Notice>}
-            <div data-sticky-bar className={cn(STICKY_BAR, "flex flex-col gap-2")}>
+            <div data-sticky-bar className={STICKY_BAR}>
               <Button
                 size="lg"
-                className="w-full sm:w-auto sm:self-start"
+                className="w-full sm:w-auto"
                 disabled={!!blocked}
                 aria-describedby={blocked ? "extract-why" : undefined}
                 onClick={() => {
@@ -497,13 +510,9 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
                 }}
               >
                 {e.extract.cta}
-                <ArrowRight size={20} aria-hidden="true" />
               </Button>
-              {blocked && (
-                <p id="extract-why" className="text-small text-ink-secondary">
-                  {blocked}
-                </p>
-              )}
+              {/* a waiting primary says what it waits for (taste-6 ruling 7) */}
+              {blocked && <ButtonHint id="extract-why">{blocked}</ButtonHint>}
             </div>
           </>
         )}
@@ -521,7 +530,7 @@ const clock = Object.assign(() => performance.now(), {
 
 /**
  * What happens to the user's data. In full the first time; once seen (on this device, or when the case already has
- * files) it folds to one line that opens to the full note.
+ * files) it folds to one line that opens to the full note. Information on the ground: no box, no shield icon.
  */
 function Consent({ hasFiles }: { hasFiles: boolean }) {
   const c = e.consent;
@@ -542,20 +551,17 @@ function Consent({ hasFiles }: { hasFiles: boolean }) {
   }, []);
   const full = (
     <>
-      <ul className="flex flex-col gap-2 text-small text-ink">
+      <ul className="flex list-disc flex-col gap-2 pl-5 text-small text-ink marker:text-ink-2">
         {c.lines.map((l) => (
-          <li key={l} className="flex items-start gap-2.5">
-            <span aria-hidden="true" className="mt-[9px] size-1.5 shrink-0 rounded-full bg-accent-ink" />
-            <span>{l}</span>
-          </li>
+          <li key={l}>{l}</li>
         ))}
       </ul>
-      <details className="group">
-        <summary className="-ml-2 inline-flex min-h-12 cursor-pointer list-none items-center gap-1.5 rounded-control px-2 text-small font-medium text-ink hover:bg-subtle [&::-webkit-details-marker]:hidden">
-          <CaretDown size={20} aria-hidden="true" className="transition-transform duration-150 group-open:rotate-180" />
-          {c.more}
+      <details className="disc">
+        <summary>
+          <span className="disc-label">{c.more}</span>
+          <CaretDown aria-hidden="true" />
         </summary>
-        <div className="mt-2 flex flex-col gap-2 border-l-2 border-line pl-4 text-small text-ink-secondary">
+        <div className="mt-1 flex flex-col gap-2 text-small text-ink-2">
           {c.note.map((p) => (
             <p key={p}>{p}</p>
           ))}
@@ -566,14 +572,13 @@ function Consent({ hasFiles }: { hasFiles: boolean }) {
 
   if (seen || hasFiles)
     return (
-      <details data-consent="short" className="group/consent rounded-panel border border-line bg-surface">
-        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-panel px-4 py-2.5 text-small text-ink hover:bg-subtle/60 md:px-5 [&::-webkit-details-marker]:hidden">
-          <ShieldCheck size={20} aria-hidden="true" className="text-accent-ink" />
-          <span className="min-w-0 flex-1">{c.short}</span>
+      <details data-consent="short" className="disc border-y border-line py-1">
+        <summary className="w-full justify-between gap-3 text-ink!">
+          <span className="min-w-0 flex-1 text-small">{c.short}</span>
           <span className="sr-only">{c.shortMore}</span>
-          <CaretDown size={20} aria-hidden="true" className="text-ink-secondary transition-transform duration-150 group-open/consent:rotate-180" />
+          <CaretDown aria-hidden="true" className="text-brand" />
         </summary>
-        <div className="flex flex-col gap-3 border-t border-line px-4 py-4 md:px-5">
+        <div className="flex flex-col gap-3 pb-4 pt-2">
           <h2 className="sr-only">{c.title}</h2>
           {full}
         </div>
@@ -581,9 +586,8 @@ function Consent({ hasFiles }: { hasFiles: boolean }) {
     );
 
   return (
-    <section data-consent="full" aria-labelledby="consent-title" className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-5 md:p-6">
-      <h2 id="consent-title" className="flex items-center gap-2 text-[17px] leading-[26px]">
-        <ShieldCheck size={24} aria-hidden="true" className="text-accent-ink" />
+    <section data-consent="full" aria-labelledby="consent-title" className="flex flex-col gap-3 border-y border-line py-5">
+      <h2 id="consent-title" className="q">
         {c.title}
       </h2>
       {full}
@@ -628,8 +632,12 @@ function DropZone({
   }
 
   return (
-    <section aria-labelledby="drop-title" className="flex flex-col gap-3">
+    <section aria-labelledby="drop-title" className="flex flex-col gap-4">
+      {/* information, not a box: the heading, what to add, the actions and the privacy sentence beside them. A file
+          dragged over the page outlines the zone in the brand ink (the only time it has an edge) */}
       <div
+        data-drop-zone
+        data-over={over || undefined}
         onDragOver={(ev) => {
           ev.preventDefault();
           if (hydrated) setOver(true);
@@ -641,27 +649,13 @@ function DropZone({
           if (hydrated) void onFiles(ev.dataTransfer.files);
         }}
         className={cn(
-          "flex flex-col items-center gap-4 rounded-panel border-2 border-dashed px-5 text-center transition-colors duration-150",
-          compact ? "py-6" : "py-10",
-          over ? "border-accent-ink bg-accent-wash" : "border-line-strong/60 bg-subtle",
+          "flex flex-col gap-4 rounded-[10px] outline-2 outline-offset-[10px] transition-[outline-color] duration-150 [outline-style:dashed]",
+          over ? "outline-brand" : "outline-transparent",
         )}
       >
-        {!compact && (
-          <span className="relative grid size-14 place-items-center rounded-full bg-surface text-accent-ink">
-            <FileArrowUp size={28} aria-hidden="true" />
-            <span aria-hidden="true" className="absolute -right-1 -top-1 grid size-6 place-items-center rounded-full border border-line bg-surface text-ink-secondary">
-              <ChatsCircle size={14} />
-            </span>
-            <span aria-hidden="true" className="absolute -bottom-1 -left-1 grid size-6 place-items-center rounded-full border border-line bg-surface text-ink-secondary">
-              <Receipt size={14} />
-            </span>
-          </span>
-        )}
         <div className="flex flex-col gap-1">
-          <h2 id="drop-title" className={cn(compact && "text-[17px] leading-[26px]")}>
-            {over ? e.drop.over : touch ? e.drop.titleTouch : e.drop.title}
-          </h2>
-          <p className="mx-auto text-small text-ink-secondary">{e.drop.body}</p>
+          <h2 id="drop-title">{over ? e.drop.over : touch ? e.drop.titleTouch : e.drop.title}</h2>
+          <p className="text-ink-2">{e.drop.body}</p>
         </div>
         <input
           ref={input}
@@ -677,21 +671,18 @@ function DropZone({
             ev.target.value = "";
           }}
         />
-        <div className="flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row">
+        <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:gap-7">
           <Button variant={compact ? "secondary" : "primary"} disabled={!hydrated} onClick={() => input.current?.click()} className="w-full sm:w-auto">
             {hydrated ? e.drop.choose : e.drop.loading}
           </Button>
           {demo && (
-            <Button variant="ghost" disabled={!hydrated} loading={loadingDemo} onClick={loadDemo} className="w-full sm:w-auto">
-              <Flask size={20} aria-hidden="true" />
+            <Button variant="ghost" disabled={!hydrated} loading={loadingDemo} onClick={loadDemo} className="self-start">
               {e.drop.demo}
             </Button>
           )}
         </div>
-        <p className="flex items-center gap-2 text-small text-ink-secondary">
-          <Lock size={20} aria-hidden="true" className="shrink-0" />
-          <span>{e.drop.privacy}</span>
-        </p>
+        {/* the files promise, said once, next to the upload (taste-2 ruling 7) */}
+        <p className="text-small text-ink-2">{e.drop.privacy}</p>
       </div>
       <HowTo empty={!compact} />
     </section>
@@ -725,17 +716,15 @@ function HowTo({ empty }: { empty: boolean }) {
       onToggle={(ev) => {
         if (ev.currentTarget.open !== open) setChosen(ev.currentTarget.open);
       }}
-      className="group rounded-panel border border-line bg-surface"
+      className="disc"
     >
-      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-panel px-4 py-3 font-medium text-ink hover:bg-subtle/60 md:px-5 [&::-webkit-details-marker]:hidden">
-        <span className="flex items-center gap-2">
-          <ChatsCircle size={20} aria-hidden="true" className="text-accent-ink" />
-          {h.title}
-        </span>
-        <CaretDown size={20} aria-hidden="true" className="text-ink-secondary transition-transform duration-150 group-open:rotate-180" />
+      <summary>
+        <span className="disc-label">{h.title}</span>
+        <CaretDown aria-hidden="true" />
       </summary>
-      <div className="flex flex-col gap-4 border-t border-line px-4 py-4 md:px-5">
-        <div role="tablist" aria-label={h.tabs} onKeyDown={onKey} className="inline-flex self-start rounded-control border border-line bg-subtle p-1">
+      <div className="flex flex-col gap-4 pb-2 pt-2">
+        {/* a content switch is a segmented control, never tabs over a rule like the step nav (taste-6 ruling 3) */}
+        <div role="tablist" aria-label={h.tabs} onKeyDown={onKey} className="seg">
           {tabs.map((x) => (
             <button
               key={x.key}
@@ -746,10 +735,7 @@ function HowTo({ empty }: { empty: boolean }) {
               aria-controls={`${uid}-panel`}
               tabIndex={tab === x.key ? 0 : -1}
               onClick={() => setTab(x.key)}
-              className={cn(
-                "min-h-12 min-w-28 rounded-[calc(var(--radius-control)-4px)] px-4 text-small font-medium transition-colors duration-150",
-                tab === x.key ? "bg-surface text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "text-ink-secondary hover:text-ink",
-              )}
+              className="min-w-28"
             >
               {x.name}
             </button>
@@ -757,12 +743,9 @@ function HowTo({ empty }: { empty: boolean }) {
         </div>
         {/* the panel is a plain wrapper: an <ol> can't take the tabpanel role and keep its list items */}
         <div id={`${uid}-panel`} role="tabpanel" aria-labelledby={`${uid}-${tab}`}>
-          <ol className="flex flex-col gap-2 text-small text-ink">
-            {active.steps.map((step, i) => (
-              <li key={step} className="flex items-start gap-2.5">
-                <span aria-hidden="true" className="tabular-nums grid size-6 shrink-0 place-items-center rounded-full bg-subtle text-caption font-semibold text-ink-secondary">
-                  {i + 1}
-                </span>
+          <ol className="steps-ol text-ink">
+            {active.steps.map((step) => (
+              <li key={step}>
                 <span>{step}</span>
               </li>
             ))}
@@ -804,18 +787,18 @@ function FileRow({
   sealed?: number;
   onRemove: () => void;
 }) {
-  const Icon = f.kind === "chat_export" ? ChatsCircle : Receipt;
   const [print, setPrint] = useState(false);
   const reader = useOcrLoad();
   const printId = useId();
   let status: ReactNode = null;
   const downloading = reading && f.kind !== "chat_export" && !reader.ready && reader.total > 0 && reader.loaded < reader.total;
   const starting = reading && f.kind !== "chat_export" && !reader.ready && reader.total > 0 && !downloading;
+  const bar = <span aria-hidden="true" className="gh-progress relative h-[3px] w-16 shrink-0 overflow-hidden rounded-full text-brand" />;
   if (starting) {
     // every byte is in: the reader starts up (a moment, no bytes to count)
     status = (
-      <span className="flex items-center gap-2 text-ink-secondary">
-        <span aria-hidden="true" className="gh-progress relative h-[3px] w-16 overflow-hidden rounded-full text-accent-ink/70" />
+      <span className="flex items-center gap-2 text-ink-2">
+        {bar}
         {e.files.readerStarting}
       </span>
     );
@@ -823,22 +806,22 @@ function FileRow({
     // the first receipt waits on the reader's one-time download: say how far it is
     const pct = Math.min(99, Math.floor((reader.loaded / reader.total) * 100));
     status = (
-      <span className="flex items-center gap-2 text-ink-secondary">
-        <span role="progressbar" aria-label={e.files.readerLabel} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="relative h-[3px] w-16 overflow-hidden rounded-full bg-line">
-          <span className="absolute inset-y-0 left-0 rounded-full bg-accent-ink/70 transition-[width] duration-300" style={{ width: `${pct}%` }} />
+      <span className="flex items-center gap-2 text-ink-2">
+        <span role="progressbar" aria-label={e.files.readerLabel} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="relative h-[3px] w-16 shrink-0 overflow-hidden rounded-full bg-line">
+          <span className="absolute inset-y-0 left-0 rounded-full bg-brand transition-[width] duration-300" style={{ width: `${pct}%` }} />
         </span>
         {fmt(e.files.readerLoading, { pct, size: humanSize(reader.total) })}
       </span>
     );
   } else if (reading) {
     status = (
-      <span className="flex items-center gap-2 text-ink-secondary">
-        <span aria-hidden="true" className="gh-progress relative h-[3px] w-16 overflow-hidden rounded-full text-accent-ink/70" />
+      <span className="flex items-center gap-2 text-ink-2">
+        {bar}
         {f.kind === "chat_export" ? e.files.reading : e.files.readingReceipt}
       </span>
     );
   } else if (unused) {
-    status = <span className="text-ink-secondary">{e.files.notUsed}</span>;
+    status = <span className="text-ink-2">{e.files.notUsed}</span>;
   } else if (chat) {
     const people = chat.senders.slice(0, 3).join(", ") + (chat.senders.length > 3 ? "…" : "");
     status = (
@@ -849,7 +832,7 @@ function FileRow({
             senders: people,
           })}
         </span>
-        {chat.mediaCount > 0 && <span className="text-ink-secondary">{fmt(e.files.chatMedia, { n: chat.mediaCount })}</span>}
+        {chat.mediaCount > 0 && <span className="text-ink-2">{fmt(e.files.chatMedia, { n: chat.mediaCount })}</span>}
       </span>
     );
   } else if (receipt) {
@@ -861,55 +844,55 @@ function FileRow({
         })}
       </span>
     ) : (
-      <span className="font-medium text-check">{e.files.receiptNothing}</span>
+      <span className="flex items-start gap-2 font-medium text-needs">
+        <Question size={20} aria-hidden="true" className="mt-px shrink-0" />
+        {e.files.receiptNothing}
+      </span>
     );
   }
   return (
-    <li className="flex items-start gap-3 px-4 py-3.5 md:px-5">
-      <span className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-full bg-subtle text-accent-ink">
-        <Icon size={20} aria-hidden="true" />
-      </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+    <li className="flex items-start gap-3 border-t border-line py-3">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <MiddleName name={f.name} className="font-medium text-ink" />
-        <span className="meta-clip block text-caption text-ink-secondary">
-        <span className="meta-line gap-y-0.5">
-          <span>{e.files.kind[f.kind]}</span>
-          <span>{humanSize(f.size)}</span>
+        {/* what it is and its size, as a sentence (no middle-dot meta), then the fingerprint toggle */}
+        <span className="flex flex-wrap items-center gap-x-4 text-small text-ink-2">
+          <span>
+            {e.files.kind[f.kind]}, <span className="num">{humanSize(f.size)}</span>
+          </span>
           {/* 48 px tall, overlapping the plain text above and below so the line keeps its height */}
           <button
             type="button"
             aria-expanded={print}
             aria-controls={printId}
             onClick={() => setPrint((v) => !v)}
-            className="relative z-[1] -mx-1.5 -my-3.5 inline-flex min-h-12 items-center gap-1 rounded-control px-1.5 text-caption text-ink-secondary underline decoration-ink-secondary/40 underline-offset-4 hover:text-ink"
+            className="relative z-[1] -my-3.5 inline-flex min-h-12 items-center gap-1 text-small font-medium text-brand hover:underline hover:underline-offset-4"
           >
-            <ShieldCheck size={16} aria-hidden="true" />
             {e.files.fingerprint}
             {/* the visible words start the accessible name; the file name tells the rows apart */}
             <span className="sr-only"> {fmt(e.files.fingerprintFor, { name: f.name })}</span>
-            {print ? <CaretUp size={14} aria-hidden="true" /> : <CaretDown size={14} aria-hidden="true" />}
+            {print ? <CaretUp size={16} aria-hidden="true" /> : <CaretDown size={16} aria-hidden="true" />}
           </button>
-        </span>
         </span>
         <span id={printId} hidden={!print} className="flex flex-col gap-1 pt-1">
           {print && (
             <>
-              <code className="select-all rounded-control bg-subtle px-2.5 py-1.5 font-mono text-[13px] leading-5 text-ink" style={{ wordBreak: "break-all" }}>
+              {/* the SHA-256 is a standalone identifier: the mono, on the ground, broken anywhere (64 hex digits) */}
+              <code className="select-all font-mono text-[14px] leading-[22px] tracking-[0.02em] text-ink" style={{ wordBreak: "break-all" }}>
                 {f.sha256}
               </code>
-              <span className="text-caption text-ink-secondary">{e.files.fingerprintWhat}</span>
+              <span className="text-small text-ink-2">{e.files.fingerprintWhat}</span>
             </>
           )}
         </span>
-        {status && <span className="text-small">{status}</span>}
+        {status && <span className="pt-1 text-small">{status}</span>}
       </div>
       {sealed ? (
-        <span className="mt-1 inline-flex shrink-0 items-center gap-1.5 rounded-full bg-ok-wash px-2.5 py-1 text-caption font-medium text-ok">
-          <SealCheck size={16} aria-hidden="true" />
+        <span className="mt-0.5 inline-flex shrink-0 items-center gap-1.5 text-small font-medium text-ok">
+          <SealCheck size={18} aria-hidden="true" />
           {fmt(e.files.sealed, { v: sealed })}
         </span>
       ) : (
-        <Button variant="ghost" className="-mr-2 shrink-0 px-3" disabled={reading} aria-label={fmt(e.files.removeLabel, { name: f.name })} onClick={onRemove}>
+        <Button variant="ghost" className="-mt-2.5 shrink-0" disabled={reading} aria-label={fmt(e.files.removeLabel, { name: f.name })} onClick={onRemove}>
           <Trash size={20} aria-hidden="true" />
           <span className="max-sm:sr-only">{e.files.remove}</span>
         </Button>
@@ -918,6 +901,11 @@ function FileRow({
   );
 }
 
+/**
+ * The chat's dates read either way: which comes first. A question with two answers in the radio-row style, each with
+ * its example ("05/11 = 5 November"); an answer re-reads the chat at once, so each is a button (arrow keys on a radio
+ * group would answer before the user has chosen).
+ */
 function DateOrder({ chat, onChoose }: { chat: ChatSlot; onChoose: (o: "dmy" | "mdy") => void }) {
   const d = e.dateOrder;
   const first = chat.messages[0];
@@ -932,32 +920,28 @@ function DateOrder({ chat, onChoose }: { chat: ChatSlot; onChoose: (o: "dmy" | "
     }).format(new Date(Date.UTC(Number(y), Number(mon) - 1, Number(day))));
   const uid = useId();
   return (
-    <section aria-labelledby={`${uid}-t`} className="flex flex-col gap-4 rounded-panel border border-check/30 bg-check-wash p-5">
-      <div className="flex flex-col gap-1">
-        <h2 id={`${uid}-t`} className="text-[17px] leading-[26px]">
-          {d.title}
-        </h2>
-        <p className="text-small text-ink">{fmt(d.body, { example: `${a}/${b}/${y}` })}</p>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
+    <section aria-labelledby={`${uid}-t`} data-date-order className="flex flex-col gap-1 border-t border-line pt-6">
+      <h2 id={`${uid}-t`} className="q">
+        {d.title}
+      </h2>
+      <p className="text-small text-ink-2">{fmt(d.body, { example: `${a}/${b}/${y}` })}</p>
+      <div className="choices mt-2">
         {(
           [
             ["dmy", d.dmy, name(a, b)],
             ["mdy", d.mdy, name(b, a)],
           ] as const
         ).map(([order, label, example]) => (
-          <button
-            key={order}
-            type="button"
-            onClick={() => onChoose(order)}
-            className="flex min-h-14 flex-col items-start gap-0.5 rounded-control border border-line-strong bg-surface px-4 py-3 text-left transition-colors duration-150 hover:bg-accent-wash active:scale-[0.98]"
-          >
-            <span className="font-medium text-ink">{label}</span>
-            <span className="text-small text-ink-secondary">
-              <span className="tabular-nums">
-                {a}/{b}
-              </span>{" "}
-              = {example}
+          <button key={order} type="button" onClick={() => onChoose(order)} className="choice">
+            <span className="choice-dot" aria-hidden="true" />
+            <span className="min-w-0">
+              {label}
+              <span className="choice-hint">
+                <span className="tabular-nums">
+                  {a}/{b}
+                </span>{" "}
+                = {example}
+              </span>
             </span>
           </button>
         ))}
@@ -999,42 +983,27 @@ export function VictimPicker({
       ref={ref}
       aria-describedby={none ? `${uid}-help ${uid}-required` : `${uid}-help`}
       data-victim-picker={none ? "required" : "chosen"}
-      className={cn("rounded-panel border bg-surface p-5 md:p-6", none ? "border-check/50" : "border-line")}
+      className="m-0 min-w-0 border-0 border-t border-line p-0 pt-6"
     >
-      <legend className="float-left w-full text-[17px] font-semibold leading-[26px] text-ink">{role === "victim" ? v.victim : v.family}</legend>
-      <p id={`${uid}-help`} className="clear-both pb-3 pt-1 text-small text-ink-secondary">
+      <legend className="float-left w-full p-0">
+        <span className="q">{role === "victim" ? v.victim : v.family}</span>
+      </legend>
+      <p id={`${uid}-help`} className="clear-both pt-1 text-small text-ink-2">
         {v.help}
       </p>
       {none && (
-        <p id={`${uid}-required`} className="-mt-1 pb-3 text-small font-medium text-check">
+        <p id={`${uid}-required`} className="flex items-start gap-2 pt-1 text-small font-medium text-needs">
+          <Question size={20} aria-hidden="true" className="mt-px shrink-0" />
           {role === "victim" ? v.required : v.requiredFamily}
         </p>
       )}
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="choices mt-2">
         {options.map((o) => {
           const checked = chat.victim === o.value;
           return (
-            <label
-              key={o.value}
-              data-control-border
-              className={cn(
-                "flex min-h-12 cursor-pointer items-center gap-3 rounded-control border px-4 py-2.5 transition-colors duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent-ink",
-                checked ? "border-accent-ink bg-accent-wash" : "border-line-strong bg-surface hover:bg-subtle",
-              )}
-            >
-              <input
-                type="radio"
-                name={`${uid}-victim`}
-                value={o.value}
-                checked={checked}
-                onChange={() => onChoose(o.value)}
-                className="size-5 shrink-0 accent-[var(--accent-ink)]"
-              />
-              <span className="min-w-0 flex-1 break-words font-medium text-ink">{o.label}</span>
-              {checked && (
-                <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-caption font-medium text-accent-ink">{role === "victim" ? v.me : v.them}</span>
-              )}
-            </label>
+            <Choice key={o.value} name={`${uid}-victim`} value={o.value} checked={checked} onChange={() => onChoose(o.value)} hint={checked ? (role === "victim" ? v.me : v.them) : undefined}>
+              {o.label}
+            </Choice>
           );
         })}
       </div>

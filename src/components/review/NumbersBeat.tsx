@@ -3,7 +3,7 @@
 // group. Flagged rows come first, each with its reason; on wide screens the receipt sits beside the list (the chosen
 // row's number ringed) and the rows run in two columns, each transfer its own small group.
 import { useState, type ReactNode } from "react";
-import { CaretRight, Chats, Check, CheckCircle, PencilSimple, Receipt, UserCircle, Warning } from "@phosphor-icons/react/dist/ssr";
+import { CaretRight, Chats, Check, PencilSimple, Question, Receipt, UserCircle } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import type { ReceiptSlot } from "@/lib/case/data";
 import type { Bbox } from "@/lib/ocr/receipt";
@@ -15,6 +15,7 @@ import { Choices, StickyAnswer, TwoWay, labelOf, sourceRef, valueClass, type Bea
 import { InlineEdit, MONO, displayValue, parseInput, showValue } from "./FieldEdit";
 import { Breakable } from "@/components/case/Breakable";
 import { Chip } from "./Sources";
+import { ReceiptShot } from "./ReceiptShot";
 
 const r = t.review;
 
@@ -91,23 +92,25 @@ export function NumbersBody({
     // "How much did you send here?": no amount is shown until the user says one
     const unsaid = !!row.ask && row.ask.chosen === null && !row.ask.removed;
     const on = sel?.field.id === f.id;
+    // flush to the content edge (label/value rows); a row with a bar at its edge (flagged, or its source shown) steps in
+    const pad = row.flagged && !confirmed ? "pl-4" : on ? "lg:pl-4" : undefined;
     const shown = displayValue(f, ctx.country, ctx.tz);
     const label = labelOf(f, ctx.country);
     // the whole row opens its source (UI gate 2, M9): beside the list on wide screens (the number ringed on the
     // receipt), in the source sheet on phones. Editing is behind one "Something's wrong? Edit a number".
-    const see = () => (window.matchMedia("(min-width: 1024px)").matches ? onSelect(f.id) : ctx.see(sourceRef(f, ctx)));
+    const see = () => (window.matchMedia("(min-width: 1080px)").matches ? onSelect(f.id) : ctx.see(sourceRef(f, ctx)));
     const head = (
       <>
-        {/* on the flagged wash the label is full ink (secondary ink is under 4.5:1 there in dark) */}
-        <span className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 text-small", row.flagged && !confirmed ? "text-ink" : "text-ink-secondary")}>
+        {/* the label 15/22 in ink-2 over the value 17/26 (handoff "label/value rows"); its origin after it in words */}
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-small text-ink-2">
           {label}
           {!empty && (confirmed || row.edited || row.filled || f.source.kind !== "receipt") && originChip(row, confirmed)}
         </span>
         {!empty && !unsaid && (
           <span
             className={cn(
-              "min-w-0 text-[17px] font-semibold leading-7",
-              removed ? "text-ink-secondary line-through decoration-1" : "text-ink",
+              "min-w-0 text-[17px] font-medium leading-[26px]",
+              removed ? "text-ink-2 line-through decoration-1" : "text-ink",
               valueClass(f.key, f.value),
               // a long value (a UPI ID) may wrap on a narrow phone rather than run under the chevron
               // (important: .mono, an account's class, and .num, an amount's or a time's, are unlayered and would
@@ -126,41 +129,47 @@ export function NumbersBody({
         key={f.id}
         data-field={f.id}
         className={cn(
-          "flex min-w-0 flex-col gap-1.5 transition-colors duration-150",
+          "flex min-w-0 flex-col gap-1 border-t border-line transition-[box-shadow] duration-150",
           wide && "xl:col-span-2",
-          row.flagged && !confirmed ? "bg-check-wash" : "bg-surface",
-          // the row whose source is shown: an accent bar (a fill would read as flagged)
-          on && "lg:shadow-[inset_4px_0_0_var(--accent-ink)]",
+          // a flagged row: a bar in the needs-checking ink at its edge, never a tinted box
+          row.flagged && !confirmed && "shadow-[inset_3px_0_0_var(--needs)]",
+          // the row whose source is shown: a brand bar
+          on && "lg:shadow-[inset_3px_0_0_var(--brand)]",
         )}
       >
         {empty ? (
-          <div className="flex min-h-12 flex-col justify-center px-4 pt-2.5">{head}</div>
+          <div className={cn("flex min-h-12 flex-col justify-center pt-2.5", pad)}>{head}</div>
         ) : (
           <button
             type="button"
             data-source-row
             onClick={see}
-            className="group flex min-h-12 w-full min-w-0 items-center gap-3 px-4 py-2.5 text-left transition-colors duration-150 hover:bg-subtle/60"
+            className={cn("group flex min-h-12 w-full min-w-0 items-center gap-3 py-2.5 pr-1 text-left transition-colors duration-150 hover:bg-[rgba(20,35,42,0.04)]", pad)}
           >
             {/* the visible label and value are the name (WCAG 2.5.3); what the tap does is said after them */}
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               {head}
               <span className="sr-only">{r.seeSourceHint}</span>
             </span>
-            <CaretRight size={20} aria-hidden="true" className={cn("shrink-0 text-ink-secondary transition-transform duration-150 group-hover:translate-x-0.5", on && "text-accent-ink")} />
+            <CaretRight size={20} aria-hidden="true" className={cn("shrink-0 text-ink-2 transition-transform duration-150 group-hover:translate-x-0.5", on && "text-brand")} />
           </button>
         )}
         {editing && !empty && !removed && !row.ask && fixing !== f.id && (
-          <div className="-mt-2 flex justify-end px-2 pb-1">
-            <Button variant="ghost" className="px-3" aria-label={fmt(r.numbers.fixLabel, { label })} onClick={() => setFixing(f.id)}>
+          <div className="-mt-2 flex justify-end pb-1">
+            <Button variant="ghost" aria-label={fmt(r.numbers.fixLabel, { label })} onClick={() => setFixing(f.id)}>
               <PencilSimple size={20} aria-hidden="true" />
               {r.numbers.fix}
             </Button>
           </div>
         )}
-        <div className="flex flex-col gap-1.5 px-4 pb-2.5 empty:hidden">
-        {row.flagged && !confirmed && f.reason && (!(row.pay || row.ask) || asking) && <p className="text-small font-medium text-check">{plainReason(f.reason)}</p>}
-        {removed && <p className="text-small text-ink-secondary">{r.numbers.removedNote}</p>}
+        <div className={cn("flex flex-col gap-1.5 pb-2.5 empty:hidden", pad)}>
+        {row.flagged && !confirmed && f.reason && (!(row.pay || row.ask) || asking) && (
+          <p className="flex items-start gap-2 text-small font-medium text-needs">
+            <Question size={20} aria-hidden="true" className="mt-px shrink-0" />
+            {plainReason(f.reason)}
+          </p>
+        )}
+        {removed && <p className="text-small text-ink-2">{r.numbers.removedNote}</p>}
         {row.pay && (
           <TwoWay
             label={fmt(r.numbers.choiceLabel, { value: shown })}
@@ -182,9 +191,9 @@ export function NumbersBody({
               // the message that names it, quoted as the chronology quotes the chat
               ...row.ask.choices.map((v, i): [string, ReactNode] => [
                 v,
-                <span key={v} className="flex min-w-0 flex-col items-start gap-0.5 text-left">
-                  <span className="num text-[17px] font-semibold leading-7 text-ink">{showValue("payment.amount", v, ctx.country, ctx.tz)}</span>
-                  <span data-choice-from className="text-small font-normal text-ink-secondary [overflow-wrap:anywhere]">
+                <span key={v} className="flex min-w-0 flex-col items-start text-left">
+                  <span className="num">{showValue("payment.amount", v, ctx.country, ctx.tz)}</span>
+                  <span data-choice-from className="choice-hint [overflow-wrap:anywhere]">
                     {amountSource(row.ask!.from[i], v, ctx)}
                   </span>
                 </span>,
@@ -202,8 +211,7 @@ export function NumbersBody({
           />
         )}
         {row.ask && typing === f.id && (
-          // on the flagged wash an editor sits on the surface (its help text and border keep AA in dark)
-          <div className="rounded-control bg-surface p-3">
+          <div className="pt-1">
             <InlineEdit
             f={f}
             initial=""
@@ -222,7 +230,7 @@ export function NumbersBody({
           </div>
         )}
         {(empty || fixing === f.id) && (
-          <div className={cn(row.flagged && !confirmed && "rounded-control bg-surface p-3")}>
+          <div className="pt-1">
             <InlineEdit
             f={f}
             initial={f.key === "victim.bank" ? "" : displayValue(f, ctx.country, ctx.tz)}
@@ -246,16 +254,15 @@ export function NumbersBody({
       </li>
     );
   };
-  // the rows in a framed grid, 1 px gaps as the rules between them; on wide screens two columns: flagged rows (with
-  // their reason) and long values (a UPI ID never breaks) take a whole row, the rest pair up, and an odd one out
-  // takes the last row
+  // label/value rows on rules (no frame); on wide screens two columns: flagged rows (with their reason) and long values
+  // (a UPI ID never breaks) take a whole row, the rest pair up, and an odd one out takes the last row
   const list = (xs: NumberRow[], cols = true) => {
     const long = (x: NumberRow) => x.flagged || !!x.pay || !!x.ask || displayValue(x.field, ctx.country, ctx.tz).length > 20;
     const pairs = xs.filter((x) => !long(x));
     const order = cols ? [...xs.filter((x) => x.flagged), ...pairs, ...xs.filter((x) => long(x) && !x.flagged)] : xs;
     const last = pairs.length % 2 ? pairs.at(-1) : undefined;
     return (
-      <ul className={cn("grid gap-px overflow-hidden rounded-panel border border-line bg-line", cols && "xl:grid-cols-2")}>
+      <ul className={cn("grid border-b border-line", cols && "xl:grid-cols-2 xl:gap-x-6")}>
         {order.map((x) => line(x, cols && (long(x) || x === last)))}
       </ul>
     );
@@ -271,21 +278,20 @@ export function NumbersBody({
         onConfirm();
       }}
     >
-      <CheckCircle size={20} aria-hidden="true" />
       {allFromReceipt ? r.numbers.confirm : r.numbers.confirmMixed}
     </Button>
   );
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-small text-ink-secondary">{fromChat ? r.numbers.leadMixed : allFromReceipt ? r.numbers.lead : r.numbers.leadFlagged}</p>
+      <p className="text-ink-2">{fromChat ? r.numbers.leadMixed : allFromReceipt ? r.numbers.lead : r.numbers.leadFlagged}</p>
       {gaps.map((m) => (
-        <p key={m.key} data-receipt-gap={m.kind} className="flex items-start gap-2 rounded-control border border-check/50 bg-check-wash px-3 py-2.5 text-small text-ink">
-          <Warning size={20} aria-hidden="true" className="mt-0.5 text-check" />
+        <p key={m.key} data-receipt-gap={m.kind} className="flex items-start gap-2 border-l-4 border-needs py-1 pl-3 text-small text-ink">
+          <Question size={20} aria-hidden="true" className="mt-px shrink-0 text-needs" />
           <span>{gapLine(m, ctx.country, ctx.tz)}</span>
         </p>
       ))}
-      <div className={cn("grid items-start gap-5", shownSrc && "lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]")}>
+      <div className={cn("grid items-start gap-6", shownSrc && "lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]")}>
         {shownSrc && (
           // desktop: the receipt beside the list, the chosen row's number ringed
           <div className="sticky top-28 hidden lg:block">
@@ -297,7 +303,7 @@ export function NumbersBody({
             <div className="grid gap-4 xl:grid-cols-2">
               {transfers.map((g) => (
                 <div key={g.title} className="flex min-w-0 flex-col gap-2">
-                  <h3 className="text-small font-semibold text-ink-secondary">{g.title}</h3>
+                  <h3>{g.title}</h3>
                   {/* a transfer's few rows stay one column, side by side with the other transfer */}
                   {list(g.rows, false)}
                 </div>
@@ -306,17 +312,17 @@ export function NumbersBody({
           )}
           {rest.length > 0 && (
             <div className="flex flex-col gap-2">
-              {transfers.length > 0 && <h3 className="text-small font-semibold text-ink-secondary">{r.paidTo}</h3>}
+              {transfers.length > 0 && <h3>{r.paidTo}</h3>}
               {list(flaggedFirst(rest))}
             </div>
           )}
           {saved && !done && (
-            <p role="status" className="text-small text-info">
+            <p role="status" className="text-small text-brand">
               {r.numbers.afterFix}
             </p>
           )}
           {done ? (
-            <Button variant="ghost" className="-ml-3 self-start px-3" aria-label={r.numbers.undoLabel} onClick={onUndo}>
+            <Button variant="ghost" className="self-start" aria-label={r.numbers.undoLabel} onClick={onUndo}>
               {r.numbers.undo}
             </Button>
           ) : (
@@ -327,7 +333,7 @@ export function NumbersBody({
             // the open beat's one next thing to do: the filled primary (UI gate 2, M8); on phones it is the sticky one above
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
               {confirmButton("w-full max-md:hidden sm:w-auto")}
-              <Button variant="ghost" className="w-full px-3 sm:w-auto" aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
+              <Button variant="ghost" className="self-start sm:self-auto" aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
                 {!editing && <PencilSimple size={20} aria-hidden="true" />}
                 {editing ? r.numbers.editDone : r.numbers.editToggle}
               </Button>
@@ -339,29 +345,9 @@ export function NumbersBody({
   );
 }
 
-/** The whole receipt with a ring per number (the chosen one strong). Desktop only. */
+/** The whole receipt on the slip, the chosen row's number ringed by the red pen (none until a row is chosen). Desktop only. */
 function ReceiptWhole({ slot, url, rings }: { slot: ReceiptSlot | undefined; url: string | undefined; rings: Array<{ id: string; bbox?: Bbox; on: boolean }> }) {
   if (!slot || !url) return null;
-  const pad = 6;
-  return (
-    <div className="relative overflow-hidden rounded-panel border border-line bg-white">
-      {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL, never optimised */}
-      <img src={url} alt={r.pane.imageAlt} className="block h-auto w-full" />
-      {rings
-        .filter((x) => x.bbox)
-        .map((x) => (
-          <span
-            key={x.id}
-            aria-hidden="true"
-            className={cn("pointer-events-none absolute rounded-[6px] transition-[outline-color,background-color] duration-150", x.on ? "bg-accent/20 outline-[3px] outline-accent-ink [outline-style:solid]" : "outline-1 outline-line-strong/60 [outline-style:dashed]")}
-            style={{
-              left: `${((x.bbox!.x0 - pad) / slot.width) * 100}%`,
-              top: `${((x.bbox!.y0 - pad) / slot.height) * 100}%`,
-              width: `${((x.bbox!.x1 - x.bbox!.x0 + 2 * pad) / slot.width) * 100}%`,
-              height: `${((x.bbox!.y1 - x.bbox!.y0 + 2 * pad) / slot.height) * 100}%`,
-            }}
-          />
-        ))}
-    </div>
-  );
+  const on = rings.find((x) => x.on && x.bbox);
+  return <ReceiptShot key={on?.id} slot={slot} url={url} bbox={on?.bbox} mode="whole" ring={!!on} />;
 }

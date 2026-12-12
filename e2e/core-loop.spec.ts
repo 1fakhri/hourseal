@@ -9,7 +9,7 @@ import { expect, test, type Page, type Request } from "@playwright/test";
 import { assertNoRawIdentifiers } from "../src/lib/privacy/detect";
 import { hasSupabaseEnv, ownSession } from "./helpers/cases";
 import { contrastFailures } from "./helpers/contrast";
-import { addEvidence, answerCheck, checkAiSees, cleanupCoreCases, confirmAll, demo, extract, readStory, seal, startFromLanding } from "./helpers/coreLoop";
+import { addEvidence, answerCheck, checkAiSees, cleanupCoreCases, confirmAll, demo, extract, readStory, seal, startFromLanding, pickMismatchSide } from "./helpers/coreLoop";
 
 // the demo chat's callback number, read from the fixture (UI gate 2 m19, U3): never a magic string
 const DEMO_PHONE = /Call back on (\+91 [\d ]+\d)\./.exec(readFileSync(resolve(__dirname, "../src/lib/chat/__fixtures__/android-in.txt"), "utf8"))![1];
@@ -37,8 +37,13 @@ test("core loop India", async ({ page }) => {
   await expect(amount.getByRole("img", { name: /receipt screenshot/ })).toBeVisible(); // the receipt crop
   await expect(amount.locator("mark")).toHaveText(/50,000/); // the chat bubble, the amount ringed
   await expect(page.getByRole("button", { name: /Matches the screenshot/ })).toHaveCount(0);
-  await expect(amount.getByRole("button", { name: "Use ₹50,000 (chat)" })).toBeVisible();
-  await amount.getByRole("button", { name: "Use ₹49,999 (receipt)" }).click();
+  // the answers are radio sentences under the question; Continue waits for one (taste-6 rulings 6 and 7)
+  await expect(amount.getByRole("group", { name: "Which did you pay?" })).toBeVisible();
+  await expect(amount.getByRole("radio", { name: "₹50,000, as in the chat" })).toBeVisible();
+  await expect(amount.getByRole("radio", { name: "Neither. I'll type the amount" })).toBeVisible();
+  await expect(amount.getByRole("button", { name: "Continue" })).toBeDisabled();
+  await amount.getByRole("radio", { name: "₹49,999, as on the receipt" }).check();
+  await amount.getByRole("button", { name: "Continue" }).click();
   // resolved: one line, and the report page will show it
   await expect(page.getByText("Using ₹49,999 from your receipt. The chat said ₹50,000; your report page says so.").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Everything's right: make my report" })).toBeDisabled();
@@ -263,7 +268,7 @@ async function useReceiptForEveryMismatch(page: Page) {
   while (await page.locator("[data-mismatch]").count()) {
     const card = page.locator("[data-mismatch]").first();
     const before = await card.innerText();
-    await page.locator('section[data-beat="mismatch"]').getByRole("button", { name: /\(receipt\)$/ }).first().click();
+    await pickMismatchSide(page, "receipt");
     await expect
       .poll(async () => (await page.locator("[data-mismatch]").count()) === 0 || (await card.innerText()) !== before)
       .toBe(true);
