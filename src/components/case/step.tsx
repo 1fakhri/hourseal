@@ -123,22 +123,36 @@ export function StepList({ label, steps, current, failed = false, states }: { la
 }
 
 const TONES = {
-  mismatch: { Icon: WarningOctagon, rule: "border-red", ink: "text-red" },
-  check: { Icon: Question, rule: "border-needs", ink: "text-needs" },
-  info: { Icon: Info, rule: "border-brand", ink: "text-brand" },
+  mismatch: { Icon: WarningOctagon, ink: "text-red" },
+  check: { Icon: Question, ink: "text-needs" },
+  info: { Icon: Info, ink: "text-brand" },
 } as const;
 
+/** A status line's words: its first sentence (the phrase that says what it is) bold in ink, then the rest plain. */
+export function leadBold(children: ReactNode): ReactNode {
+  if (typeof children !== "string") return children;
+  const m = /^(.+?[.!?])(\s+[\s\S]*)?$/.exec(children);
+  if (!m || !m[2]) return <b className="font-semibold">{children}</b>;
+  return (
+    <>
+      <b className="font-semibold">{m[1]}</b>
+      {m[2]}
+    </>
+  );
+}
+
 /**
- * A note inside the flow: a coloured rule at the left, the icon and the words (never colour alone, never a tinted box).
- * role="alert" for errors. `action` sits under the words on a phone, beside them from sm up.
+ * A status line inside the flow (taste-8 ruling 3): the coloured icon, then the words in ink, their first phrase bold.
+ * Never a coloured bar, never colour alone, never a tinted box. role="alert" for errors. `action` sits under the words
+ * on a phone, beside them from sm up.
  */
 export function Notice({ tone, children, alert = false, action, className }: { tone: keyof typeof TONES; children: ReactNode; alert?: boolean; action?: ReactNode; className?: string }) {
-  const { Icon, rule, ink } = TONES[tone];
+  const { Icon, ink } = TONES[tone];
   return (
-    <div role={alert ? "alert" : undefined} data-tone={tone} className={cn("flex flex-col gap-2 border-l-4 py-0.5 pl-4 sm:flex-row sm:items-start sm:gap-4", rule, className)}>
+    <div role={alert ? "alert" : undefined} data-tone={tone} className={cn("flex flex-col gap-2 py-0.5 sm:flex-row sm:items-start sm:gap-4", className)}>
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        <Icon size={22} aria-hidden="true" className={cn("mt-0.5 shrink-0", ink)} />
-        <div className="min-w-0 flex-1 text-ink">{children}</div>
+        <Icon size={22} weight="bold" aria-hidden="true" className={cn("mt-0.5 shrink-0", ink)} />
+        <div className="min-w-0 flex-1 text-ink">{leadBold(children)}</div>
       </div>
       {action}
     </div>

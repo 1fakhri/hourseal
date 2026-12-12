@@ -210,6 +210,8 @@ export const en = {
     receipt: "Your receipt",
     chat: "Your chat",
     notSealed: "Not sealed yet",
+    // the seal builds one ring per finished step (taste-8 ruling 2), worded as the ruling gives it
+    progress: "Seal: {n} of {total} steps done",
     sealWhat: "Sealing timestamps your files, so anyone can check later that nothing changed.",
     empty: "Your payment screenshot and the chat line that matters will sit here, then the seal.",
     sealed: "Sealed {time}, {tsa} timestamp",
@@ -263,7 +265,6 @@ export const en = {
       compactAt: "{step}, {of}",
       // the case home is not a step: the step the case is at is "next" (taste-7 ruling 13)
       compactNext: "{step} is next, {of}",
-      nextTag: "next",
       next: "next step",
       allDone: "All 4 steps done",
     },
@@ -598,7 +599,6 @@ export const en = {
       lead: "Only the details you mark as the scammer's go in your report.",
       checkTitle: "Check these first",
       restTitle: "Found in your chat",
-      check: "Check this",
       scammer: "Scammer's",
       not: "Not the scammer's",
       choiceLabel: "Is {value} the scammer's?",
@@ -624,7 +624,6 @@ export const en = {
       summary: "{yes} marked as the scammer's, {no} not",
       summaryAll: "{yes} marked as the scammer's",
       payeeQuestion: "Your receipt shows the money went to {value}. Is this one the scammer's too?",
-      pillSep: ": ",
       // the payees the receipts show, checked in the numbers beat: listed as already included (U10 item 2)
       paid: {
         title: "From your receipts (you checked these above)",
@@ -723,7 +722,9 @@ export const en = {
     stepN: "Step {n}",
     optional: "(optional)",
     // the IASC form tab's second line: the scammer's account it is for
-    tabAccount: "{bank}ending {last}",
+    // the tab names the scammer's account outright (taste-8 ruling 14), so the victim's own account in the form below
+    // never reads as the tab's
+    tabAccount: "Scammer's {bank}account ending {last}",
     missingValue: "We didn't find this. Look for it on your receipt or in your banking app.",
     optionalMissing: "Leave blank if you don't know.",
     /** a masked own account in the 1930 script and the bank letter (U5 fix round 1); {last}: the digits the receipt shows */
@@ -763,6 +764,7 @@ export const en = {
     },
     tabs: "IASC forms, one per scammer account",
     tab: "Form {n}",
+    stepWord: "Step",
     proof: {
       title: "Bukti Transfer (transfer proof) for this form",
       body: "IASC takes images up to {limit}. We made a smaller copy on this phone; the original stays sealed as it is.",
@@ -914,6 +916,7 @@ export const en = {
       lead: "IASC works with banks to block the scammer's account. Copy the answers below into the IASC form, then take the chronology to the police.",
     },
     done: "Your evidence is sealed",
+    nextTitle: "What to do next",
     sealedLine: "Sealed {time}",
     tsaLine: "Timestamp signed by {name} at {time}.",
     sub: "Anyone can check that these files haven't changed since then. The seal on your documents is drawn from this fingerprint.",
@@ -978,6 +981,7 @@ export const en = {
     utcLine: "The same moment in UTC is {time}",
     authority: "Timestamp authority",
     authorityValue: "{name}, an independent timestamp authority",
+    certificate: "Its certificate",
     checking: "Checking…",
     explainer: "A timestamp authority is an independent service that signs the exact time it received a fingerprint.",
     sigOk: "The signature was checked in your browser.",

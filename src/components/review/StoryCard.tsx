@@ -67,7 +67,7 @@ export function StoryCard({
     <section
       id="story"
       aria-labelledby="story-title"
-      className="flex scroll-mt-28 flex-col gap-4 border-t border-line pt-6"
+      className="flex scroll-mt-[calc(var(--case-head)-1px)] flex-col gap-4 border-t border-line pt-6"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id="story-title">{s.title}</h2>

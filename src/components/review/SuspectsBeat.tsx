@@ -1,9 +1,9 @@
 "use client";
-// Beat 3, "Who did you pay?": the scammer's identifiers from the chat. Rows someone was unsure about ("Check this")
-// each get their own two-way choice; the rest is a short read-only list behind one group answer, and "Change one"
+// Beat 3, "Who did you pay?": the scammer's identifiers from the chat. Rows someone was unsure about each ask their own
+// question with their own two-way choice; the rest is a short read-only list behind one group answer, and "Change one"
 // gives each of those a single "Not the scammer's" toggle. Only the user's tap ever marks a row not the scammer's.
 import { useState } from "react";
-import { Check, FileMagnifyingGlass, PencilSimple, Question } from "@phosphor-icons/react/dist/ssr";
+import { Check, FileMagnifyingGlass, PencilSimple } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { formatClock } from "@/lib/case/format";
 import type { ReviewField } from "@/lib/review/buildFields";
@@ -242,7 +242,6 @@ function seenText(f: ReviewField, ctx: BeatCtx): string {
   return s.kind === "receipt" ? r.suspects.seenReceipt : r.suspects.seenUser;
 }
 
-/** A "Check this" row: its one question and its own two-way choice. */
 /** "Names only the AI found": one card, a toggle per name, one answer for the names not yet answered. */
 function AiNames({
   rows,
@@ -261,7 +260,7 @@ function AiNames({
     <section
       aria-labelledby="ai-names-title"
       data-ai-names={rows.length}
-      className={cn("flex flex-col gap-3 border-t border-line pt-4", open.length > 0 && "shadow-[inset_3px_0_0_var(--needs)] pl-4")}
+      className="flex flex-col gap-3 border-t border-line pt-4"
     >
       <div className="flex flex-col gap-0.5">
         <h3 id="ai-names-title">
@@ -273,7 +272,7 @@ function AiNames({
         {rows.map((row) => (
           <li key={row.key} data-suspect={row.key} data-choice={row.choice ?? "none"} className="flex flex-col gap-2 py-2.5 md:flex-row md:items-center md:justify-between md:gap-4">
             <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-              <span className="text-[17px] font-medium leading-[26px] text-ink">{displayValue(row.field, ctx.country, ctx.tz)}</span>
+              <span className="text-[17px] leading-[26px] text-ink">{displayValue(row.field, ctx.country, ctx.tz)}</span>
               <span className="text-small text-ink-2">{seenText(row.field, ctx)}</span>
             </span>
             <Choice row={row} value={displayValue(row.field, ctx.country, ctx.tz)} onChoose={onChoose} />
@@ -296,15 +295,16 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
   const f = row.field;
   const value = displayValue(f, ctx.country, ctx.tz);
   const not = row.choice === "not";
-  const ask = row.check && row.choice === null;
   const hint = row.check && row.choice === null && row.suggest ? r.suspects.likely[row.suggest] : null;
-  // one row template for every identifier (taste-7 ruling 8): on the left the value, then one line of what it is with
-  // its two quiet actions folded into it, then the question; on the right the toggle, one fixed width on one shared edge
+  // one plain row for every identifier (taste-8 ruling 9): on the left the value, one line of where it was seen with its
+  // two quiet actions folded into it, then the question in plain words; on the right two equal buttons on one shared
+  // edge. No "Check this" label, no bar.
   return (
     <li
       data-suspect={row.key}
       data-choice={row.choice ?? "none"}
-      className={cn("sus-row border-t border-line py-3 transition-[box-shadow,padding] duration-150", ask && "pl-4 shadow-[inset_3px_0_0_var(--needs)]")}
+      data-check={row.check || undefined}
+      className="sus-row border-t border-line py-3"
     >
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className={cn("lv-value min-w-0", not && "text-ink-2! line-through decoration-1", valueClass(f.key, f.value))}>
@@ -326,17 +326,8 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
           </span>
         </span>
         {row.question && row.choice === null && (
-          // the words "Check this", then the question, its lines aligned with each other (U4 item 8)
-          <p className="mt-1 flex flex-col items-start gap-1 text-small font-medium text-ink md:flex-row md:gap-2">
-            {ask && (
-              <>
-                <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-needs">
-                  <Question size={18} aria-hidden="true" />
-                  {r.suspects.check}
-                </span>
-                <span className="sr-only">{r.suspects.pillSep}</span>
-              </>
-            )}
+          // the question in plain words, the suggestion beside it (never a label before it: taste-8 ruling 9)
+          <p className="mt-1 text-small text-ink">
             <span className="flex min-w-0 flex-wrap gap-x-1">
               <span data-question className="min-w-0">
                 {row.question}
@@ -369,7 +360,7 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
 }
 
 /**
- * Scammer's | Not the scammer's: two 48 px toggles (aria-pressed), equal halves of one fixed width. A suggestion is a
+ * Scammer's | Not the scammer's: two 48 px toggles (aria-pressed), two equal buttons in one fixed width. A suggestion is a
  * hint in words beside the question ("Probably not the scammer's."), never drawn like a choice: both stay neutral
  * until the user taps one (U4 item 8).
  */
@@ -377,16 +368,16 @@ function Choice({ row, value, onChoose }: { row: SuspectRow; value: string; onCh
   const opt = (c: SuspectChoice, label: string) => {
     const on = row.choice === c;
     return (
-      <button type="button" aria-pressed={on} onClick={() => onChoose(row, c)} className="min-w-0 px-3! text-center text-[15px]! leading-5!">
+      <button type="button" aria-pressed={on} onClick={() => onChoose(row, c)}>
         {on && <Check size={16} weight="bold" aria-hidden="true" />}
         {label}
       </button>
     );
   };
   return (
-    // one segmented control, one fixed width on every row (taste-7 ruling 8): the chosen part filled with ink; a
-    // suggestion is said in words beside the question, never drawn as chosen
-    <div role="group" aria-label={fmt(r.suspects.choiceLabel, { value })} className="seg seg-fill sus-choice">
+    // two equal buttons, one fixed width on every row (taste-8 ruling 9): the chosen one filled with ink; a suggestion is
+    // said in words beside the question, never drawn as chosen
+    <div role="group" aria-label={fmt(r.suspects.choiceLabel, { value })} className="sus-choice">
       {opt("scammer", r.suspects.scammer)}
       {opt("not", r.suspects.not)}
     </div>

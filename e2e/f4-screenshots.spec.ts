@@ -86,8 +86,8 @@ test("India demo: every Check state and the report's story card", async ({ page 
   await expect(beat(page, "suspects")).toHaveAttribute("data-state", "open");
   await shot(page, "suspects");
 
-  // the case number: Not the scammer's; any other Check this: Scammer's; the rest as a group
-  const ask = page.locator('[data-suspect][data-choice="none"]').filter({ hasText: "Check this" });
+  // the case number: Not the scammer's; any other row asking its own question: Scammer's; the rest as a group
+  const ask = page.locator('[data-suspect][data-check][data-choice="none"]');
   while (await ask.count()) {
     const row = ask.first();
     const key = await row.getAttribute("data-suspect");

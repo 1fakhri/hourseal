@@ -24,12 +24,8 @@ function LetterLines({ lines }: { lines: string[] }) {
         .filter((p) => p.length)
         .map((p, i) => {
           const head = p[0];
-          if (/^Date:/.test(head))
-            return (
-              <p key={i} className="date">
-                {head}
-              </p>
-            );
+          // no date on the preview (R4 review M4): the sample's 20 Nov would contradict the demo case's own date
+          if (/^Date:/.test(head)) return null;
           return (
             <p key={i}>
               {p.map((line, j) => {

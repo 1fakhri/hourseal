@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ArrowClockwise, Plus } from "@phosphor-icons/react/dist/ssr";
 import { t } from "@/i18n";
 import { SiteFooter } from "@/components/shell/SiteFooter";
@@ -30,6 +30,7 @@ export function CaseLayout({
   children: ReactNode;
 }) {
   const [railEl, setRailEl] = useState<HTMLElement | null>(null);
+  useCaseHead();
   return (
     <>
       <SiteHeader sticky clock={clock ?? <ClockSkeleton empty />} below={subbar} />
@@ -48,6 +49,28 @@ export function CaseLayout({
       <SiteFooter />
     </>
   );
+}
+
+/**
+ * Keeps `--case-head` (globals.css) at the sticky header's real height, so every sticky offset and scroll margin under
+ * it (the rail, a beat brought into view) meets the header's rule exactly (R4 review I3, M1). The CSS holds a value per
+ * breakpoint for the first paint; this corrects it whenever the header's height changes (a wrapped line, a font load).
+ */
+function useCaseHead() {
+  useEffect(() => {
+    const header = document.querySelector<HTMLElement>("header[data-case-head]");
+    if (!header) return;
+    const root = document.documentElement;
+    const set = () => root.style.setProperty("--case-head", `${Math.round(header.getBoundingClientRect().height)}px`);
+    set();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(set);
+    ro.observe(header);
+    return () => {
+      ro.disconnect();
+      root.style.removeProperty("--case-head");
+    };
+  }, []);
 }
 
 /** The header's two clock cells while the case loads (`empty`: a case with no clock in the header keeps the grid). */

@@ -18,7 +18,7 @@ const r = t.review;
  * ringed words stay a `<mark>` (the value, for assistive tech and the page's text) with no highlight of its own: the
  * ring is an overlay, so the line box and the word spaces never change.
  */
-export function RingedText({ text, value, seed = 1.3 }: { text: string; value?: string; seed?: number }) {
+export function RingedText({ text, value, seed = 1.3, still = false }: { text: string; value?: string; seed?: number; still?: boolean }) {
   const at = findIn(text, value);
   if (!at) return <>{text}</>;
   const before = text.slice(0, at[0]);
@@ -28,7 +28,7 @@ export function RingedText({ text, value, seed = 1.3 }: { text: string; value?: 
     <>
       {before}
       <mark className="pen-mark">
-        <PenRing seed={seed} padX={5} margin={lineStart ? 0 : 9} delay={0.9}>
+        <PenRing seed={seed} padX={5} margin={lineStart ? 0 : 9} delay={0.9} still={still}>
           {text.slice(at[0], at[1])}
         </PenRing>
       </mark>

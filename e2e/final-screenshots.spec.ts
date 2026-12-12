@@ -18,6 +18,11 @@
 // Framing (recapture 2): the mouse is moved off the page before every shot (no hover tint); a full-page frame draws
 // bottom-pinned (sticky/fixed) bars in their place in the flow, not mid-page (the viewport frame shows them pinned);
 // India's story, when the judge must write it, matches the demo chat (Inspector Rathore, Mumbai Cyber Cell).
+// Framing (R4 fix round 1, taste-8 ruling 13): every frame waits for every finite animation to finish (nothing
+// half-drawn: a pen ring, a seal ring), and a scrolled frame snaps so nothing is cut under the sticky header: a rule
+// just under it moves under the header's own rule, a line of text cut by it shows whole. FINAL_AUDIT=<dir> with
+// audit-fn.txt and fontchk-fn.txt in it also runs the collision audit and the font check on every viewport frame and
+// writes final-audit.json beside the frames.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -35,6 +40,62 @@ const save = () => writeFileSync(RAW, JSON.stringify(raw, null, 2));
 test.beforeAll(() => mkdirSync(OUT, { recursive: true }));
 
 type Opts = { at?: (p: Page) => Promise<void>; full?: boolean; widths?: number[] };
+/** Every finite animation on the page has finished (a pen ring, a seal ring, a fade); spinners and shimmers run on. */
+const settled = (page: Page) =>
+  page
+    .waitForFunction(
+      () =>
+        document.getAnimations().every((a) => {
+          const t = a.effect?.getComputedTiming();
+          return a.playState !== "running" || t?.iterations === Infinity || t?.endTime === Infinity;
+        }),
+      undefined,
+      { timeout: 8000, polling: 100 },
+    )
+    .catch(() => {});
+/**
+ * A scrolled frame shows nothing cut under the sticky header: a rule within 40 px of the header's own rule moves under
+ * it (one rule, not two), else a line of text the header's edge cuts scrolls down into view whole.
+ */
+const snap = (page: Page) =>
+  page.evaluate(() => {
+    const header = document.querySelector("header");
+    if (!header || getComputedStyle(header).position !== "sticky" || window.scrollY === 0) return;
+    const line = header.getBoundingClientRect().bottom;
+    const main = document.querySelector("main");
+    if (!main) return;
+    let rule: number | null = null;
+    for (const el of main.querySelectorAll<HTMLElement>("*")) {
+      const cs = getComputedStyle(el);
+      if (!(parseFloat(cs.borderTopWidth) > 0) || cs.borderTopStyle === "none" || !el.checkVisibility()) continue;
+      const d = el.getBoundingClientRect().top - (line - 1);
+      if (Math.abs(d) <= 40 && (rule === null || Math.abs(d) < Math.abs(rule))) rule = d;
+    }
+    if (rule !== null) {
+      if (rule !== 0) window.scrollBy({ top: rule, behavior: "instant" });
+      return;
+    }
+    let cut = 0;
+    const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!n.textContent?.trim() || !n.parentElement?.checkVisibility()) continue;
+      range.selectNodeContents(n);
+      for (const r of range.getClientRects()) if (r.top < line && r.bottom > line && r.height < 80) cut = Math.max(cut, line - r.top + 8);
+    }
+    if (cut) window.scrollBy({ top: -cut, behavior: "instant" });
+  });
+/** FINAL_AUDIT=<dir>: the collision audit and the font check (scratch functions) on each viewport frame. */
+const AUDIT_DIR = process.env.FINAL_AUDIT;
+const auditFns = AUDIT_DIR ? { audit: readFileSync(resolve(AUDIT_DIR, "audit-fn.txt"), "utf8"), fonts: readFileSync(resolve(AUDIT_DIR, "fontchk-fn.txt"), "utf8") } : null;
+const audits: Record<string, unknown> = {};
+async function auditFrame(page: Page, frame: string) {
+  if (!auditFns) return;
+  const audit = await page.evaluate(`(${auditFns.audit})()`).catch((e) => [`audit error: ${e}`]);
+  const fonts = await page.evaluate(`(${auditFns.fonts})()`).catch((e) => ({ error: String(e) }));
+  audits[frame] = { audit, fonts };
+  writeFileSync(resolve(OUT, "final-audit.json"), JSON.stringify(audits, null, 2));
+}
 /** Off every control: the page's right margin, half way down (a click leaves its hover tint otherwise). */
 const mouseAway = async (page: Page) => {
   const v = page.viewportSize()!;
@@ -65,10 +126,14 @@ async function shot(page: Page, name: string, { at, full = false, widths = [1440
     if (at) {
       await at(page);
       await page.waitForTimeout(400);
+      await snap(page);
+      await page.waitForTimeout(150);
     }
     await mouseAway(page);
     await page.waitForTimeout(250); // past the 150 ms colour transition
+    await settled(page);
     await page.screenshot({ path: `${OUT}/${name}-${w}.png` });
+    await auditFrame(page, `${name}-${w}`);
     if (w > 500) raw[name] = (await page.locator("main").first().innerText().catch(() => "")).slice(0, 8000);
     if (full) {
       // the Sealed page's seal draws in when it is first on screen: bring it into view and let it draw before the
@@ -82,6 +147,7 @@ async function shot(page: Page, name: string, { at, full = false, widths = [1440
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
       await unpin(page, true);
       await page.waitForTimeout(200);
+      await settled(page);
       await page.screenshot({ path: `${OUT}/${name}-${w}-full.png`, fullPage: true });
       await unpin(page, false);
     }
@@ -301,7 +367,9 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
     await shot(page, `${t}-14-report-portal`, { at: near("Paid to (account number / UPI ID)", 120) });
     await shot(page, `${t}-15-bank-letter`, { at: near("The Branch Manager") });
   } else {
-    await shot(page, `${t}-14-iasc-forms`, { at: under("#iasc-forms-title") });
+    // the IASC forms as a section of the report (its rule and the end of the section above it), never framed as if
+    // its heading started the page (taste-8, in-14)
+    await shot(page, `${t}-14-iasc-forms`, { at: underLoc(() => page.locator("#iasc-forms-title"), "section", 120) });
     await shot(page, `${t}-14b-data-korban`, { at: near("Data Korban (Victim)") });
     raw["id-masked-hint"] = String(await page.getByText("Type your full account number", { exact: false }).count());
     await shot(page, `${t}-14c-masked-account`, { at: near("Type your full account number", 260) });
@@ -367,7 +435,7 @@ async function answerWhoPaid(page: Page, t: string) {
     if ((await open.count()) !== 1) break;
     if ((await open.getAttribute("data-beat")) !== "suspects") break;
     const names = open.locator("[data-ai-names]").getByRole("button", { name: /^(None of these is|The others aren't) the scammer's$/ });
-    const ask = open.locator('[data-suspect][data-choice="none"]').filter({ hasText: "Check this" });
+    const ask = open.locator('[data-suspect][data-check][data-choice="none"]');
     if (await names.count()) {
       await shot(page, `${t}-10b-ai-names`, { widths: [1440], at: async () => open.locator("[data-ai-names]").scrollIntoViewIfNeeded() });
       raw[`${t}-ai-names`] = await open.locator("[data-ai-names]").innerText();

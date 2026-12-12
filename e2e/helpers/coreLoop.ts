@@ -196,7 +196,7 @@ export async function answerCheck(page: Page) {
       await open.getByRole("button", { name: /^Yes, these (?:match my receipt|are right)$/ }).click();
       await expect(page.locator('section[data-beat="numbers"]')).toHaveAttribute("data-state", "done");
     } else if (beat === "suspects") {
-      const ask = open.locator('[data-suspect][data-choice="none"]').filter({ hasText: "Check this" });
+      const ask = open.locator('[data-suspect][data-check][data-choice="none"]');
       // names only the AI found (one card): none of them is the scammer's
       const names = open.locator("[data-ai-names]").getByRole("button", { name: /^(None of these is|The others aren't) the scammer's$/ });
       if (await names.count()) {

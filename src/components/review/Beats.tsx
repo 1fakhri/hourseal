@@ -101,7 +101,7 @@ export function BeatShell({
       aria-labelledby={head}
       data-beat={id}
       data-state={state}
-      className={cn("gh-fill scroll-mt-28 border-t border-line", state === "open" ? "pb-10 pt-6 lg:pt-8 lg:first:border-t-0 lg:first:pt-0" : "py-1")}
+      className={cn("gh-fill scroll-mt-[calc(var(--case-head)-1px)] border-t border-line", state === "open" ? "pb-10 pt-6 lg:pt-8 lg:first:border-t-0 lg:first:pt-0" : "py-1")}
     >
       {state === "open" ? (
         <div className="mb-6 flex flex-col gap-1">
@@ -119,7 +119,7 @@ export function BeatShell({
             {state === "done" ? (
               <CheckCircle size={22} weight="fill" aria-hidden="true" className="shrink-0 text-ok" />
             ) : (
-              <span aria-hidden="true" className="w-[22px] shrink-0 text-center tabular-nums text-ink-2">
+              <span aria-hidden="true" className="w-[22px] shrink-0 text-left tabular-nums text-ink-2">
                 {n}
               </span>
             )}

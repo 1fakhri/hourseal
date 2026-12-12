@@ -542,13 +542,16 @@ function renderFields(f: FormField, ctx: Ctx): RenderedField[] {
   return [{ label: f.label, value, missing: o.missing, ...base, ...(o.notes.length ? { note: o.notes.join(" ") } : {}), ...(unread ? { unread: true } : {}) }];
 }
 
+/** `n`: the step's number on the official form (a step repeated per payment keeps its number). */
 function renderSteps(steps: FormStep[], ctx: Ctx): RenderedForm["steps"] {
-  return steps.flatMap((s) => {
+  return steps.flatMap((s, k) => {
+    const n = k + 1;
     const fields = (c: Ctx) => s.fields.flatMap((f) => renderFields(f, c));
-    if (!s.perPayment) return [{ title: s.title, fields: fields(ctx) }];
+    if (!s.perPayment) return [{ n, title: s.title, fields: fields(ctx) }];
     const pays = ctx.acct ? acctPays(ctx).pays : ctx.pays;
-    if (!pays.length) return [{ title: s.title, fields: fields(ctx) }];
+    if (!pays.length) return [{ n, title: s.title, fields: fields(ctx) }];
     return pays.map((p, i) => ({
+      n,
       title: pays.length > 1 ? `${s.title}, transfer ${i + 1} of ${pays.length}` : s.title,
       fields: fields({ ...ctx, pay: p }),
     }));

@@ -8,6 +8,7 @@ import { LetterText } from "@/components/artefacts/LetterText";
 import { buttonClass } from "@/ui/Button";
 import { CopyButton } from "@/ui/CopyButton";
 import { cn } from "@/ui/cn";
+import { STICKY_BAR } from "@/ui/client";
 import { Notice } from "./step";
 import { Breakable } from "./Breakable";
 
@@ -29,7 +30,8 @@ export function downloadBlob(name: string, blob: Blob) {
  * @ . / - _ first. A number grouped by spaces ("+91 54019 27386", "7712 0100 9834 105") is one too (taste-7 ruling 3).
  */
 export const isIdentifier = (v: string) =>
-  /^[\w.+-]+@[\w-]+$/.test(v) || (/\d{5,}/.test(v) && !/\s\S+\s/.test(v)) || (/^\+?[\d -]+$/.test(v.trim()) && v.replace(/\D/g, "").length >= 8);
+  !/^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}$/.test(v.trim()) && // a written date ("12-12-2026") is never one (R4 review M12)
+  (/^[\w.+-]+@[\w-]+$/.test(v) || (/\d{5,}/.test(v) && !/\s\S+\s/.test(v)) || (/^\+?[\d -]+$/.test(v.trim()) && v.replace(/\D/g, "").length >= 8));
 
 function Label({ f }: { f: RenderedField }) {
   return (
@@ -116,8 +118,12 @@ function FieldLine({ f }: { f: RenderedField }) {
   );
 }
 
-/** One official form, step by step in the form's own order: each step's answers as rows, each value with its own Copy. */
-export function FormSteps({ form, extra }: { form: RenderedForm; extra?: (stepTitle: string) => ReactNode }) {
+/**
+ * One official form, step by step in the form's own order: each step's answers as rows, each value with its own Copy.
+ * A step is set as its number (from its place in the form), then its name: no "Step 1:" colon label (taste-7 ruling 4).
+ * `extra(n)`: anything to show under a step (its number on the form).
+ */
+export function FormSteps({ form, extra }: { form: RenderedForm; extra?: (step: number) => ReactNode }) {
   return (
     <div className="flex flex-col gap-8">
       {form.notes && form.notes.length > 0 && (
@@ -129,23 +135,24 @@ export function FormSteps({ form, extra }: { form: RenderedForm; extra?: (stepTi
       )}
       <ol className="flex flex-col gap-8">
         {form.steps.map((s, i) => {
-          // "Step 1: Data Pelapor (Reporter)" is set as its number, then its name: no colon label (taste-7 ruling 4)
-          const m = /^Step (\d+):\s*(.*)$/.exec(s.title);
+          // a record sealed before the number was kept may still title a step "Step 1: …": set it the same way
+          const old = /^Step (\d+):\s*(.*)$/.exec(s.title);
+          const n = s.n ?? (old ? Number(old[1]) : i + 1);
           return (
             <li key={s.title + i} className="flex flex-col gap-3">
               <h3 className="fa-step">
-                <span aria-hidden={m ? undefined : true}>
-                  {m ? <span className="sr-only">Step </span> : null}
-                  {m ? m[1] : i + 1}
+                <span>
+                  <span className="sr-only">{p.stepWord} </span>
+                  {n}
                 </span>
-                <span>{m ? m[2] : s.title}</span>
+                <span>{old ? old[2] : s.title}</span>
               </h3>
               <ul className="fa">
                 {s.fields.map((f, j) => (
                   <FieldLine key={f.label + j} f={f} />
                 ))}
               </ul>
-              {extra?.(s.title)}
+              {extra?.(n)}
             </li>
           );
         })}
@@ -190,7 +197,7 @@ export function Letter({
     }
   }
   return (
-    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-4">
+    <section aria-labelledby={`${id}-title`} data-letter-section={id} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <h2 id={`${id}-title`}>{title}</h2>
         {note && <p className="text-small text-ink-2">{note}</p>}
@@ -217,7 +224,9 @@ export function Letter({
           </a>
         </p>
       )}
-      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-6">
+      {/* on a phone this row is the sticky action while the letter is on screen (taste-8 ruling 12): the page's own sticky
+          bar ("Call 1930") steps aside for it (ReportScreen), and it settles here at the letter's end */}
+      <div data-letter-actions className={cn("flex flex-row flex-wrap items-center gap-x-6 gap-y-2", STICKY_BAR)}>
         <CopyButton text={text} label={p.letter.copy} what={p.letter.what} disabled={!!blocked} describedBy={blocked ? `${id}-blocked` : undefined} />
         <button
           type="button"

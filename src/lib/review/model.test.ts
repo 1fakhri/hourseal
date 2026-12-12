@@ -294,22 +294,22 @@ describe("Indonesia: two receipts, two accounts", () => {
     const pb = renderPlaybook(indonesiaPlaybook, fields, meta("id", "Asia/Jakarta"));
     expect(pb.forms).toHaveLength(2);
     expect(pb.forms[0].title).toBe("IASC report (1 of 2)");
-    const step3 = (i: number) => pb.forms[i].steps.find((s) => s.title.startsWith("Step 3"))!;
+    const step3 = (i: number) => pb.forms[i].steps.find((s) => s.n === 3)!;
     expect(step3(0).fields.find((f) => f.label.startsWith("Nomor Rekening"))!.value).toBe("7712 0100 9834 105");
     expect(step3(1).fields.find((f) => f.label.startsWith("Nomor Rekening"))!.value).toBe("0231847562");
     expect(step3(1).fields.find((f) => f.label.startsWith("Nama Bank"))!.value).toBe("BCA");
-    const step4 = (i: number) => pb.forms[i].steps.find((s) => s.title.startsWith("Step 4"))!;
+    const step4 = (i: number) => pb.forms[i].steps.find((s) => s.n === 4)!;
     expect(step4(1).fields.find((f) => f.label.startsWith("Nominal"))!.value).toBe("Rp 1.500.000");
   });
 
   it("each receipt's payee name is that account's holder: form 2 names PT Verifikasi Aman; the chronology lists both (C2)", () => {
     const { fields } = applyReview(indonesia(), emptyReviewState());
     const pb = renderPlaybook(indonesiaPlaybook, fields, meta("id", "Asia/Jakarta"));
-    const holder = (i: number) => pb.forms[i].steps.find((s) => s.title.startsWith("Step 3"))!.fields.find((f) => f.label.startsWith("Nama Pemilik"))!;
+    const holder = (i: number) => pb.forms[i].steps.find((s) => s.n === 3)!.fields.find((f) => f.label.startsWith("Nama Pemilik"))!;
     expect(holder(0)).toMatchObject({ value: "PT Layanan Nasabah", missing: false });
     expect(holder(1)).toMatchObject({ value: "PT Verifikasi Aman", missing: false });
     expect(holder(1).note).toBeUndefined();
-    const bank = (i: number) => pb.forms[i].steps.find((s) => s.title.startsWith("Step 3"))!.fields.find((f) => f.label.startsWith("Nama Bank"))!;
+    const bank = (i: number) => pb.forms[i].steps.find((s) => s.n === 3)!.fields.find((f) => f.label.startsWith("Nama Bank"))!;
     expect([bank(0).value, bank(1).value]).toEqual(["BRI", "BCA"]);
     expect(bank(1).note).toBeUndefined();
     const kronologi = pb.letters.find((l) => l.id === "kronologi")!.text;
@@ -332,7 +332,7 @@ describe("Indonesia: two receipts, two accounts", () => {
     ]);
     const pb = renderPlaybook(indonesiaPlaybook, fields, meta("id", "Asia/Jakarta"));
     expect(pb.forms).toHaveLength(2);
-    const holders = pb.forms.map((f) => f.steps.find((s) => s.title.startsWith("Step 3"))!.fields.find((y) => y.label.startsWith("Nama Pemilik"))!.value);
+    const holders = pb.forms.map((f) => f.steps.find((s) => s.n === 3)!.fields.find((y) => y.label.startsWith("Nama Pemilik"))!.value);
     expect(holders.sort()).toEqual(["PT Layanan Nasabah", "PT Verifikasi Aman"]);
     expect(pb.forms.every((f) => !(f.notes ?? []).some((n) => /by order/.test(n)))).toBe(true);
   });

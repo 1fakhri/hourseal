@@ -339,8 +339,9 @@ export async function buildPdf(input: PdfInput, deps: PdfDeps = {}): Promise<Blo
   for (const form of rendered.forms) {
     w.heading(form.title, 12);
     for (const note of form.notes ?? []) w.text(note, { size: 9, color: MUTED });
-    for (const step of form.steps) {
-      w.text(step.title, { font: bold, size: 10.5, gap: 2 });
+    // a step is its number (from its place in the form), then its name: no "Step 1:" colon label (taste-7 ruling 4)
+    for (const [i, step] of form.steps.entries()) {
+      w.text(`${step.n ?? i + 1}  ${step.title.replace(/^Step \d+:\s*/, "")}`, { font: bold, size: 10.5, gap: 2 });
       for (const f of step.fields) {
         w.text(`${f.label}${f.optional ? " (optional)" : ""}`, { size: 8.5, color: MUTED, indent: 8, gap: 0 });
         w.text(f.value + (f.missing ? "  (missing)" : ""), { indent: 8, gap: 2 });

@@ -240,9 +240,14 @@ test("evidence minors: how-to open with tabs, fingerprint on expand, consent fol
   await page.reload();
   const short = page.locator('[data-consent="short"]');
   await expect(short).toBeVisible();
-  await expect(short.locator(":scope > summary")).toHaveText(/^Your files stay on this (phone|device)\. Numbers and most names are hidden from the AI\./);
+  // the word follows the screen (taste-7 ruling 5): "device" on a laptop (this test's 1280 px), "phone" under 1080
+  expect(page.viewportSize()!.width).toBeGreaterThanOrEqual(1080);
+  await expect(short.locator(":scope > summary")).toHaveText(/^Your files stay on this device\. Numbers and most names are hidden from the AI\./);
   await short.locator(":scope > summary").click();
-  await expect(short.getByText(/^Your chat and screenshots stay on this (phone|device)\. We never upload them\.$/)).toBeVisible();
+  await expect(short.getByText(/^Your chat and screenshots stay on this device\. We never upload them\.$/)).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(short.locator(":scope > summary")).toHaveText(/^Your files stay on this phone\. Numbers and most names are hidden from the AI\./);
+  await expect(short.getByText(/^Your chat and screenshots stay on this phone\. We never upload them\.$/)).toBeVisible();
 });
 
 test("evidence on a phone: the touch wording and a sticky Extract", async ({ browser }) => {

@@ -6,6 +6,9 @@
  * where they don't collide with Tailwind (`.grid` is `.hs-grid`, `.wrap` is `.hs-wrap`, `.ring` is `.pen-ring`).
  */
 :root {
+  /* the case screens' sticky header height (clock row + steps subbar), per breakpoint for the first paint; CaseLayout
+     keeps it exact from the header itself. Every sticky offset and scroll margin under the header uses it. */
+  --case-head: 105px;
   /* colour */
   --ground: #eef3f0; /* page: cool security tint, never cream */
   --white: #ffffff;
@@ -34,7 +37,8 @@
   --read-tick: #53bdeb;
   --sheet-rule: #e6ece9; /* rules inside a paper document */
   /* one shadow per material: only paper has one */
-  --paper-shadow: 0 0 0 1px rgba(20, 35, 42, 0.1), 0 1px 0 rgba(20, 35, 42, 0.06), 0 2px 3px -1px rgba(20, 35, 42, 0.16);
+  /* one paper shadow, no outline (taste-8 ruling 4): paper reads as paper on the ground, not a bordered panel */
+  --paper-shadow: 0 1px 2px rgba(20, 35, 42, 0.1), 0 6px 18px -8px rgba(20, 35, 42, 0.24);
   --bubble-shadow: 0 1px 0.5px rgba(11, 20, 26, 0.13); /* WhatsApp's own, bubbles and the day chip only */
   /* overlays (the delete dialog) only */
   --overlay-shadow: 0 0 0 1px rgba(20, 35, 42, 0.1), 0 16px 40px -16px rgba(20, 35, 42, 0.35);
@@ -52,6 +56,11 @@
   --gut: 16px; /* 1080 px and up: --pad 40px, --gut 24px */
   --content-max: 1120px;
   color-scheme: light;
+}
+@media (min-width: 1080px) {
+  :root {
+    --case-head: 117px;
+  }
 }
 @media (min-width: 1080px) {
   :root {
@@ -652,6 +661,11 @@
     font-optical-sizing: auto;
     overflow-wrap: break-word;
   }
+  /* the text fills the paper between its own even margins, and the date sits on the paper's right margin (taste-8
+     ruling 16): never the page's 68ch measure, which left a letter lopsided on its sheet */
+  .serif p {
+    max-width: none;
+  }
   .serif p + p {
     margin-top: 10px;
   }
@@ -969,12 +983,15 @@
     .steps li[data-next] > * {
       color: var(--ink);
     }
+    /* "next": a small brand dot beside the label, not a word (taste-8 ruling 13); the words are for screen readers */
     .steps-next {
-      margin-left: 2px;
-      font-size: 14px;
-      line-height: 20px;
-      color: var(--brand);
-      font-weight: 500;
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      margin-left: 7px;
+      border-radius: 50%;
+      background: var(--brand);
+      vertical-align: 2px;
     }
   }
 
@@ -1000,9 +1017,13 @@
       align-self: stretch;
       min-width: 0;
     }
+  }
+  /* sticky only where the rail fits the screen under the header (R4 review M2): on a short laptop screen (1366×768) it
+     scrolls with the page, so nothing in it sits below the fold for good */
+  @media (min-width: 1080px) and (min-height: 860px) {
     .case-rail-in {
       position: sticky;
-      top: calc(var(--case-head, 117px) + 32px);
+      top: calc(var(--case-head) + 32px);
     }
   }
   .rail {
@@ -1038,19 +1059,26 @@
     padding-top: 20px;
     border-top: 1px solid var(--line);
   }
-  .rail-seal-hero {
+  .rail-seal-hero,
+  .rail > .rail-seal:first-child {
     padding-top: 0;
     border-top: 0;
+  }
+  .rail-seal-hero {
     gap: 14px;
   }
-  .rail-seal-outline {
+  /* the seal building (taste-8 ruling 2): the edge a hairline, one ring per finished step in the faint outline ink; a
+     new ring draws in once per session (EvidenceRail) */
+  .seal-progress-edge {
     fill: none;
     stroke: var(--line);
-    stroke-width: 1.5;
+    stroke-width: 5;
   }
-  .rail-seal-outline circle:nth-child(2),
-  .rail-seal-outline circle:nth-child(4) {
-    stroke-dasharray: 2 5;
+  .seal-progress g[data-draw] path {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 1;
+    animation: hs-draw 0.95s var(--ease) forwards;
+    animation-delay: calc(var(--d, 0s) + 0.2s);
   }
   .rail-seal-line {
     font-weight: 600;
@@ -1201,10 +1229,44 @@
     column-gap: 24px;
     align-items: center;
   }
+  /* two equal buttons, each its own 48 px target, on one shared right edge (taste-8 ruling 9) */
   .sus-choice {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
     width: 100%;
-    /* the toggle is one control's height on its row's top line, never stretched down a long row */
+    /* the buttons are one control's height on the row's top line, never stretched down a long row */
     align-self: start;
+  }
+  .sus-choice > button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 0;
+    min-height: 48px;
+    padding: 2px 12px 0;
+    border: 1.5px solid var(--ink);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ink);
+    font: 500 15px/20px var(--sans);
+    text-align: center;
+    cursor: pointer;
+    transition: background-color 0.15s var(--ease);
+  }
+  .sus-choice > button:hover {
+    background: rgba(20, 35, 42, 0.05);
+  }
+  .sus-choice > [aria-pressed="true"],
+  .sus-choice > [aria-pressed="true"]:hover {
+    background: var(--ink);
+    color: #fff;
+  }
+  .sus-choice > button svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
   }
   .sus-fix {
     grid-column: 1 / -1;
@@ -1227,7 +1289,7 @@
   }
   @media (min-width: 768px) {
     .sus-row {
-      grid-template-columns: minmax(0, 1fr) 292px;
+      grid-template-columns: minmax(0, 1fr) 340px;
     }
   }
 
@@ -1353,22 +1415,9 @@
   .rcp-img img {
     display: block;
   }
+  /* Check from 760: rows cut in their gaps round the ringed one, at reading size (taste-8 ruling 7) */
   .rcp-focus {
-    position: relative;
-    flex: 1 1 auto;
     width: 100%;
-    min-height: 240px;
-  }
-  .rcp-focus .rcp-win {
-    position: absolute;
-    inset: calc(6px + var(--z)) 10px;
-    overflow: hidden;
-  }
-  .rcp-focus .rcp-at {
-    position: absolute;
-    left: 0;
-    width: 100%;
-    container-type: inline-size;
   }
   /* a pen ring round a box in a picture (not a word): the ringed span fills the box it is placed on */
   .pen-ring.pen-box {
@@ -1565,8 +1614,13 @@
     font-weight: 500;
     color: var(--ink);
   }
-  .lv-value .id {
-    font-weight: 500;
+  /* an identifier inside a card or row: mono at body size and regular weight, never louder than the question beside it
+     (taste-8 ruling 8) */
+  .lv-value.font-mono,
+  .lv-value .id,
+  .fa-value.id {
+    font-weight: 400;
+    font-size: 16px;
   }
 
   /* ---- the landing (taste-6 ruling 5): headline left, what it does right, then the catch as one object ---- */
@@ -1771,8 +1825,6 @@
   }
   /* a line the script can't fill yet: a needs bar inside the sheet's margin, and the reason under it */
   .say > li[data-missing] {
-    box-shadow: inset 3px 0 0 var(--needs);
-    padding-left: 12px;
     grid-template-columns: 24px minmax(0, 1fr);
   }
 
@@ -1798,7 +1850,7 @@
     overflow-wrap: break-word;
   }
   .form-r dd .id {
-    font-weight: 500;
+    font-weight: 400;
     font-size: 15px;
     white-space: normal;
     overflow-wrap: anywhere;
@@ -1829,11 +1881,8 @@
   .fa-row[data-stack] .copy {
     justify-self: start;
   }
-  /* a required value we couldn't fill: a bar in the needs ink at its edge, never a tinted box */
-  .fa-row.row-needs {
-    box-shadow: inset 3px 0 0 var(--needs);
-    padding-left: 12px;
-  }
+  /* a required value we couldn't fill: its reason says so with the needs icon, never a bar or a tinted box (taste-8
+     ruling 3) */
   .fa-label {
     display: block;
     font-size: 15px;
@@ -1894,7 +1943,16 @@
     font-size: 17px;
     line-height: 26px;
   }
-  .sealed-call .sealed-act {
+  /* the first thing to do after sealing, under the proof (taste-8 ruling 5) */
+  .sealed-next {
+    margin-top: 32px;
+    padding-top: 24px;
+    border-top: 1px solid var(--line);
+  }
+  .sealed-next .lead {
+    margin-top: 4px;
+  }
+  .sealed-next .sealed-act {
     margin-top: 20px;
     display: flex;
     flex-direction: column;
@@ -1951,14 +2009,13 @@
   .stack {
     --seal: 96px;
     --inset: 16px;
-    --hang: 10px;
+    --hang: 0px;
     position: relative;
     padding-bottom: var(--hang);
   }
+  /* no stack-edge lines under the front sheet (taste-8 ruling 4): they read as a rendering artefact */
   .stack-under {
-    position: absolute;
-    inset: 0 0 var(--hang) 0;
-    pointer-events: none;
+    display: none;
   }
   .stack-under i {
     position: absolute;
@@ -2120,7 +2177,7 @@
     min-width: 0;
   }
   @media (min-width: 600px) {
-    .sealed-call .sealed-act {
+    .sealed-next .sealed-act {
       flex-direction: row;
       align-items: center;
       gap: 24px;
@@ -2148,7 +2205,7 @@
       font-size: 76px;
       line-height: 74px;
     }
-    .sealed-call .lead {
+    .sealed-next .lead {
       font-size: 19px;
       line-height: 29px;
     }
@@ -2223,9 +2280,47 @@
   .vfy-rows > li:last-child {
     border-bottom: 1px solid var(--line);
   }
-  .vfy-rows > li[data-status="different"] {
-    box-shadow: inset 3px 0 0 var(--red);
-    padding-left: 12px;
+  /* What the AI sees: the count of hidden details as a figure (taste-8 ruling 6) */
+  .ai-count {
+    font-family: var(--display);
+    font-weight: 700;
+    font-stretch: 88%;
+    font-size: 19px;
+    line-height: 26px;
+  }
+  @media (min-width: 768px) {
+    .ai-count {
+      font-size: 34px;
+      line-height: 40px;
+    }
+  }
+  /* a file that differs: its status in red words, never a bar (taste-8 ruling 3) */
+  /* the timestamp certificate's own name, on request */
+  .tsa-cert {
+    margin-top: 2px;
+  }
+  .tsa-cert summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    cursor: pointer;
+    color: var(--brand);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .tsa-cert summary::-webkit-details-marker {
+    display: none;
+  }
+  .tsa-cert[open] summary {
+    margin-bottom: 2px;
+  }
+  /* captions break evenly, never leaving one word alone on a line (taste-8 ruling 15) */
+  figcaption,
+  .vfy-seal-cap,
+  .rail-seal-line,
+  .rail-quiet,
+  .btn-hint {
+    text-wrap: balance;
   }
   /* a status in words with its icon, in the status's ink (never a pill) */
   .status {
@@ -2391,6 +2486,7 @@
     scroll-behavior: auto !important;
   }
   .ros[data-draw] g path,
+  .seal-progress g[data-draw] path,
   .pen-draw {
     stroke-dashoffset: 0;
   }

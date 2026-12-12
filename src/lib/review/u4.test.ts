@@ -112,7 +112,7 @@ describe("U4 items 3 and 5: the Indonesia sample data is complete and passes its
     }
     const r = report(indonesia("rules"));
     for (const f of r.forms) {
-      const korban = f.steps.find((s) => s.title.startsWith("Step 2"))!.fields;
+      const korban = f.steps.find((s) => s.n === 2)!.fields;
       expect(korban.find((x) => x.label.startsWith("Nama Bank"))).toMatchObject({ value: "BCA", missing: false });
       // the masked account is the hint for the full number the form needs, never a value to copy (U5 item 3)
       expect(korban.find((x) => x.label.startsWith("Nomor Rekening"))).toMatchObject({ value: "", missing: true, masked: { last: "7764" } });
@@ -123,7 +123,7 @@ describe("U4 items 3 and 5: the Indonesia sample data is complete and passes its
     const inputs = indonesia("rules");
     const receipts = inputs.receipts.map((r) => ({ ...r, fields: { ...r.fields, payer: null, payerName: null, payerBank: null, payerAccount: null } }));
     const r = report({ ...inputs, receipts });
-    const korban = r.forms[0].steps.find((s) => s.title.startsWith("Step 2"))!.fields;
+    const korban = r.forms[0].steps.find((s) => s.n === 2)!.fields;
     expect(korban.find((x) => x.label.startsWith("Nama Bank"))).toMatchObject({ value: "", missing: true });
     expect(korban.find((x) => x.label.startsWith("Nomor Rekening"))).toMatchObject({ value: "", missing: true });
   });

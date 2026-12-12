@@ -47,12 +47,12 @@ describe("Who did you pay?", () => {
     const fir = screen.getByText("MCC/2026/11842").closest("li")!;
     expect(fir).toHaveTextContent("Looks like a case number (from “FIR No. MCC/2026/11842”)");
     expect(fir).not.toHaveTextContent("Scammer's bank account");
-    // before the screen preselects it: one question, pre-marked "Check this"
+    // one question in plain words, no "Check this" label before it (taste-8 ruling 9)
     expect(within(fir).getAllByText(/\?$/).map((x) => x.textContent)).toEqual(["This may be a case number, not a bank account. Is it the scammer's?"]);
-    expect(within(fir).getByText("This may be a case number, not a bank account. Is it the scammer's?").closest("p")).toHaveTextContent(
-      "Check this: This may be a case number, not a bank account. Is it the scammer's?",
+    expect(within(fir).getByText("This may be a case number, not a bank account. Is it the scammer's?").closest("p")!.textContent).toMatch(
+      /^This may be a case number, not a bank account\. Is it the scammer's\?/,
     );
-    expect(within(fir).getAllByText("Check this")).toHaveLength(1);
+    expect(within(fir).queryByText("Check this")).toBeNull();
   });
 
   it("the case number is asked, never pre-answered (commit review): the gate waits on it, the user decides", () => {
@@ -70,12 +70,12 @@ describe("Who did you pay?", () => {
     // the suggestion is words beside the question, never inside a toggle's label (taste-7 ruling 8)
     expect(no).toHaveAccessibleName("Not the scammer's");
     expect(within(fir).getByText(/Probably not the scammer's\./)).toBeVisible();
-    // 48 px targets: the two parts of one segmented control (.seg sets their min-height)
-    for (const b of [yes, no]) expect(b.parentElement!.className).toContain("seg");
+    // 48 px targets: two equal buttons in one fixed-width pair (.sus-choice sets their min-height and halves)
+    for (const b of [yes, no]) expect(b.parentElement!.className).toContain("sus-choice");
     // the hint is words only: both buttons are drawn alike until one is tapped (U4 item 8)
     expect(no.className).toBe(yes.className);
     expect(no.className).not.toMatch(/shadow|border/);
-    // the question sits beside its pill, its own lines aligned (never wrapping back under "Check this")
+    // the question and the suggestion beside it, their lines aligned
     const q = within(fir).getByText("This may be a case number, not a bank account. Is it the scammer's?");
     expect(q).toHaveAttribute("data-question");
     expect(q.parentElement!.className).toMatch(/\bflex\b/);

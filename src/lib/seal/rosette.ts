@@ -167,3 +167,18 @@ export function rosette(hex: string, { variant = "full", size, px }: { variant?:
   add(trace(() => Rc * 0.33, 0, n(300)), "ink", 0.45, sw * 1.2);
   return { variant, params: p, paths };
 }
+
+/**
+ * A full rosette's line work as its three rings, outside in: the border and the outer weave, the inner weave, the core
+ * (with its centre ring). The seal that builds as the case progresses (taste-8 ruling 2) draws one ring per finished
+ * step from a fixed, generic seed, never from anything the user gave.
+ */
+export function rosetteRings(d: RosetteDrawing): [RosettePath[], RosettePath[], RosettePath[]] {
+  if (d.variant !== "full") return [d.paths, [], []];
+  const outer = 2 + d.params.l1;
+  const inner = outer + d.params.l2;
+  return [d.paths.slice(0, outer), d.paths.slice(outer, inner), d.paths.slice(inner)];
+}
+
+/** The building seal's fixed seed: generic, the same for every case (never derived from user data). */
+export const PREVIEW_SEED = "5ea15ea15ea15ea15ea15ea15ea15ea15ea15ea15ea15ea15ea15ea15ea15ea1";

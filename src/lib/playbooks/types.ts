@@ -94,7 +94,8 @@ export type RenderedForm = {
   id: string;
   title: string;
   notes?: string[];
-  steps: Array<{ title: string; fields: RenderedField[] }>;
+  /** `n`: the step's number on the official form (absent in records sealed before it was kept: its place then) */
+  steps: Array<{ n?: number; title: string; fields: RenderedField[] }>;
 };
 export type RenderedPlaybook = {
   id: CountryCode;

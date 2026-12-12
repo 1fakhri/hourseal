@@ -121,7 +121,7 @@ describe("U5 item 3: a masked account number is never offered to copy into a for
   it("Indonesia: IASC Data Korban's account is still needed, with the receipt's last digits as the hint", () => {
     const r = report(indonesia("rules"));
     for (const f of r.forms) {
-      const korban = f.steps.find((s) => s.title.startsWith("Step 2"))!.fields;
+      const korban = f.steps.find((s) => s.n === 2)!.fields;
       expect(korban.find((x) => x.label.startsWith("Nama Bank"))).toMatchObject({ value: "BCA", missing: false });
       expect(korban.find((x) => x.label.startsWith("Nomor Rekening"))).toMatchObject({ value: "", missing: true, masked: { last: "7764", role: "victim" } });
     }
@@ -142,7 +142,7 @@ describe("U5 item 3: a masked account number is never offered to copy into a for
     const inputs = indonesia("rules");
     const s: ReviewState = { ...emptyReviewState(), overrides: [{ t: "receipt", fileId: "r1", key: "payerAccount", value: "8830127764" }, { t: "receipt", fileId: "r2", key: "payerAccount", value: "8830127764" }] };
     for (const f of report(inputs, s).forms) {
-      const acc = f.steps.find((x) => x.title.startsWith("Step 2"))!.fields.find((x) => x.label.startsWith("Nomor Rekening"))!;
+      const acc = f.steps.find((x) => x.n === 2)!.fields.find((x) => x.label.startsWith("Nomor Rekening"))!;
       expect(acc).toMatchObject({ value: "8830127764", missing: false });
       expect(acc.masked).toBeUndefined();
     }

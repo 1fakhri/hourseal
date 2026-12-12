@@ -113,10 +113,10 @@ test("Indonesia demo: a left-out payment, a model-only name and a disputed scam 
   await numbers.getByRole("button", { name: /^Yes, these (?:match my receipt|are right)$/ }).click();
   await expect(numbers).toHaveAttribute("data-state", "done");
 
-  // beat 3: the name only the model found is a Check this row
+  // beat 3: the name only the model found is a row asking its own question
   const suspects = beat(page, "suspects");
   await expect(suspects).toHaveAttribute("data-state", "open");
-  const ask = suspects.locator('[data-suspect][data-choice="none"]').filter({ hasText: "Check this" });
+  const ask = suspects.locator('[data-suspect][data-check][data-choice="none"]');
   await expect(ask.filter({ hasText: "Name the scammer used" })).toHaveCount(1);
   await shot(page, "name");
   while (await ask.count()) {

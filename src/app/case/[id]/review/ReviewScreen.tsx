@@ -32,7 +32,7 @@ import { saveJson, type LocalCase } from "@/lib/store/db";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { EvidenceRail } from "@/components/case/EvidenceRail";
 import { useImageUrls, type SourceRef } from "@/components/case/SourcePane";
-import { DataError, Notice, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
+import { DataError, Notice, leadBold, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
 import { BeatShell, DoneLine, type BeatCtx } from "@/components/review/Beats";
 import { MismatchBody, Resolved } from "@/components/review/MismatchBeat";
 import { NumbersBody } from "@/components/review/NumbersBeat";
@@ -58,7 +58,7 @@ function Review({ c, update }: { c: LocalCase; update: CaseUpdate }) {
           visually hidden (globals.css .ck-head), so the stack above the evidence is the mockup's (R3 review, I2) */}
       <StepHeader c={c} at="review" title={r.title} lead={null} back={false} className="ck-head" />
       {/* the rail as on every case screen (taste-7 ruling 1); once the questions load, they draw it (below) */}
-      {!(d.state === "ready" && d.data.extraction) && <EvidenceRail c={c} data={d.state === "ready" ? d.data : undefined} />}
+      {!(d.state === "ready" && d.data.extraction) && <EvidenceRail c={c} data={d.state === "ready" ? d.data : undefined} evidence={false} />}
       {d.state === "loading" && <ReviewSkeleton />}
       {d.state === "error" && <DataError onRetry={d.retry} />}
       {d.state === "ready" &&
@@ -92,7 +92,6 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   const inputs = useReviewInputs(c, data)!;
   const { state, commit, saveError, setSaveError } = useReviewState(c.id, data.review, inputs);
   const [manual, setManual] = useState<BeatId | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SourceRef | null>(null);
   const [going, setGoing] = useState(false);
 
@@ -167,10 +166,9 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
 
   return (
     <div className="flex flex-col gap-6">
-      {/* the rail (taste-7 ruling 1): the paid amount and the chat line that matters beside each question, then the seal
-          slot. While the mismatch is open, the question itself sets the receipt beside the chat: the rail keeps only
-          the seal slot, never a second copy of the same pair */}
-      <EvidenceRail c={c} data={data} evidence={open !== "mismatch"} />
+      {/* the rail on Check holds only the seal, building as the steps finish (taste-8 rulings 1 and 2): the questions set
+          the receipt and the chat out large themselves, so the rail never repeats them (R4 review I2) */}
+      <EvidenceRail c={c} data={data} evidence={false} />
       {stale && (
         <Notice
           tone="check"
@@ -189,7 +187,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
         <p data-tone="check" className="ck-note">
           <Question size={20} aria-hidden="true" className="mt-[2px] shrink-0 text-needs" />
           <span>
-            {flagged ? r.rulesFlagged : r.rules}
+            {leadBold(flagged ? r.rulesFlagged : r.rules)}
             {droppedText && <> {droppedText}</>}
           </span>
         </p>
@@ -250,8 +248,6 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
               allFromReceipt={beats.allFromReceipt}
               done={beats.done.numbers}
               ctx={ctx}
-              selected={selected}
-              onSelect={setSelected}
               onPay={(row, choice) => act(choosePayment(state, row, choice))}
               onAmount={(row, amount) => act(chooseAmount(state, row, amount))}
               onConfirm={() => act(confirmNumbers(state, beats))}
@@ -307,7 +303,9 @@ function Primary({ beats, going, onNext }: { beats: Beats; going: boolean; onNex
     <div
       {...(beats.ready ? { "data-sticky-bar": true } : {})}
       data-ready={beats.ready}
-      hidden={!beats.ready}
+      // hidden only while an open beat's own button is the primary: with no beat open and the fields not yet done, the
+      // disabled primary and its reason show (R4 review I4: never a screen with no action and no reason)
+      hidden={!beats.ready && beats.gate.kind !== null}
       className={cn(
         "mt-2 flex flex-col gap-1 lg:items-start",
         beats.ready && "sticky bottom-0 z-10 -mx-5 border-t border-line bg-ground/95 px-5 py-3 backdrop-blur lg:mx-0 lg:px-0",

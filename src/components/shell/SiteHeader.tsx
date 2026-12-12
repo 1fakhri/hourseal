@@ -26,7 +26,7 @@ export function SiteHeader({
   below?: ReactNode;
 }) {
   return (
-    <header className={cn("bg-ground", !bare && "border-b border-line", sticky && "sticky top-0 z-30")}>
+    <header data-case-head={sticky || undefined} className={cn("bg-ground", !bare && "border-b border-line", sticky && "sticky top-0 z-30")}>
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded-[10px] focus:bg-white focus:px-4 focus:py-3 focus:font-medium focus:text-brand focus:shadow-[var(--overlay-shadow)]"

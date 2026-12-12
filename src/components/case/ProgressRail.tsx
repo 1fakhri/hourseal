@@ -37,7 +37,7 @@ function Tick() {
  * "Demo case. Nothing is filed."
  * `at`: the step screen this is on (UI gate 2, m15): the current step is the screen's own, never one the case has moved
  * on to. Without `at` (the case home) no step is current: the home is not a step. The step the case is at is marked
- * "next" instead ("**Evidence** is next, step 1 of 4" on a phone); a sealed case has every step done.
+ * "next" instead, by a small dot beside its label (taste-8 ruling 13) ("**Evidence** is next, step 1 of 4" on a phone); a sealed case has every step done.
  */
 export function StepBar({ c, at }: { c: Pick<LocalCase, "id" | "status" | "isDemo">; at?: StepPath }) {
   const reached = stepIndex(c.status);
@@ -72,11 +72,7 @@ export function StepBar({ c, at }: { c: Pick<LocalCase, "id" | "status" | "isDem
                 {done && <Tick />}
                 {isCurrent && <span className="sr-only">{of(i)}, </span>}
                 {name(i)}
-                {isNext && (
-                  <span className="steps-next" aria-hidden="true">
-                    {labels.nextTag}
-                  </span>
-                )}
+                {isNext && <span className="steps-next" aria-hidden="true" />}
                 <span className="sr-only">, {done ? labels.done : isCurrent ? labels.current : isNext ? labels.next : labels.upcoming}</span>
               </>
             );

@@ -24,7 +24,7 @@ export const indonesiaPlaybook: Playbook = {
       ],
       steps: [
         {
-          title: "Step 1: Data Pelapor (Reporter)",
+          title: "Data Pelapor (Reporter)",
           fields: [
             {
               label: "Apakah Anda korban? (Are you the victim?)",
@@ -43,7 +43,7 @@ export const indonesiaPlaybook: Playbook = {
           ],
         },
         {
-          title: "Step 2: Data Korban (Victim)",
+          title: "Data Korban (Victim)",
           fields: [
             {
               label: "Scan KTP / identitas (ID scan)",
@@ -54,7 +54,7 @@ export const indonesiaPlaybook: Playbook = {
           ],
         },
         {
-          title: "Step 3: Data Pelaku (Suspect account)",
+          title: "Data Pelaku (Suspect account)",
           fields: [
             { label: "Nama Bank (Bank name)", from: "suspect.bank" },
             { label: "Nomor Rekening (Account number)", from: "suspect.account" },
@@ -62,7 +62,7 @@ export const indonesiaPlaybook: Playbook = {
           ],
         },
         {
-          title: "Step 4: Data Transaksi (Transaction)",
+          title: "Data Transaksi (Transaction)",
           perPayment: true,
           fields: [
             { label: "Waktu Transfer (Exact transfer time)", from: "payment.time" },
@@ -74,7 +74,7 @@ export const indonesiaPlaybook: Playbook = {
           ],
         },
         {
-          title: "Step 5: Kronologi (Chronology)",
+          title: "Kronologi (Chronology)",
           fields: [
             { label: "Kronologi Kejadian (Chronology, with times)", from: "{meta.timeline}", shared: true },
             { label: "Ringkasan (Summary)", from: "scam.narrative", shared: true },

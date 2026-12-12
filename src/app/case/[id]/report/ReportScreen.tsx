@@ -125,6 +125,9 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   // report (every form filed). On a phone it is the sticky bar's one action until then, and Seal waits in the page: the
   // call or the report can still stop the money, the seal can wait an hour, and two filled buttons would compete.
   const urgent = c.country === "in" ? (c.calledAt ? null : "call") : iascAllFiled(c.iascFiled, rendered.forms.length) ? null : "iasc";
+  // phones: while a letter fills the screen its own Copy and Download are the sticky action, so the page's bar steps
+  // aside (taste-8 ruling 12: the sticky action follows what is on screen, never "Call 1930" over the bank letter)
+  const letterOnScreen = useLetterOnScreen();
   // the story or a detail changed after sealing: offer the next version (the sealed one stays valid)
   const changed = sealedCurrent && fieldsChangedSince(pack!, fields);
   // the story and the timeline come from the chat: when the user kept the receipt's differing amount, say so next to them
@@ -259,14 +262,14 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
       </section>
 
       {urgent === "call" ? (
-        <div data-sticky-bar data-urgent="call" className={cn(STICKY_BAR, "md:hidden")}>
+        <div data-sticky-bar data-urgent="call" hidden={letterOnScreen} className={cn(STICKY_BAR, "md:hidden")}>
           <ButtonAnchor href="tel:1930" size="lg" className="w-full">
             <Phone size={20} aria-hidden="true" />
             {fmt(p.call.cta, { number: rendered.callCard?.number ?? "1930" })}
           </ButtonAnchor>
         </div>
       ) : urgent === "iasc" ? (
-        <div data-sticky-bar data-urgent="iasc" className={cn(STICKY_BAR, "md:hidden")}>
+        <div data-sticky-bar data-urgent="iasc" hidden={letterOnScreen} className={cn(STICKY_BAR, "md:hidden")}>
           <ButtonAnchor href="https://iasc.ojk.go.id" target="_blank" rel="noopener noreferrer" size="lg" className="w-full">
             {t.caseHome.iasc.cta}
             <ArrowSquareOut size={20} aria-hidden="true" />
@@ -275,7 +278,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
         </div>
       ) : (
         !sealedCurrent && (
-          <div data-sticky-bar className={cn(STICKY_BAR, "md:hidden")}>
+          <div data-sticky-bar hidden={letterOnScreen} className={cn(STICKY_BAR, "md:hidden")}>
             <Button size="lg" className="w-full" onClick={() => router.push(`/case/${c.id}/pack`)}>
               {p.primary}
             </Button>
@@ -284,6 +287,30 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
       )}
     </>
   );
+}
+
+/** A letter's section covers the middle of the screen (its own action row is then the sticky one on a phone). */
+function useLetterOnScreen() {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const els = [...document.querySelectorAll("[data-letter-section]")];
+    if (!els.length || typeof IntersectionObserver === "undefined") return;
+    const seen = new Set<Element>();
+    const io = new IntersectionObserver(
+      (es) => {
+        for (const e of es) {
+          if (e.isIntersecting) seen.add(e.target);
+          else seen.delete(e.target);
+        }
+        setOn(seen.size > 0);
+      },
+      // the band just above the sticky bar: the letter is what the reader is on
+      { rootMargin: "-40% 0px -25% 0px" },
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  });
+  return on;
 }
 
 function External({ href, children }: { href: string; children: string }) {
@@ -334,8 +361,9 @@ function IascForms({ rendered, fields, data }: { rendered: RenderedPlaybook; fie
   const body = (i: number) => (
     <FormSteps
       form={rendered.forms[i]}
-      extra={(title) =>
-        title.startsWith("Step 4") ? (
+      // the proof files go under the transaction step (the form's step 4)
+      extra={(step) =>
+        step === 4 ? (
           <Proofs files={proofsFor(i, fields, data.files, order)} limit={rendered.uploadLimitBytes} limitText={limit} />
         ) : null
       }
@@ -361,7 +389,7 @@ function IascForms({ rendered, fields, data }: { rendered: RenderedPlaybook; fie
                 >
                   <span className="font-semibold">{fmt(p.tab, { n: i + 1 })}</span>
                   {acc && (
-                    <span className="whitespace-nowrap text-[14px] leading-[18px]">
+                    <span className="text-[14px] leading-[18px] [text-wrap:balance]">
                       {fmt(p.tabAccount, { bank: banks[i]?.value ? `${banks[i].value} ` : "", last: acc.slice(-4) })}
                     </span>
                   )}
