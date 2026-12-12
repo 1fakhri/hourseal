@@ -18,10 +18,12 @@ import { fetchDemoFiles } from "@/lib/demo/files";
 import { addFile, deleteFile, saveJson, type LocalCase, type LocalFile } from "@/lib/store/db";
 import { OfflineError, postApi } from "@/lib/supabase/api";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
+import { EvidenceRail } from "@/components/case/EvidenceRail";
 import { AiSeesPanel } from "@/components/case/AiSeesPanel";
 import { STICKY_BAR, scrollUnderHeader, useHydrated, useTouch } from "@/ui/client";
 import { DataError, Notice, Skeleton, StepHeader, StepList, useCaseData } from "@/components/case/step";
 import { ExtractTakes } from "@/components/case/ExtractTakes";
+import { fmtNodes } from "@/components/review/Beats";
 import { Button, ButtonHint } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
 import { Choice } from "@/ui/Choice";
@@ -388,8 +390,9 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
 
   return (
     <>
-      {/* the task column (640): the note, the upload and the files; "What the AI sees" takes the content width below */}
-      <div className="flex max-w-[640px] flex-col gap-8">
+      <EvidenceRail c={c} data={data} />
+      {/* the task column: 640 under 1080; from 1080 the 8 content columns, so its rules end at the rail's gutter (ruling 1) */}
+      <div className="flex max-w-[640px] flex-col gap-8 lg:max-w-none">
         <Consent hasFiles={data.files.length > 0} />
 
         {errors.length > 0 && (
@@ -457,7 +460,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
       )}
 
       {/* on phones the section dissolves into the page column, so its sticky bar can stay on screen while you scroll */}
-      <section aria-labelledby="extract-title" className="flex max-w-[640px] flex-col gap-4 max-md:contents">
+      <section aria-labelledby="extract-title" className="flex max-w-[640px] flex-col gap-4 max-md:contents lg:max-w-none">
         <h2 id="extract-title" className="sr-only">
           {e.extract.cta}
         </h2>
@@ -532,6 +535,21 @@ const clock = Object.assign(() => performance.now(), {
  * What happens to the user's data. In full the first time; once seen (on this device, or when the case already has
  * files) it folds to one line that opens to the full note. Information on the ground: no box, no shield icon.
  */
+const wideQuery = () => window.matchMedia("(min-width: 1080px)");
+/** "phone" under 1080 px, "device" from 1080: a laptop is not a phone (taste-7 ruling 5). */
+function DeviceWord() {
+  const wide = useSyncExternalStore(
+    (cb) => {
+      const m = wideQuery();
+      m.addEventListener("change", cb);
+      return () => m.removeEventListener("change", cb);
+    },
+    () => wideQuery().matches,
+    () => false,
+  );
+  return <>{wide ? e.consent.device : e.consent.phone}</>;
+}
+
 function Consent({ hasFiles }: { hasFiles: boolean }) {
   const c = e.consent;
   // read once when the screen mounts (this component only renders in the browser, after the case data loads)
@@ -553,7 +571,7 @@ function Consent({ hasFiles }: { hasFiles: boolean }) {
     <>
       <ul className="flex list-disc flex-col gap-2 pl-5 text-small text-ink marker:text-ink-2">
         {c.lines.map((l) => (
-          <li key={l}>{l}</li>
+          <li key={l}>{fmtNodes(l, { device: <DeviceWord /> })}</li>
         ))}
       </ul>
       <details className="disc">
@@ -574,7 +592,7 @@ function Consent({ hasFiles }: { hasFiles: boolean }) {
     return (
       <details data-consent="short" className="disc border-y border-line py-1">
         <summary className="w-full justify-between gap-3 text-ink!">
-          <span className="min-w-0 flex-1 text-small">{c.short}</span>
+          <span className="min-w-0 flex-1 text-small">{fmtNodes(c.short, { device: <DeviceWord /> })}</span>
           <span className="sr-only">{c.shortMore}</span>
           <CaretDown aria-hidden="true" className="text-brand" />
         </summary>
@@ -682,7 +700,6 @@ function DropZone({
           )}
         </div>
         {/* the files promise, said once, next to the upload (taste-2 ruling 7) */}
-        <p className="text-small text-ink-2">{e.drop.privacy}</p>
       </div>
       <HowTo empty={!compact} />
     </section>

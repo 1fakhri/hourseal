@@ -15,6 +15,7 @@ import { saveJson, type LocalCase } from "@/lib/store/db";
 import { OfflineError, postApi } from "@/lib/supabase/api";
 import { formatUtc } from "@/lib/verify/match";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
+import { EvidenceRail } from "@/components/case/EvidenceRail";
 import { CallScript } from "@/components/case/CallCard";
 import { DueList } from "@/components/case/DueRow";
 import { isIdentifier } from "@/components/case/FormSteps";
@@ -58,6 +59,7 @@ function Pack({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   if (d.state === "ready") return <Loaded key={d.version} c={c} update={update} initial={d.data} />;
   return (
     <Column c={c}>
+      <EvidenceRail c={c} data={undefined} />
       {d.state === "loading" && <Skeleton label={k.loading} blocks={["h-72", "h-40"]} />}
       {d.state === "error" && <DataError onRetry={d.retry} />}
     </Column>
@@ -176,6 +178,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
   if (!data.fields || (c.status !== "report" && c.status !== "sealed" && !data.packs.length)) {
     return (
       <Column c={c}>
+        <EvidenceRail c={c} data={data} />
         <StepEmpty icon={<FileText size={24} aria-hidden="true" />} title={k.empty.title} body={k.empty.body} href={`/case/${c.id}/report`} cta={k.empty.cta} />
       </Column>
     );
@@ -207,6 +210,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
 
   return (
     <Column c={c}>
+    <EvidenceRail c={c} data={data} />
     {/* the sealing as quiet steps on rules: information, no box and no icon */}
     <section aria-labelledby="sealing-title" className="flex flex-col gap-5">
       <h2 id="sealing-title">{k.sealing}</h2>
@@ -511,7 +515,7 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
 
   const done = headline === "done";
   const downloadButton = (primary: boolean) => (
-    <Button variant={primary ? "primary" : "secondary"} onClick={download} loading={pdf.state === "building"} className="w-full sm:w-auto lg:w-full">
+    <Button variant={primary ? "primary" : "secondary"} onClick={download} loading={pdf.state === "building"} className="w-full sm:w-auto">
       <DownloadSimple size={20} aria-hidden="true" />
       {pdf.state === "building" ? k.building : k.download}
     </Button>
@@ -521,6 +525,8 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
   return (
     // one element: CaseLayout's gap would otherwise stack on each part's own margin (R3 review, I3 and M1)
     <div className="sealed">
+      {/* from 1080 the seal is the rail's hero, beside the headline (taste-7 ruling 2); the stack keeps none there */}
+      <EvidenceRail c={c} data={data} pack={pack} seal="hero" justSealed={justSealed} />
       <div className="sealed-top">
         <section aria-labelledby="cert-title" data-testid="certificate" className="sealed-call">
           <h1 id="cert-title" ref={heading} tabIndex={-1} className="outline-none">
@@ -597,10 +603,10 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
                   </div>
                 </div>
               ))}
-              {/* the one seal, drawn from this pack's fingerprint: in the paper's corner on a phone, over it from 1080 */}
+              {/* the one seal, drawn from this pack's fingerprint: in the paper's corner under 1080; from 1080 it is the
+                  rail's hero beside the headline (taste-7 ruling 2), so the stack has none */}
               <span role="img" aria-label={k.sealLabel} className="stack-seal">
-                <Rosette hash={pack.sha256} variant="stamp" size={96} animate={justSealed} className="lg:hidden" />
-                <Rosette hash={pack.sha256} variant="full" size={184} animate={justSealed} className="max-lg:hidden" />
+                <Rosette hash={pack.sha256} variant="stamp" size={96} animate={justSealed} />
               </span>
             </div>
           </div>

@@ -169,9 +169,10 @@ export async function pickMismatchSide(page: Page, side: "receipt" | "chat") {
  * Answers the Check step the way a careful user would: the receipt's side of each mismatch, the receipt's numbers
  * as a group, a possible case number as not the scammer's and every other unsure detail as the scammer's, the rest
  * as a group. Each answer is waited on (the beat it finishes folds and the next one opens).
+ * Until every beat is done the report button waits hidden (taste-7 ruling 6), so it is found with includeHidden.
  */
 export async function answerCheck(page: Page) {
-  const primary = page.getByRole("button", { name: "Everything's right: make my report" });
+  const primary = page.getByRole("button", { name: "Make my report", includeHidden: true });
   await expect(primary).toBeDisabled();
   for (let i = 0; i < 60 && !(await primary.isEnabled()); i++) {
     const open = page.locator('section[data-state="open"]');
@@ -248,7 +249,7 @@ export async function readStory(page: Page, country?: "in" | "id") {
 /** Answers the Check step, makes the report, then reads the story there. */
 export async function confirmAll(page: Page, id: string) {
   await answerCheck(page);
-  await page.getByRole("button", { name: "Everything's right: make my report" }).click();
+  await page.getByRole("button", { name: "Make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   await expect(page.getByRole("heading", { level: 1, name: "Your report" })).toBeVisible();
   // the case's own country, never a guess from the page (R3 review: the India letter got the Indonesian story)
@@ -272,7 +273,8 @@ export async function seal(page: Page, id: string) {
 export async function startDemo(page: Page, tile: "India" | "Indonesia", { fresh = false }: { fresh?: boolean } = {}) {
   await shareSession(page, fresh);
   await page.goto("/demo");
-  const button = page.getByRole("button", { name: new RegExp(`^${tile}: `) });
+  // the case's title names its country ("A digital-arrest scam in India, …"), then the action
+  const button = page.getByRole("button", { name: new RegExp(`in ${tile},`) });
   await expect(button).toBeEnabled({ timeout: 20_000 });
   await button.click();
   await page.waitForURL(/\/case\/[0-9a-f-]{36}\/evidence/, { timeout: 30_000 });

@@ -44,7 +44,8 @@ describe("FormSteps", () => {
     render(<FormSteps form={form({ label: "Scan KTP / identitas (ID scan)", value: "Upload a scan of your KTP (ID card), under 1 MB.", missing: false, kind: "do" })} />);
     const row = screen.getByText("Scan KTP / identitas (ID scan)").closest("li")!;
     expect(row).toHaveAttribute("data-kind", "do");
-    expect(screen.getByText("Do this")).toBeInTheDocument();
+    // no visible "Do this:" label (taste-7 ruling 4); the words stay for assistive tech
+    expect(row).toHaveTextContent("Do this. Upload a scan");
     expect(screen.getByText("Upload a scan of your KTP (ID card), under 1 MB.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Copy/ })).toBeNull();
   });
@@ -62,6 +63,6 @@ describe("Letter", () => {
     render(<Letter id="bank-letter" title="Complaint letter" text={"Acknowledgement number: ______________"} note="" needs={["your account number", "your name and signature"]} file="bank-letter" lang="en" />);
     expect(screen.getByText("Needs you before you send it")).toBeInTheDocument();
     expect(screen.getByText("your account number")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Download the PDF: Complaint letter" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download the PDF, Complaint letter" })).toBeInTheDocument();
   });
 });

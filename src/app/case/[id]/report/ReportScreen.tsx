@@ -23,6 +23,7 @@ import { StoryCard } from "@/components/review/StoryCard";
 import { useReviewInputs, useReviewState } from "@/components/review/useReview";
 import type { LocalCase, LocalFile } from "@/lib/store/db";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
+import { EvidenceRail } from "@/components/case/EvidenceRail";
 import { CallCard } from "@/components/case/CallCard";
 import { IascPanel } from "@/components/case/IascCard";
 import { DueList } from "@/components/case/DueRow";
@@ -45,6 +46,7 @@ function Report({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   return (
     <>
       <StepHeader c={c} at="report" title={p.title} lead={p.lead} />
+      <EvidenceRail c={c} data={d.state === "ready" ? d.data : undefined} />
       {d.state === "loading" && <Skeleton label={p.loading} blocks={["h-80", "h-64", "h-48"]} />}
       {d.state === "error" && <DataError onRetry={d.retry} />}
       {d.state === "ready" &&
@@ -242,7 +244,9 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           // phones it lives in the sticky bar below once the urgent action is done, and until then it waits here as a
           // secondary button (the urgent action is the phone's one filled action: U6 item 3)
           <>
-            <Button size="lg" className="w-full max-md:hidden sm:w-auto sm:self-start" onClick={() => router.push(`/case/${c.id}/pack`)}>
+            {/* while the call or the IASC report is still to do, that is the one filled action and Seal waits as a
+                secondary (taste-7 ruling 6) */}
+            <Button size="lg" variant={urgent ? "secondary" : "primary"} className="w-full max-md:hidden sm:w-auto sm:self-start" onClick={() => router.push(`/case/${c.id}/pack`)}>
               {p.primary}
             </Button>
             {urgent && (

@@ -121,7 +121,9 @@ export function NumbersBody({
         )}
         {/* where it came from, in words, on its own line under the value: a wrapped origin beside the label pushed one
             column's value down against the other's (R2 review, Minor 12) */}
-        {!empty && (confirmed || row.edited || row.filled || f.source.kind !== "receipt") && <span className="text-small text-ink-2">{originChip(row, confirmed)}</span>}
+        {/* "read from your receipt" is said once, in the lead above the list (taste-7 ruling 5): a row says where it came
+            from only when that is not the receipt, or the user changed it */}
+        {!empty && (confirmed || row.edited || f.source.kind !== "receipt") && <span className="text-small text-ink-2">{originChip(row, confirmed)}</span>}
       </>
     );
     return (
@@ -331,9 +333,11 @@ export function NumbersBody({
           )}
           {!done && (
             // the open beat's one next thing to do: the filled primary (UI gate 2, M8); on phones it is the sticky one above
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-              {confirmButton("w-full max-md:hidden sm:w-auto")}
-              <Button variant="ghost" className="self-start sm:self-auto" aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
+            // each action on one line; the second goes under the first when the column is too narrow for both (a
+            // two-line button read as two buttons: taste-7, in-09)
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4">
+              {confirmButton("w-full max-md:hidden sm:w-auto sm:whitespace-nowrap")}
+              <Button variant="ghost" className="self-start sm:self-auto sm:whitespace-nowrap" aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
                 {!editing && <PencilSimple size={20} aria-hidden="true" />}
                 {editing ? r.numbers.editDone : r.numbers.editToggle}
               </Button>

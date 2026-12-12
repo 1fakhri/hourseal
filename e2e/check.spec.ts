@@ -89,7 +89,8 @@ test("Check: the first question fits the first screen and the ringed receipt val
     else expect(d.continueBottom, "1440 without the notice: Continue on the first screen").toBeLessThanOrEqual(DESK.h);
     expect(p.firstRadioBottom, `${state} 390: first answer on the first screen`).toBeLessThanOrEqual(PHONE.h);
     expect(d.ringEm, "1440 ringed value em").toBeGreaterThanOrEqual(MIN_RING_EM);
-    expect(p.ringEm, "390 ringed value em").toBeGreaterThanOrEqual(MIN_RING_EM);
+    // at 390 the whole ringed row shows (taste-7 ruling 7), its margins trimmed, and the value still reads at 15 px
+    expect(p.ringEm, "390 ringed value em (the whole row)").toBeGreaterThanOrEqual(MIN_RING_EM);
   }
   test.info().annotations.push({ type: "measure", description: JSON.stringify(out) });
   console.log("CHECK-MEASURE", JSON.stringify(out));

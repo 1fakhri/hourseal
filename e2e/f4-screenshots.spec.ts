@@ -102,14 +102,14 @@ test("India demo: every Check state and the report's story card", async ({ page 
   const confirm = beat(page, "suspects").getByRole("button", { name: "Yes, these are the scammer's" }).filter({ visible: true });
   if (await confirm.count()) await confirm.first().click();
   else await beat(page, "suspects").getByRole("button", { name: "Done" }).click();
-  await expect(page.getByRole("button", { name: "Everything's right: make my report" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Make my report" })).toBeEnabled();
   await shot(page, "all-done");
 
   await page.emulateMedia({ colorScheme: "dark" });
   await shot(page, "dark-all-done");
   await page.emulateMedia({ colorScheme: "light" });
 
-  await page.getByRole("button", { name: "Everything's right: make my report" }).click();
+  await page.getByRole("button", { name: "Make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   const card = page.getByRole("region", { name: "Read this before it goes in your report" });
   await expect(card).toBeVisible();
@@ -153,7 +153,7 @@ test("India demo: the rules fallback (AI unavailable)", async ({ page }) => {
   }
   await shot(page, "rules-numbers");
   await answerCheck(page);
-  await page.getByRole("button", { name: "Everything's right: make my report" }).click();
+  await page.getByRole("button", { name: "Make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   const card = page.getByRole("region", { name: "Read this before it goes in your report" });
   await expect(card.getByRole("button", { name: "Save my story" })).toBeVisible();

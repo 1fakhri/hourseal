@@ -63,7 +63,7 @@ describe("StoryCard", () => {
       expect(screen.getByText(NOTE)).toBeVisible();
       expect(screen.queryByRole("button", { name: "I've read it" })).toBeNull();
       // editing stays open, and so does leaving the story out
-      expect(screen.getByRole("button", { name: "Edit: What happened" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Edit What happened" })).toBeVisible();
       expect(screen.getByRole("button", { name: "Leave the story out for now" })).toBeVisible();
       fireEvent.click(screen.getByRole("button", { name: "Keep it as written" }));
       expect(screen.queryByText(NOTE)).toBeNull();

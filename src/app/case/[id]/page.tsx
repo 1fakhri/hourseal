@@ -11,7 +11,7 @@ export default function CasePage({ params }: PageProps<"/case/[id]">) {
   return (
     <Suspense
       fallback={
-        <CaseLayout>
+        <CaseLayout rail>
           <CaseSkeleton />
         </CaseLayout>
       }

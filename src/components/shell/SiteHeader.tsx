@@ -15,12 +15,15 @@ export function SiteHeader({
   bare = false,
   publicLabel,
   clock,
+  below,
 }: {
   sticky?: boolean;
   bare?: boolean;
   /** the public verify page: no "My cases" (the viewer may not be the case's owner), this label instead */
   publicLabel?: string;
   clock?: ReactNode;
+  /** a case screen's subbar (the steps): inside the sticky header, above its one rule */
+  below?: ReactNode;
 }) {
   return (
     <header className={cn("bg-ground", !bare && "border-b border-line", sticky && "sticky top-0 z-30")}>
@@ -44,6 +47,7 @@ export function SiteHeader({
           </Link>
         )}
       </div>
+      {below}
     </header>
   );
 }

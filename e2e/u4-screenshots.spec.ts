@@ -114,7 +114,7 @@ test("U4: India demo (items 1, 7, 8, 9, 10)", async ({ page }) => {
   writeFileSync(VIEW, JSON.stringify(view, null, 2));
   await shot(page, "in-10-check-who-paid", { at: under('section[data-beat="suspects"]') });
   await answerCheck(page);
-  await page.getByRole("button", { name: "Everything's right: make my report" }).click();
+  await page.getByRole("button", { name: "Make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   await readStory(page, "in");
   // the India report carries the India story, never the Indonesian one (U5 fix round 1, Minor 5)
@@ -154,14 +154,14 @@ test("U4: Indonesia demo (items 2, 3, 4, 5, 6)", async ({ page }) => {
   await shot(page, "id-09-check-numbers", { at: under('section[data-beat="numbers"]') });
   await shot(page, "id-09b-check-amount-question", { at: async (p) => { await ask.scrollIntoViewIfNeeded(); await p.evaluate(() => window.scrollBy(0, -200)); } });
   await answerCheck(page);
-  await page.getByRole("button", { name: "Everything's right: make my report" }).click();
+  await page.getByRole("button", { name: "Make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   // item 4: the story card before it is read
   const story = page.getByRole("region", { name: "Read this before it goes in your report" });
   await shot(page, "id-12c-story-card", { at: async () => story.scrollIntoViewIfNeeded() });
   await readStory(page, "id");
   // items 2 and 3
-  const korban = page.getByText("Step 2: Data Korban", { exact: false }).first();
+  const korban = page.getByText("Data Korban (Victim)", { exact: false }).first();
   await expect(page.getByText("We didn't find this", { exact: false })).toHaveCount(0);
   await shot(page, "id-13-report", { full: true });
   await shot(page, "id-14-iasc-forms", { at: async () => korban.scrollIntoViewIfNeeded() });

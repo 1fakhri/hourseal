@@ -73,7 +73,8 @@ async function shot(page: Page, name: string, { at, full = false, widths = [1440
     if (full) {
       // the Sealed page's seal draws in when it is first on screen: bring it into view and let it draw before the
       // full-page capture, or the capture shows its reserved corner empty (R3 review, I3)
-      const seal = page.locator(".stack-seal");
+      // (from 1080 px the seal is the rail's hero, taste-7 ruling 2; the stack's corner seal is hidden there)
+      const seal = page.locator(".stack-seal:visible, .rail-seal-hero:visible");
       if (await seal.count()) {
         await seal.first().scrollIntoViewIfNeeded();
         await page.waitForTimeout(2500);
@@ -165,7 +166,7 @@ async function caseFiles(page: Page, id: string) {
 
 async function startDemo(page: Page, tile: "India" | "Indonesia") {
   await page.goto("/demo");
-  const button = page.getByRole("button", { name: new RegExp(`^${tile}: `) });
+  const button = page.getByRole("button", { name: new RegExp(`in ${tile},`) });
   await expect(button).toBeEnabled({ timeout: 30_000 });
   raw[`${tile}-tile`] = await button.innerText();
   await button.click();
@@ -280,7 +281,7 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
   await shot(page, `${t}-11-check-done`, { full: true, at: async (p) => p.locator("section[data-beat]").last().scrollIntoViewIfNeeded() });
   await shot(page, `${t}-12-check-ready`);
 
-  await page.getByRole("button", { name: "Everything's right: make my report" }).click();
+  await page.getByRole("button", { name: "Make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   await expect(page.getByRole("heading", { level: 1, name: "Your report" })).toBeVisible();
   await shot(page, `${t}-12b-report-top`, { full: true });
@@ -301,7 +302,7 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
     await shot(page, `${t}-15-bank-letter`, { at: near("The Branch Manager") });
   } else {
     await shot(page, `${t}-14-iasc-forms`, { at: under("#iasc-forms-title") });
-    await shot(page, `${t}-14b-data-korban`, { at: near("Step 2: Data Korban") });
+    await shot(page, `${t}-14b-data-korban`, { at: near("Data Korban (Victim)") });
     raw["id-masked-hint"] = String(await page.getByText("Type your full account number", { exact: false }).count());
     await shot(page, `${t}-14c-masked-account`, { at: near("Type your full account number", 260) });
     await shot(page, `${t}-15-iasc-chronology`, { at: near("Kronologi Kejadian (Chronology, with times)") });
@@ -360,7 +361,7 @@ async function readStoryFinal(page: Page, t: "in" | "id") {
 }
 
 async function answerWhoPaid(page: Page, t: string) {
-  const primary = page.getByRole("button", { name: "Everything's right: make my report" });
+  const primary = page.getByRole("button", { name: "Make my report", includeHidden: true });
   for (let i = 0; i < 30 && !(await primary.isEnabled()); i++) {
     const open = page.locator('section[data-state="open"]');
     if ((await open.count()) !== 1) break;

@@ -127,7 +127,7 @@ describe("M15: 'Your report says so' is true: the letter states what the receipt
     expect(gap).toMatchObject({ chosen: "chat", typed: "receipt" });
     expect(Number(gap.differs)).toBe(45000);
     expect(gapLine(gap, "in", "Asia/Kolkata")).toBe(
-      `The amount differs from your receipt: you used ${formatMoney("50000", "in")}; your receipt says ${formatMoney("45000", "in")}. Your report says so.`,
+      `The amount differs from your receipt. You used ${formatMoney("50000", "in")} and your receipt says ${formatMoney("45000", "in")}. Your report says so.`,
     );
     const letter = letterOf(inputs, s, "bank-letter");
     expect(letter).toContain(`My receipt for this payment shows the amount ${formatMoney("45000", "in")}.`);

@@ -30,6 +30,7 @@ import { overrideFor, stableKey, type ReviewState } from "@/lib/review/model";
 import { saveFields } from "@/lib/review/store";
 import { saveJson, type LocalCase } from "@/lib/store/db";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
+import { EvidenceRail } from "@/components/case/EvidenceRail";
 import { useImageUrls, type SourceRef } from "@/components/case/SourcePane";
 import { DataError, Notice, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
 import { BeatShell, DoneLine, type BeatCtx } from "@/components/review/Beats";
@@ -56,6 +57,8 @@ function Review({ c, update }: { c: LocalCase; update: CaseUpdate }) {
       {/* from 1080, while a question is open, its heading is the page's headline: this H1 stays for the outline but is
           visually hidden (globals.css .ck-head), so the stack above the evidence is the mockup's (R3 review, I2) */}
       <StepHeader c={c} at="review" title={r.title} lead={null} back={false} className="ck-head" />
+      {/* the rail as on every case screen (taste-7 ruling 1); once the questions load, they draw it (below) */}
+      {!(d.state === "ready" && d.data.extraction) && <EvidenceRail c={c} data={d.state === "ready" ? d.data : undefined} />}
       {d.state === "loading" && <ReviewSkeleton />}
       {d.state === "error" && <DataError onRetry={d.retry} />}
       {d.state === "ready" &&
@@ -164,6 +167,10 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
 
   return (
     <div className="flex flex-col gap-6">
+      {/* the rail (taste-7 ruling 1): the paid amount and the chat line that matters beside each question, then the seal
+          slot. While the mismatch is open, the question itself sets the receipt beside the chat: the rail keeps only
+          the seal slot, never a second copy of the same pair */}
+      <EvidenceRail c={c} data={data} evidence={open !== "mismatch"} />
       {stale && (
         <Notice
           tone="check"
@@ -295,9 +302,12 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
 function Primary({ beats, going, onNext }: { beats: Beats; going: boolean; onNext: () => void }) {
   const why = waitReason(beats);
   return (
+    // until every beat is done the open beat's own button is the screen's one primary (taste-7 ruling 6): this one
+    // waits out of sight, its reason kept for the record
     <div
       {...(beats.ready ? { "data-sticky-bar": true } : {})}
       data-ready={beats.ready}
+      hidden={!beats.ready}
       className={cn(
         "mt-2 flex flex-col gap-1 lg:items-start",
         beats.ready && "sticky bottom-0 z-10 -mx-5 border-t border-line bg-ground/95 px-5 py-3 backdrop-blur lg:mx-0 lg:px-0",

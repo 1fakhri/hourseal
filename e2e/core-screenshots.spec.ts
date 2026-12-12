@@ -83,7 +83,7 @@ test("India: evidence, review, report, pack", async ({ page }) => {
   await confirmAll(page, id);
   await shot(page, "report-in");
   await page.goBack();
-  await expect(page.getByRole("button", { name: "Everything's right: make my report" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Make my report" })).toBeEnabled();
   await shot(page, "review-confirmed");
   await page.goForward();
   await expect(page.getByRole("heading", { level: 1, name: "Your report" })).toBeVisible();

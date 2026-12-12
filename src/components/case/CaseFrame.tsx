@@ -40,6 +40,7 @@ export function CaseFrame({
     return (
       <CaseLayout
         wide={wide}
+        rail
         clock={heroClock ? <ClockSkeleton empty /> : <GoldenHourClock c={c} variant="compact" />}
         subbar={<StepBar c={c} at={at} />}
       >
@@ -48,7 +49,7 @@ export function CaseFrame({
     );
   }
   return (
-    <CaseLayout wide={wide} clock={lc.state === "loading" && !heroClock ? <ClockSkeleton /> : <ClockSkeleton empty />}>
+    <CaseLayout wide={wide} rail clock={lc.state === "loading" && !heroClock ? <ClockSkeleton /> : <ClockSkeleton empty />}>
       {lc.state === "loading" ? <CaseSkeleton /> : lc.state === "missing" ? <MissingCase /> : <CaseLoadError onRetry={lc.retry} />}
     </CaseLayout>
   );

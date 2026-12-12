@@ -38,7 +38,7 @@ describe("IASC panel title and the clock (F5 M9)", () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1_000);
       });
-      const titleAfter = screen.queryByRole("heading", { name: "Report to IASC now: it still helps" }) !== null;
+      const titleAfter = screen.queryByRole("heading", { name: "Report to IASC now. It still helps" }) !== null;
       expect(titleAfter, `second ${i}`).toBe(clock() === "after");
     }
     expect(clock()).toBe("after");

@@ -297,107 +297,96 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
   const value = displayValue(f, ctx.country, ctx.tz);
   const not = row.choice === "not";
   const ask = row.check && row.choice === null;
-  // more than 16 characters: what fits beside two 48 px icons in a 390 px phone's row
-  const long = value.length > 16;
-  const actions = (
-    <>
-      <IconAction label={fmt(r.seeSourceLabel, { label: labelFor(row, ctx) })} onClick={() => ctx.see(sourceRef(f, ctx))}>
-        <FileMagnifyingGlass size={20} aria-hidden="true" />
-      </IconAction>
-      {!not && !fixing && (
-        <IconAction label={fmt(r.numbers.fixLabel, { label: labelFor(row, ctx) })} onClick={() => setFixing(true)}>
-          <PencilSimple size={20} aria-hidden="true" />
-        </IconAction>
-      )}
-    </>
-  );
+  const hint = row.check && row.choice === null && row.suggest ? r.suspects.likely[row.suggest] : null;
+  // one row template for every identifier (taste-7 ruling 8): on the left the value, then one line of what it is with
+  // its two quiet actions folded into it, then the question; on the right the toggle, one fixed width on one shared edge
   return (
     <li
       data-suspect={row.key}
       data-choice={row.choice ?? "none"}
-      className={cn("flex flex-col gap-2 border-t border-line py-3 transition-[box-shadow,padding] duration-150", ask && "pl-4 shadow-[inset_3px_0_0_var(--needs)]")}
+      className={cn("sus-row border-t border-line py-3 transition-[box-shadow,padding] duration-150", ask && "pl-4 shadow-[inset_3px_0_0_var(--needs)]")}
     >
-      <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-4">
-        <div className="flex min-w-0 flex-1 flex-col">
-          {/* phones: what it is above the value; wider: beside it, one line less per row. A long value (a UPI ID)
-              gets its line to itself, the two icons beside what it is (as in the numbers) */}
-          <div className="flex items-center justify-between gap-2 md:hidden">
-            <span className="lv-label min-w-0">{meta(row, ctx)}</span>
-            {long && <span className="flex shrink-0">{actions}</span>}
-          </div>
-          {/* a value still too long to sit beside the icons pushes them onto their own line (never painted under them) */}
-          <div className="flex flex-wrap items-center justify-between gap-x-2">
-            <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-              <span className={cn("lv-value min-w-0", not && "text-ink-2! line-through decoration-1", valueClass(f.key, f.value))}>
-                <Breakable value={value} />
-              </span>
-              <span className="hidden text-small text-ink-2 md:inline">{meta(row, ctx)}</span>
-            </span>
-            {/* phone: the two quiet actions as icons beside the value (48 px each) */}
-            {!long && <span className="ml-auto flex shrink-0 md:hidden">{actions}</span>}
-          </div>
-          {row.question && row.choice === null && (
-            // the pill above the question on a phone, beside it from md up, the question's lines aligned with each
-            // other (never wrapping back under the pill: U4 item 8)
-            <p className="flex flex-col items-start gap-1 text-small font-medium text-ink md:flex-row md:gap-2">
-              {ask && (
-                <>
-                  <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-needs">
-                    <Question size={18} aria-hidden="true" />
-                    {r.suspects.check}
-                  </span>
-                  <span className="sr-only">{r.suspects.pillSep}</span>
-                </>
-              )}
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span className={cn("lv-value min-w-0", not && "text-ink-2! line-through decoration-1", valueClass(f.key, f.value))}>
+          <Breakable value={value} />
+        </span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1 text-small text-ink-2">
+          <span className="min-w-0">{meta(row, ctx)}</span>
+          <span className="inline-flex shrink-0 items-center">
+            <button type="button" className="sus-act" aria-label={fmt(r.seeSourceLabel, { label: labelFor(row, ctx) })} onClick={() => ctx.see(sourceRef(f, ctx))}>
+              <FileMagnifyingGlass size={18} aria-hidden="true" />
+              {r.seeSource}
+            </button>
+            {!not && !fixing && (
+              <button type="button" className="sus-act" aria-label={fmt(r.numbers.fixLabel, { label: labelFor(row, ctx) })} onClick={() => setFixing(true)}>
+                <PencilSimple size={18} aria-hidden="true" />
+                {r.numbers.fix}
+              </button>
+            )}
+          </span>
+        </span>
+        {row.question && row.choice === null && (
+          // the words "Check this", then the question, its lines aligned with each other (U4 item 8)
+          <p className="mt-1 flex flex-col items-start gap-1 text-small font-medium text-ink md:flex-row md:gap-2">
+            {ask && (
+              <>
+                <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-needs">
+                  <Question size={18} aria-hidden="true" />
+                  {r.suspects.check}
+                </span>
+                <span className="sr-only">{r.suspects.pillSep}</span>
+              </>
+            )}
+            <span className="flex min-w-0 flex-wrap gap-x-1">
               <span data-question className="min-w-0">
                 {row.question}
               </span>
-            </p>
-          )}
-          {not && <p className="text-small text-ink-2">{r.suspects.notNote}</p>}
-        </div>
-        <div className="flex items-center gap-1">
-          <div className="hidden shrink-0 md:flex">{actions}</div>
-          <Choice row={row} value={value} onChoose={onChoose} />
-        </div>
+              {/* the suggestion is said in words next to the question, never inside a button's label */}
+              {hint && <span className="font-normal text-ink-2">{hint}</span>}
+            </span>
+          </p>
+        )}
+        {not && <p className="text-small text-ink-2">{r.suspects.notNote}</p>}
       </div>
+      <Choice row={row} value={value} onChoose={onChoose} />
       {fixing && (
-        <InlineEdit
-          f={f}
-          initial={value}
-          country={ctx.country}
-          onSave={(raw) => {
-            const err = ctx.edit(f, raw);
-            if (!err) setFixing(false);
-            return err;
-          }}
-          onCancel={() => setFixing(false)}
-        />
+        <div className="sus-fix">
+          <InlineEdit
+            f={f}
+            initial={value}
+            country={ctx.country}
+            onSave={(raw) => {
+              const err = ctx.edit(f, raw);
+              if (!err) setFixing(false);
+              return err;
+            }}
+            onCancel={() => setFixing(false)}
+          />
+        </div>
       )}
     </li>
   );
 }
 
 /**
- * Scammer's | Not the scammer's: two 48 px toggles (aria-pressed); a suggestion is a hint in words ("(likely)"), never
- * drawn like a choice: both stay neutral until the user taps one (U4 item 8).
+ * Scammer's | Not the scammer's: two 48 px toggles (aria-pressed), equal halves of one fixed width. A suggestion is a
+ * hint in words beside the question ("Probably not the scammer's."), never drawn like a choice: both stay neutral
+ * until the user taps one (U4 item 8).
  */
 function Choice({ row, value, onChoose }: { row: SuspectRow; value: string; onChoose: (row: SuspectRow, c: SuspectChoice) => void }) {
   const opt = (c: SuspectChoice, label: string) => {
     const on = row.choice === c;
-    const hint = row.choice === null && row.suggest === c && row.check;
     return (
-      // a label longer than its half ("Not the scammer's (likely)") wraps inside its own part at 360-390 px (U6 item 4)
       <button type="button" aria-pressed={on} onClick={() => onChoose(row, c)} className="min-w-0 px-3! text-center text-[15px]! leading-5!">
         {on && <Check size={16} weight="bold" aria-hidden="true" />}
-        {/* the hint is part of the label, never a pill over the border (UI gate 2, m3) */}
-        {hint ? fmt(r.suspects.likelyLabel, { label }) : label}
+        {label}
       </button>
     );
   };
   return (
-    // one segmented control: the chosen part filled with ink; a suggestion is a word, never drawn as chosen
-    <div role="group" aria-label={fmt(r.suspects.choiceLabel, { value })} className="seg seg-fill w-full shrink-0 md:w-auto md:min-w-[330px]">
+    // one segmented control, one fixed width on every row (taste-7 ruling 8): the chosen part filled with ink; a
+    // suggestion is said in words beside the question, never drawn as chosen
+    <div role="group" aria-label={fmt(r.suspects.choiceLabel, { value })} className="seg seg-fill sus-choice">
       {opt("scammer", r.suspects.scammer)}
       {opt("not", r.suspects.not)}
     </div>

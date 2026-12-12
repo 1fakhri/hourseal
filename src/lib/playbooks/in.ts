@@ -15,7 +15,7 @@ const LETTER_ACCOUNT_LINE = "I am writing to report a cyber fraud on my account 
 
 export const indiaPlaybook: Playbook = {
   id: "in",
-  channelName: "India: 1930 helpline and cybercrime.gov.in",
+  channelName: "The 1930 helpline and cybercrime.gov.in, India",
   callCard: {
     number: "1930",
     // Each line short, plain and speakable.

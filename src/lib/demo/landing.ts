@@ -5,6 +5,7 @@
 import { indiaPlaybook } from "@/lib/playbooks/in";
 import { renderPlaybook } from "@/lib/playbooks/render";
 import type { FieldKey, ReviewField } from "@/lib/review/buildFields";
+import { formatClock } from "@/lib/case/format";
 import { demoReceipts } from "./timeline";
 
 /** The demo chat's own timeline: the case opened at 10:16 PM IST on 20 Nov 2026, the payment 12 minutes earlier. */
@@ -13,7 +14,10 @@ const TZ = "Asia/Kolkata";
 
 export type LandingReceipt = { amount: string; paidTo: string; upi: string; from: string; utr: string; time: string };
 
-/** The India demo receipt: "₹49,999.00 paid to Rohan Verma", its UPI ID, payer, UTR and time. */
+/**
+ * The India demo receipt: "₹49,999.00 paid to Rohan Verma", its UPI ID, payer, UTR and the time of day only. No date
+ * (taste-7 ruling 11): the live demo case is dated the day it is opened, so a fixed date here would contradict it.
+ */
 export function landingReceipt(): LandingReceipt {
   const r = demoReceipts("in", new Date(OPENED).toISOString())[0];
   const row = (k: string) => r.rows.find(([label]) => label === k)?.[1] ?? "";
@@ -23,7 +27,7 @@ export function landingReceipt(): LandingReceipt {
     upi: r.heading[1].replace(/^UPI ID:\s*/, ""),
     from: row("From"),
     utr: row("UTR"),
-    time: r.time,
+    time: formatClock(new Date(Date.parse(OPENED) - 12 * 60_000).toISOString(), TZ),
   };
 }
 

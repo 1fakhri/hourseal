@@ -132,7 +132,7 @@ function Question({
   return (
     <form
       data-mismatch={m.kind}
-      className="gh-fill flex flex-col gap-6"
+      className="gh-fill flex flex-col gap-6 lg:gap-5"
       onSubmit={(ev) => {
         ev.preventDefault();
         submit();
@@ -236,22 +236,28 @@ function side(m: MismatchItem, use: Use, ctx: BeatCtx) {
   const typed = m.typed === use;
   const value = show(m, m[use].value, ctx);
   const doubt = receipt && !typed && m.kind === "amount" && [m.field.reason, ...(m.field.notes ?? [])].includes(LOOKALIKE_REASON);
+  const src = m[use].source;
+  const see = () => ctx.see({ id: m.field.id, label: labelOf(m.field, ctx.country), source: src, value: m[use].value, display: value });
+  // on a phone "See the whole receipt" sits at the caption's right, so the whole ringed row and the first answer both
+  // fit the first screen (taste-7 ruling 7); from 760 it is under the screenshot
+  const seeSm = !typed && src.kind === "receipt" && !!ctx.urls.get(src.fileId) && ctx.receipts.some((x) => x.fileId === src.fileId);
   return (
     <figure data-side={use}>
-      <figcaption>{typed ? r.mismatch.typedSide : receipt ? r.mismatch.receiptSide : r.mismatch.chatSide}</figcaption>
+      <figcaption className={cn(seeSm && "ev-cap")}>
+        <span>{typed ? r.mismatch.typedSide : receipt ? r.mismatch.receiptSide : r.mismatch.chatSide}</span>
+        {seeSm && (
+          <button type="button" onClick={see} className="btn btn-text ev-see-sm text-small">
+            {r.mismatch.seeReceipt}
+          </button>
+        )}
+      </figcaption>
       {typed ? (
         <div className="flex flex-col gap-1 border-t border-line pt-3">
           <p className={cn("text-[22px] font-semibold leading-7 text-ink", MONO.has(m.field.key) ? "id" : "num")}>{value}</p>
           <p className="text-small text-ink-2">{r.mismatch.typedNote}</p>
         </div>
       ) : (
-        <SourceVisual
-          src={m[use].source}
-          value={m[use].value}
-          ctx={ctx}
-          time={m.kind === "time"}
-          onSee={() => ctx.see({ id: m.field.id, label: labelOf(m.field, ctx.country), source: m[use].source, value: m[use].value, display: value })}
-        />
+        <SourceVisual src={src} value={m[use].value} ctx={ctx} time={m.kind === "time"} onSee={see} />
       )}
       {doubt && <p className="mt-2 text-small text-ink-2">{r.mismatch.hardToRead}</p>}
     </figure>
@@ -302,15 +308,9 @@ function SourceVisual({ src, value, ctx, time, onSee }: { src: ReviewSource; val
             </button>
           )}
         </div>
+        {/* (its "See the whole receipt" is in the caption above, on the right) */}
         <div className="ev-sm">
-          <div className="flex flex-col gap-1">
-            <ReceiptShot slot={slot} url={url} bbox={src.bbox} mode="row" />
-            {slot && url && (
-              <button type="button" onClick={onSee} className="btn btn-text self-start text-small">
-                {r.mismatch.seeReceipt}
-              </button>
-            )}
-          </div>
+          <ReceiptShot slot={slot} url={url} bbox={src.bbox} mode="line" />
         </div>
       </div>
     );

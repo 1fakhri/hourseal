@@ -109,7 +109,7 @@ test("Neither is right: the typed amount is yours", async ({ page }) => {
   await expect(m).toHaveAttribute("data-state", "done");
   await expect(m.getByText(/which you entered/).first()).toBeVisible();
   await shot(page, "typed-resolved");
-  await m.getByRole("button", { name: /^Change: / }).click();
+  await m.getByRole("button", { name: /^Change / }).click();
   await m.getByRole("button", { name: /^Change which/ }).first().click();
   await expect(m.getByText("What you entered", { exact: true })).toBeVisible();
   await expect(m.getByText(/^You entered ₹45,000\. The chat says ₹50,000\.$/)).toBeVisible();
@@ -133,7 +133,7 @@ test("after sealing, a changed story offers the next version", async ({ page }) 
   await page.goto(`/case/${id}/report`);
   const card = page.getByRole("region", { name: "Read this before it goes in your report" });
   await card.getByRole("button", { name: "Edit", exact: true }).click(); // the folded card opens
-  await card.getByRole("button", { name: "Edit: What happened" }).click();
+  await card.getByRole("button", { name: "Edit What happened" }).click();
   await card.getByRole("textbox", { name: /What happened/ }).fill("It started when a man called me saying he was from the CBI. He said I was under digital arrest. I paid twice.");
   await card.getByRole("button", { name: /^Save/ }).first().click();
   const prompt = page.getByRole("region", { name: "Your report changed after sealing" }).or(page.locator("section[aria-labelledby=seal-title]"));

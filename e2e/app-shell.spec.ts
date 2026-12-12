@@ -41,11 +41,11 @@ for (const [w, h, side] of [
     test.use({ viewport: { width: w, height: h } });
     test("the demo case's receipt and chat, both amounts ringed and joined by one pen line, on the first screen", async ({ page }) => {
       await page.goto("/");
-      const figure = page.getByRole("figure", { name: /^The demo case: the receipt says ₹49,999\.00, the chat says ₹50,000/ });
+      const figure = page.getByRole("figure", { name: /^In the demo case the receipt says ₹49,999\.00 and the chat says ₹50,000/ });
       const box = page.locator(`.catch-${side}`);
       await expect(box.getByRole("group", { name: "The demo case's payment receipt" })).toContainText("₹49,999.00");
       await expect(box.getByRole("group", { name: "The demo case's WhatsApp chat with the scammer" })).toContainText("₹50,000");
-      await expect(box.getByText("One rupee apart: which did you pay?")).toBeVisible();
+      await expect(box.getByText("One rupee apart. Which did you pay?")).toBeVisible();
       // two rings and the line between them (drawn after the fonts load)
       await expect(box.locator("[data-pen-ring] svg.pen")).toHaveCount(2);
       await expect(box.locator("svg.pen-link path")).not.toHaveCount(0);
@@ -120,7 +120,7 @@ test.describe("with Supabase", () => {
     await expect(hero).toHaveAttribute("data-phase", "after");
     await expect(hero.getByRole("timer")).toHaveText(/^\d+ d \d+ h$/);
     await expect(hero.getByText("since you paid", { exact: true })).toBeVisible();
-    await expect(hero.getByText(/^The first hour has passed\. What still works: 1930 can still ask your bank/)).toBeVisible();
+    await expect(hero.getByText(/^The first hour has passed\. 1930 can still ask your bank/)).toBeVisible();
   });
 
   test("a rounded-up scam time (a little ahead of now) is today, not yesterday", async ({ page }) => {

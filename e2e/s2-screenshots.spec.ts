@@ -129,7 +129,7 @@ test("Indonesia demo: a left-out payment, a model-only name and a disputed scam 
   }
   if (await suspects.getByRole("button", { name: "Yes, these are the scammer's" }).count())
     await suspects.getByRole("button", { name: "Yes, these are the scammer's" }).click();
-  const primary = page.getByRole("button", { name: "Everything's right: make my report" });
+  const primary = page.getByRole("button", { name: "Make my report" });
   await expect(primary).toBeEnabled();
 
   // the report: the scam type is read with the story

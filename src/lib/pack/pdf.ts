@@ -327,7 +327,7 @@ export async function buildPdf(input: PdfInput, deps: PdfDeps = {}): Promise<Blo
 
   // ---- the report ----
   w.newPage();
-  w.heading(`Report: ${rendered.channelName}`, 16);
+  w.heading(rendered.channelName, 16); // no colon label (taste-7 ruling 4)
   if (rendered.callCard) {
     w.heading(`Call ${rendered.callCard.number}: what to say`, 12);
     for (const l of rendered.callCard.lines) {

@@ -46,7 +46,9 @@ export const sourceRef = (f: ReviewField, ctx: BeatCtx): SourceRef => ({ id: f.i
  */
 export const valueClass = (key: string, value: string) =>
   cn(
-    MONO.has(key) && (value.includes("@") ? "font-mono tabular-nums" : "mono"),
+    // the mono face set by the utility, never only by the base-layer .mono, which a row's own font lost to: the UTR
+    // and the account read in the sans beside a mono UPI ID (taste-7 ruling 3)
+    MONO.has(key) && (value.includes("@") ? "font-mono tabular-nums" : "mono font-mono"),
     NUM.has(key) && "num",
     "whitespace-nowrap max-[359px]:whitespace-normal! max-[359px]:[overflow-wrap:anywhere]!",
   );

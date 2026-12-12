@@ -132,7 +132,7 @@ test("U6: India demo (items 2, 3, 4, 5, 6, 10, 11)", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await scrollTop(page);
   // item 10: the phone's receipt crop holds its whole ring (the outline too)
-  // R2: the phone's row crop sits above its own "See the whole receipt" button, no longer inside it
+  // R2: the phone's row crop is its own element (R4: its "See the whole receipt" sits in the caption above it)
   const crop = page.locator("[data-mismatch] .ev-sm [data-receipt-crop]").first();
   await crop.scrollIntoViewIfNeeded();
   // the amount's box as the receipt reader found it (tight on the printed value)
@@ -214,7 +214,7 @@ test("U6: India demo (items 2, 3, 4, 5, 6, 10, 11)", async ({ page }) => {
   await coversNothing(page, "in-suspects-390", 'section[data-beat="suspects"] [data-suspect]');
 
   await answerCheck(page);
-  await page.getByRole("button", { name: "Everything's right: make my report" }).click();
+  await page.getByRole("button", { name: "Make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   await expect(page.getByRole("heading", { level: 1, name: "Your report" })).toBeVisible();
   // item 3
@@ -306,7 +306,7 @@ test("U6: Indonesia demo (items 2, 3, 7)", async ({ page }) => {
   await page.setViewportSize(PHONE);
 
   await answerCheck(page);
-  await page.getByRole("button", { name: "Everything's right: make my report" }).click();
+  await page.getByRole("button", { name: "Make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   await expect(page.getByRole("heading", { level: 1, name: "Your report" })).toBeVisible();
   // item 3

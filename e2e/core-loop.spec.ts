@@ -46,9 +46,9 @@ test("core loop India", async ({ page }) => {
   await amount.getByRole("button", { name: "Continue" }).click();
   // resolved: one line, and the report page will show it
   await expect(page.getByText("Using ₹49,999 from your receipt. The chat said ₹50,000; your report page says so.").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Everything's right: make my report" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Make my report", includeHidden: true })).toBeDisabled();
   await answerCheck(page);
-  await page.getByRole("button", { name: "Everything's right: make my report" }).click();
+  await page.getByRole("button", { name: "Make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   await expect(page.getByText("You used ₹49,999 from your receipt. The chat said ₹50,000.")).toBeVisible();
   // the bank letter carries the story: it can't be copied until the story is read (sealing never waits on it)
@@ -240,9 +240,9 @@ test("evidence minors: how-to open with tabs, fingerprint on expand, consent fol
   await page.reload();
   const short = page.locator('[data-consent="short"]');
   await expect(short).toBeVisible();
-  await expect(short.locator(":scope > summary")).toHaveText(/^Your files stay on this phone\. Numbers and most names are hidden from the AI\./);
+  await expect(short.locator(":scope > summary")).toHaveText(/^Your files stay on this (phone|device)\. Numbers and most names are hidden from the AI\./);
   await short.locator(":scope > summary").click();
-  await expect(short.getByText("Your chat and screenshots stay on this phone. We never upload them.")).toBeVisible();
+  await expect(short.getByText(/^Your chat and screenshots stay on this (phone|device)\. We never upload them\.$/)).toBeVisible();
 });
 
 test("evidence on a phone: the touch wording and a sticky Extract", async ({ browser }) => {

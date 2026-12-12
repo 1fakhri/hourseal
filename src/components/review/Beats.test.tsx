@@ -49,7 +49,7 @@ describe("Who did you pay?", () => {
     expect(fir).not.toHaveTextContent("Scammer's bank account");
     // before the screen preselects it: one question, pre-marked "Check this"
     expect(within(fir).getAllByText(/\?$/).map((x) => x.textContent)).toEqual(["This may be a case number, not a bank account. Is it the scammer's?"]);
-    expect(within(fir).getByText("This may be a case number, not a bank account. Is it the scammer's?").parentElement).toHaveTextContent(
+    expect(within(fir).getByText("This may be a case number, not a bank account. Is it the scammer's?").closest("p")).toHaveTextContent(
       "Check this: This may be a case number, not a bank account. Is it the scammer's?",
     );
     expect(within(fir).getAllByText("Check this")).toHaveLength(1);
@@ -67,7 +67,9 @@ describe("Who did you pay?", () => {
     const group = within(fir).getByRole("group", { name: "Is MCC/2026/11842 the scammer's?" });
     const [yes, no] = within(group).getAllByRole("button");
     for (const b of [yes, no]) expect(b).toHaveAttribute("aria-pressed", "false");
-    expect(no).toHaveAccessibleName("Not the scammer's (likely)");
+    // the suggestion is words beside the question, never inside a toggle's label (taste-7 ruling 8)
+    expect(no).toHaveAccessibleName("Not the scammer's");
+    expect(within(fir).getByText(/Probably not the scammer's\./)).toBeVisible();
     // 48 px targets: the two parts of one segmented control (.seg sets their min-height)
     for (const b of [yes, no]) expect(b.parentElement!.className).toContain("seg");
     // the hint is words only: both buttons are drawn alike until one is tapped (U4 item 8)
@@ -121,14 +123,15 @@ describe("Who did you pay?", () => {
     expect(onChooseMany).toHaveBeenLastCalledWith([rows[1]], "not");
   });
 
-  it("an unanswered hint is part of the button's label, never a pill over its border (m3)", () => {
+  it("an unanswered hint is words beside the question, never in the button's label or a pill over its border (m3)", () => {
     const { beats, ctx } = setup();
     const fir = beats.suspects.find((x) => x.caseNumber)!;
     render(<SuspectsBody rows={[{ ...fir, caseNumber: undefined }]} ctx={ctx} onChoose={() => {}} onConfirmRest={() => {}} />);
     const group = screen.getByRole("group", { name: /the scammer's\?$/ });
     const [yes, no] = within(group).getAllByRole("button");
     expect(yes).toHaveAccessibleName("Scammer's");
-    expect(no).toHaveAccessibleName("Not the scammer's (likely)");
+    expect(no).toHaveAccessibleName("Not the scammer's");
+    expect(screen.getByText(/Probably not the scammer's\./)).toBeVisible();
     for (const b of [yes, no]) expect(b).toHaveAttribute("aria-pressed", "false");
     // an account written after a case word is typed for what it may be
     expect(screen.getAllByText(/Account or case number/).length).toBeGreaterThan(0);

@@ -63,9 +63,10 @@ export function CallCard({ card, c, update }: { card: NonNullable<RenderedPlaybo
         )}
       </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-        {/* secondary on the report whether or not the call is logged: Seal is the report's one filled primary (the case home owns the filled "Call 1930") */}
-        {/* on a phone, before the call is logged, the sticky bar holds "Call 1930": it appears once (R3 review, M5) */}
-        <ButtonAnchor href="tel:1930" size="lg" variant="secondary" className={cn("w-full sm:w-auto", !called && "max-md:hidden")}>
+        {/* the call has one rank everywhere (taste-7 ruling 6): the filled primary until it is logged (Seal waits as a
+            secondary meanwhile), then a secondary way to call again. On a phone, before the call is logged, the sticky
+            bar holds "Call 1930": it appears once (R3 review, M5) */}
+        <ButtonAnchor href="tel:1930" size="lg" variant={called ? "secondary" : "primary"} className={cn("w-full sm:w-auto", !called && "max-md:hidden")}>
           <Phone size={20} aria-hidden="true" />
           {fmt(p.cta, { number: card.number })}
         </ButtonAnchor>

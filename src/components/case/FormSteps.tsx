@@ -24,8 +24,12 @@ export function downloadBlob(name: string, blob: Blob) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** A standalone identifier (a UPI ID, a UTR, an account number): the mono face, breaking only after @ . / - _ first. */
-export const isIdentifier = (v: string) => /^[\w.+-]+@[\w-]+$/.test(v) || (/\d{5,}/.test(v) && !/\s\S+\s/.test(v));
+/**
+ * A standalone identifier (a UPI ID, a UTR, an account number, a phone number): the mono face, breaking only after
+ * @ . / - _ first. A number grouped by spaces ("+91 54019 27386", "7712 0100 9834 105") is one too (taste-7 ruling 3).
+ */
+export const isIdentifier = (v: string) =>
+  /^[\w.+-]+@[\w-]+$/.test(v) || (/\d{5,}/.test(v) && !/\s\S+\s/.test(v)) || (/^\+?[\d -]+$/.test(v.trim()) && v.replace(/\D/g, "").length >= 8);
 
 function Label({ f }: { f: RenderedField }) {
   return (
@@ -48,9 +52,10 @@ function FieldLine({ f }: { f: RenderedField }) {
       <li data-kind="do" className="fa-row" data-stack>
         <span className="flex flex-col">
           <Label f={f} />
-          <span className="text-ink">
-            <b className="font-semibold">{p.doThis}</b>
-            <span aria-hidden="true">: </span>
+          {/* the form's question, then what to do as a plain sentence (taste-7 ruling 4: no "Do this:" label); the
+              words "Do this" stay for assistive tech, so a listener knows it is an instruction, not a value */}
+          <span className="font-medium text-ink">
+            <span className="sr-only">{p.doThis}. </span>
             <span>{f.value}</span>
           </span>
           {f.help && <span className="fa-note">{f.help}</span>}
@@ -124,12 +129,16 @@ export function FormSteps({ form, extra }: { form: RenderedForm; extra?: (stepTi
       )}
       <ol className="flex flex-col gap-8">
         {form.steps.map((s, i) => {
-          const named = /^Step \d+/.test(s.title);
+          // "Step 1: Data Pelapor (Reporter)" is set as its number, then its name: no colon label (taste-7 ruling 4)
+          const m = /^Step (\d+):\s*(.*)$/.exec(s.title);
           return (
             <li key={s.title + i} className="flex flex-col gap-3">
               <h3 className="fa-step">
-                {!named && <span aria-hidden="true">{i + 1}</span>}
-                <span>{s.title}</span>
+                <span aria-hidden={m ? undefined : true}>
+                  {m ? <span className="sr-only">Step </span> : null}
+                  {m ? m[1] : i + 1}
+                </span>
+                <span>{m ? m[2] : s.title}</span>
               </h3>
               <ul className="fa">
                 {s.fields.map((f, j) => (

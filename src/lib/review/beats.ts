@@ -416,7 +416,7 @@ export function caseQuote(f: ReviewField, inputs: Pick<ReviewInputs, "opts">): s
   return m ? `${m[1]}${f.value}` : f.value;
 }
 
-/** "The amount differs from your receipt: you used ₹50,000; your receipt says ₹49,999." (UI gate 2, M15) */
+/** "The amount differs from your receipt. You used ₹50,000 and your receipt says ₹49,999." (UI gate 2, M15) */
 export function gapLine(m: Pick<MismatchItem, "kind" | "field" | "differs">, country: CountryCode, tz: string): string {
   const show = (v: string) => (m.kind === "amount" ? formatAmount(v, country) : m.kind === "time" ? formatWhen(v, tz) : v);
   return fmt(t.review.differs, { what: t.review.differsWhat[m.kind], used: show(m.field.value), receipt: show(m.differs ?? "") });

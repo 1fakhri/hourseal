@@ -135,7 +135,7 @@ async function walk(page: Page, tile: "India" | "Indonesia", tag: string) {
   await extract(page, id);
   await both(page, `${tag}-check`); // the compact clock in the header
   await answerCheck(page);
-  await page.getByRole("button", { name: "Everything's right: make my report" }).click();
+  await page.getByRole("button", { name: "Make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   await readStory(page);
   await both(page, `${tag}-report`);

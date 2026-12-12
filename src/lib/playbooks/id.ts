@@ -13,7 +13,7 @@ const OWN_ACCOUNT_LINE = "Nomor rekening saya: {victim.account}";
 
 export const indonesiaPlaybook: Playbook = {
   id: "id",
-  channelName: "Indonesia: IASC (OJK Anti-Scam Centre) and police report",
+  channelName: "IASC (the OJK Anti-Scam Centre) and the police report, Indonesia",
   forms: [
     {
       id: "iasc",
@@ -36,7 +36,7 @@ export const indonesiaPlaybook: Playbook = {
             {
               label: "Hubungan dengan korban (Relationship to the victim)",
               do: {
-                victim: "Skip this: it is only for someone reporting for another person.",
+                victim: "Skip this. It is only for someone reporting for another person.",
                 family: 'Choose "Keluarga" (family), or "Wali" (guardian) if that fits better.',
               },
             },

@@ -56,7 +56,7 @@ describe("verify page title (U3)", () => {
 });
 
 // U9 item 1 (mock-judge round 1, fix item 1): each drop is its own check. A tester dropped the 2 sealed files, then a
-// batch with one tampered copy, and saw "4 files checked: 3 unchanged, 1 different" with the first two listed twice.
+// batch with one tampered copy, and saw "4 files checked. 3 unchanged, 1 different" with the first two listed twice.
 describe("verify drop: each batch is its own check (U9)", () => {
   // jsdom has no scrollIntoView; patch it per test and put the global back afterwards
   const hadScroll = "scrollIntoView" in Element.prototype;
@@ -104,14 +104,14 @@ describe("verify drop: each batch is its own check (U9)", () => {
   it("a second batch replaces the first: its verdict, its rows and the sealed-files list count only that batch", async () => {
     const { a, b, drop } = await setup();
     await drop(a, b);
-    expect(summary()).toBe("2 files checked: 2 unchanged, 0 different.");
+    expect(summary()).toBe("2 files checked. 2 unchanged, 0 different.");
     expect(rowNames()).toEqual(["receipt.png", "chat.png"]);
 
     // a tampered copy of the chat: one byte changed, same name and size
     const tampered = file("chat.png", "sealed chat byteZ!", 2);
     expect(tampered.size).toBe(b.size);
     await drop(a, tampered);
-    expect(summary()).toBe("2 files checked: 1 unchanged, 1 different.");
+    expect(summary()).toBe("2 files checked. 1 unchanged, 1 different.");
     expect(rowNames()).toEqual(["receipt.png", "chat.png"]);
     expect(screen.getByTestId("verdict")).toHaveAttribute("data-verdict", "different");
     // the sealed-files list reflects this batch only: the chat was not matched by it
@@ -122,7 +122,7 @@ describe("verify drop: each batch is its own check (U9)", () => {
   it("the same file twice in one batch is listed and counted once", async () => {
     const { a, drop } = await setup();
     await drop(a, a);
-    expect(summary()).toBe("1 file checked: 1 unchanged, 0 different.");
+    expect(summary()).toBe("1 file checked. 1 unchanged, 0 different.");
     expect(rowNames()).toEqual(["receipt.png"]);
   });
 
@@ -133,7 +133,7 @@ describe("verify drop: each batch is its own check (U9)", () => {
     expect(twin.size).toBe(b.size);
     expect(twin.lastModified).toBe(b.lastModified);
     await drop(b, twin);
-    expect(summary()).toBe("2 files checked: 1 unchanged, 1 different.");
+    expect(summary()).toBe("2 files checked. 1 unchanged, 1 different.");
     expect(rowNames()).toEqual(["chat.png", "chat.png"]);
     expect(screen.getByTestId("verdict")).toHaveAttribute("data-verdict", "different");
   });

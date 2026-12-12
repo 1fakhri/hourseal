@@ -193,10 +193,12 @@
     }
   }
   /* the landing's display h1 */
+  /* one width at every size (taste-7 ruling 10): the phone headline was set at 82% and the desktop one at 78%, so the
+     same words read as two faces */
   .display {
     font-family: var(--display);
     font-weight: 800;
-    font-stretch: 82%;
+    font-stretch: 78%;
     letter-spacing: -0.004em;
     font-size: 46px;
     line-height: 48px;
@@ -205,7 +207,6 @@
     .display {
       font-size: 70px;
       line-height: 70px;
-      font-stretch: 78%;
     }
   }
   /* the same gap under every page headline */
@@ -964,6 +965,105 @@
       font-weight: 600;
       border-bottom-color: var(--brand);
     }
+    /* the case home: no step is current; the step to do next reads in ink, with "next" after it */
+    .steps li[data-next] > * {
+      color: var(--ink);
+    }
+    .steps-next {
+      margin-left: 2px;
+      font-size: 14px;
+      line-height: 20px;
+      color: var(--brand);
+      font-weight: 500;
+    }
+  }
+
+  /* ---- the case columns (taste-7 ruling 1): from 1080 the content on 8 columns, the evidence rail on the right 4,
+     sticky under the header; under 1080 the rail is not shown (its content lives in the pages) ---- */
+  .case-rail {
+    display: none;
+  }
+  @media (min-width: 1080px) {
+    .case-cols {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      column-gap: var(--gut);
+      align-items: start;
+    }
+    .case-cols > .case-main {
+      grid-column: 1 / span 8;
+      min-width: 0;
+    }
+    .case-cols > .case-rail {
+      display: block;
+      grid-column: 9 / span 4;
+      align-self: stretch;
+      min-width: 0;
+    }
+    .case-rail-in {
+      position: sticky;
+      top: calc(var(--case-head, 117px) + 32px);
+    }
+  }
+  .rail {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+  .rail-fig {
+    margin: 0;
+  }
+  .rail-fig figcaption {
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--ink-2);
+    margin-bottom: 8px;
+  }
+  .rail .rail-chat .chat-h {
+    padding: 8px 14px;
+    font-size: 14px;
+    line-height: 19px;
+  }
+  .rail .rail-chat .chat-b {
+    padding: 12px 14px 14px 16px;
+  }
+  .rail .rail-chat .bub {
+    max-width: 92%;
+  }
+  .rail-seal {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+  }
+  .rail-seal-hero {
+    padding-top: 0;
+    border-top: 0;
+    gap: 14px;
+  }
+  .rail-seal-outline {
+    fill: none;
+    stroke: var(--line);
+    stroke-width: 1.5;
+  }
+  .rail-seal-outline circle:nth-child(2),
+  .rail-seal-outline circle:nth-child(4) {
+    stroke-dasharray: 2 5;
+  }
+  .rail-seal-line {
+    font-weight: 600;
+    font-size: 17px;
+    line-height: 26px;
+    color: var(--ink);
+  }
+  .rail-quiet {
+    margin-top: -6px;
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--ink-2);
+    max-width: 26em;
   }
 
   /* ---- the clock (case header): numerals at h2 size in the display face, then "left" ---- */
@@ -1033,7 +1133,7 @@
   }
   @media (min-width: 1080px) {
     .gauge {
-      height: 30px;
+      height: 14px;
     }
   }
 
@@ -1090,6 +1190,45 @@
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
     align-self: stretch;
+  }
+
+  /* ---- "Who did you pay?": one row template for every identifier (taste-7 ruling 8). The value and its context on
+     the left; the toggle on the right, one fixed width, so every toggle shares the same left and right edges ---- */
+  .sus-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 10px;
+    column-gap: 24px;
+    align-items: center;
+  }
+  .sus-choice {
+    width: 100%;
+    /* the toggle is one control's height on its row's top line, never stretched down a long row */
+    align-self: start;
+  }
+  .sus-fix {
+    grid-column: 1 / -1;
+  }
+  .sus-act {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 48px;
+    margin-block: -13px;
+    padding-inline: 6px;
+    color: var(--brand);
+    font-weight: 500;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  .sus-act:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  @media (min-width: 768px) {
+    .sus-row {
+      grid-template-columns: minmax(0, 1fr) 292px;
+    }
   }
 
   /* ---- a disclosure: the summary is a brand text action with a caret (48 px), the content sits on the ground ---- */
@@ -1271,10 +1410,13 @@
     }
   }
 
-  /* ---- Check: the evidence pair, then the question (handoff "Check"). Under 760 the two crops sit side by side. ---- */
+  /* ---- Check: the evidence pair, then the question (handoff "Check"). Under 760 the receipt's whole ringed row (its
+     label and the value) over the chat line, each full width so the row reads (taste-7 ruling 7); from 760 side by
+     side. ---- */
   .ev {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 10px;
     column-gap: 12px;
     align-items: start;
   }
@@ -1286,10 +1428,24 @@
     font-size: 15px;
     line-height: 22px;
     color: var(--ink-2);
-    margin-bottom: 8px;
+    margin-bottom: 6px;
   }
   .ev-lg {
     display: none;
+  }
+  /* a phone's receipt caption: the caption, and "See the whole receipt" on its right (a 48 px target) */
+  .ev figcaption > span {
+    display: block;
+  }
+  .ev figcaption.ev-cap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 2px;
+  }
+  .ev-see-sm {
+    min-height: 48px;
   }
   /* the chat side is one copy: cropped under 760 (the ringed message only, tighter) */
   .ev-before {
@@ -1310,9 +1466,16 @@
   .ev .chatcol .bub {
     max-width: 100%;
   }
+  /* the answers a little tighter (still 48 px targets): on a phone the whole ringed row and the first answer share the
+     first screen (taste-7 ruling 7); from 1080 the pair in 8 columns is taller, and Continue still shows */
+  .ev-q .choice {
+    min-height: 48px;
+    padding: 12px 0 10px;
+  }
   @media (min-width: 760px) {
     /* each side takes its own height: a stretched chat is empty chat ground (R2 review, Important 1) */
     .ev {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       column-gap: 24px;
       align-items: start;
     }
@@ -1334,13 +1497,14 @@
       flex-direction: column;
       gap: 4px;
     }
-    /* the answers under their sources: the receipt's under the receipt, the chat's under the chat, Neither below the
-       receipt's (handoff "Check"), so Continue comes up a row */
-    .ev-q .choices {
-      grid-template-columns: 1fr 1fr;
-      column-gap: 24px;
-    }
     .ev-sm {
+      display: none;
+    }
+    .ev figcaption.ev-cap {
+      display: block;
+      margin-bottom: 6px;
+    }
+    .ev-see-sm {
       display: none;
     }
     .ev-lg {
@@ -1365,6 +1529,20 @@
     }
     .ev .chatcol .bub {
       max-width: 86%;
+    }
+  }
+  /* from 1080 the pair shares the 8 content columns with the rail beside it (taste-7 ruling 1): the bubbles run nearly
+     the column's width, so the chat wraps no taller than it did across the full width and Continue stays within one
+     short scroll */
+  @media (min-width: 1080px) {
+    .ev .chatcol .chat-h {
+      padding-block: 7px;
+    }
+    .ev .chatcol .chat-b {
+      padding: 12px 14px 14px 16px;
+    }
+    .ev .chatcol .bub {
+      max-width: 96%;
     }
   }
   /* the value ringed inside a sentence (a chat bubble): the mark is the ring's span, no highlight of its own */
@@ -1690,6 +1868,8 @@
     display: flex;
     gap: 10px;
     align-items: baseline;
+    font-size: 22px;
+    line-height: 28px;
   }
   .fa-step > span:first-child {
     color: var(--ink-2);
@@ -1700,6 +1880,7 @@
   .sealed-call h1 {
     font-size: 46px;
     line-height: 48px;
+    font-stretch: 78%;
   }
   .sealed-proof {
     margin-top: 12px;
@@ -1961,60 +2142,46 @@
     }
   }
   @media (min-width: 1080px) {
-    .sealed-top {
-      display: grid;
-      grid-template-columns: repeat(12, minmax(0, 1fr));
-      column-gap: 24px;
-    }
-    .sealed-call {
-      grid-column: 1 / span 7;
-    }
+    /* the page's 8 columns (the rail holds the seal, taste-7 ruling 2): the headline block, then the stack full width,
+       its actions in one row under it */
     .sealed-call h1 {
       font-size: 76px;
       line-height: 74px;
-      font-stretch: 78%;
     }
     .sealed-call .lead {
       font-size: 19px;
       line-height: 29px;
     }
     .docs {
-      display: grid;
-      grid-template-columns: repeat(12, minmax(0, 1fr));
-      column-gap: 24px;
       margin-top: 48px;
     }
-    .docs-main {
-      grid-column: 1 / span 8;
-    }
-    /* at 1440 the seal overhangs the stack's corner by at most a third of its size (taste-6 ruling 4) */
+    /* no seal on the stack at 1080 and up: the rail's seal is the one seal (taste-7 ruling 2) */
     .stack {
-      --seal: 184px;
-      --inset: 16px;
-      --hang: 56px;
+      --seal: 0px;
+      --inset: 0px;
     }
     .stack-seal {
-      bottom: 0;
+      display: none;
     }
     .sfoot {
-      min-height: calc(var(--seal) - var(--hang) - var(--pi) + 8px);
+      min-height: 0;
+      padding-right: 0;
     }
     .side {
-      grid-column: 9 / span 4;
-      margin-top: 48px;
-    }
-    .side-act {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 4px;
-    }
-    .side-act > .copy,
-    .side-act > .btn-text {
-      align-self: flex-start;
-    }
-    /* the stack's hang (the seal's overhang) already sits above it */
-    .ev-s {
       margin-top: 24px;
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      column-gap: 24px;
+    }
+    .side-act,
+    .side > [role="alert"] {
+      grid-column: 1 / -1;
+    }
+    .side .dues {
+      grid-column: 1 / span 5;
+    }
+    .ev-s {
+      margin-top: 40px;
       padding-top: 40px;
     }
     .pg,

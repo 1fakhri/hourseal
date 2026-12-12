@@ -63,7 +63,7 @@ describe("proves (conditional on the results)", () => {
   it("several files different: the different files are named in the plural", () => {
     const p = proves({ ...ok, kind: "different", unchanged: 1, different: 2 });
     expect(p.body).toMatch(/^The 1 unchanged file is, byte for byte, the file sealed at/);
-    expect(p.body).toContain("The 2 different files are not: they may be edited copies");
+    expect(p.body).toContain("The 2 different files are not. They may be edited copies");
     expect(p.body).not.toContain("The different file is not");
   });
   it("a file that couldn't be read: what the unchanged ones prove, and that the unread one proves nothing", () => {

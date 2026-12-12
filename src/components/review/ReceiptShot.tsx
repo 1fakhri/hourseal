@@ -52,6 +52,7 @@ const TALL = 1.4;
  * - `whole`: the whole receipt (a tall phone screenshot: a window of three rows either side of the value);
  * - `window`: the value's row with one row either side;
  * - `row`: only the value's row, narrowed round it so it scales up on a phone (UI gate 2, M4);
+ * - `line`: the value's whole row, label and value, the picture's full width (Check on a phone, taste-7 ruling 7);
  * - `focus` (Check from 760): the screenshot scaled from the ringed row, so its text reads at about 15 px, shown through
  *   a window as tall as the box it is given (the chat beside it), the ringed row in the lower third (R3 review, I1).
  * The window always leaves the ring room to draw. `seed` fixes the pen's hand.
@@ -68,7 +69,7 @@ export function ReceiptShot({
   slot: ReceiptSlot | undefined;
   url: string | undefined;
   bbox?: Bbox;
-  mode?: "whole" | "window" | "row" | "focus";
+  mode?: "whole" | "window" | "row" | "line" | "focus";
   seed?: number;
   ring?: boolean;
   className?: string;
@@ -79,7 +80,7 @@ export function ReceiptShot({
   const bh = bbox ? bbox.y1 - bbox.y0 : 0;
   if (mode === "focus" && bbox && bh > 0) return <Focus slot={slot} url={url} bbox={bbox} seed={seed} ring={ring} className={className} />;
   const whole = mode === "whole" && h / w <= TALL;
-  const cut = !bbox || whole ? { y0: 0, y1: h } : windowOf(slot, bbox, mode === "row" ? 0 : mode === "window" ? 1 : 3);
+  const cut = !bbox || whole ? { y0: 0, y1: h } : windowOf(slot, bbox, mode === "row" || mode === "line" ? 0 : mode === "window" ? 1 : 3);
   // the ring stands about 0.6 of the value's height clear of it: the window keeps that room
   const room = bh * 0.7;
   const band = bbox && !whole ? { y0: Math.max(0, Math.min(cut.y0, bbox.y0 - room)), y1: Math.min(h, Math.max(cut.y1, bbox.y1 + room)) } : cut;
@@ -87,8 +88,13 @@ export function ReceiptShot({
   const top = band.y0;
   // the horizontal window: the whole width, or (row) the value with room either side for the ring, kept in the image
   const bw = bbox ? bbox.x1 - bbox.x0 : w;
-  const regionW = mode === "row" && bbox ? Math.min(w, Math.max(w / 3, bw * 1.5, bw + 4 * bh)) : w;
-  const left = mode === "row" && bbox ? Math.max(0, Math.min(w - regionW, (bbox.x0 + bbox.x1) / 2 - regionW / 2)) : 0;
+  // (line) the receipt's own margins trimmed evenly: the text's right edge (the right-aligned values) plus room for the
+  // ring, and as much off the left, so the whole row reads a little larger on a phone (taste-7 ruling 7)
+  const textRight = Math.max(bbox?.x1 ?? 0, ...Object.values(slot.fields).map((f) => f?.bbox?.x1 ?? 0));
+  const lineRight = mode === "line" && bbox ? Math.min(w, textRight + bh) : w;
+  const lineLeft = mode === "line" && bbox ? Math.max(0, w - lineRight) : 0;
+  const regionW = mode === "row" && bbox ? Math.min(w, Math.max(w / 3, bw * 1.5, bw + 4 * bh)) : lineRight - lineLeft;
+  const left = mode === "row" && bbox ? Math.max(0, Math.min(w - regionW, (bbox.x0 + bbox.x1) / 2 - regionW / 2)) : lineLeft;
   const pct = (v: number, of: number) => `${(v / of) * 100}%`;
   return (
     <div className={cn("rcp rcp-img", className)}>

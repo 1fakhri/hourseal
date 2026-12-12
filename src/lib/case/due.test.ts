@@ -67,8 +67,8 @@ describe("caseDeadlines (India)", () => {
     const later = new Date("2026-12-05T00:00:00.000Z");
     const [portal, bank] = caseDeadlines({ ...base, calledAt: "2026-11-27T13:35:00.000Z" }, later);
     expect(portal.overdue).toBe(true);
-    expect(portal.text).toBe("Register on the portal now: the 24 hours have passed");
-    expect(bank.text).toBe("The bank letter was due by Wed 2 Dec: send it now");
+    expect(portal.text).toBe("Register on the portal now. The 24 hours have passed");
+    expect(bank.text).toBe("The bank letter was due by Wed 2 Dec. Send it now");
   });
 });
 
@@ -80,7 +80,7 @@ describe("caseDeadlines (Indonesia)", () => {
     expect(iasc.text).toBe("Report to IASC by 5:50 PM today");
     expect(iasc.left).toBe("38 min left");
     const [late] = caseDeadlines(c, new Date("2026-11-27T12:00:00.000Z"));
-    expect(late.text).toBe("The first hour has passed. Report to IASC now anyway: it still helps.");
+    expect(late.text).toBe("The first hour has passed. Report to IASC now anyway. It still helps.");
     expect(late.overdue).toBe(true);
   });
 });
@@ -92,7 +92,7 @@ describe("Indonesia: the IASC item once filed (UI gate 2, M14; fix round 1, Impo
   it("one form: filing it drops the countdown and names the form", () => {
     expect(caseDeadlines(c, now, 1)[0]).toMatchObject({ id: "iasc-1h", left: "30 min left" });
     const one = { ...c, iascFiled: toggleFiled(undefined, 1) };
-    expect(caseDeadlines(one, now, 1)).toEqual([expect.objectContaining({ id: "iasc-1h", text: "Reported to IASC: form 1 filed", overdue: false })]);
+    expect(caseDeadlines(one, now, 1)).toEqual([expect.objectContaining({ id: "iasc-1h", text: "Reported to IASC, form 1 filed", overdue: false })]);
     expect(caseDeadlines(one, now, 1)[0].left).toBeUndefined();
     expect(toggleFiled([1, 2], 1)).toEqual([2]);
   });
@@ -114,7 +114,7 @@ describe("Indonesia: the IASC item once filed (UI gate 2, M14; fix round 1, Impo
 
   it("two forms, both filed: done", () => {
     const both = { ...c, iascFiled: toggleFiled([2], 1) };
-    expect(caseDeadlines(both, now, 2)).toEqual([expect.objectContaining({ id: "iasc-1h", text: "Reported to IASC: forms 1, 2 filed", overdue: false })]);
+    expect(caseDeadlines(both, now, 2)).toEqual([expect.objectContaining({ id: "iasc-1h", text: "Reported to IASC, forms 1, 2 filed", overdue: false })]);
     expect(caseDeadlines(both, now, 2)[0].left).toBeUndefined();
   });
 

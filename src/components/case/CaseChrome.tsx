@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+"use client";
+import { useState, type ReactNode } from "react";
 import { ArrowClockwise, Plus } from "@phosphor-icons/react/dist/ssr";
 import { t } from "@/i18n";
 import { SiteFooter } from "@/components/shell/SiteFooter";
@@ -6,30 +7,42 @@ import { SiteHeader } from "@/components/shell/SiteHeader";
 import { Button } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
 import { cn } from "@/ui/cn";
+import { RailTarget } from "./EvidenceRail";
 
 /**
- * The layout of every case screen: the sticky header with the clock band, the subbar (demo line and steps), then the
- * content on the wrap's left edge: a 640 px task column, or (`wide`) the full 1120 px grid for a screen that lays out
- * its own columns.
+ * The layout of every case screen: the sticky header with the clock band and, inside it, the subbar (demo line and
+ * steps), so the steps stay on screen while the page scrolls (taste-7 ruling 13). Then the content on the wrap's left
+ * edge: a 640 px task column, or (`wide`) the full grid for a screen that lays out its own columns. `rail` (every in-case
+ * screen): from 1080 the content takes 8 of the 12 columns and the right 4 hold the evidence rail, sticky under the
+ * header (taste-7 ruling 1); screens put their rail in it with `EvidenceRail`.
  */
 export function CaseLayout({
   clock,
   subbar,
   wide = false,
+  rail = false,
   children,
 }: {
   clock?: ReactNode;
   subbar?: ReactNode;
   wide?: boolean;
+  rail?: boolean;
   children: ReactNode;
 }) {
+  const [railEl, setRailEl] = useState<HTMLElement | null>(null);
   return (
     <>
-      <SiteHeader sticky clock={clock ?? <ClockSkeleton empty />} />
-      {subbar}
+      <SiteHeader sticky clock={clock ?? <ClockSkeleton empty />} below={subbar} />
       <main id="main" tabIndex={-1} className="flex-1 outline-none">
-        <div className="hs-wrap pt-5 lg:pt-6">
-          <div className={cn("flex flex-col gap-8", !wide && "max-w-[640px]")}>{children}</div>
+        <div className={cn("hs-wrap pt-5 lg:pt-8", rail && "case-cols")}>
+          <div className={cn("case-main flex flex-col gap-8", !wide && !rail && "max-w-[640px]", !wide && rail && "max-lg:max-w-[640px]")}>
+            <RailTarget.Provider value={railEl}>{children}</RailTarget.Provider>
+          </div>
+          {rail && (
+            <div className="case-rail" aria-hidden="true">
+              <div ref={setRailEl} className="case-rail-in" />
+            </div>
+          )}
         </div>
       </main>
       <SiteFooter />

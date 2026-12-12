@@ -11,7 +11,7 @@ export default function Page({ params }: PageProps<"/case/[id]/review">) {
   return (
     <Suspense
       fallback={
-        <CaseLayout clock={<ClockSkeleton />} wide>
+        <CaseLayout rail clock={<ClockSkeleton />} wide>
           <CaseSkeleton />
         </CaseLayout>
       }

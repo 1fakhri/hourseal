@@ -143,7 +143,7 @@ async function walk(page: Page, tile: "India" | "Indonesia", tag: "in" | "id") {
   // the sticky final action, now actionable
   await both(page, `${tag}-check-ready`);
 
-  await page.getByRole("button", { name: "Everything's right: make my report" }).click();
+  await page.getByRole("button", { name: "Make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   await readStory(page);
   // M14 (Indonesia's IASC first), B3 (the IASC chronology), M15 (the report's note), m7, m8

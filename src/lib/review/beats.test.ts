@@ -289,7 +289,7 @@ describe("a value the receipt does not show stays visible (UI gate 2, M15; corre
     const chat = buildBeats(inputs, chooseMismatch(emptyReviewState(), m, "chat")).mismatches.find((x) => x.kind === "amount")!;
     expect(Number(chat.differs)).toBe(Number(receiptAmount(inputs)));
     expect(gapLine(chat, "in", "Asia/Kolkata")).toBe(
-      `The amount differs from your receipt: you used ${formatAmount(chat.field.value, "in")}; your receipt says ${formatAmount(chat.differs!, "in")}. Your report says so.`,
+      `The amount differs from your receipt. You used ${formatAmount(chat.field.value, "in")} and your receipt says ${formatAmount(chat.differs!, "in")}. Your report says so.`,
     );
     expect(buildBeats(inputs, chooseMismatch(emptyReviewState(), m, "receipt")).mismatches.find((x) => x.kind === "amount")!.differs).toBeUndefined();
     // typed over the receipt's side: the user's correction is the receipt's value now, so there is no gap (final review

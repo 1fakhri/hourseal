@@ -9,6 +9,7 @@ import type { LocalCase } from "@/lib/store/db";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { STEPS, stepIndex } from "@/components/case/ProgressRail";
 import { DueRow } from "@/components/case/DueRow";
+import { EvidenceRail } from "@/components/case/EvidenceRail";
 import { GoldenHourClock } from "@/components/case/GoldenHourClock";
 import { useNow } from "@/components/case/hooks";
 import { useCaseData } from "@/components/case/step";
@@ -49,6 +50,8 @@ function Home({ c, update }: { c: LocalCase; update: CaseUpdate }) {
       <DueList c={c} forms={forms} />
 
       <Details c={c} />
+
+      <EvidenceRail c={c} data={d.state === "ready" ? d.data : undefined} />
     </>
   );
 }
