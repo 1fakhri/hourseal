@@ -4,7 +4,7 @@
 
 **Try it, no sign-up:** https://hourseal.vercel.app/demo. Pick a sample case and press every button yourself; each visitor gets a fresh case.
 
-![HourSeal landing page: the headline, a live mismatch card and the golden-hour clock](docs/landing.png)
+![HourSeal landing page: the headline, and the demo receipt and chat side by side, with ₹49,999 and ₹50,000 ringed in red pen and "One rupee apart. Which did you pay?"](docs/landing.png)
 
 ## Who it's for
 
@@ -15,7 +15,7 @@ The person who has just been scammed, or the son or daughter helping them, on a 
 The case opens with a golden-hour countdown and the one thing to do first. You add the WhatsApp chat export and a screenshot of each payment, tap which name in the chat is yours, and HourSeal reads them on your phone.
 
 - **India:**
-  - a "Say this first" card for the **1930** helpline call: amount, time, UTR and the UPI ID you paid;
+  - a call script for the **1930** helpline call ("Say this to the 1930 operator"): amount, time, UTR and the UPI ID you paid;
   - the **cybercrime.gov.in** (NCRP) complaint form answers, in the portal's order, with its 24-hour registration deadline. The portal needs an Indian phone number to log in, so its field names come from published guides, and the app says they may differ slightly;
   - a complaint letter to your bank, due within three working days.
 - **Indonesia:**
@@ -49,7 +49,9 @@ One tap sends the SHA-256 fingerprints of your files and a salted hash of your c
 
 Anyone you send it to, such as the bank, the police or a lawyer, can drop the original files on the verify page and see "unchanged since sealing" or "1 file is different". The fingerprints and the timestamp token's signature are checked in their own browser, so they don't have to trust my server. The page says what this proves (these exact files existed, unchanged, at that time) and what it doesn't (that the chat or receipt is genuine). New evidence is sealed as version 2, and version 1 stays valid.
 
-![Verify page: one file is different, one unchanged, with the DigiCert timestamp confirmed](docs/verify-tampered.png)
+The seal itself is a guilloche rosette drawn from the pack's own fingerprint. Beside the case it gains a ring as each step is done and completes when you seal; on the verify page it turns red and cracks when a file is different.
+
+![Verify page: one file is different and one unchanged, the DigiCert timestamp confirmed, and the seal cracked in red](docs/verify-tampered.png)
 
 The sample cases use a staged chat and synthetic receipts: I'm in Indonesia and can't make a UPI payment. Everything after that runs for real: the OCR, the labelling, the AI call, the checks and the timestamp.
 
