@@ -7,20 +7,27 @@ import { cn } from "./cn";
  * The one copy pattern (handoff "Copy button"): a tertiary text button, the Phosphor copy icon, then a label that says
  * what is copied ("Copy the script"). On click it writes `text` to the clipboard; the icon becomes a check and the label
  * "Copied" in green for 2 s, and a polite live region announces "Copied {what}".
- * `label` is the visible label (default "Copy"); `what` names the thing for screen readers when the label doesn't
- * ("Copy" + " UTR" reads "Copy UTR").
+ * `label` is the visible label (default "Copy"); `what` names the thing: for screen readers after a bare "Copy"
+ * ("Copy" + " UTR" reads "Copy UTR"), and in the "Copied {what}" announcement.
  */
 export function CopyButton({
   text,
   label = "Copy",
   what,
   className,
+  disabled,
+  describedBy,
+  testId,
 }: {
   /** the text to copy, or a function that reads it at click time */
   text: string | (() => string);
   label?: string;
   what?: string;
   className?: string;
+  /** a copy that must wait (the letter, until its story is read): say why with `describedBy` */
+  disabled?: boolean;
+  describedBy?: string;
+  testId?: string;
 }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -39,10 +46,18 @@ export function CopyButton({
 
   return (
     <>
-    <button type="button" onClick={copy} data-done={copied || undefined} className={cn("copy", className)}>
+    <button
+      type="button"
+      onClick={copy}
+      disabled={disabled}
+      aria-describedby={describedBy}
+      data-testid={testId}
+      data-done={copied || undefined}
+      className={cn("copy", className)}
+    >
       {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
       <span className="copy-label">{copied ? "Copied" : label}</span>
-      {what && !copied && (
+      {what && !copied && label === "Copy" && (
         <>
           {" "}
           <span className="sr-only">{what}</span>

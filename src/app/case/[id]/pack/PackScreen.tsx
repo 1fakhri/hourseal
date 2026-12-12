@@ -1,43 +1,66 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowClockwise, ArrowSquareOut, CheckCircle, DownloadSimple, FileArchive, FileText, Plus, SealCheck, ShareNetwork, XCircle } from "@phosphor-icons/react/dist/ssr";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { ArrowClockwise, ArrowSquareOut, DownloadSimple, FileArchive, FileText, Phone, Plus, ShareNetwork } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { caseMetaOf, currentPack, fieldsChangedSince, verifyUrlOf, type CaseData, type PackRecord } from "@/lib/case/data";
-import { formatWhen, humanSize } from "@/lib/case/format";
+import { iascAllFiled } from "@/lib/case/due";
+import { formatSealed, formatWhen, humanSize } from "@/lib/case/format";
 import { buildManifest, ManifestError, type Manifest } from "@/lib/pack/manifest";
 import { buildSealedZip, SealedFilesError, sealedOriginals, sealedZipName } from "@/lib/pack/sealedFiles";
 import { indiaPlaybook } from "@/lib/playbooks/in";
 import { indonesiaPlaybook } from "@/lib/playbooks/id";
-import { renderPlaybook } from "@/lib/playbooks/render";
+import { fillSeal, renderPlaybook } from "@/lib/playbooks/render";
+import type { RenderedField, RenderedPlaybook } from "@/lib/playbooks/types";
 import { saveJson, type LocalCase } from "@/lib/store/db";
 import { OfflineError, postApi } from "@/lib/supabase/api";
 import { formatUtc } from "@/lib/verify/match";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
-import { CopyButton } from "@/components/case/FormSteps";
+import { CallScript } from "@/components/case/CallCard";
+import { DueList } from "@/components/case/DueRow";
+import { isIdentifier } from "@/components/case/FormSteps";
+import { useGoldenHour } from "@/components/case/GoldenHourClock";
 import { SealProgress } from "@/components/case/SealProgress";
 import { useHydrated } from "@/components/case/hooks";
 import { Breakable } from "@/components/case/Breakable";
 import { DataError, Notice, Skeleton, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
+import { LetterText } from "@/components/artefacts/LetterText";
+import { Rosette } from "@/components/seal/Rosette";
+import { fmtNodes } from "@/components/review/Beats";
 import { Button } from "@/ui/Button";
 import { ButtonAnchor, ButtonLink } from "@/ui/ButtonLink";
-import { Panel } from "@/ui/Panel";
+import { CopyButton } from "@/ui/CopyButton";
+import { cn } from "@/ui/cn";
 import { packChanges } from "@/lib/pack/changes";
 
 const k = t.pack;
 
 export function PackScreen({ id }: { id: string }) {
-  return <CaseFrame id={id}>{(c, update) => <Pack c={c} update={update} />}</CaseFrame>;
+  // the full grid: the Sealed page lays the documents out beside their actions (handoff "Sealed")
+  return (
+    <CaseFrame id={id} wide>
+      {(c, update) => <Pack c={c} update={update} />}
+    </CaseFrame>
+  );
+}
+
+/** A step of the flow that is not the sealed page itself: the task column, with the step's own header. */
+function Column({ c, children }: { c: LocalCase; children: ReactNode }) {
+  return (
+    <div className="flex max-w-[640px] flex-col gap-8">
+      <StepHeader c={c} at="pack" title={k.title} lead={k.lead} />
+      {children}
+    </div>
+  );
 }
 
 function Pack({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const d = useCaseData(c.id);
+  if (d.state === "ready") return <Loaded key={d.version} c={c} update={update} initial={d.data} />;
   return (
-    <>
-      <StepHeader c={c} at="pack" title={k.title} lead={k.lead} />
+    <Column c={c}>
       {d.state === "loading" && <Skeleton label={k.loading} blocks={["h-72", "h-40"]} />}
       {d.state === "error" && <DataError onRetry={d.retry} />}
-      {d.state === "ready" && <Loaded key={d.version} c={c} update={update} initial={d.data} />}
-    </>
+    </Column>
   );
 }
 
@@ -151,11 +174,15 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
   }, [canSeal, run]);
 
   if (!data.fields || (c.status !== "report" && c.status !== "sealed" && !data.packs.length)) {
-    return <StepEmpty icon={<FileText size={24} aria-hidden="true" />} title={k.empty.title} body={k.empty.body} href={`/case/${c.id}/report`} cta={k.empty.cta} />;
+    return (
+      <Column c={c}>
+        <StepEmpty icon={<FileText size={24} aria-hidden="true" />} title={k.empty.title} body={k.empty.body} href={`/case/${c.id}/report`} cta={k.empty.cta} />
+      </Column>
+    );
   }
 
-  if (pack && step === null && !outdated) return <Certificate c={c} data={data} pack={pack} />;
-  if (pack && step !== null && step >= 3) return <Certificate c={c} data={data} pack={pack} justSealed />;
+  if (pack && step === null && !outdated) return <Certificate c={c} data={data} pack={pack} update={update} />;
+  if (pack && step !== null && step >= 3) return <Certificate c={c} data={data} pack={pack} update={update} justSealed />;
 
   const last = data.packs.at(-1);
   if (!canSeal && last) {
@@ -164,6 +191,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
       <>
         <Notice
           tone="check"
+          className="mb-8 max-w-[760px]"
           action={
             <ButtonLink href={`/case/${c.id}/${c.status === "evidence" ? "evidence" : "review"}`} variant="secondary" className="shrink-0">
               {fmt(k.resealCta, { next: last.version + 1 })}
@@ -172,17 +200,16 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
         >
           {fmt(k.reseal, { v: last.version, next: last.version + 1 })}
         </Notice>
-        <Certificate c={c} data={data} pack={last} />
+        <Certificate c={c} data={data} pack={last} update={update} />
       </>
     );
   }
 
   return (
-    <Panel className="flex flex-col gap-5">
-      <h2 className="flex items-center gap-2">
-        <SealCheck size={24} aria-hidden="true" className="text-accent-ink" />
-        {k.sealing}
-      </h2>
+    <Column c={c}>
+    {/* the sealing as quiet steps on rules: information, no box and no icon */}
+    <section aria-labelledby="sealing-title" className="flex flex-col gap-5">
+      <h2 id="sealing-title">{k.sealing}</h2>
       <SealProgress step={step ?? 0} failed={!!error} />
       {error && (
         <Notice
@@ -198,13 +225,188 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
           {error}
         </Notice>
       )}
-    </Panel>
+    </section>
+    </Column>
   );
 }
 
-export function Certificate({ c, data, pack, justSealed = false }: { c: LocalCase; data: CaseData; pack: PackRecord; justSealed?: boolean }) {
+/** A sheet in the stack: its tab, its preview on paper, its foot, and what its Copy copies. */
+type Doc = { id: string; tab: string; body: ReactNode; foot: string; copy: string; copyLabel: string; what: string };
+
+/** The answers worth copying from a form: every value the form asks for (no instructions, nothing missing). */
+const answered = (fs: RenderedField[]) => fs.filter((f) => f.kind !== "do" && !f.missing && !f.sameAs && f.value.trim());
+const fieldsOf = (r: RenderedPlaybook["forms"][number]) => answered(r.steps.flatMap((s) => s.fields));
+/** "Label: value" lines, a form's title over its answers when there are several forms. */
+const answersText = (forms: RenderedPlaybook["forms"]) =>
+  forms
+    .map((f) => [...(forms.length > 1 ? [f.title] : []), ...fieldsOf(f).map((x) => `${x.label}: ${x.value}`)].join("\n"))
+    .join("\n\n");
+
+/** The first answers of a form as label/value rows on the sheet; the rest are in the PDF. */
+type Section = { title: string; fields: RenderedField[] };
+/** The first SHOWN answered fields, under their form step's own name ("Data Korban (Victim)"): two "Nama Bank" rows
+ *  mean nothing without saying whose bank each is. */
+function previewOf(forms: RenderedPlaybook["forms"]): Section[] {
+  const out: Section[] = [];
+  let left = SHOWN;
+  for (const st of forms.flatMap((f) => f.steps)) {
+    const fields = answered(st.fields).slice(0, left);
+    if (!fields.length) continue;
+    out.push({ title: st.title.replace(/^Step \d+:\s*/, ""), fields });
+    left -= fields.length;
+    if (!left) break;
+  }
+  return out;
+}
+
+function FormPreview({ sections }: { sections: Section[] }) {
+  return (
+    <div className="sheet-body">
+      {sections.map((sec, n) => (
+        <div key={sec.title + n} className="form-sec">
+          <p className="sheet-h">{sec.title}</p>
+          <dl>
+            {sec.fields.map((f, i) => {
+              const id = isIdentifier(f.value) && f.value.length <= 80;
+              return (
+                <div key={f.label + i} className="form-r">
+                  <dt>{f.label}</dt>
+                  <dd>{id ? <span className="id">{f.value}</span> : f.value}</dd>
+                </div>
+              );
+            })}
+          </dl>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const SHOWN = 5;
+function formFoot(total: number) {
+  const more = Math.max(0, total - SHOWN);
+  return more === 0 ? k.docs.formAll : more === 1 ? k.docs.formFootOne : fmt(k.docs.formFoot, { n: more });
+}
+
+/**
+ * The documents as sealed, in the order the person needs them: India the call script on top, then the police form and
+ * the bank letter; Indonesia the IASC answers on top, then the police chronology (in Indonesian, as it goes in).
+ */
+function docsOf(rendered: RenderedPlaybook, seal: { verifyUrl: string; tsaTime: string; tsa: string }, tz: string): Doc[] {
+  const docs: Doc[] = [];
+  const letter = (l: RenderedPlaybook["letters"][number], tab: string, label: string, what: string, foot: string) => {
+    const text = fillSeal(l.text, seal, tz);
+    docs.push({
+      id: l.id,
+      tab,
+      body: <LetterText className="sheet-body" text={text} lang={l.lang} blankHint={t.report.letter.blankHint} paragraphs={6} />,
+      foot,
+      copy: text,
+      copyLabel: label,
+      what,
+    });
+  };
+  if (rendered.callCard) {
+    docs.push({
+      id: "script",
+      tab: k.docs.script,
+      body: <CallScript card={rendered.callCard} />,
+      foot: t.report.call.sheetFoot,
+      copy: rendered.callCard.lines.map((l) => l.text).join("\n"),
+      copyLabel: k.docs.copyScript,
+      what: k.docs.whatScript,
+    });
+  }
+  const forms = rendered.forms.filter((f) => fieldsOf(f).length);
+  if (forms.length) {
+    const india = rendered.id === "in";
+    const shown = india ? [forms[0]] : forms;
+    const all = shown.flatMap(fieldsOf);
+    docs.push({
+      id: "form",
+      tab: india ? k.docs.policeForm : k.docs.iasc,
+      body: <FormPreview sections={previewOf(shown)} />,
+      foot: formFoot(all.length),
+      copy: answersText(shown),
+      copyLabel: k.docs.copyAnswers,
+      what: india ? k.docs.whatForm : k.docs.whatIasc,
+    });
+  }
+  const bank = rendered.letters.find((l) => l.id === "bank-letter");
+  if (bank) letter(bank, k.docs.letter, k.docs.copyLetter, k.docs.whatLetter, k.docs.letterFoot);
+  const chron = rendered.letters.find((l) => l.id === "kronologi");
+  if (chron) letter(chron, k.docs.chronology, k.docs.copyChronology, k.docs.whatChronology, k.docs.chronologyFoot);
+  return docs;
+}
+
+/**
+ * The document tabs: a segmented control attached to the top of the paper (taste-6 ruling 3), the WAI-ARIA tabs
+ * pattern (roving tabindex, arrows, Home, End). Only the selected sheet is shown.
+ */
+function DocTabs({ docs, at, onPick }: { docs: Doc[]; at: number; onPick: (i: number) => void }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  function key(e: KeyboardEvent, i: number) {
+    const n = docs.length;
+    const j = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i + n - 1) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+    if (j < 0) return;
+    e.preventDefault();
+    onPick(j);
+    refs.current[j]?.focus();
+  }
+  return (
+    <div role="tablist" aria-label={k.docs.tabs} className="doc-tabs">
+      {docs.map((d, i) => (
+        <button
+          key={d.id}
+          ref={(el) => {
+            refs.current[i] = el;
+          }}
+          type="button"
+          role="tab"
+          id={`tab-${d.id}`}
+          aria-controls={`doc-${d.id}`}
+          aria-selected={i === at}
+          tabIndex={i === at ? 0 : -1}
+          onClick={() => onPick(i)}
+          onKeyDown={(e) => key(e, i)}
+        >
+          {d.tab}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The fingerprint as 4 lines of 2 groups of 8, read out whole. */
+function Hash({ value }: { value: string }) {
+  const groups = value.match(/.{1,8}/g) ?? [value];
+  const lines: string[] = [];
+  for (let i = 0; i < groups.length; i += 2) lines.push(groups.slice(i, i + 2).join(" "));
+  return (
+    <code className="hash select-all">
+      {lines.map((l) => (
+        <span key={l} aria-hidden="true">
+          {l}
+        </span>
+      ))}
+      <span className="sr-only">{value}</span>
+    </code>
+  );
+}
+
+/** "Call 1930 now", or IASC within the hour, until it is done; then "Your evidence is sealed" and the PDF. */
+function useHeadline(c: LocalCase, forms: number) {
+  const { now, g } = useGoldenHour(c);
+  if (c.country === "in") return c.calledAt ? ("done" as const) : ("call" as const);
+  if (iascAllFiled(c.iascFiled ?? [], forms)) return "done" as const;
+  return now > 0 && g.phase === "after" ? ("iascAfter" as const) : ("iasc" as const);
+}
+
+export function Certificate({ c, data, pack, update, justSealed = false }: { c: LocalCase; data: CaseData; pack: PackRecord; update?: CaseUpdate; justSealed?: boolean }) {
   const [authority, setAuthority] = useState<string | null>(null);
   const [pdf, setPdf] = useState<{ state: "idle" | "building" | "error" } | { state: "ready"; url: string }>({ state: "idle" });
+  const [tab, setTab] = useState(0);
+  const [calling, setCalling] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const hydrated = useHydrated();
   const canShare = hydrated && typeof navigator.share === "function";
@@ -218,6 +420,20 @@ export function Certificate({ c, data, pack, justSealed = false }: { c: LocalCas
   // the originals as sealed, when this device still holds every one of them (a demo case, or the phone that sealed it)
   const originals = sealedOriginals(pack, data.files);
   const [zip, setZip] = useState<"idle" | "building" | "error" | "changed">("idle");
+  const rendered = pack.rendered;
+  const docs = useMemo(() => docsOf(rendered, { verifyUrl: url, tsaTime: pack.tsaTime, tsa: pack.tsa }, c.tz), [rendered, url, pack.tsaTime, pack.tsa, c.tz]);
+  const doc = docs[Math.min(tab, docs.length - 1)];
+  // what's due now: the deadlines as of today (a 1930 call logged after sealing starts its 24 hours)
+  const dues = useMemo(() => {
+    if (!data.fields) return rendered.deadlines ?? [];
+    try {
+      return renderPlaybook(c.country === "in" ? indiaPlaybook : indonesiaPlaybook, pack.fields, caseMetaOf(c, data.extraction, data.map, data.chat)).deadlines;
+    } catch {
+      return rendered.deadlines ?? [];
+    }
+  }, [c, data, pack.fields, rendered.deadlines]);
+  const headline = useHeadline(c, rendered.forms?.length ?? 0);
+  const sealedLine = fmt(k.sealedLine, { time: formatSealed(pack.tsaTime, c.tz) });
 
   useEffect(() => {
     if (justSealed) heading.current?.focus();
@@ -278,204 +494,254 @@ export function Certificate({ c, data, pack, justSealed = false }: { c: LocalCas
       setZip(e instanceof SealedFilesError ? "changed" : "error");
     }
   }
+  async function markCalled() {
+    if (!update) return;
+    setCalling(true);
+    try {
+      await update({ ...c, calledAt: new Date().toISOString() });
+    } finally {
+      setCalling(false);
+    }
+  }
 
-  const zone = t.start.tz.short[c.tz] ?? c.tz;
+  const done = headline === "done";
+  const downloadButton = (primary: boolean) => (
+    <Button variant={primary ? "primary" : "secondary"} onClick={download} loading={pdf.state === "building"} className="w-full sm:w-auto lg:w-full">
+      <DownloadSimple size={20} aria-hidden="true" />
+      {pdf.state === "building" ? k.building : k.download}
+    </Button>
+  );
+  const external = <span className="sr-only">({t.step.external})</span>;
+
   return (
     <>
-      <section
-        aria-labelledby="cert-title"
-        data-testid="certificate"
-        className="relative flex flex-col overflow-hidden rounded-panel border-2 border-ok/35 bg-surface"
-      >
-        {/* the stamp: an ok seal with its label, the local time as the headline */}
-        <div className="flex flex-row items-center gap-4 bg-ok-wash px-5 py-6 md:gap-5 md:px-7">
-          <span aria-hidden="true" className="grid size-16 shrink-0 place-items-center rounded-full border-2 border-dashed border-ok/50 bg-surface text-ok md:size-20">
-            <SealCheck weight="duotone" className="size-10 md:size-12" />
-          </span>
-          <div className="flex min-w-0 flex-col gap-1">
-            <h2 id="cert-title" ref={heading} tabIndex={-1} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-ok outline-none">
-              <span className="text-[28px] leading-9 md:text-[32px] md:leading-10">{k.sealed}</span>
-              <span className="rounded-full border border-ok/40 bg-surface px-3 py-0.5 text-small font-medium text-ink">{fmt(k.version, { v: pack.version })}</span>
-            </h2>
-            <p data-testid="pack-local-time" className="text-[20px] font-semibold leading-7 text-ink md:text-[22px]">
-              {formatWhen(pack.tsaTime, c.tz)}
-            </p>
-            <p className="text-small text-ink-secondary">{fmt(k.zoneTime, { zone })}</p>
-            {pack.manifest.prevPackId && <p className="text-small text-ink-secondary">{fmt(k.replaces, { v: pack.version - 1 })}</p>}
-            {/* what this version adds over the one it replaces (UI gate 2, m10) */}
-            {added && <p data-testid="pack-adds" className="text-small font-medium text-ink">{added}</p>}
+      <div className="sealed-top">
+        <section aria-labelledby="cert-title" data-testid="certificate" className="sealed-call">
+          <h1 id="cert-title" ref={heading} tabIndex={-1} className="outline-none">
+            {headline === "call" ? k.call.title : headline === "iasc" ? t.caseHome.iasc.title : headline === "iascAfter" ? t.caseHome.iasc.titleAfter : k.done}
+          </h1>
+          {/* one line of proof directly under the headline (taste-6 ruling 4): local time first, then the verify page */}
+          <div className="sealed-proof">
+            <p>{sealedLine}</p>
+            <a href={url} target="_blank" rel="noopener noreferrer" className="link inline-flex min-h-12 items-center gap-1.5">
+              {k.openVerify}
+              <ArrowSquareOut size={18} aria-hidden="true" className="shrink-0" />
+              {external}
+            </a>
           </div>
-        </div>
-
-        {/* the certificate's fine print: UTC and the timestamp authority */}
-        <div className="flex flex-col gap-4 border-t border-ok/25 px-5 py-5 md:px-7">
-        <dl className="grid gap-x-8 gap-y-4 text-small md:grid-cols-2">
-          <div className="flex flex-col gap-0.5">
-            <dt className="text-caption font-medium text-ink-secondary">{k.utc}</dt>
-            <dd data-testid="pack-tsa-time" className="num text-ink">
-              {formatUtc(pack.tsaTime)}
-            </dd>
-          </div>
-          <div className="flex flex-col gap-0.5">
-            <dt className="text-caption font-medium text-ink-secondary">{k.authority}</dt>
-            <dd className="text-ink">{authority ? fmt(k.authorityValue, { name: authority }) : <span className="gh-skeleton inline-block h-5 w-40 rounded-full" />}</dd>
-            <dd className="text-caption text-ink-secondary">{pack.tsa}</dd>
-          </div>
-          <div className="flex flex-col gap-2 md:col-span-2">
-            <dt className="text-caption font-medium text-ink-secondary">{k.fingerprint}</dt>
-            <dd className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <span className="font-mono text-[15px] leading-6 tabular-nums text-ink [overflow-wrap:anywhere] select-all">{pack.sha256}</span>
-              <CopyButton value={pack.sha256} label={k.copyFingerprint} />
-            </dd>
-          </div>
-        </dl>
-        <p className="text-caption text-ink-secondary">{k.explainer}</p>
-        </div>
-
-        <div className="flex flex-col gap-3 border-t border-line px-5 py-5 md:px-7">
-          <div className="flex flex-col gap-0.5">
-            <h3 className="text-[17px] font-semibold text-ink">{fmt(k.files, { n: files.length })}</h3>
-            <p className="text-small text-ink-secondary">{k.neutralNames}</p>
-          </div>
-          <ul className="flex flex-col gap-2">
-            {files.map((f) => {
-              const m = pack.manifest.files.find((x) => x.sha256 === f.sha256 && x.kind === f.kind);
-              return (
-                <li key={f.id} className="flex items-start gap-2.5 text-small">
-                  <CheckCircle size={20} aria-hidden="true" className="mt-0.5 shrink-0 text-ok" />
-                  <span className="flex min-w-0 flex-col">
-                    <span className="text-ink [overflow-wrap:anywhere]">{f.name}</span>
-                    <span className="text-caption text-ink-secondary">
-                      {m ? <>{k.storedAs} <span className="mono">{m.name}</span> · </> : null}
-                      {humanSize(f.size)}
-                    </span>
+          {pack.version > 1 && (
+            <p className="text-small text-ink-2">
+              {fmt(k.version, { v: pack.version })}. {pack.manifest.prevPackId && fmt(k.replaces, { v: pack.version - 1 })}
+              {added && (
+                <>
+                  {" "}
+                  <span data-testid="pack-adds" className="text-ink">
+                    {added}
                   </span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-
-        <div className="flex flex-col gap-3 border-t border-line px-5 py-5 md:px-7">
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-            <Button size="lg" onClick={download} loading={pdf.state === "building"} className="w-full sm:w-auto">
-              <DownloadSimple size={20} aria-hidden="true" />
-              {pdf.state === "building" ? k.building : k.download}
-            </Button>
-            {originals && (
-              <Button variant="secondary" size="lg" onClick={downloadFiles} loading={zip === "building"} className="w-full sm:w-auto">
-                <FileArchive size={20} aria-hidden="true" />
-                {zip === "building" ? k.buildingFiles : k.downloadFiles}
-              </Button>
+                </>
+              )}
+            </p>
+          )}
+          <p className="lead mt-3 text-ink-2">{headline === "call" ? k.call.lead : headline === "done" ? k.next[c.country] : k.iasc.lead}</p>
+          <div className="sealed-act">
+            {headline === "call" ? (
+              <>
+                <ButtonAnchor href="tel:1930" className="w-full sm:w-auto">
+                  <Phone size={20} aria-hidden="true" />
+                  {k.call.cta}
+                </ButtonAnchor>
+                {update && (
+                  <Button variant="ghost" disabled={calling} onClick={markCalled} className="self-start sm:self-auto">
+                    {t.report.call.calledCta}
+                  </Button>
+                )}
+              </>
+            ) : headline === "done" ? (
+              <span className="flex flex-col">{downloadButton(true)}</span>
+            ) : (
+              <ButtonAnchor href="https://iasc.ojk.go.id" target="_blank" rel="noopener noreferrer" className="w-full sm:w-auto">
+                {t.caseHome.iasc.cta}
+                <ArrowSquareOut size={20} aria-hidden="true" />
+                {external}
+              </ButtonAnchor>
             )}
           </div>
-          {!originals && <p className="text-small text-ink-secondary">{k.filesGone}</p>}
+        </section>
+      </div>
+
+      {doc && (
+        <section aria-label={k.docs.label} className="docs">
+          <div className="docs-main">
+            <DocTabs docs={docs} at={docs.indexOf(doc)} onPick={setTab} />
+            <div className="stack">
+              <div className="stack-under" aria-hidden="true">
+                <i />
+                <i />
+              </div>
+              {docs.map((d) => (
+                <div key={d.id} id={`doc-${d.id}`} role="tabpanel" aria-labelledby={`tab-${d.id}`} hidden={d !== doc} tabIndex={0} className="paper sheet">
+                  {d.body}
+                  <div className="sfoot">
+                    <p>{d.foot}</p>
+                  </div>
+                </div>
+              ))}
+              {/* the one seal, drawn from this pack's fingerprint: in the paper's corner on a phone, over it from 1080 */}
+              <span role="img" aria-label={k.sealLabel} className="stack-seal">
+                <Rosette hash={pack.sha256} variant="stamp" size={96} animate={justSealed} className="lg:hidden" />
+                <Rosette hash={pack.sha256} variant="full" size={184} animate={justSealed} className="max-lg:hidden" />
+              </span>
+            </div>
+          </div>
+          <div className="side">
+            <div className="side-act">
+              {!done && downloadButton(false)}
+              <CopyButton text={doc.copy} label={doc.copyLabel} what={doc.what} />
+            </div>
+            {pdf.state === "error" && (
+              <p role="alert" className="mt-2 text-small font-medium text-red">
+                {k.errors.pdf}
+              </p>
+            )}
+            {dues.length > 0 && (
+              <div className="dues">
+                {/* an h2 in the outline (the page has no other heading above it), set at the side column's h3 size */}
+                <h2 className="text-[19px] leading-6 [font-stretch:92%]">{k.dues}</h2>
+                <DueList deadlines={dues} tz={c.tz} className="mt-2" />
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+      {!doc && (
+        <div className="mt-8 flex flex-col items-start gap-2">
+          {!done && downloadButton(false)}
           {pdf.state === "error" && (
-            <p role="alert" className="text-small font-medium text-mismatch">
+            <p role="alert" className="text-small font-medium text-red">
               {k.errors.pdf}
             </p>
           )}
-          {(zip === "error" || zip === "changed") && (
-            <p role="alert" className="text-small font-medium text-mismatch">
-              {zip === "changed" ? k.errors.filesChanged : k.errors.files}
-            </p>
-          )}
-          <div className="flex flex-col gap-3 rounded-control border border-line bg-subtle/60 p-3">
-            {/* the whole link, as it will be pasted, wrapping where it must, with its copy button beside it (U4 item 10) */}
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-              <p className="flex min-w-0 flex-col text-small">
-                <span className="text-ink-secondary">{k.linkLabel}</span>
-                <span data-testid="pack-verify-link" title={url} className="mono wrap-any text-ink">
-                  {/* breaks after a / . - or _ first (U6 item 5); the text and the copy are exactly the URL */}
-                  <Breakable value={url} />
-                </span>
+        </div>
+      )}
+
+      <section aria-labelledby="ev-title" className="ev-s">
+        <h2 id="ev-title">{k.evidence}</h2>
+        <p data-testid="pack-local-time" className="when">
+          {sealedLine}
+        </p>
+        <p className="tsa">
+          {fmtNodes(k.tsaLine, {
+            name: authority ?? pack.tsa,
+            time: (
+              <span data-testid="pack-tsa-time" className="num">
+                {formatUtc(pack.tsaTime)}
+              </span>
+            ),
+          })}
+        </p>
+        <p className="sub">{k.sub}</p>
+        <div className="pg">
+          <div>
+            <p className="lbl">{k.fingerprint}</p>
+            <Hash value={pack.sha256} />
+            <CopyButton text={pack.sha256} label={k.copyFingerprint} what={k.whatFingerprint} />
+          </div>
+          <div>
+            <p className="lbl">{k.files}</p>
+            {/* the neutral names the record keeps, with their true sizes (never a chat's title or a file's own name) */}
+            <ul className="files" data-testid="pack-files">
+              {pack.manifest.files.map((m) => (
+                <li key={m.sha256 + m.name}>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{m.name}</span>
+                  <span>{humanSize(m.size)}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-small text-ink-2">{k.neutralNames}</p>
+            {originals ? (
+              <Button variant="ghost" onClick={downloadFiles} loading={zip === "building"} className="mt-1">
+                <FileArchive size={20} aria-hidden="true" />
+                {zip === "building" ? k.buildingFiles : k.downloadFiles}
+              </Button>
+            ) : (
+              <p className="mt-2 text-small text-ink-2">{k.filesGone}</p>
+            )}
+            {(zip === "error" || zip === "changed") && (
+              <p role="alert" className="mt-1 text-small font-medium text-red">
+                {zip === "changed" ? k.errors.filesChanged : k.errors.files}
               </p>
-              <CopyButton value={url} label={k.copyLink} copiedText={k.linkCopied} className="justify-center">
-                {k.copyLink}
-              </CopyButton>
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-              {canShare ? (
-                <Button variant="secondary" onClick={() => navigator.share({ title: k.shareTitle, text: k.shareText, url }).catch(() => {})}>
-                  <ShareNetwork size={20} aria-hidden="true" className="shrink-0" />
-                  {k.share}
-                </Button>
-              ) : (
-                <ButtonAnchor href={`https://wa.me/?text=${encodeURIComponent(`${k.shareText} ${url}`)}`} target="_blank" rel="noopener noreferrer" variant="secondary">
-                  <ShareNetwork size={20} aria-hidden="true" className="shrink-0" />
-                  {k.shareWhatsApp}
-                  <span className="sr-only">({t.step.external})</span>
-                </ButtonAnchor>
-              )}
-              <a
-                href={url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control px-4 text-small font-medium text-accent-ink transition-colors duration-150 hover:bg-accent-wash"
-              >
-                {k.openVerify}
-                <ArrowSquareOut size={20} aria-hidden="true" className="shrink-0" />
-                <span className="sr-only">({t.step.external})</span>
+            )}
+          </div>
+          <div>
+            <p className="lbl">{k.linkLabel}</p>
+            <p className="url">
+              {/* the whole link, as it will be pasted, breaking after a / . - or _ (U4 item 10, U6 item 5) */}
+              <a href={url} target="_blank" rel="noopener noreferrer" data-testid="pack-verify-link" className="mono wrap-any link">
+                <Breakable value={url} />
               </a>
+            </p>
+            <div className="flex flex-wrap items-center gap-x-6">
+              <CopyButton text={url} label={k.copyLink} what={k.whatLink} />
+              {canShare ? (
+                <button type="button" className="copy" onClick={() => navigator.share({ title: k.shareTitle, text: k.shareText, url }).catch(() => {})}>
+                  <ShareNetwork aria-hidden="true" />
+                  <span className="copy-label">{k.share}</span>
+                </button>
+              ) : (
+                <a href={`https://wa.me/?text=${encodeURIComponent(`${k.shareText} ${url}`)}`} target="_blank" rel="noopener noreferrer" className="copy">
+                  <ShareNetwork aria-hidden="true" />
+                  <span className="copy-label">{k.shareWhatsApp}</span>
+                  {external}
+                </a>
+              )}
             </div>
           </div>
         </div>
+
+        <div className="ev-more">
+          <div>
+            <h3>{k.proves}</h3>
+            <p className="mt-1">{k.provesBody}</p>
+          </div>
+          <div>
+            <h3>{k.notProves}</h3>
+            <p className="mt-1">{k.notProvesBody}</p>
+          </div>
+          <div>
+            <ButtonLink href={`/case/${c.id}/evidence`} variant="ghost">
+              <Plus size={20} aria-hidden="true" />
+              {k.addMore}
+            </ButtonLink>
+            <p className="text-small text-ink-2">{fmt(k.addMoreNote, { v: pack.version + 1 })}</p>
+          </div>
+        </div>
+
+        {earlier.length > 0 && (
+          <section aria-labelledby="earlier-title" className="mt-10 flex max-w-[760px] flex-col gap-2">
+            <h3 id="earlier-title">{k.earlier}</h3>
+            <ul className="flex flex-col divide-y divide-line border-y border-line">
+              {earlier.map((p) => (
+                <li key={p.packId} className="flex flex-wrap items-center justify-between gap-x-4 py-2">
+                  {/* local time first, UTC after it (UI gate 2, m10) */}
+                  <span className="flex flex-col">
+                    <span className="text-ink">{fmt(k.earlierRow, { v: p.version, time: formatWhen(p.tsaTime, c.tz) })}</span>
+                    <span className="text-small text-ink-2">{formatUtc(p.tsaTime)}</span>
+                  </span>
+                  <a href={verifyUrlOf(p.slug)} target="_blank" rel="noopener noreferrer" className="link inline-flex min-h-12 items-center gap-1.5">
+                    {k.openVerify}
+                    <ArrowSquareOut size={16} aria-hidden="true" />
+                    {external}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </section>
 
-      <p role="status" className="sr-only">
-        {justSealed ? `${k.sealed}. ${formatWhen(pack.tsaTime, c.tz)}` : ""}
+      <p role="status" className={cn("sr-only")}>
+        {justSealed ? `${k.done}. ${sealedLine}` : ""}
       </p>
-
-      <Panel className="grid gap-5 md:grid-cols-2">
-        <div className="flex flex-col gap-2">
-          <h3 className="flex items-center gap-2 text-[17px] font-semibold text-ok">
-            <CheckCircle size={20} aria-hidden="true" />
-            {k.proves}
-          </h3>
-          <p className="text-small text-ink">{k.provesBody}</p>
-        </div>
-        <div className="flex flex-col gap-2">
-          <h3 className="flex items-center gap-2 text-[17px] font-semibold text-check">
-            <XCircle size={20} aria-hidden="true" />
-            {k.notProves}
-          </h3>
-          <p className="text-small text-ink">{k.notProvesBody}</p>
-        </div>
-      </Panel>
-
-      <p className="text-ink-secondary">{k.next[c.country]}</p>
-
-      <div className="flex flex-col gap-2">
-        <ButtonLink href={`/case/${c.id}/evidence`} variant="ghost" className="self-start px-3">
-          <Plus size={20} aria-hidden="true" />
-          {k.addMore}
-        </ButtonLink>
-        <p className="text-small text-ink-secondary">{fmt(k.addMoreNote, { v: pack.version + 1 })}</p>
-      </div>
-
-      {earlier.length > 0 && (
-        <section aria-labelledby="earlier-title" className="flex flex-col gap-2">
-          <h2 id="earlier-title" className="text-[17px] leading-[26px]">
-            {k.earlier}
-          </h2>
-          <ul className="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface text-small">
-            {earlier.map((p) => (
-              <li key={p.packId} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-                {/* local time first, UTC after it (UI gate 2, m10) */}
-                <span className="flex flex-col">
-                  <span className="text-ink">{fmt(k.earlierRow, { v: p.version, time: formatWhen(p.tsaTime, c.tz) })}</span>
-                  <span className="text-caption text-ink-secondary">{formatUtc(p.tsaTime)}</span>
-                </span>
-                <a href={verifyUrlOf(p.slug)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 items-center gap-1.5 font-medium text-accent-ink">
-                  {k.openVerify}
-                  <ArrowSquareOut size={16} aria-hidden="true" />
-                  <span className="sr-only">({t.step.external})</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
     </>
   );
 }

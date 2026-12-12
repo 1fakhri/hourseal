@@ -16,7 +16,7 @@ export function sealedLocal(pack: Pick<PublicPack, "manifest" | "tsaTime">): { t
 }
 
 /**
- * "India · UPI payment · sealed 10 Dec 2026, 12:29 AM India time": no names, numbers or amounts. Without `sealed`
+ * "UPI payment in India, sealed 10 Dec 2026, 12:29 AM India time" (a sentence, no middle-dot meta): no names, numbers or amounts. Without `sealed`
  * (the seal did not verify) the time is left out: the page never states a time it could not confirm.
  */
 export function packTitle(pack: Pick<PublicPack, "manifest" | "tsaTime">, sealed = true): string {

@@ -2,10 +2,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import * as Tabs from "@radix-ui/react-tabs";
-import { ArrowRight, ArrowSquareOut, DownloadSimple, Image as ImageIcon, ListChecks, Phone, SealCheck, WarningOctagon } from "@phosphor-icons/react/dist/ssr";
+import { ArrowSquareOut, CheckCircle, DownloadSimple, ListChecks, Phone, WarningOctagon } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { caseMetaOf, currentPack, fieldsChangedSince, orderedReceipts, verifyUrlOf, type CaseData, type PackRecord } from "@/lib/case/data";
-import { formatAmount, formatDayTime, formatLeft, formatRelative, humanSize } from "@/lib/case/format";
+import { formatAmount, formatDayTime, humanSize } from "@/lib/case/format";
 import { paidAtFromReceipt } from "@/lib/case/paidAt";
 import { iascAllFiled } from "@/lib/case/due";
 import { compressImage, TOO_LARGE_MESSAGE } from "@/lib/images/compress";
@@ -25,9 +25,8 @@ import type { LocalCase, LocalFile } from "@/lib/store/db";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { CallCard } from "@/components/case/CallCard";
 import { IascPanel } from "@/components/case/IascCard";
-import { DueRow } from "@/components/case/DueRow";
+import { DueList } from "@/components/case/DueRow";
 import { FormSteps, Letter } from "@/components/case/FormSteps";
-import { useNow } from "@/components/case/hooks";
 import { DataError, Notice, Skeleton, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
 import { Button, buttonClass } from "@/ui/Button";
 import { ButtonAnchor, ButtonLink } from "@/ui/ButtonLink";
@@ -206,12 +205,9 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
         />
       ))}
 
-      <section aria-labelledby="seal-title" className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-5 md:p-6">
-        <h2 id="seal-title" className="flex items-center gap-2">
-          <SealCheck size={24} aria-hidden="true" className="text-accent-ink" />
-          {changed ? p.changed.title : sealedCurrent ? t.caseHome.next.sealed.heading : p.primary}
-        </h2>
-        <p className="text-small text-ink-secondary">
+      <section aria-labelledby="seal-title" className="flex flex-col gap-3 border-t border-line pt-6">
+        <h2 id="seal-title">{changed ? p.changed.title : sealedCurrent ? t.caseHome.next.sealed.heading : p.primary}</h2>
+        <p className="text-ink-2">
           {changed ? fmt(p.changed.body, { v: pack!.version, next: pack!.version + 1 }) : sealedCurrent ? t.caseHome.next.sealed.body : p.primaryNote}
         </p>
         {changed ? (
@@ -219,15 +215,13 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
             {/* while the phone's sticky bar holds the urgent action, this is secondary there (U6 fix round 1, Minor 1) */}
             <ButtonLink href={`/case/${c.id}/pack?next=1`} size="lg" className={cn("w-full sm:w-auto", urgent && "max-md:hidden")}>
               {fmt(p.changed.cta, { next: pack!.version + 1 })}
-              <ArrowRight size={20} aria-hidden="true" />
             </ButtonLink>
             {urgent && (
               <ButtonLink href={`/case/${c.id}/pack?next=1`} size="lg" variant="secondary" className="w-full md:hidden">
                 {fmt(p.changed.cta, { next: pack!.version + 1 })}
-                <ArrowRight size={20} aria-hidden="true" />
-              </ButtonLink>
+                </ButtonLink>
             )}
-            <ButtonLink href={`/case/${c.id}/pack`} variant="ghost" className="w-full sm:w-auto">
+            <ButtonLink href={`/case/${c.id}/pack`} variant="ghost" className="self-start">
               {t.caseHome.next.sealed.cta}
             </ButtonLink>
           </div>
@@ -236,13 +230,11 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
             {/* while the phone's sticky bar holds the urgent action, this is secondary there (U6 fix round 1, Minor 1) */}
             <ButtonLink href={`/case/${c.id}/pack`} size="lg" className={cn("w-full sm:w-auto sm:self-start", urgent && "max-md:hidden")}>
               {t.caseHome.next.sealed.cta}
-              <ArrowRight size={20} aria-hidden="true" />
             </ButtonLink>
             {urgent && (
               <ButtonLink href={`/case/${c.id}/pack`} size="lg" variant="secondary" className="w-full md:hidden">
                 {t.caseHome.next.sealed.cta}
-                <ArrowRight size={20} aria-hidden="true" />
-              </ButtonLink>
+                </ButtonLink>
             )}
           </>
         ) : (
@@ -252,13 +244,11 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           <>
             <Button size="lg" className="w-full max-md:hidden sm:w-auto sm:self-start" onClick={() => router.push(`/case/${c.id}/pack`)}>
               {p.primary}
-              <ArrowRight size={20} aria-hidden="true" />
             </Button>
             {urgent && (
               <Button size="lg" variant="secondary" className="w-full md:hidden" onClick={() => router.push(`/case/${c.id}/pack`)}>
                 {p.primary}
-                <ArrowRight size={20} aria-hidden="true" />
-              </Button>
+                </Button>
             )}
           </>
         )}
@@ -284,7 +274,6 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           <div data-sticky-bar className={cn(STICKY_BAR, "md:hidden")}>
             <Button size="lg" className="w-full" onClick={() => router.push(`/case/${c.id}/pack`)}>
               {p.primary}
-              <ArrowRight size={20} aria-hidden="true" />
             </Button>
           </div>
         )
@@ -356,19 +345,20 @@ function IascForms({ rendered, fields, data }: { rendered: RenderedPlaybook; fie
       </div>
       {many ? (
         <Tabs.Root defaultValue="0" className="flex flex-col gap-5">
-          <Tabs.List aria-label={p.tabs} className="flex gap-2 overflow-x-auto rounded-panel border border-line bg-subtle p-1.5">
+          {/* a content switch is a segmented control, never tabs over a rule like the step nav (taste-6 ruling 3) */}
+          <Tabs.List aria-label={p.tabs} className="seg seg-fill sm:inline-flex sm:self-start">
             {rendered.forms.map((f, i) => {
               const acc = accounts[i]?.value.replace(/\D/g, "");
               return (
                 <Tabs.Trigger
                   key={f.id}
                   value={String(i)}
-                  className="flex min-h-12 min-w-0 flex-1 flex-col items-start justify-center rounded-control px-3 py-1.5 text-left text-ink-secondary transition-colors duration-150 hover:bg-surface/70 data-[state=active]:bg-surface data-[state=active]:text-ink data-[state=active]:shadow-[0_1px_0_var(--border)]"
+                  className="min-w-0 flex-col !gap-0 py-1 leading-5"
                 >
-                  <span className="text-small font-semibold">{fmt(p.tab, { n: i + 1 })}</span>
+                  <span className="font-semibold">{fmt(p.tab, { n: i + 1 })}</span>
                   {acc && (
-                    <span className="mono truncate text-caption">
-                      {banks[i]?.value ? `${banks[i].value} ` : ""}···{acc.slice(-4)}
+                    <span className="whitespace-nowrap text-[14px] leading-[18px]">
+                      {fmt(p.tabAccount, { bank: banks[i]?.value ? `${banks[i].value} ` : "", last: acc.slice(-4) })}
                     </span>
                   )}
                 </Tabs.Trigger>
@@ -376,8 +366,8 @@ function IascForms({ rendered, fields, data }: { rendered: RenderedPlaybook; fie
             })}
           </Tabs.List>
           {rendered.forms.map((f, i) => (
-            <Tabs.Content key={f.id} value={String(i)} className="flex flex-col gap-4 outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-ink">
-              <h3 className="text-h2 font-semibold">{f.title}</h3>
+            <Tabs.Content key={f.id} value={String(i)} className="flex flex-col gap-4">
+              <h3>{f.title}</h3>
               {body(i)}
             </Tabs.Content>
           ))}
@@ -393,16 +383,13 @@ type Compressed = { state: "working" } | { state: "done"; url: string; size: num
 
 function Proofs({ files, limit, limitText }: { files: LocalFile[]; limit: number; limitText: string }) {
   return (
-    <div className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-4 md:p-5">
+    <div className="flex flex-col gap-3 pt-2">
       <div className="flex flex-col gap-1">
-        <h4 className="flex items-center gap-2 text-small font-semibold text-ink">
-          <ImageIcon size={20} aria-hidden="true" className="text-accent-ink" />
-          {p.proof.title}
-        </h4>
-        <p className="text-small text-ink-secondary">{fmt(p.proof.body, { limit: limitText })}</p>
+        <h4 className="font-semibold text-ink">{p.proof.title}</h4>
+        <p className="text-small text-ink-2">{fmt(p.proof.body, { limit: limitText })}</p>
       </div>
       {files.length === 0 ? (
-        <p className="flex items-start gap-2 text-small font-medium text-check">
+        <p className="flex items-start gap-2 text-small font-medium text-needs">
           <WarningOctagon size={20} aria-hidden="true" className="mt-px shrink-0" />
           {p.proof.none}
         </p>
@@ -431,23 +418,23 @@ function Proof({ f, n, limit, limitText }: { f: LocalFile; n: number; limit: num
     };
   }, [f, limit]);
   return (
-    <div className="flex flex-col gap-3 border-t border-line pt-3 first-of-type:border-0 first-of-type:pt-0 sm:flex-row sm:items-center">
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+    <div className="flex flex-col gap-3 border-t border-line pt-3 last:border-b last:pb-3 sm:flex-row sm:items-center">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="break-all text-small font-medium text-ink">{f.name}</span>
         {s.state === "working" && (
-          <span className="flex items-center gap-2 text-small text-ink-secondary">
-            <span aria-hidden="true" className="gh-progress relative h-[3px] w-16 overflow-hidden rounded-full text-accent-ink/70" />
+          <span className="flex items-center gap-2 text-small text-ink-2">
+            <span aria-hidden="true" className="gh-progress relative h-[3px] w-16 overflow-hidden rounded-full text-brand" />
             {fmt(p.proof.compressing, { limit: limitText })}
           </span>
         )}
         {s.state === "done" && (
-          <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-ok-wash px-2.5 py-0.5 text-caption font-semibold text-ok">
-            <SealCheck size={16} aria-hidden="true" />
+          <span className="status self-start text-ok">
+            <CheckCircle aria-hidden="true" />
             {s.already ? fmt(p.proof.alreadySmall, { limit: limitText, size: humanSize(s.size) }) : fmt(p.proof.compressed, { size: humanSize(s.size) })}
           </span>
         )}
         {s.state === "error" && (
-          <p role="alert" className="flex items-start gap-2 text-small font-medium text-mismatch">
+          <p role="alert" className="flex items-start gap-2 text-small font-medium text-red">
             <WarningOctagon size={20} aria-hidden="true" className="mt-px shrink-0" />
             {s.message}
           </p>
@@ -468,27 +455,10 @@ function Proof({ f, n, limit, limitText }: { f: LocalFile; n: number; limit: num
 }
 
 function Deadlines({ rendered, tz }: { rendered: RenderedPlaybook; tz: string }) {
-  const now = useNow(60_000);
   return (
     <section aria-labelledby="deadlines-title" className="flex flex-col gap-3">
       <h2 id="deadlines-title">{p.deadlines}</h2>
-      <ul className="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
-        {rendered.deadlines.map((d) => {
-          const left = now ? Date.parse(d.due) - now : 1;
-          const over = !d.pending && left <= 0;
-          const by = fmt(p.by, { time: formatRelative(d.due, tz, now ? new Date(now) : undefined) });
-          return (
-            <DueRow
-              key={d.id}
-              text={d.pending ? d.label : `${d.label}: ${by}`}
-              left={!d.pending && now > 0 && !over ? formatLeft(left) : undefined}
-              note={d.pending ? p.afterCall : over ? p.overdue : undefined}
-              overdue={over}
-              pending={d.pending}
-            />
-          );
-        })}
-      </ul>
+      <DueList deadlines={rendered.deadlines} tz={tz} />
     </section>
   );
 }

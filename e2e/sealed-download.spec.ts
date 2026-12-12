@@ -38,9 +38,9 @@ test("download the sealed files: green on verify as they are, red with one byte 
   await expect(page.getByTestId("pack-verify-link")).toHaveText(`https://hourseal.vercel.app/verify/${pack.public_slug}`);
   await verifyLinkFits(page);
 
-  // the zip: hourseal-sealed-files-v1.zip, the two sealed files under the neutral names the pack page shows ("Stored as
-  // chat-export-1.zip / receipt-1.png", the manifest's labels; U10 item 3), nothing else
-  const stored = (await page.locator("li").filter({ hasText: "Stored as" }).locator(".mono").allTextContents()).sort();
+  // the zip: hourseal-sealed-files-v1.zip, the two sealed files under the neutral names the pack page lists in "Files
+  // sealed" (chat-export-1.zip / receipt-1.png, the manifest's labels; U10 item 3), nothing else
+  const stored = (await page.getByTestId("pack-files").locator("li > span:first-child").allTextContents()).sort();
   expect(stored).toEqual(["chat-export-1.zip", "receipt-1.png"]);
   const zipFile = await download(page, "Download the sealed files");
   expect(zipFile.name).toBe(`hourseal-sealed-files-v${pack.version}.zip`);
@@ -52,7 +52,7 @@ test("download the sealed files: green on verify as they are, red with one byte 
   );
 
   // the PDF's page 1 points at this pack's verify page (production origin, or this server's when run locally)
-  const pdf = await download(page, "Download PDF");
+  const pdf = await download(page, "Download the PDF");
   const link = /https?:\/\/\S+?\/verify\/[A-Za-z0-9_-]+/.exec(await pageOneText(pdf.bytes))?.[0];
   const origin = new URL(page.url()).origin;
   expect([`https://hourseal.vercel.app/verify/${pack.public_slug}`, `${origin}/verify/${pack.public_slug}`]).toContain(link);

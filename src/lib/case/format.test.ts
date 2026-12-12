@@ -1,6 +1,6 @@
 // F3: one date and time format for every screen and document (the case's local time first; UTC only as detail).
 import { describe, expect, it } from "vitest";
-import { formatClock, formatDay, formatDayTime, formatLeft, formatRelative, formatWhen } from "./format";
+import { formatClock, formatDay, formatDayTime, formatLeft, formatRelative, formatSealed, formatWhen } from "./format";
 
 const IST = "Asia/Kolkata";
 const at = "2026-11-29T13:35:00.000Z"; // Sun 29 Nov 2026, 7:05 PM IST
@@ -40,5 +40,13 @@ describe("one file size format (final review: the pack page said 75 KB, verify 7
     const receipt = 76_288; // 74.5 KiB
     expect(humanSize(receipt)).toBe("74.5 KB");
     for (const n of [0, 812, 1023, 1024, receipt, 1024 * 1024 - 1, 1024 * 1024, 5 * 1024 * 1024, 3_565_158]) expect(formatSize(n), String(n)).toBe(humanSize(n));
+  });
+});
+
+describe("the sealed moment, local time first (the Sealed page's proof line)", () => {
+  it("names the case's zone after the time, then the date", () => {
+    expect(formatSealed("2026-12-11T01:43:04.000Z", "Asia/Kolkata")).toBe("7:13 AM IST, 11 Dec 2026");
+    expect(formatSealed("2026-12-11T01:43:04.000Z", "Asia/Jakarta")).toBe("8:43 AM WIB, 11 Dec 2026");
+    expect(formatSealed("2026-12-11T01:43:04.000Z", "Asia/Makassar")).toBe("9:43 AM WITA, 11 Dec 2026");
   });
 });

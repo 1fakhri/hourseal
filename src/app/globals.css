@@ -83,28 +83,6 @@
   --color-sheet-rule: var(--sheet-rule);
 
 
-  /*
-   * Legacy names from the v1 palette, mapped onto v2 so the screens R3 restyles (report, pack, verify, CallCard,
-   * FormSteps, StatusBadge) still render in the new colours until then. New code uses the names above. R2 moved the
-   * evidence and check screens off them and removed the unused ones (paper, ink-muted, the meta-line helper).
-   * Remove the rest once nothing uses them.
-   */
-  --color-surface: var(--white);
-  --color-subtle: #e3ebe7;
-  --color-line-strong: var(--disabled-ink); /* control outlines: 5:1 on ground and white */
-  --color-ink-secondary: var(--ink-2);
-  --color-accent: var(--ink); /* the v1 primary fill: now ink */
-  --color-accent-on: var(--white);
-  --color-accent-ink: var(--brand);
-  --color-accent-wash: #dcebe6;
-  --color-ok-wash: #e7f4ec;
-  --color-mismatch: var(--red);
-  --color-mismatch-wash: #fbedea;
-  --color-check: #8a5a00;
-  --color-check-wash: #fbf3df;
-  --color-info: var(--brand);
-  --color-info-wash: #e3efec;
-
   --font-display: var(--display);
   --font-sans: var(--sans);
   --font-serif: var(--serif);
@@ -113,16 +91,10 @@
   --font-mono: var(--mono);
   --font-hand: var(--hand);
 
-  --radius-control: 10px;
-  --radius-panel: 10px;
-  --shadow-overlay: var(--overlay-shadow);
-  --ease-out: var(--ease);
 
   /* type scale (mobile; desktop sizes in the media query below) */
   --text-small: 15px;
   --text-small--line-height: 22px;
-  --text-caption: 13px;
-  --text-caption--line-height: 18px;
   --text-body: 17px;
   --text-body--line-height: 27px;
   --text-h2: 22px;
@@ -1340,12 +1312,6 @@
   }
 
   /* ---- label/value rows (the numbers, the receipts' payees): a rule between rows, no box ---- */
-  .lv > * {
-    border-top: 1px solid var(--line);
-  }
-  .lv > *:last-child {
-    border-bottom: 1px solid var(--line);
-  }
   .lv-label {
     display: block;
     font-size: 15px;
@@ -1519,6 +1485,559 @@
       grid-column: 7 / span 6;
       margin-top: 0;
       align-self: start;
+    }
+  }
+
+  /* ==== R3: the report, the sealed page and the verify page ==== */
+
+  /* a disabled copy action (the letter before its story is read): ink-2, no hover */
+  .copy:disabled {
+    color: var(--disabled-ink);
+    cursor: not-allowed;
+  }
+  .copy:disabled .copy-label {
+    text-decoration: none;
+  }
+
+  /* a paper document's own heading ("Say this to the 1930 operator") */
+  .sheet-h {
+    font: 600 17px/26px var(--sans);
+  }
+  /* the call script: numbered lines, the numbers in ink-2 in a 24 px column, rows split by the sheet's own rule */
+  .say {
+    counter-reset: l;
+    margin-top: 8px;
+  }
+  .say > li {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    padding: 5px 0;
+    border-top: 1px solid var(--sheet-rule);
+    font-size: 17px;
+    line-height: 27px;
+    overflow-wrap: break-word;
+    font-variant-numeric: tabular-nums;
+  }
+  .say > li:first-child {
+    border-top: 0;
+  }
+  .say > li::before {
+    content: counter(l) ".";
+    counter-increment: l;
+    color: var(--ink-2);
+  }
+  .say > li > * {
+    grid-column: 2;
+  }
+  /* a line the script can't fill yet: a needs bar inside the sheet's margin, and the reason under it */
+  .say > li[data-missing] {
+    box-shadow: inset 3px 0 0 var(--needs);
+    padding-left: 12px;
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+
+  /* label/value rows on a sheet (the police form and the IASC answers on the Sealed page) */
+  .form-sec + .form-sec {
+    margin-top: 16px;
+  }
+  .form-r {
+    padding: 8px 0;
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .form-r + .form-r {
+    border-top: 1px solid var(--sheet-rule);
+  }
+  .form-r dt {
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--ink-2);
+  }
+  .form-r dd {
+    font-weight: 500;
+    overflow-wrap: break-word;
+  }
+  .form-r dd .id {
+    font-weight: 500;
+    font-size: 15px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* ---- the report's form answers: label/value rows on rules, flush to the content edge, Copy at the right ---- */
+  .fa {
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+  .fa > li + li {
+    border-top: 1px solid var(--line);
+  }
+  .fa-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 16px;
+    align-items: center;
+    padding: 6px 0;
+    min-height: 60px;
+  }
+  .fa-row > * {
+    min-width: 0;
+  }
+  .fa-row[data-stack] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fa-row[data-stack] .copy {
+    justify-self: start;
+  }
+  /* a required value we couldn't fill: a bar in the needs ink at its edge, never a tinted box */
+  .fa-row.row-needs {
+    box-shadow: inset 3px 0 0 var(--needs);
+    padding-left: 12px;
+  }
+  .fa-label {
+    display: block;
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--ink-2);
+  }
+  .fa-value {
+    display: block;
+    font-size: 17px;
+    line-height: 26px;
+    font-weight: 500;
+    color: var(--ink);
+    overflow-wrap: break-word;
+  }
+  .fa-value.id {
+    font-size: 16px;
+    white-space: normal;
+  }
+  .fa-long {
+    font-weight: 400;
+    font-size: 16px;
+    line-height: 25px;
+    white-space: pre-wrap;
+  }
+  .fa-note {
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--ink-2);
+  }
+  /* a form's steps: "1" in ink-2, then the step's name, the display face at h3 size */
+  .fa-step {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+  }
+  .fa-step > span:first-child {
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---- the Sealed page (handoff "Sealed", taste-6 ruling 4) ---- */
+  .sealed-call h1 {
+    font-size: 46px;
+    line-height: 48px;
+  }
+  .sealed-proof {
+    margin-top: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 20px;
+  }
+  .sealed-proof > p {
+    font-weight: 600;
+    font-size: 17px;
+    line-height: 26px;
+  }
+  .sealed-call .sealed-act {
+    margin-top: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .docs {
+    margin-top: 40px;
+  }
+  /* the document tabs: a segmented control attached to the top of the paper (taste-6 ruling 3) */
+  .doc-tabs {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    position: relative;
+    z-index: 2;
+  }
+  .doc-tabs > button {
+    min-height: 48px;
+    padding: 2px 12px 0;
+    border: 1.5px solid var(--ink);
+    border-bottom-width: 0;
+    background: transparent;
+    color: var(--ink);
+    font: 500 16px/20px var(--sans);
+    cursor: pointer;
+    transition: background-color 0.15s var(--ease);
+  }
+  .doc-tabs > button + button {
+    margin-left: -1.5px;
+  }
+  .doc-tabs > button:first-child {
+    border-top-left-radius: 10px;
+  }
+  .doc-tabs > button:last-child {
+    border-top-right-radius: 10px;
+  }
+  .doc-tabs > button:hover {
+    background: rgba(20, 35, 42, 0.05);
+  }
+  .doc-tabs > [aria-selected="true"],
+  .doc-tabs > [aria-selected="true"]:hover {
+    background: var(--ink);
+    color: #fff;
+    font-weight: 600;
+  }
+  .doc-tabs > button:focus-visible {
+    position: relative;
+    z-index: 1;
+  }
+  /* the stack: the front sheet full width, two sheets showing at its bottom edge only, and one seal */
+  /* the stack's box holds what shows below the front sheet (the two sheets under it, the seal's overhang), so nothing
+     crosses it: --hang is that room */
+  .stack {
+    --seal: 96px;
+    --inset: 16px;
+    --hang: 10px;
+    position: relative;
+    padding-bottom: var(--hang);
+  }
+  .stack-under {
+    position: absolute;
+    inset: 0 0 var(--hang) 0;
+    pointer-events: none;
+  }
+  .stack-under i {
+    position: absolute;
+    inset: 0;
+    background: #fff;
+    border-radius: 2px;
+    box-shadow: var(--paper-shadow);
+  }
+  .stack-under i:nth-child(1) {
+    transform: translateY(10px);
+    left: 14px;
+    right: 14px;
+  }
+  .stack-under i:nth-child(2) {
+    transform: translateY(5px);
+    left: 7px;
+    right: 7px;
+  }
+  .stack .paper {
+    position: relative;
+    z-index: 1;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+  .sheet[hidden] {
+    display: none;
+  }
+  .sheet-body {
+    flex: 1;
+  }
+  /* the foot reserves the seal's corner, so the seal never covers text */
+  .sfoot {
+    display: flex;
+    align-items: flex-end;
+    min-height: calc(var(--seal) + var(--inset) - var(--pi) + 8px);
+    padding-top: 16px;
+    padding-right: calc(var(--seal) + var(--inset) - var(--pi) + 12px);
+  }
+  .sfoot p {
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--ink-2);
+  }
+  /* under 1080 the seal sits inside the paper's bottom-right corner (taste-6 ruling 4) */
+  .stack-seal {
+    position: absolute;
+    z-index: 2;
+    right: var(--inset);
+    bottom: calc(var(--hang) + var(--inset));
+    width: var(--seal);
+    height: var(--seal);
+    opacity: 0.92;
+    pointer-events: none;
+  }
+  .side {
+    margin-top: 28px;
+  }
+  .side-act {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .side-act > .copy,
+  .side-act > .btn-text {
+    align-self: flex-start;
+  }
+  .dues {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+  }
+  .dues li {
+    margin-top: 6px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+  /* the Sealed evidence block: its own section, information without containers */
+  .ev-s {
+    margin-top: 48px;
+    padding-top: 32px;
+    border-top: 1px solid var(--line);
+  }
+  .ev-s .when {
+    margin-top: 12px;
+    font-size: 18px;
+    line-height: 27px;
+    font-weight: 600;
+  }
+  .ev-s .tsa {
+    font-size: 16px;
+    line-height: 24px;
+    color: var(--ink-2);
+  }
+  .ev-s .sub {
+    margin-top: 8px;
+    max-width: 34em;
+    font-size: 16px;
+    line-height: 25px;
+  }
+  .pg {
+    display: grid;
+    gap: 28px;
+    margin-top: 28px;
+  }
+  .pg > * {
+    min-width: 0;
+  }
+  .lbl {
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--ink-2);
+  }
+  .hash {
+    display: block;
+    margin-top: 4px;
+    font-family: var(--mono);
+    font-size: 15px;
+    line-height: 24px;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .hash > span {
+    display: block;
+    white-space: nowrap;
+  }
+  .files {
+    margin-top: 6px;
+  }
+  .files > li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .files > li:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .files > li > span:last-child {
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .url {
+    margin-top: 4px;
+    font-family: var(--mono);
+    font-size: 14px;
+    line-height: 22px;
+  }
+  .ev-more {
+    margin-top: 40px;
+    display: grid;
+    gap: 28px;
+  }
+  .ev-more > * {
+    min-width: 0;
+  }
+  @media (min-width: 600px) {
+    .sealed-call .sealed-act {
+      flex-direction: row;
+      align-items: center;
+      gap: 24px;
+    }
+    .side-act {
+      flex-direction: row;
+      align-items: center;
+      gap: 24px;
+    }
+    .side-act > .copy,
+    .side-act > .btn-text {
+      align-self: center;
+    }
+    .doc-tabs {
+      display: inline-grid;
+    }
+    .doc-tabs > button {
+      padding-inline: 20px;
+    }
+  }
+  @media (min-width: 1080px) {
+    .sealed-top {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      column-gap: 24px;
+    }
+    .sealed-call {
+      grid-column: 1 / span 7;
+    }
+    .sealed-call h1 {
+      font-size: 76px;
+      line-height: 74px;
+      font-stretch: 78%;
+    }
+    .sealed-call .lead {
+      font-size: 19px;
+      line-height: 29px;
+    }
+    .docs {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      column-gap: 24px;
+      margin-top: 48px;
+    }
+    .docs-main {
+      grid-column: 1 / span 8;
+    }
+    /* at 1440 the seal overhangs the stack's corner by at most a third of its size (taste-6 ruling 4) */
+    .stack {
+      --seal: 184px;
+      --inset: 16px;
+      --hang: 56px;
+    }
+    .stack-seal {
+      bottom: 0;
+    }
+    .sfoot {
+      min-height: calc(var(--seal) - var(--hang) - var(--pi) + 8px);
+    }
+    .side {
+      grid-column: 9 / span 4;
+      margin-top: 48px;
+    }
+    .side-act {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 4px;
+    }
+    .side-act > .copy,
+    .side-act > .btn-text {
+      align-self: flex-start;
+    }
+    /* the stack's hang (the seal's overhang) already sits above it */
+    .ev-s {
+      margin-top: 24px;
+      padding-top: 40px;
+    }
+    .pg,
+    .ev-more {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      column-gap: 24px;
+      margin-top: 32px;
+    }
+    .pg > :nth-child(1),
+    .ev-more > :nth-child(1) {
+      grid-column: 1 / span 4;
+    }
+    .pg > :nth-child(2),
+    .ev-more > :nth-child(2) {
+      grid-column: 5 / span 4;
+    }
+    .pg > :nth-child(3),
+    .ev-more > :nth-child(3) {
+      grid-column: 9 / span 4;
+    }
+  }
+
+  /* ---- the verify page: the large rosette beside the check, the results as information ---- */
+  .vfy-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 16px;
+    align-items: start;
+  }
+  .vfy-seal-cap {
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--ink-2);
+    text-align: center;
+    max-width: 104px;
+  }
+  .vfy-rows > li {
+    border-top: 1px solid var(--line);
+    padding: 12px 0;
+  }
+  .vfy-rows > li:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .vfy-rows > li[data-status="different"] {
+    box-shadow: inset 3px 0 0 var(--red);
+    padding-left: 12px;
+  }
+  /* a status in words with its icon, in the status's ink (never a pill) */
+  .status {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 6px;
+    font-weight: 500;
+    font-size: 15px;
+    line-height: 22px;
+  }
+  .status svg {
+    width: 20px;
+    height: 20px;
+    margin-top: 1px;
+    flex: none;
+  }
+  @media (min-width: 1080px) {
+    .vfy {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      column-gap: 24px;
+      align-items: start;
+    }
+    .vfy-main {
+      grid-column: 1 / span 7;
+    }
+    .vfy-aside {
+      grid-column: 9 / span 4;
+      position: sticky;
+      top: 96px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .vfy-seal-cap {
+      max-width: 280px;
+      font-size: 15px;
+      line-height: 22px;
     }
   }
 }

@@ -17,7 +17,7 @@ export async function verifyLinkFits(page: Page, widths = [390, 1440]): Promise<
       let card = el.parentElement!;
       while (card.parentElement && getComputedStyle(card).borderTopWidth === "0px") card = card.parentElement;
       const c = card.getBoundingClientRect();
-      const copy = [...card.querySelectorAll("button")].find((b) => /Copy verify link/.test(b.getAttribute("aria-label") ?? b.textContent ?? ""));
+      const copy = [...card.querySelectorAll("button")].find((b) => /Copy the link/.test(b.getAttribute("aria-label") ?? b.textContent ?? ""));
       const b = copy?.getBoundingClientRect();
       const overlap = !!b && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
       const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 24;

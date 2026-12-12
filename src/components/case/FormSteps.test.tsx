@@ -6,20 +6,21 @@ import { FormSteps, Letter } from "./FormSteps";
 const form = (f: RenderedField) => ({ id: "portal", title: "Portal", steps: [{ title: "Suspect details", fields: [f] }] });
 
 describe("FormSteps", () => {
-  it("tints a missing required value and says what to do, with nothing to copy", () => {
+  it("marks a missing required value with a needs bar and says what to do, with nothing to copy", () => {
     render(<FormSteps form={form({ label: "Transaction ID / UTR", value: "", missing: true })} />);
     const row = screen.getByText("Transaction ID / UTR").closest("li")!;
     expect(row).toHaveAttribute("data-missing", "required");
-    expect(row.className).toMatch(/bg-check-wash/);
+    expect(row.className).toMatch(/row-needs/);
     expect(screen.getByText("We didn't find this. Look for it on your receipt or in your banking app.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Copy/ })).toBeNull();
   });
 
   it("an optional value that is not there says to leave it blank (a UPI-only case has no suspect bank)", () => {
     render(<FormSteps form={form({ label: "Suspect bank", value: "", missing: true, optional: true })} />);
-    const row = screen.getByText("Suspect bank").closest("li")!;
+    // the label says it is optional (R3)
+    const row = screen.getByText("Suspect bank (optional)").closest("li")!;
     expect(row).toHaveAttribute("data-missing", "optional");
-    expect(row.className).not.toMatch(/bg-check-wash/);
+    expect(row.className).not.toMatch(/row-needs/);
     expect(screen.getByText("Leave blank if you don't know.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Copy/ })).toBeNull();
   });
@@ -28,7 +29,7 @@ describe("FormSteps", () => {
     render(<FormSteps form={form({ label: "Nomor Rekening (Account number)", value: "", missing: true, masked: { last: "7764", role: "victim" } })} />);
     const row = screen.getByText("Nomor Rekening (Account number)").closest("li")!;
     expect(row).toHaveAttribute("data-missing", "required");
-    expect(row.className).toMatch(/bg-check-wash/);
+    expect(row.className).toMatch(/row-needs/);
     expect(row).toHaveTextContent("Your receipt shows only the last digits (…7764). Type your full account number.");
     expect(row).not.toHaveTextContent("XXXX");
     expect(screen.queryByRole("button", { name: /Copy/ })).toBeNull();
@@ -61,6 +62,6 @@ describe("Letter", () => {
     render(<Letter id="bank-letter" title="Complaint letter" text={"Acknowledgement number: ______________"} note="" needs={["your account number", "your name and signature"]} file="bank-letter" lang="en" />);
     expect(screen.getByText("Needs you before you send it")).toBeInTheDocument();
     expect(screen.getByText("your account number")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Download PDF: Complaint letter" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download the PDF: Complaint letter" })).toBeInTheDocument();
   });
 });

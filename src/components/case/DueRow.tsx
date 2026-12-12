@@ -1,5 +1,9 @@
 "use client";
+import { fmt, t } from "@/i18n";
+import { formatLeft, formatRelative } from "@/lib/case/format";
+import type { RenderedPlaybook } from "@/lib/playbooks/types";
 import { cn } from "@/ui/cn";
+import { useNow } from "./hooks";
 
 /**
  * "Register on the portal by 7:05 PM tomorrow" + "23 h 59 m left": one sentence each, no middle-dot meta string. The
@@ -29,5 +33,30 @@ export function DueRow({ text, left, note, overdue, pending }: { text: string; l
       </span>
       {note && <span className="text-small text-ink-2">{note}</span>}
     </li>
+  );
+}
+
+/** A case's deadlines as rows between rules (the report, and "What's due" on the Sealed page). */
+export function DueList({ deadlines, tz, className }: { deadlines: RenderedPlaybook["deadlines"]; tz: string; className?: string }) {
+  const now = useNow(60_000);
+  const p = t.report;
+  return (
+    <ul className={cn("flex flex-col divide-y divide-line border-y border-line", className)}>
+      {deadlines.map((d) => {
+        const left = now ? Date.parse(d.due) - now : 1;
+        const over = !d.pending && left <= 0;
+        const by = fmt(p.by, { time: formatRelative(d.due, tz, now ? new Date(now) : undefined) });
+        return (
+          <DueRow
+            key={d.id}
+            text={d.pending ? d.label : `${d.label}: ${by}`}
+            left={!d.pending && now > 0 && !over ? formatLeft(left) : undefined}
+            note={d.pending ? p.afterCall : over ? p.overdue : undefined}
+            overdue={over}
+            pending={d.pending}
+          />
+        );
+      })}
+    </ul>
   );
 }

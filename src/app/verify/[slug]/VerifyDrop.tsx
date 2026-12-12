@@ -9,15 +9,13 @@ import {
   Lock,
   Plus,
   Question,
-  SealCheck,
   WarningOctagon,
-  XCircle,
 } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { Button } from "@/ui/Button";
-import { Panel } from "@/ui/Panel";
 import { StatusBadge } from "@/ui/StatusBadge";
 import { cn } from "@/ui/cn";
+import { Rosette } from "@/components/seal/Rosette";
 import { useHydrated, useTouch } from "@/ui/client";
 import { sha256Hex } from "@/lib/evidence/hash";
 import { manifestSha256 } from "@/lib/pack/manifest";
@@ -183,152 +181,194 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
     />
   );
 
+  // the seal's state: green and whole when every file checked matches, broken in red when one differs, grey when the
+  // timestamp did not verify; the brand's ink while nothing is checked yet
+  const sealState: SealState =
+    stamp.state === "failed" ? "failed" : v.kind === "different" ? "broken" : v.kind === "unchanged" && ok ? "whole" : "waiting";
+
   return (
-    <>
-      <div className="flex flex-col gap-3">
-        <h1>{k.title}</h1>
-        {/* the neutral case title (no personal data): the country, the kind of payment and when it was sealed. The time
-            only once the timestamp verified, and the time it proves (U3): never while it is checking or after it failed */}
-        <p data-testid="pack-title" className="font-medium tabular-nums text-ink">
-          {stamp.state === "ok" ? packTitle({ manifest: pack.manifest, tsaTime: stamp.tsaTime }) : packTitle(pack, false)}
+    <div className="vfy">
+      <div className="vfy-main flex flex-col gap-8">
+        <div className="vfy-top">
+          <div className="flex min-w-0 flex-col gap-3">
+            <h1>{k.title}</h1>
+            {/* the neutral case title (no personal data): the kind of payment, the country and when it was sealed. The
+                time only once the timestamp verified, and the time it proves (U3): never while checking or after it failed */}
+            <p data-testid="pack-title" className="font-medium tabular-nums text-ink">
+              {stamp.state === "ok" ? packTitle({ manifest: pack.manifest, tsaTime: stamp.tsaTime }) : packTitle(pack, false)}
+            </p>
+          </div>
+          {/* below 1080 the seal sits beside the title, small; from 1080 it is large in its own column */}
+          <SealFigure hash={pack.manifestSha256} state={sealState} size={104} className="lg:hidden" />
+          {/* the lead runs the full width under both, so a 390 phone doesn't squeeze it beside the seal */}
+          <p className="col-span-2 mt-3 text-ink-2">{k.lead}</p>
+        </div>
+
+        {choose}
+        <p role="status" aria-live="polite" className="sr-only">
+          {summary}
         </p>
-        <p className="text-ink-secondary">{k.lead}</p>
+
+        {rows.length > 0 ? (
+          <section aria-label={k.resultsLabel} className="flex flex-col gap-4">
+            <VerdictBanner ref={verdictRef} v={v} onMore={() => input.current?.click()} disabled={!hydrated} />
+            <ul className="vfy-rows" aria-label={k.resultsLabel}>
+              {rows.map((r) => (
+                <ResultRow key={r.id} row={r} stamp={stamp} />
+              ))}
+            </ul>
+          </section>
+        ) : (
+          <section aria-labelledby={`${uid}-drop`}>
+            {/* the drop zone: the one dashed outline on the page (a target, not a card), the action inside it */}
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (hydrated) setOver(true);
+              }}
+              onDragLeave={() => setOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setOver(false);
+                if (hydrated) void check(e.dataTransfer.files);
+              }}
+              aria-disabled={!hydrated || undefined}
+              data-over={over || undefined}
+              className={cn(
+                "flex flex-col items-center gap-4 rounded-[10px] border-[1.5px] border-dashed px-5 py-8 text-center transition-colors duration-150 md:py-10",
+                over ? "border-brand bg-white" : "border-disabled-ink",
+              )}
+            >
+              <FileArrowUp size={32} aria-hidden="true" className="text-brand" />
+              <div className="flex flex-col gap-1">
+                <h2 id={`${uid}-drop`}>{touch ? k.drop.titleTouch : k.drop.title}</h2>
+                <p className="mx-auto text-small text-ink-2">{k.drop.body}</p>
+              </div>
+              <Button disabled={!hydrated} onClick={() => input.current?.click()} className="w-full sm:w-auto">
+                {hydrated ? k.drop.choose : k.drop.loading}
+              </Button>
+              {/* the lock in the line, before the first word, so it stays with the centred text when it wraps (U6 item 11) */}
+              <p data-privacy-line className="text-balance text-center text-small text-ink-2">
+                <Lock size={20} aria-hidden="true" className="mr-2 inline-block align-[-5px]" />
+                {k.drop.privacy}
+              </p>
+            </div>
+          </section>
+        )}
+
+        <TimestampSection pack={pack} stamp={stamp} />
+
+        {/* what was sealed: before any drop (all "Not checked yet") and while some are unchecked; gone once every file matched */}
+        {unchecked.length > 0 && (
+          <section aria-labelledby={`${uid}-sealed`} className="flex flex-col gap-2">
+            <h2 id={`${uid}-sealed`}>{k.sealedFiles}</h2>
+            <p className="text-small text-ink-2">{fmt(k.sealedNotChecked, { matched: matched.size, total: sealed.length })}</p>
+            <ul className="vfy-rows mt-1">
+              {unchecked.map((f) => (
+                <li key={f.name} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                  <span className="flex flex-col">
+                    <span className="font-medium">{f.name}</span>
+                    <span className="text-small text-ink-2">{fmt(k.kindSize, { kind: k.kind[f.kind], size: formatSize(f.size) })}</span>
+                  </span>
+                  <StatusBadge status="needs-check" label={k.notCheckedYet} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {/* what this proves, and what it doesn't: plain text, two short paragraphs under one heading */}
+        <section aria-labelledby={`${uid}-proves`} className="flex flex-col gap-4 border-t border-line pt-6">
+          <h2 id={`${uid}-proves`}>{k.provesTitle}</h2>
+          <div className="grid gap-5 md:grid-cols-2">
+            <div className="flex flex-col gap-1">
+              {/* green only once a checked file matched (the seal is whole): before a drop it says what a match would prove */}
+              <h3 data-testid="proves-heading" className={cn("text-[19px] leading-7", p.tone === "ok" && sealState === "whole" ? "text-ok" : "text-ink")}>
+                {p.title}
+              </h3>
+              <p data-testid="proves-body">{p.body}</p>
+            </div>
+            <div className="flex flex-col gap-1">
+              <h3 className="text-[19px] leading-7">{k.notProvesTitle}</h3>
+              <p>{k.notProves}</p>
+            </div>
+          </div>
+        </section>
       </div>
 
-      {choose}
-      <p role="status" aria-live="polite" className="sr-only">
-        {summary}
-      </p>
-
-      {rows.length > 0 ? (
-        <section aria-label={k.resultsLabel} className="flex flex-col gap-3">
-          <VerdictBanner ref={verdictRef} v={v} onMore={() => input.current?.click()} disabled={!hydrated} />
-          <ul className="flex flex-col gap-3" aria-label={k.resultsLabel}>
-            {rows.map((r) => (
-              <ResultRow key={r.id} row={r} stamp={stamp} />
-            ))}
-          </ul>
-        </section>
-      ) : (
-        <section aria-labelledby={`${uid}-drop`}>
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              if (hydrated) setOver(true);
-            }}
-            onDragLeave={() => setOver(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setOver(false);
-              if (hydrated) void check(e.dataTransfer.files);
-            }}
-            aria-disabled={!hydrated || undefined}
-            className={cn(
-              "flex flex-col items-center gap-4 rounded-panel border-2 border-dashed px-5 py-8 text-center transition-colors duration-150 md:py-10",
-              over ? "border-accent-ink bg-accent-wash" : "border-line-strong/60 bg-subtle",
-            )}
-          >
-            <span className="grid size-12 place-items-center rounded-full bg-surface text-accent-ink">
-              <FileArrowUp size={24} aria-hidden="true" />
-            </span>
-            <div className="flex flex-col gap-1">
-              <h2 id={`${uid}-drop`}>{touch ? k.drop.titleTouch : k.drop.title}</h2>
-              <p className="mx-auto text-small text-ink-secondary">{k.drop.body}</p>
-            </div>
-            <Button disabled={!hydrated} onClick={() => input.current?.click()} className="w-full sm:w-auto">
-              {hydrated ? k.drop.choose : k.drop.loading}
-            </Button>
-            {/* the lock in the line, before the first word, so it stays with the centred text when it wraps (U6 item 11) */}
-            <p data-privacy-line className="text-balance text-center text-small text-ink-secondary">
-              <Lock size={20} aria-hidden="true" className="mr-2 inline-block align-[-5px]" />
-              {k.drop.privacy}
-            </p>
-          </div>
-        </section>
-      )}
-
-      <TimestampPanel pack={pack} stamp={stamp} />
-
-      {/* what was sealed: before any drop (all "Not checked yet") and while some are unchecked; gone once every file matched */}
-      {unchecked.length > 0 && (
-        <section aria-labelledby={`${uid}-sealed`} className="flex flex-col gap-3">
-          <h2 id={`${uid}-sealed`}>{k.sealedFiles}</h2>
-          <p className="text-small text-ink-secondary">{fmt(k.sealedNotChecked, { matched: matched.size, total: sealed.length })}</p>
-          <ul className="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
-            {unchecked.map((f) => (
-              <li key={f.name} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-                <span className="flex flex-col">
-                  <span className="mono text-[16px]">{f.name}</span>
-                  <span className="text-caption text-ink-secondary">
-                    {k.kind[f.kind]} · {formatSize(f.size)}
-                  </span>
-                </span>
-                <StatusBadge status="needs-check" label={k.notCheckedYet} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <Panel className="flex flex-col gap-4">
-        <h2>{k.provesTitle}</h2>
-        <div className="grid gap-5 md:grid-cols-2">
-          <div className="flex flex-col gap-2">
-            <p data-testid="proves-heading" className={cn("flex items-center gap-2 font-medium", p.tone === "ok" ? "text-ok" : "text-ink")}>
-              {p.tone === "ok" ? (
-                <CheckCircle size={20} aria-hidden="true" className="shrink-0" />
-              ) : (
-                <Info size={20} aria-hidden="true" className="shrink-0 text-ink-secondary" />
-              )}
-              {p.title}
-            </p>
-            <p data-testid="proves-body" className="text-small">
-              {p.body}
-            </p>
-          </div>
-          <div className="flex flex-col gap-2">
-            <p className="flex items-center gap-2 font-medium text-check">
-              <XCircle size={20} aria-hidden="true" className="shrink-0" /> {k.notProvesTitle}
-            </p>
-            <p className="text-small">{k.notProves}</p>
-          </div>
-        </div>
-      </Panel>
-    </>
+      <div className="vfy-aside max-lg:hidden">
+        <SealFigure hash={pack.manifestSha256} state={sealState} size={280} caption />
+      </div>
+    </div>
   );
 }
 
-const TONE: Record<Exclude<VerdictKind, "none">, { Icon: typeof CheckCircle; cls: string; ink: string; alert?: true }> = {
-  unchanged: { Icon: CheckCircle, cls: "border-ok/40 bg-ok-wash", ink: "text-ok" },
-  different: { Icon: WarningOctagon, cls: "border-mismatch/40 bg-mismatch-wash", ink: "text-mismatch" },
-  unconfirmed: { Icon: WarningOctagon, cls: "border-mismatch/40 bg-mismatch-wash", ink: "text-mismatch", alert: true },
-  unreadable: { Icon: Question, cls: "border-check/40 bg-check-wash", ink: "text-check" },
-  checking: { Icon: SealCheck, cls: "border-line bg-surface", ink: "text-ink-secondary" },
+type SealState = "waiting" | "whole" | "broken" | "failed";
+
+/** The seal's inks per state: the brand's, green (whole), signal red (broken), the disabled grey (not confirmed). */
+const SEAL_INK: Record<SealState, [string, string]> = {
+  waiting: ["#0F5C5A", "#8FB3AA"],
+  whole: ["#1E7A4C", "#8CC3A5"],
+  broken: ["#C4321F", "#E5A99F"],
+  failed: ["#5D6F74", "#B9C5C2"],
 };
 
-/** The overall verdict at the top of the results, with the collapsed drop zone ("Check more files"). */
+/**
+ * The large rosette drawn from the sealed manifest's SHA-256, the same seal the sealer's documents carry. It turns
+ * green once every checked file matches (drawn in again, once), and breaks along a visible crack in red when one does
+ * not. A picture of the state the words already say: its caption says it too.
+ */
+function SealFigure({ hash, state, size, caption = false, className }: { hash: string; state: SealState; size: number; caption?: boolean; className?: string }) {
+  const [ink, ink2] = SEAL_INK[state];
+  const words = k.seal[state];
+  return (
+    <figure className={cn("m-0 flex flex-col items-center gap-2", className)}>
+      <span role="img" aria-label={words} className="vfy-seal block" style={{ width: size, height: size }}>
+        <Rosette key={state} hash={hash} variant={size < 120 ? "stamp" : "full"} size={size} ink={ink} ink2={ink2} broken={state === "broken"} animate={state === "whole"} />
+      </span>
+      {caption && (
+        <figcaption aria-hidden="true" className={cn("vfy-seal-cap", state === "broken" ? "text-red" : state === "whole" ? "text-ok" : undefined)}>
+          {words}
+        </figcaption>
+      )}
+    </figure>
+  );
+}
+
+const TONE: Record<Exclude<VerdictKind, "none">, { Icon: typeof CheckCircle; ink: string; rule: string; alert?: true }> = {
+  unchanged: { Icon: CheckCircle, ink: "text-ok", rule: "border-ok" },
+  different: { Icon: WarningOctagon, ink: "text-red", rule: "border-red" },
+  unconfirmed: { Icon: WarningOctagon, ink: "text-red", rule: "border-red", alert: true },
+  unreadable: { Icon: Question, ink: "text-needs", rule: "border-needs" },
+  checking: { Icon: Info, ink: "text-ink-2", rule: "border-line" },
+};
+
+/**
+ * The overall verdict at the top of the results: information, so a rule in the verdict's ink at its left, the icon and
+ * the words (never a tinted box), with the collapsed drop zone ("Check more files").
+ */
 function VerdictBanner({ v, onMore, disabled, ref }: { v: Verdict; onMore: () => void; disabled: boolean; ref: React.Ref<HTMLDivElement> }) {
   if (v.kind === "none") return null;
-  const { Icon, cls, ink, alert } = TONE[v.kind];
+  const { Icon, ink, rule, alert } = TONE[v.kind];
   return (
     <div
       ref={ref}
       data-testid="verdict"
       data-verdict={v.kind}
       role={alert ? "alert" : undefined}
-      className={cn("gh-fade flex scroll-mt-24 flex-col gap-4 rounded-panel border-2 p-5 sm:flex-row sm:items-start md:p-6", cls)}
+      className={cn("gh-fade flex scroll-mt-24 flex-col gap-4 border-l-4 py-1 pl-4 sm:flex-row sm:items-start sm:justify-between", rule)}
     >
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        <Icon size={32} weight="duotone" aria-hidden="true" className={cn("mt-0.5 shrink-0", ink)} />
+        <Icon size={28} aria-hidden="true" className={cn("mt-0.5 shrink-0", ink)} />
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 className={cn("text-[20px] leading-7 md:text-[22px] md:leading-8", ink)}>{v.headline}</h2>
+          <h2 className={cn("text-[22px] leading-8", ink)}>{v.headline}</h2>
           {v.others?.map((o) => (
             <p key={o.text} className={cn("flex items-center gap-2 font-medium", o.tone === "ok" ? "text-ok" : "text-ink")}>
-              {o.tone === "ok" ? <CheckCircle size={20} aria-hidden="true" className="shrink-0" /> : <Question size={20} aria-hidden="true" className="shrink-0 text-check" />}
+              {o.tone === "ok" ? <CheckCircle size={20} aria-hidden="true" className="shrink-0" /> : <Question size={20} aria-hidden="true" className="shrink-0 text-needs" />}
               {o.text}
             </p>
           ))}
-          {v.detail && <p className="text-small text-ink">{v.detail}</p>}
+          {v.detail && <p className="text-ink">{v.detail}</p>}
         </div>
       </div>
       <Button variant="secondary" disabled={disabled} onClick={onMore} className="w-full shrink-0 sm:w-auto">
@@ -339,14 +379,13 @@ function VerdictBanner({ v, onMore, disabled, ref }: { v: Verdict; onMore: () =>
   );
 }
 
-function TimestampPanel({ pack, stamp }: { pack: PublicPack; stamp: Stamp }) {
+/** The sealed record: when, by whom, and whether the signature checked out in this browser. Rows on rules. */
+function TimestampSection({ pack, stamp }: { pack: PublicPack; stamp: Stamp }) {
   const replaces = pack.manifest.prevPackId !== null;
   return (
-    <Panel className="flex flex-col gap-4" role="region" aria-labelledby="stamp-h">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="stamp-h" className="flex items-center gap-2">
-          <SealCheck size={24} aria-hidden="true" className="shrink-0 text-accent-ink" /> {k.record}
-        </h2>
+    <section className="flex flex-col gap-3" role="region" aria-labelledby="stamp-h">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id="stamp-h">{k.record}</h2>
         <span role="status">
           {stamp.state === "checking" && <StatusBadge status="info" label={k.stamp.checking} />}
           {stamp.state === "ok" && <StatusBadge status="ok" label={k.stamp.ok} />}
@@ -355,59 +394,59 @@ function TimestampPanel({ pack, stamp }: { pack: PublicPack; stamp: Stamp }) {
       </div>
 
       {stamp.state === "failed" ? (
-        <div className="flex flex-col gap-1 rounded-control border border-mismatch/30 bg-mismatch-wash p-4">
-          <p className="flex items-center gap-2 font-medium text-mismatch">
+        <div className="flex flex-col gap-1 border-l-4 border-red py-0.5 pl-4">
+          <p className="flex items-center gap-2 font-medium text-red">
             <WarningOctagon size={20} aria-hidden="true" className="shrink-0" /> {k.failedTitle}
           </p>
-          <p className="text-small text-ink">{k.failedBody}</p>
+          <p className="text-ink">{k.failedBody}</p>
         </div>
       ) : (
-        <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-          <div>
-            <dt className="text-caption text-ink-secondary">{k.sealedAt}</dt>
-            {/* the sealer's local time first (m12), UTC as the fine print */}
+        <dl className="grid border-y border-line sm:grid-cols-2 sm:gap-x-8">
+          <div className="py-3 max-sm:border-b max-sm:border-line">
+            <dt className="text-small text-ink-2">{k.sealedAt}</dt>
+            {/* the sealer's local time first (m12), UTC under it */}
             <dd data-testid="tsa-time" className="font-medium tabular-nums">
               {stamp.state === "ok" ? (
                 <>
                   {sealedLocal({ manifest: pack.manifest, tsaTime: stamp.tsaTime }).time}
-                  <span className="ml-1.5 text-small font-normal text-ink-secondary">{sealedLocal(pack).zone}</span>
+                  <span className="ml-1.5 text-small font-normal text-ink-2">{sealedLocal(pack).zone}</span>
                 </>
               ) : (
-                <span className="text-ink-secondary">{k.checking}</span>
+                <span className="text-ink-2">{k.checking}</span>
               )}
             </dd>
             {stamp.state === "ok" && (
-              <dd data-testid="tsa-time-utc" className="text-caption tabular-nums text-ink-secondary">
+              <dd data-testid="tsa-time-utc" className="text-small tabular-nums text-ink-2">
                 {fmt(k.utcLine, { time: formatUtc(stamp.tsaTime) })}
               </dd>
             )}
           </div>
-          <div>
-            <dt className="text-caption text-ink-secondary">{k.authority}</dt>
+          <div className="py-3">
+            <dt className="text-small text-ink-2">{k.authority}</dt>
             <dd className="font-medium">
               {stamp.state === "ok" ? (
                 <>
                   <span data-testid="tsa-name">{fmt(k.authorityValue, { name: stamp.authority })}</span>
-                  <span data-testid="tsa-cn" className="block text-caption font-normal text-ink-secondary">
+                  <span data-testid="tsa-cn" className="block text-small font-normal text-ink-2">
                     {stamp.tsa}
                   </span>
                 </>
               ) : (
-                <span className="text-ink-secondary">{k.checking}</span>
+                <span className="text-ink-2">{k.checking}</span>
               )}
             </dd>
           </div>
         </dl>
       )}
 
-      <p className="text-small text-ink-secondary">
+      <p className="text-small text-ink-2">
         {k.explainer} {stamp.state === "ok" ? k.sigOk : stamp.state === "failed" ? k.sigFailed : k.sigChecking}
       </p>
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-ink-secondary">
-        <span>{fmt(k.version, { v: pack.version })}</span>
-        {replaces && <span>{k.replaces}</span>}
+      <p className="text-small text-ink-2">
+        {fmt(k.version, { v: pack.version })}
+        {replaces && <>. {k.replaces}</>}
       </p>
-    </Panel>
+    </section>
   );
 }
 
@@ -418,20 +457,13 @@ function ResultRow({ row, stamp }: { row: Row; stamp: Stamp }) {
   const panelId = useId();
   const r = k.row;
   return (
-    <li
-      className={cn(
-        "gh-fade flex flex-col gap-3 rounded-panel border p-4",
-        (!v || (v.status === "unchanged" && !sealOk)) && "border-line bg-surface",
-        v?.status === "unchanged" && sealOk && "border-ok/30 bg-ok-wash",
-        v?.status === "different" && "gh-shake border-mismatch/40 bg-mismatch-wash",
-      )}
-    >
-      <div className="flex flex-wrap items-start justify-between gap-2">
+    // a row between rules; a file that differs has the signal-red bar at its edge and says so in words
+    <li data-status={v?.status ?? (row.unreadable ? "unreadable" : "checking")} className={cn("gh-fade flex flex-col gap-2", v?.status === "different" && "gh-shake")}>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <span className="flex min-w-0 flex-col">
           <span className="font-medium [overflow-wrap:anywhere]">{row.name}</span>
-          <span className="text-caption text-ink-secondary">
-            {formatSize(row.size)}
-            {v?.status === "unchanged" && <> · {fmt(r.matches, { label: v.label })}</>}
+          <span className="text-small text-ink-2">
+            {v?.status === "unchanged" ? fmt(r.meta, { size: formatSize(row.size), what: fmt(r.matches, { label: v.label }) }) : formatSize(row.size)}
           </span>
         </span>
         {!v && !row.unreadable && <StatusBadge status="info" label={r.checking} />}
@@ -445,10 +477,10 @@ function ResultRow({ row, stamp }: { row: Row; stamp: Stamp }) {
 
       {v?.status === "different" && (
         <>
-          {/* a disclosure inside a status card: a neutral text button, never a second semantic colour */}
+          {/* a disclosure on a status row: a neutral text button, never a second semantic colour */}
           <button
             type="button"
-            className="-ml-2 inline-flex min-h-12 items-center gap-1.5 self-start rounded-control px-2 text-small font-medium text-ink underline decoration-ink-secondary/50 underline-offset-4 transition-colors duration-150 hover:decoration-ink"
+            className="btn btn-text self-start text-small text-ink"
             aria-expanded={open}
             aria-controls={panelId}
             onClick={() => setOpen((o) => !o)}
@@ -463,7 +495,7 @@ function ResultRow({ row, stamp }: { row: Row; stamp: Stamp }) {
                 {v.closest ? (
                   <Fingerprint label={fmt(r.closest, { name: v.closest.name, why: v.why ?? "" })} value={v.closest.sha256} />
                 ) : (
-                  <p className="text-ink-secondary">{r.none}</p>
+                  <p className="text-ink-2">{r.none}</p>
                 )}
               </>
             )}
@@ -474,11 +506,12 @@ function ResultRow({ row, stamp }: { row: Row; stamp: Stamp }) {
   );
 }
 
+/** A fingerprint: a standalone identifier in the mono, 32 digits a line, on the ground. */
 function Fingerprint({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-caption text-ink-secondary">{label}</span>
-      <code className="select-all rounded-control bg-surface px-3 py-2 font-mono text-[14px] leading-5" style={{ wordBreak: "break-all" }}>
+      <span className="text-small text-ink-2">{label}</span>
+      <code className="max-w-[calc(32ch+0.64em)] select-all font-mono text-[14px] leading-[22px] tracking-[0.02em] text-ink" style={{ wordBreak: "break-all" }}>
         {value}
       </code>
     </div>

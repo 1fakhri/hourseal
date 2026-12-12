@@ -52,18 +52,18 @@ test("core loop India", async ({ page }) => {
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   await expect(page.getByText("You used ₹49,999 from your receipt. The chat said ₹50,000.")).toBeVisible();
   // the bank letter carries the story: it can't be copied until the story is read (sealing never waits on it)
-  await expect(page.getByRole("button", { name: "Copy letter" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Copy the letter" })).toBeDisabled();
   await readStory(page);
-  await expect(page.getByRole("button", { name: "Copy letter" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Copy the letter" })).toBeEnabled();
 
-  const card = page.getByRole("region", { name: "Say this first" });
+  const card = page.getByRole("region", { name: "Call 1930 now" });
   await expect(card).toBeVisible();
   await expect(card.getByText(/418297365012/)).toBeVisible();
   await expect(card.getByRole("link", { name: "Call 1930" })).toHaveAttribute("href", "tel:1930");
   await expect(page.getByRole("link", { name: /Open cybercrime\.gov\.in/ })).toHaveAttribute("rel", "noopener noreferrer");
 
   const pack = await seal(page, id);
-  const open = page.getByRole("link", { name: /Open verify page/ });
+  const open = page.getByRole("link", { name: /Open verify page/ }).first();
   await expect(open).toHaveAttribute("href", new RegExp(`/verify/${pack.public_slug}$`));
 
   // the verify link opens, and the original receipt checks as unchanged
@@ -96,7 +96,7 @@ test.describe("Indonesia", () => {
     await expect(page.getByRole("link", { name: /Open IASC/ }).first()).toHaveAttribute("target", "_blank");
 
     await seal(page, id);
-    await expect(page.getByText("Files sealed (3)")).toBeVisible();
+    await expect(page.getByTestId("pack-files").getByRole("listitem")).toHaveCount(3);
   });
 });
 

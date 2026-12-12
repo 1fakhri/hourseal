@@ -10,15 +10,15 @@ const pack = (playbookId: "in" | "id") => ({ manifest: { playbookId } as Manifes
 describe("verify case title", () => {
   it("India: country, payment kind and the sealed time in India time", () => {
     const local = formatWhen(tsaTime, COUNTRY_TZ.in);
-    expect(packTitle(pack("in"))).toBe(`India · UPI payment · sealed ${local} India time`);
+    expect(packTitle(pack("in"))).toBe(`UPI payment in India, sealed ${local} India time`);
     expect(local).toBe("10 Dec 2026, 12:29 AM"); // 18:59 UTC is 00:29 IST the next day
   });
   it("Indonesia: Jakarta time", () => {
     expect(sealedLocal(pack("id"))).toEqual({ time: formatWhen(tsaTime, COUNTRY_TZ.id), zone: "Jakarta time" });
-    expect(packTitle(pack("id"))).toMatch(/^Indonesia · Bank transfer · sealed 10 Dec 2026, 1:59 AM Jakarta time$/);
+    expect(packTitle(pack("id"))).toMatch(/^Bank transfer in Indonesia, sealed 10 Dec 2026, 1:59 AM Jakarta time$/);
   });
   it("a seal that did not verify: no time is stated", () => {
-    expect(packTitle(pack("in"), false)).toBe("India · UPI payment");
+    expect(packTitle(pack("in"), false)).toBe("UPI payment in India");
   });
   it("carries no digits beyond the date and time", () => {
     expect(packTitle(pack("in")).replace(formatWhen(tsaTime, COUNTRY_TZ.in), "")).not.toMatch(/\d/);

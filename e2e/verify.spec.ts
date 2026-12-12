@@ -56,10 +56,10 @@ test("before any drop, the page lists what was sealed: neutral name, kind, size,
     ["Receipt", f.receipt.length],
     ["Chat export", f.chat.length],
   ] as const) {
-    const row = items.filter({ hasText: new RegExp(String.raw`^(receipt|chat-export)-\d+\.txt${kind} · `) }); // a neutral label, never the dropped name
+    const row = items.filter({ hasText: new RegExp(String.raw`^(receipt|chat-export)-\d+\.txt${kind}, `) }); // a neutral label, never the dropped name
     await expect(row, `${kind} row`).toHaveCount(1);
     await expect(row.getByText("Not checked yet")).toBeVisible();
-    await expect(row).toContainText(`${kind} · ${size} B`); // both fixtures are under 1 KB
+    await expect(row).toContainText(`${kind}, ${size} B`); // both fixtures are under 1 KB
   }
   // no verdict yet
   await expect(page.getByTestId("verdict")).toHaveCount(0);
@@ -120,7 +120,8 @@ test('shows the TSA time and name and the "What this proves / what it doesn\'t" 
   await page.goto(`/verify/${v1.slug}`);
   await expect(page.getByRole("heading", { name: "Check sealed evidence" })).toBeVisible();
   await expect(page.getByText("Timestamp confirmed")).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId("proves-heading")).toHaveClass(/text-ok/);
+  // nothing checked yet: what a match would prove, in ink (green only once a file matched, R3)
+  await expect(page.getByTestId("proves-heading")).not.toHaveClass(/text-ok/);
   await expect(page.getByText("The signature was checked in your browser")).toBeVisible();
   // the sealer's local time first, the same moment in UTC under it (UI gate 2, m12)
   await expect(page.getByTestId("tsa-time")).toHaveText(/^\d{1,2} \w{3} \d{4}, \d{1,2}:\d{2} [AP]M\s*\S.* time$/);
@@ -171,7 +172,7 @@ test("a record whose timestamp does not verify shows no green rows and no unveri
   await expect(page.getByText(utcText(v3.tsaTime))).toHaveCount(0);
   await expect(page.getByTestId("tsa-name")).toHaveCount(0);
   await expect(page.getByTestId("proves-heading")).not.toHaveClass(/text-ok/);
-  await expect(page.getByTestId("proves-heading").locator("svg")).toHaveCount(1);
+  await expect(page.getByTestId("proves-heading").locator("svg")).toHaveCount(0); // plain text (R3)
   await expect(page.getByText("it did not verify")).toBeVisible();
   await expect(page.getByText("The signature was checked in your browser")).toHaveCount(0);
 });

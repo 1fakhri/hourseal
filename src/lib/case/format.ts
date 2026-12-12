@@ -105,6 +105,23 @@ export function formatLeft(ms: number): string {
   return `${h} h${m ? ` ${m} m` : ""} left`;
 }
 
+/** The short name of a case's zone ("IST", "WIB"); else the platform's own ("GMT+4"). */
+export function zoneAbbr(value: string, tz: string): string {
+  const own = ID_ZONE[tz] ?? (tz === "Asia/Kolkata" || tz === "Asia/Calcutta" ? "IST" : undefined);
+  if (own) return own;
+  const ms = msOf(value, tz);
+  const part = new Intl.DateTimeFormat("en-GB", { timeZone: tz, timeZoneName: "short" }).formatToParts(new Date(ms ?? Date.now())).find((x) => x.type === "timeZoneName");
+  return part?.value ?? tz;
+}
+
+/** "7:13 AM IST, 11 Dec 2026": a sealed moment, local time first (the Sealed page's proof line, taste-1 ruling 9). */
+export function formatSealed(value: string, tz: string): string {
+  const ms = msOf(value, tz);
+  if (ms === null) return value;
+  const p = partsOf(ms, tz);
+  return `${clockOf(p)} ${zoneAbbr(value, tz)}, ${p.day} ${p.month} ${p.year}`;
+}
+
 /** "29 Nov 2026, 14:03:07 UTC": a certificate's secondary detail; the same text on the server and in the browser. */
 export function formatUtc(iso: string | Date): string {
   const s = new Date(iso).toLocaleString("en-GB", {

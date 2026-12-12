@@ -318,7 +318,7 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
   await page.waitForTimeout(800);
   await shot(page, `${t}-17-sealed`, { full: true });
   // from the link's box (its "Verify link" label), clear of the header and the demo ribbon
-  await shot(page, `${t}-18-pack-verify-link`, { at: underLoc(() => page.getByTestId("pack-verify-link"), ".rounded-control") });
+  await shot(page, `${t}-18-pack-verify-link`, { at: underLoc(() => page.getByTestId("pack-verify-link"), ".ev-s") });
   raw[`${t}-tsa`] = await page.getByTestId("pack-tsa-time").innerText();
   // the visible link is the whole URL (U4 item 10), with Copy beside it
   raw[`${t}-verify-link-text`] = await page.getByTestId("pack-verify-link").innerText();

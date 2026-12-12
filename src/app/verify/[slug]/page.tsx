@@ -7,7 +7,6 @@ import { Container } from "@/components/shell/Container";
 import { SiteFooter } from "@/components/shell/SiteFooter";
 import { SiteHeader } from "@/components/shell/SiteHeader";
 import { ButtonLink } from "@/ui/ButtonLink";
-import { Panel } from "@/ui/Panel";
 import { SLUG_RE } from "@/lib/verify/match";
 import { toPublicPack, type PublicPack } from "@/lib/verify/pack";
 import { VerifyDrop } from "./VerifyDrop";
@@ -27,7 +26,8 @@ export default function VerifyPage({ params }: PageProps<"/verify/[slug]">) {
     <>
       <SiteHeader publicLabel={k.headerLabel} />
       <main id="main" tabIndex={-1} className="flex-1 outline-none">
-        <Container width="task" className="flex flex-col gap-6 pb-16 pt-6 md:gap-8 md:pt-10">
+        {/* the full grid: the check in columns 1-7, the large seal beside it from 1080 */}
+        <Container className="pt-6 md:pt-10">
           <Suspense fallback={<Skeleton />}>
             <Loaded params={params} />
           </Suspense>
@@ -59,26 +59,24 @@ async function loadPack(slug: string): Promise<PublicPack | null> {
 
 function Skeleton() {
   return (
-    <div aria-busy="true" aria-label={k.loading} className="flex flex-col gap-6">
-      <div className="gh-skeleton h-10 w-3/4 rounded-control" />
-      <div className="h-44 rounded-panel border border-line bg-surface" />
-      <div className="h-48 rounded-panel border border-dashed border-line bg-subtle" />
+    <div aria-busy="true" aria-label={k.loading} className="flex max-w-[640px] flex-col gap-6">
+      <div className="gh-skeleton h-10 w-3/4 rounded-[10px]" />
+      <div className="gh-skeleton h-6 w-1/2 rounded-[10px]" />
+      <div className="h-48 rounded-[10px] border-[1.5px] border-dashed border-line" />
     </div>
   );
 }
 
 function NotFoundState() {
   return (
-    <Panel className="flex flex-col items-start gap-4">
-      <span className="grid size-12 place-items-center rounded-full bg-subtle text-ink-secondary">
-        <LinkBreak size={24} aria-hidden="true" />
-      </span>
+    <div className="flex max-w-[640px] flex-col items-start gap-4">
+      <LinkBreak size={32} aria-hidden="true" className="text-ink-2" />
       <h1>{k.notFound.title}</h1>
-      <p className="text-ink-secondary">{k.notFound.body}</p>
+      <p className="text-ink-2">{k.notFound.body}</p>
       <ButtonLink href="/" className="w-full sm:w-auto">
         <House size={20} aria-hidden="true" className="shrink-0" />
         {k.notFound.cta}
       </ButtonLink>
-    </Panel>
+    </div>
   );
 }

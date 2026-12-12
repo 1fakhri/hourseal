@@ -8,7 +8,7 @@
 // Text uses Noto Sans (embedded, subset; it has ₹ which the standard PDF fonts cannot encode);
 // hashes use Courier.
 import fontkit from "@pdf-lib/fontkit";
-import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
+import { LineCapStyle, PDFDocument, rgb, StandardFonts, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 import type { LocalFile } from "@/lib/store/db";
 import type { ReviewField } from "@/lib/review/buildFields";
 import type { CaseMeta, RenderedPlaybook } from "@/lib/playbooks/types";
@@ -16,6 +16,7 @@ import { base64ToBytes } from "@/lib/tsa/bytes";
 import { verifyTimestamp } from "@/lib/tsa/verify";
 import { fillSeal } from "@/lib/playbooks/render";
 import { humanSize } from "@/lib/case/format";
+import { rosette } from "@/lib/seal/rosette";
 import { canonicalBytes, fieldsDigest, manifestSha256, type Manifest } from "./manifest";
 
 export type SealInfo = {
@@ -51,6 +52,9 @@ const INK = rgb(0.1, 0.1, 0.12);
 const MUTED = rgb(0.36, 0.36, 0.4);
 const LINE = rgb(0.78, 0.78, 0.8);
 const BOX = rgb(0.96, 0.96, 0.95);
+// the seal's two inks (the brand teal and its guilloche tint, as on screen)
+const SEAL_INK = rgb(15 / 255, 92 / 255, 90 / 255);
+const SEAL_INK2 = rgb(143 / 255, 179 / 255, 170 / 255);
 
 async function defaultFonts(): Promise<PdfFonts> {
   const get = async (p: string) => new Uint8Array(await (await fetch(p)).arrayBuffer());
@@ -77,6 +81,8 @@ class Writer {
   page!: PDFPage;
   y = 0;
   readonly width = A4[0] - 2 * M;
+  /** room kept clear at the right of the text (page 1's top lines, beside the seal stamp) */
+  pad = 0;
   private supported: Set<number>;
 
   constructor(
@@ -145,7 +151,7 @@ class Writer {
     const size = o.size ?? 10.5;
     const lh = size * 1.4;
     const indent = o.indent ?? 0;
-    for (const l of this.wrap(t, font, size, this.width - indent)) {
+    for (const l of this.wrap(t, font, size, this.width - indent - this.pad)) {
       this.ensure(lh);
       this.y -= lh;
       if (l) this.page.drawText(l, { x: M + indent, y: this.y + size * 0.3, size, font, color: o.color ?? INK });
@@ -269,11 +275,27 @@ export async function buildPdf(input: PdfInput, deps: PdfDeps = {}): Promise<Blo
   const w = new Writer(doc, sans, bold, mono);
 
   // ---- page 1: summary ----
+  // the pack's seal, the same stamp the Sealed page draws from this manifest's SHA-256, as vector strokes at the top
+  // right; the lines beside it keep clear of it
+  const STAMP = 76;
+  const sealDrawing = rosette(hash, { variant: "stamp", size: STAMP });
+  for (const p of sealDrawing.paths)
+    w.page.drawSvgPath(p.d, {
+      x: A4[0] - M - STAMP / 2,
+      y: A4[1] - M - STAMP / 2,
+      scale: STAMP / 1000,
+      borderColor: p.ink === "ink" ? SEAL_INK : SEAL_INK2,
+      borderWidth: p.width,
+      borderLineCap: LineCapStyle.Round,
+      borderOpacity: 0.92,
+    });
+  w.pad = STAMP + 12;
   w.text("Evidence pack", { font: bold, size: 22, gap: 2 });
   w.text(`Sealed summary for police and the bank · version ${manifest.version}`, { color: MUTED, gap: 10 });
   w.label("Case");
   w.text(manifest.caseId, { font: mono, size: 10 });
   w.text(`${COUNTRY[meta.country]} · reported by the ${meta.role === "victim" ? "victim" : "victim's family"} · case opened ${fmtTime(meta.openedAt, tz)}`, { gap: 8 });
+  w.pad = 0;
   w.label("Sealed at (independent time-stamp authority's clock)");
   w.text(sealedAt, { font: bold, size: 11, gap: 0 });
   w.text(`by ${seal.tsa}, an RFC 3161 time-stamp authority`, { gap: 8 });
