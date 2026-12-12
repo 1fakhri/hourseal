@@ -299,7 +299,9 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
   // (with why it is asked: a case number, another payee than the receipt's), Edit, then the two equal buttons on the
   // same line. Under 1080 the question follows in full words. Nothing is pre-selected and no "probably" hint leans
   // either way.
-  const where = [row.caseLike ? r.suspects.whyCase : row.payee ? r.suspects.whyPayee : null, seenShort(f, ctx)].filter(Boolean).join(", ");
+  // the why when there is one, else where it was seen: short enough to stay whole beside the buttons at 1080 (the
+  // first production frames cut "not the payee on your receipt, chat, 8:31 PM" to an ellipsis); the value opens the source
+  const where = (row.caseLike ? r.suspects.whyCase : row.payee ? r.suspects.whyPayee : null) ?? seenShort(f, ctx);
   return (
     <li data-suspect={row.key} data-choice={row.choice ?? "none"} data-check={row.check || undefined} className="sus-row border-t border-line py-3">
       <div className="sus-id">

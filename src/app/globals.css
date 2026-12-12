@@ -1228,7 +1228,9 @@
     gap: 6px;
     min-width: 0;
     min-height: 48px;
-    padding: 2px 12px 0;
+    /* 8 px sides: "✓ Not the scammer's" stays on one line in a 166 px button (it wrapped at 12 px) */
+    padding: 2px 8px 0;
+    white-space: nowrap;
     border: 1.5px solid var(--ink);
     border-radius: 10px;
     background: transparent;
@@ -1300,6 +1302,9 @@
   /* from 1080 each identifier is one line, its buttons on the same line (taste-9 ruling 9): the question is said in
      short in the where ("may be a case number"), so its full sentence is for the narrower layouts */
   @media (min-width: 1080px) {
+    .sus-row {
+      column-gap: 16px;
+    }
     .sus-line {
       flex-wrap: nowrap;
     }

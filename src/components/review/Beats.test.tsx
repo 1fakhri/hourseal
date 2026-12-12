@@ -70,7 +70,7 @@ describe("Who did you pay?", () => {
     // nothing leans either way (taste-9 ruling 9): no "probably" hint; why it is asked is said in short on its line
     expect(no).toHaveAccessibleName("Not the scammer's");
     expect(within(fir).queryByText(/Probably/)).toBeNull();
-    expect(within(fir).getByText(/^may be a case number, /)).toBeVisible();
+    expect(within(fir).getByText("may be a case number", { exact: true })).toBeVisible();
     // 48 px targets: two equal buttons in one fixed-width pair (.sus-choice sets their min-height and halves)
     for (const b of [yes, no]) expect(b.parentElement!.className).toContain("sus-choice");
     // the hint is words only: both buttons are drawn alike until one is tapped (U4 item 8)

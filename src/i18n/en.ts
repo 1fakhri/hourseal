@@ -611,7 +611,7 @@ export const en = {
       shortChat: "chat, {time}",
       shortChatNoTime: "in the chat",
       whyCase: "may be a case number",
-      whyPayee: "not the payee on your receipt",
+      whyPayee: "a different payee",
       valueSource: ", {label}, see where it came from",
       seenChatNoTime: "seen in the chat",
       seenReceipt: "on your receipt",
