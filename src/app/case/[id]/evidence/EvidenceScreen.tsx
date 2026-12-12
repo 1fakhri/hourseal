@@ -12,7 +12,7 @@ import { ocrLoad, onOcrLoad, preloadOcr, type OcrLoad } from "@/lib/ocr/ocr";
 import { asFile, checkImage, classify, foundKeys, mimeOf, readChat, readReceipt } from "@/lib/case/evidence";
 import { applyReview, emptyReviewState } from "@/lib/review/model";
 import { saveFields } from "@/lib/review/store";
-import { DEMO_DATE_ORDER, DEMO_VICTIM } from "@/lib/demo/start";
+import { DEMO_DATE_ORDER, DEMO_FILES, DEMO_VICTIM } from "@/lib/demo/start";
 import { chosenVictim, extractWait, initialVictim } from "@/lib/case/victim";
 import { DemoFilesError, fetchDemoFiles, loadSamples } from "@/lib/demo/files";
 import { addFile, deleteFile, saveJson, type LocalCase, type LocalFile } from "@/lib/store/db";
@@ -62,7 +62,7 @@ function Evidence({ c, update }: { c: LocalCase; update: CaseUpdate }) {
           <DataError onRetry={d.retry} />
         </div>
       )}
-      {d.state === "ready" && <Loaded key={d.version} c={c} update={update} initial={d.data} />}
+      {d.state === "ready" && <Loaded key={d.version} c={c} update={update} initial={d.data} reload={d.retry} />}
     </>
   );
 }
@@ -72,7 +72,13 @@ type Progress = { step: number; failed?: boolean };
 
 const why = (x: unknown) => (x instanceof Error && x.message ? x.message : "unknown error");
 
-function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; initial: CaseData }) {
+/**
+ * The sample files being added, per case, for the whole page (R6 review m8): a screen that remounts mid-load (Back and
+ * Forward) waits for the try already running and then reloads the case, instead of starting a second one.
+ */
+const samplesInFlight = new Map<string, Promise<void>>();
+
+function Loaded({ c, update, initial, reload }: { c: LocalCase; update: CaseUpdate; initial: CaseData; reload: () => void }) {
   const router = useRouter();
   const [data, setData] = useState(initial);
   const ref = useRef(initial);
@@ -95,7 +101,8 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
     if (!saveData) preloadOcr(c.country === "id" ? ["eng", "ind"] : ["eng"]);
   };
   // the receipt reader downloads while the user picks files (not on a data saver, and not once a receipt is read).
-  // On a demo arrival it waits for the sample files: its ~6 MB held back their receipt font (loadSamples)
+  // Not on a demo arrival: its ~6 MB held back the sample receipts' font (fix-demo-flake); there the reader starts when
+  // the first sample receipt is read, after the files are listed (R6 review I3, demo.spec)
   const needsReader = initial.receipts.length === 0;
   useEffect(() => {
     if (needsReader && !arriving) preloadReader();
@@ -288,13 +295,28 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
     return { ...req, map };
   }, [data.chat, data.map, receipts, c.id, c.country]);
 
-  /** The demo case's sample files (on arrival, "Use the sample files", or "Try again"): one try at a time. */
+  /**
+   * The demo case's sample files (on arrival, "Use the sample files", or "Try again"): one try at a time, per case for
+   * the whole page (samplesInFlight), and only the samples the case does not hold yet (same name and size), so pressing
+   * it after removing one adds that one back, never a second copy (R6 review m7, m8).
+   */
   async function addSamples() {
     if (!c.isDemo || samplesBusy.current) return;
     samplesBusy.current = true;
     setSamples("loading");
+    const running = samplesInFlight.get(c.id);
+    if (running) {
+      // an earlier screen's try: its files land in this case's store, so read the case again once it ends
+      await running.catch(() => {});
+      samplesBusy.current = false;
+      reload();
+      return;
+    }
+    const missing = (files: File[]) => files.filter((f) => !ref.current.files.some((x) => x.name === f.name && x.size === f.size));
+    const run = loadSamples({ build: () => fetchDemoFiles(c.country, c.openedAt), add: (f) => addAll(missing(f), DEMO_DATE_ORDER) });
+    samplesInFlight.set(c.id, run);
     try {
-      await loadSamples({ build: () => fetchDemoFiles(c.country, c.openedAt), preload: preloadReader, add: (f) => addAll(f, DEMO_DATE_ORDER) });
+      await run;
       setSamples("idle");
     } catch (x) {
       // the files could not be made (a download failed or never ended): say so and offer "Try again", never an
@@ -303,8 +325,11 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
       if (!(x instanceof DemoFilesError)) fail(t.step.saveError);
     } finally {
       samplesBusy.current = false;
+      if (samplesInFlight.get(c.id) === run) samplesInFlight.delete(c.id);
     }
   }
+  // every sample is in: "Use the sample files" has nothing left to add (R6 review m7)
+  const samplesIn = c.isDemo && DEMO_FILES[c.country].every((n) => data.files.some((f) => f.name === n));
 
   // /demo sends the judge here with the sample files already added; "Extract the details" stays theirs to press
   const autoLoaded = useRef(false);
@@ -459,7 +484,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
           </Notice>
         )}
 
-        <DropZone onFiles={addAll} compact={data.files.length > 0} samples={c.isDemo ? { add: addSamples, loading: samples === "loading" } : null} />
+        <DropZone onFiles={addAll} compact={data.files.length > 0} samples={c.isDemo && !samplesIn ? { add: addSamples, loading: samples === "loading" } : null} />
 
         <p role="status" className="sr-only">
           {notice}

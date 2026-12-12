@@ -16,7 +16,7 @@ import { currentPack } from "@/lib/case/data";
 import type { LocalCase } from "@/lib/store/db";
 import { Rosette } from "@/components/seal/Rosette";
 import { PREVIEW_SEED, rosette, rosetteRings } from "@/lib/seal/rosette";
-import { STEPS, stepIndex } from "./ProgressRail";
+import { STEPS, stepStates } from "./ProgressRail";
 import { useGoldenHour } from "./GoldenHourClock";
 import { cn } from "@/ui/cn";
 
@@ -47,10 +47,21 @@ export function tsaShort(tsa: string): string {
   return tsa.split(/[\s,]/)[0] || tsa;
 }
 
-/** The steps a seal waits on (evidence, check, report): how many are finished at the case's status. */
+/**
+ * The steps a seal waits on (evidence, check, report): how many are done, by the step tabs' own rule (stepStates), so
+ * the seal, its line and the checklist agree with the tabs on every screen (R6 review I2). `here`: the screen's step.
+ */
 const STEPS_TO_SEAL = 3;
-export function stepsDone(status: LocalCase["status"]): number {
-  return Math.max(0, Math.min(STEPS_TO_SEAL, stepIndex(status)));
+export function stepsDone(status: LocalCase["status"], here = -1): number {
+  return stepStates(status, here)
+    .slice(0, STEPS_TO_SEAL)
+    .filter((s) => s === "done").length;
+}
+
+/** The step screen this is on (its index in STEPS), or -1 (the case home and anything else). */
+function useHere(): number {
+  const last = usePathname()?.split("/").filter(Boolean).at(-1);
+  return STEPS.findIndex((s) => s.path === last);
 }
 
 /**
@@ -88,7 +99,7 @@ const INK = { ink: "#0F5C5A", ink2: "#8FB3AA" };
  * shows in a session, then stays still on every later screen. Under 120 px the small "stamp" drawing, split the same way.
  */
 function SealProgress({ c, size }: { c: LocalCase; size: number }) {
-  const done = stepsDone(c.status);
+  const done = stepsDone(c.status, useHere());
   const rings = useMemo(() => rosetteRings(rosette(PREVIEW_SEED, { variant: size >= 120 ? "full" : "stamp", size })), [size]);
   const [drawnBefore, mark] = useOnce(`hs-seal-rings:${c.id}:${size >= 120 ? "rail" : "mark"}`, done);
   useEffect(() => {
@@ -154,11 +165,8 @@ export function SealMark({
  * on the case home the step to do next) or to do; then the time left in the first hour, as in the header.
  */
 function RailProgress({ c }: { c: LocalCase }) {
-  const last = usePathname()?.split("/").filter(Boolean).at(-1);
-  const here = STEPS.findIndex((s) => s.path === last);
-  const sealed = c.status === "sealed";
-  const reached = stepIndex(c.status);
-  const now = here >= 0 ? here : sealed ? -1 : reached;
+  const here = useHere();
+  const states = stepStates(c.status, here);
   const { now: tick, g } = useGoldenHour(c);
   const time = !tick
     ? null
@@ -169,7 +177,7 @@ function RailProgress({ c }: { c: LocalCase }) {
     <div className="rail-progress">
       <ol className="rail-steps" aria-label={k.stepsLabel}>
         {STEPS.map((s, i) => {
-          const state = sealed || i < reached ? "done" : i === now ? "now" : "todo";
+          const state = states[i];
           return (
             <li key={s.path} data-state={state} aria-current={i === here ? "step" : undefined}>
               <span className="rail-step-icon" aria-hidden="true">
@@ -181,8 +189,9 @@ function RailProgress({ c }: { c: LocalCase }) {
           );
         })}
       </ol>
-      {/* the header carries the timer for assistive tech; this is the same reading, seen beside the work */}
-      {time && (
+      {/* the header carries the timer for assistive tech; this is the same reading, seen beside the work. Not on the
+          case home, whose hero is the clock itself (R6 review m3) */}
+      {time && here >= 0 && (
         <p className="rail-time" aria-hidden="true" data-phase={g.phase}>
           {time}
         </p>
@@ -215,6 +224,7 @@ export function EvidenceRail({
   const pending = !pack && !data && c.status === "sealed";
   const hero = seal === "hero";
   const { el: markEl } = useContext(MarkTarget);
+  const here = useHere();
   return (
     <>
       <InRail>
@@ -222,7 +232,7 @@ export function EvidenceRail({
           <div className={cn("rail-seal", hero && "rail-seal-hero")} data-rail-seal={pack ? "sealed" : pending ? "pending" : "open"}>
             <SealMark c={c} pack={pack} size={hero ? 240 : 200} animate={justSealed} pending={pending} />
             <p className="rail-seal-line">
-              {pack ? fmt(k.sealed, { tsa: tsaShort(pack.tsa) }) : pending ? "\u00a0" : fmt(k.progress, { n: stepsDone(c.status), total: STEPS_TO_SEAL })}
+              {pack ? fmt(k.sealed, { tsa: tsaShort(pack.tsa) }) : pending ? "\u00a0" : fmt(k.progress, { n: stepsDone(c.status, here), total: STEPS_TO_SEAL })}
             </p>
           </div>
           <RailProgress c={c} />

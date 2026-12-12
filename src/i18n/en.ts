@@ -769,7 +769,9 @@ export const en = {
     tab: "Form {n}",
     stepWord: "Step",
     proof: {
-      title: "Bukti Transfer: the transfer proof for this form",
+      // the form's own name as the heading, what it is in the line under it (R6 review m4: no colon labels)
+      title: "Bukti Transfer",
+      lead: "The transfer proof this form asks for.",
       body: "IASC takes images up to {limit}. We made a smaller copy on this phone; the original stays sealed as it is.",
       compressing: "Making a copy under {limit}…",
       compressed: "Compressed to {size}",
@@ -1011,7 +1013,7 @@ export const en = {
       different: "{n} is different",
       differentMany: "{n} are different",
       unreadable: "{n} couldn't be read",
-      // under a red or "couldn't read" headline: the files that are fine, in their own line
+      // the count in a headline or the unreadable note ("1 file", "2 files")
       file: "1 file",
       files: "{n} files",
       allChecked: "Every sealed file matches.",

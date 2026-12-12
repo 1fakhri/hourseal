@@ -58,20 +58,42 @@ const settled = (page: Page) =>
  * boxes, never glyph boxes (Mukta's glyph box is taller than its line, so glyph boxes of adjacent lines overlap):
  * - a text line whose line box straddles the edge;
  * - a control (button, tab, field) that straddles it or starts within 8 px under it;
- * - a true rule (a top border with no side borders, or an hr) within 24 px under it (it reads as a second header rule).
- * Content inside anything sticky or fixed (the rail, the bottom bars) never moves with the scroll and is left out; text
- * a scroll pane clips is measured as the pane shows it.
+ * - a true rule (a top border with no side borders, or an hr) on the edge or within 24 px under it (it reads as a
+ *   second header rule; one hidden behind the header's own rule is fine, R6 review m1);
+ * - a sticky block (the rail) the edge cuts: sticky content is pinned only while it is stuck. Past the end of its
+ *   sticky range it moves with the page, so its position is modelled for each offset, and it must be whole or gone
+ *   (R6 review I1). Content inside fixed things and stuck blocks never moves with the scroll and is left out.
+ * Text a scroll pane clips is measured as the pane shows it.
  */
 const SNAP_PROBE = () => {
   const header = document.querySelector("header");
   const main = document.querySelector("main");
   if (!header || !main || getComputedStyle(header).position !== "sticky") return null;
+  const y0 = window.scrollY;
+  type Box = { top: number; bottom: number; what: string };
+  // a top-sticky block: its natural place, the end of its range (its parent's content box) and where it sticks
+  type Sticky = { nat: number; end: number; h: number; stick: number; what: string };
+  const stickies: Sticky[] = [];
   const pinned = new WeakMap<Element, boolean>();
   const isPinned = (el: Element | null): boolean => {
     if (!el || el === main) return false;
     if (pinned.has(el)) return pinned.get(el)!;
-    const pos = getComputedStyle(el).position;
-    const v = pos === "sticky" || pos === "fixed" || isPinned(el.parentElement);
+    const cs = getComputedStyle(el);
+    const pos = cs.position;
+    let v = pos === "fixed" || pos === "sticky" || isPinned(el.parentElement);
+    if (pos === "sticky" && cs.top !== "auto" && el.checkVisibility() && el.parentElement) {
+      // its subtree is measured as one block for every offset (cutsAt), never line by line
+      const r = el.getBoundingClientRect();
+      const was = (el as HTMLElement).style.position;
+      (el as HTMLElement).style.position = "static";
+      const nat = el.getBoundingClientRect().top + y0;
+      (el as HTMLElement).style.position = was;
+      const pr = el.parentElement.getBoundingClientRect();
+      const pcs = getComputedStyle(el.parentElement);
+      const end = pr.bottom - parseFloat(pcs.paddingBottom) - parseFloat(pcs.borderBottomWidth) + y0;
+      if (r.height > 0) stickies.push({ nat, end, h: r.height, stick: parseFloat(cs.top), what: `sticky <${el.tagName.toLowerCase()}.${el.className}>`.slice(0, 60) });
+      v = true;
+    }
     pinned.set(el, v);
     return v;
   };
@@ -84,8 +106,6 @@ const SNAP_PROBE = () => {
     clipOf.set(el, v);
     return v;
   };
-  const y0 = window.scrollY;
-  type Box = { top: number; bottom: number; what: string };
   const lines: Box[] = [];
   const controls: Box[] = [];
   const rules: Box[] = [];
@@ -126,9 +146,10 @@ const SNAP_PROBE = () => {
     const r = el.getBoundingClientRect();
     if (r.width >= 120) rules.push({ top: r.top + y0, bottom: r.top + y0 + 1, what: `rule <${el.tagName.toLowerCase()}.${el.className}>`.slice(0, 60) });
   }
+  for (const el of main.querySelectorAll<HTMLElement>("*")) isPinned(el); // every sticky block, even an empty-text one
   const edge0 = header.getBoundingClientRect().bottom + y0;
   const max = document.documentElement.scrollHeight - window.innerHeight;
-  return { y0, edge0, max, lines, controls, rules };
+  return { y0, edge0, max, lines, controls, rules, stickies };
 };
 type Probe = NonNullable<ReturnType<typeof SNAP_PROBE>>;
 /** What the edge cuts at scroll offset `d` from the probe's (empty: nothing). */
@@ -137,17 +158,23 @@ function cutsAt(p: Probe, d: number): string[] {
   const out: string[] = [];
   for (const l of p.lines) if (l.top < e - 0.5 && l.bottom > e + 0.5) out.push(`text "${l.what}" cut`);
   for (const c of p.controls) if (c.top < e + 8 && c.bottom > e + 0.5) out.push(`${c.what} under the edge`);
-  for (const r of p.rules) if (r.top > e + 0.5 && r.top < e + 24) out.push(`${r.what} under the edge`);
+  for (const r of p.rules) if (r.top > e - 0.75 && r.top < e + 24) out.push(`${r.what} under the edge`);
+  // a sticky block at scroll y: stuck at `stick` px from the top, never above its natural place, never past its range
+  const y = p.y0 + d;
+  for (const s of p.stickies) {
+    const top = Math.max(s.nat, Math.min(y + s.stick, s.end - s.h));
+    if (top < e - 0.5 && top + s.h > e + 0.5) out.push(`${s.what} cut`);
+  }
   return out;
 }
 /**
- * A scrolled frame shows nothing cut under the sticky header: the smallest scroll nudge (up to 120 px either way, up
- * first on a tie) after which no line box, control or rule is cut by the header's edge (cutsAt).
+ * A scrolled frame shows nothing cut under the sticky header: the smallest scroll nudge (up to 320 px either way, up
+ * first on a tie; a rail at the end of its range needs about 250) after which nothing is cut by the header's edge (cutsAt).
  */
 const snap = async (page: Page) => {
   const p = await page.evaluate(SNAP_PROBE);
   if (!p || p.y0 === 0) return;
-  for (let k = 0; k <= 120; k++) {
+  for (let k = 0; k <= 320; k++) {
     for (const d of k ? [-k, k] : [0]) {
       if (p.y0 + d < 0 || p.y0 + d > p.max) continue;
       if (!cutsAt(p, d).length) {
@@ -337,7 +364,7 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
   await page.waitForTimeout(800);
   await shot(page, `${t}-01-demo-chooser`);
   const id = await startDemo(page, tile);
-  await demoFilesReady(page, nFiles);
+  await demoFilesReady(page, nFiles, { retry: true });
   raw[`${t}-day-first-asked`] = String(await page.getByRole("button", { name: /^Day first/ }).count());
   await page.waitForTimeout(500);
   await shot(page, `${t}-02-evidence-files`, { full: true });
@@ -353,7 +380,17 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
   raw[`${t}-picker-checked`] = String(
     await page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>('[data-victim-picker] input[type="radio"]')].find((r) => r.checked)?.closest("label")?.innerText ?? "none"),
   );
-  await shot(page, `${t}-04-picker`, { at: under("[data-victim-picker]") });
+  // the picker ends the evidence step's task column, where the rail's sticky range ends too: framed from its foot, so
+  // the rail beside it is whole (R6 review I1), and on a phone clear of the sticky Extract bar
+  await shot(page, `${t}-04-picker`, {
+    at: async (p) =>
+      p.evaluate(() => {
+        const el = document.querySelector("[data-victim-picker]");
+        if (!el) return;
+        const foot = innerWidth < 1080 ? 120 : 48;
+        window.scrollTo({ top: el.getBoundingClientRect().bottom + scrollY - innerHeight + foot, behavior: "instant" });
+      }),
+  });
   // the phone's Extract is the sticky bar: framed at the page's end, with the files and the picker above it
   await shot(page, `${t}-05-extract-button`, { widths: [1440], at: under("#extract-title") });
   await shot(page, `${t}-05-extract-button`, {
@@ -367,7 +404,7 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
   await shot(page, `${t}-06-home`, { full: true });
 
   await page.goto(`/case/${id}/evidence`);
-  await demoFilesReady(page, nFiles);
+  await demoFilesReady(page, nFiles, { retry: true });
   await page.getByRole("button", { name: "Extract the details" }).filter({ visible: true }).click();
   const progress = page.getByRole("list", { name: "Extraction progress" });
   await expect(progress).toBeVisible();

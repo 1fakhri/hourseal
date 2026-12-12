@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PREVIEW_SEED, rosette, rosetteRings } from "@/lib/seal/rosette";
 import { isIdentifier } from "./FormSteps";
 import { stepsDone, tsaShort } from "./EvidenceRail";
+import { stepStates } from "./ProgressRail";
 
 describe("the seal before sealing (taste-9 ruling 2)", () => {
   it("counts the finished steps a seal waits on: evidence, check, report", () => {
@@ -9,6 +10,19 @@ describe("the seal before sealing (taste-9 ruling 2)", () => {
     expect(stepsDone("review")).toBe(1);
     expect(stepsDone("report")).toBe(2);
     expect(stepsDone("sealed")).toBe(3);
+  });
+
+  it("follows the step tabs' rule on a step screen (R6 review I2): the screen's own step is never done, a step behind it is", () => {
+    // the Seal screen before sealing: the tabs tick Report, so do the checklist and the seal
+    expect(stepStates("report", 3)).toEqual(["done", "done", "done", "now"]);
+    expect(stepsDone("report", 3)).toBe(3);
+    // back on Evidence with a later status: Evidence is the screen's own step, Check is done
+    expect(stepStates("report", 0)).toEqual(["now", "done", "todo", "todo"]);
+    expect(stepsDone("report", 0)).toBe(1);
+    // the case home: the step the case is at is the one to do next
+    expect(stepStates("review", -1)).toEqual(["done", "now", "todo", "todo"]);
+    expect(stepStates("sealed", -1)).toEqual(["done", "done", "done", "done"]);
+    expect(stepStates("sealed", 3)).toEqual(["done", "done", "done", "now"]);
   });
 
   it("splits the generic rosette into three bands at rail and phone-mark sizes, every line in one band", () => {

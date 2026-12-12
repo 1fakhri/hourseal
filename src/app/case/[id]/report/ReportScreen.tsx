@@ -191,7 +191,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
       {c.country === "in" ? (
         <IndiaForms rendered={rendered} />
       ) : (
-        <IascForms rendered={rendered} fields={fields} data={data} phoneBar={urgent === "iasc"} />
+        <IascForms rendered={rendered} fields={fields} data={data} phoneBar={urgent === "iasc"} filed={urgent === null} />
       )}
 
       {rendered.deadlines.length > 0 && <Deadlines rendered={rendered} tz={c.tz} />}
@@ -373,12 +373,15 @@ function IascForms({
   fields,
   data,
   phoneBar,
+  filed,
 }: {
   rendered: RenderedPlaybook;
   fields: ReviewField[];
   data: CaseData;
   /** the page's sticky bar holds "Open the IASC website" on phones: no twin in the section's header there */
   phoneBar: boolean;
+  /** every form is marked filed: the website drops to a text action, the work is done (R6 review m6) */
+  filed: boolean;
 }) {
   const accounts = fields.filter((f) => f.key === "suspect.account");
   const banks = fields.filter((f) => f.key === "suspect.bank");
@@ -406,6 +409,7 @@ function IascForms({
           href="https://iasc.ojk.go.id"
           target="_blank"
           rel="noopener noreferrer"
+          variant={filed ? "ghost" : "primary"}
           size="lg"
           className={cn("w-full sm:w-auto", phoneBar && "max-md:hidden")}
         >
@@ -449,7 +453,9 @@ function Proofs({ files, limit, limitText }: { files: LocalFile[]; limit: number
     <div className="flex flex-col gap-3 pt-2">
       <div className="flex flex-col gap-1">
         <h4 className="font-semibold text-ink">{p.proof.title}</h4>
-        <p className="text-small text-ink-2">{fmt(p.proof.body, { limit: limitText })}</p>
+        <p className="text-small text-ink-2">
+          {p.proof.lead} {fmt(p.proof.body, { limit: limitText })}
+        </p>
       </div>
       {files.length === 0 ? (
         <p className="flex items-start gap-2 text-small font-medium text-needs">

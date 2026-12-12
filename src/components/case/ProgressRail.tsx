@@ -19,6 +19,20 @@ export function stepIndex(status: LocalCase["status"]) {
 
 export type StepPath = (typeof STEPS)[number]["path"];
 
+export type StepState = "done" | "now" | "todo";
+/**
+ * Each step's state, the one rule for the step tabs and the rail's checklist (R6 review I2). `here`: the screen's own
+ * step (-1 on the case home). The screen's own step is "now" and never done; a step is done once the case has moved past
+ * it, or the screen is past it (the Seal screen ticks Report), or the case is sealed. On the case home the step the case
+ * is at is "now" (the step to do next).
+ */
+export function stepStates(status: LocalCase["status"], here: number): StepState[] {
+  const reached = stepIndex(status);
+  const allDone = status === "sealed";
+  const next = here < 0 && !allDone ? reached : -1;
+  return STEPS.map((_, i) => (i === here ? "now" : i < reached || i < here || allDone ? "done" : i === next ? "now" : "todo"));
+}
+
 const labels = t.caseHome.rail;
 
 /** The Phosphor check (14 px, regular), inline so the server renders it. */
@@ -45,6 +59,7 @@ export function StepBar({ c, at }: { c: Pick<LocalCase, "id" | "status" | "isDem
   const allDone = c.status === "sealed";
   const here = at ? STEPS.findIndex((s) => s.path === at) : -1;
   const current = here;
+  const states = stepStates(c.status, here);
   // the case home: the step to do next (none once sealed)
   const next = here < 0 && !allDone ? reached : -1;
   const name = (i: number) => labels.steps[STEPS[i].status];
@@ -68,7 +83,7 @@ export function StepBar({ c, at }: { c: Pick<LocalCase, "id" | "status" | "isDem
           {STEPS.map((step, i) => {
             const isCurrent = i === current;
             const isNext = i === next;
-            const done = !isCurrent && (i < reached || i < current || allDone);
+            const done = states[i] === "done";
             const open = !isCurrent && (done || i <= reached);
             const body = (
               <>

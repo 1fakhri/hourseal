@@ -76,6 +76,44 @@ test("when the sample files can't be made, the screen says so and Try again adds
   await expect(page.getByRole("radio", { name: "Meera Iyer" })).toBeChecked();
 });
 
+test("on a demo arrival the receipt reader downloads only after the sample files are listed (R6 review I3)", async ({ page }) => {
+  test.setTimeout(120_000);
+  // in the page's own clock: when the files list first shows a file, and when each reader download starts
+  await page.addInitScript(() => {
+    const w = window as unknown as { __listedAt?: number; __ocrAt: number[] };
+    w.__ocrAt = [];
+    new PerformanceObserver((l) => {
+      for (const en of l.getEntries()) if (/\/(tesseract|tessdata)\//.test(en.name)) w.__ocrAt.push(en.startTime);
+    }).observe({ type: "resource", buffered: true });
+    const mo = new MutationObserver(() => {
+      const h = document.getElementById("files-title");
+      if (w.__listedAt === undefined && h?.closest("section")?.querySelector("li")) {
+        w.__listedAt = performance.now();
+        mo.disconnect();
+      }
+    });
+    mo.observe(document, { childList: true, subtree: true });
+  });
+  await startDemo(page, "India");
+  await demoFilesReady(page, 2);
+  const { listedAt, ocrAt } = await page.evaluate(() => {
+    const w = window as unknown as { __listedAt?: number; __ocrAt: number[] };
+    return { listedAt: w.__listedAt, ocrAt: w.__ocrAt };
+  });
+  expect(listedAt, "the files list showed").toBeGreaterThan(0);
+  expect(ocrAt.length, "the receipt was read on the device").toBeGreaterThan(0);
+  // nothing competes with the sample files and their receipt font while they are made (fix-demo-flake's root cause)
+  expect(Math.min(...ocrAt), "the first reader download starts after the files are listed").toBeGreaterThanOrEqual(listedAt!);
+  // every sample is in: "Use the sample files" has nothing left to add; removing one brings it back, and it adds only
+  // that one (R6 review m7)
+  await expect(page.getByRole("button", { name: "Use the sample files" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Remove in-receipt.png" }).click();
+  await page.getByRole("button", { name: "Use the sample files" }).click();
+  await demoFilesReady(page, 2);
+  await expect(page.getByRole("alert").filter({ hasText: /already in your files/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Use the sample files" })).toHaveCount(0);
+});
+
 test("demo runs the real extraction", async ({ page }) => {
   test.setTimeout(300_000);
   const id = await startDemo(page, "India");

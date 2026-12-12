@@ -19,15 +19,34 @@ export const RECEIPT_RULES: Record<string, number[]> = {
   "id-receipt-2.png": [315, 375, 435, 495, 555, 615, 675],
 };
 
+/**
+ * Noto Sans bold cut to the characters a redrawn row can hold (Basic Latin, ₹ and a little punctuation): 10 KB, not the
+ * 617 KB face the PDFs embed, so the first demo visit is not held up by it (R6 review). A download that fails or takes
+ * longer than FONT_TIMEOUT_MS draws in Arial instead, and the next receipt (or "Try again") asks for the font again, so
+ * a stalled request never stalls the sample files.
+ */
+const FONT_URL = "/fonts/NotoSans-Bold-receipt.woff2";
+const FONT_TIMEOUT_MS = 8_000;
+const FALLBACK = "Arial, Helvetica, sans-serif";
 let fontReady: Promise<string> | null = null;
 function loadFont(): Promise<string> {
   fontReady ??= (async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const face = new FontFace(FAMILY, "url(/fonts/NotoSans-Bold.ttf)", { weight: "700" });
-      document.fonts.add(await face.load());
+      const face = new FontFace(FAMILY, `url(${FONT_URL}) format("woff2")`, { weight: "700" });
+      const loaded = await Promise.race([
+        face.load(),
+        new Promise<never>((_, rej) => {
+          timer = setTimeout(() => rej(new Error("font timed out")), FONT_TIMEOUT_MS);
+        }),
+      ]);
+      document.fonts.add(loaded);
       return `"${FAMILY}"`;
     } catch {
-      return "Arial, Helvetica, sans-serif";
+      fontReady = null;
+      return FALLBACK;
+    } finally {
+      clearTimeout(timer);
     }
   })();
   return fontReady;

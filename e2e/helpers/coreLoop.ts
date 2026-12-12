@@ -285,13 +285,13 @@ export async function startDemo(page: Page, tile: "India" | "Indonesia", { fresh
 }
 
 /**
- * The sample files appear on their own and are read on the device; the judge presses "Extract the details". If they
- * are not listed in 50 s (the screen gives up at 40 s, DEMO_FILES_TIMEOUT_MS), one recovery the way a person would do
- * it: the screen's own "Try again" when it shows the failure, otherwise a reload (the URL keeps ?demo=1, so an empty
- * case adds them again). Every recovery goes to the test's annotations and the console, so a flaky demo stays visible
- * in the report instead of passing quietly.
+ * The sample files appear on their own and are read on the device; the judge presses "Extract the details". They must
+ * be listed in 50 s (the screen gives up at 40 s, DEMO_FILES_TIMEOUT_MS, and says so). `retry` (only the production
+ * finals shoot, R6 review I3): when the screen shows its failure, press its own "Try again" once, as a person would, and
+ * record it in the annotations and the console. Off by default, so every other spec fails on a demo that does not
+ * load. Nothing listed and no failure shown is a product bug (the screen must show one or the other) and always fails.
  */
-export async function demoFilesReady(page: Page, count: number, { retry = true }: { retry?: boolean } = {}) {
+export async function demoFilesReady(page: Page, count: number, { retry = false }: { retry?: boolean } = {}) {
   const list = page.getByRole("list", { name: "Your files" });
   const items = list.getByRole("listitem");
   try {
@@ -300,12 +300,11 @@ export async function demoFilesReady(page: Page, count: number, { retry = true }
     const listed = await items.count();
     const tryAgain = page.getByRole("alert").getByRole("button", { name: "Try again" }).first();
     const failed = await tryAgain.isVisible();
-    if (!retry || (listed > 0 && !failed)) throw x;
-    const note = `demo files not listed after 50 s (${listed}/${count}, ${failed ? "the screen showed its failure" : "no failure shown"}): ${failed ? "pressed Try again" : "reloaded"}`;
+    if (!retry || !failed) throw x;
+    const note = `demo files not listed after 50 s (${listed}/${count}, the screen showed its failure): pressed Try again`;
     test.info().annotations.push({ type: "demo-files-retry", description: note });
     console.warn(`[demoFilesReady] ${note} on ${page.url()}`);
-    if (failed) await tryAgain.click();
-    else await page.reload();
+    await tryAgain.click();
     await expect(items).toHaveCount(count, { timeout: 50_000 });
   }
   await expect(list.getByText(/Reading|Getting the receipt reader|Starting the receipt reader/)).toHaveCount(0, { timeout: OCR_WAIT_MS });

@@ -29,7 +29,9 @@ async function railFillsTheRight(page: Page, screen: string) {
   await expect(rail.locator(".rail-seal"), `${screen}: one seal`).toHaveCount(1);
   await expect(rail.locator(".rail-seal p"), `${screen}: one status line`).toHaveCount(1);
   await expect(rail.locator(".rail-steps > li"), `${screen}: the four steps`).toHaveCount(4);
-  await expect(rail.locator(".rail-time"), `${screen}: the time left`).toHaveText(/^\d+:\d{2} left in the first hour$/);
+  // the time left beside the work; not on the case home, whose hero is the clock itself (R6 review m3)
+  if (screen === "case home") await expect(rail.locator(".rail-time"), `${screen}: no second clock`).toHaveCount(0);
+  else await expect(rail.locator(".rail-time"), `${screen}: the time left`).toHaveText(/^\d+:\d{2} left in the first hour$/);
   // and the content beside it never runs under it
   // (the evidence step lays its parts in the grid itself: What the AI sees, below the rail's rows, takes the full width)
   const right = await page
@@ -43,6 +45,15 @@ async function railFillsTheRight(page: Page, screen: string) {
 }
 
 /** The building seal at `n` of 3: three faint bands, n of them darkened. */
+/** The rail's checklist states, and the same steps as the tabs tick them: the two always agree (R6 review I2). */
+async function stepsAre(page: Page, states: string[]) {
+  const rail = page.getByTestId("evidence-rail");
+  await expect(rail.locator(".rail-steps > li")).toHaveCount(4);
+  expect(await rail.locator(".rail-steps > li").evaluateAll((ls) => ls.map((l) => l.getAttribute("data-state")))).toEqual(states);
+  const ticked = await page.locator("nav.steps ol > li:visible").evaluateAll((ls) => ls.map((l) => !!l.querySelector("svg")));
+  expect(ticked, "the tabs tick the steps the rail calls done").toEqual(states.map((s) => s === "done"));
+}
+
 async function sealAt(page: Page, n: number) {
   const rail = page.getByTestId("evidence-rail");
   await expect(rail.locator(`[data-rail-seal="open"] svg[data-rings="${n}"]`)).toBeVisible();
@@ -68,12 +79,7 @@ test("every in-case screen at 1440 x 900 has the seal on the right, building per
   await railFillsTheRight(page, "check");
   await sealAt(page, 1);
   // the checklist: Evidence done, Check now (this screen), Report and Seal to do
-  expect(await page.getByTestId("evidence-rail").locator(".rail-steps > li").evaluateAll((ls) => ls.map((l) => l.getAttribute("data-state")))).toEqual([
-    "done",
-    "now",
-    "todo",
-    "todo",
-  ]);
+  await stepsAre(page, ["done", "now", "todo", "todo"]);
 
   await confirmAll(page, id);
   await railFillsTheRight(page, "report");
@@ -91,7 +97,20 @@ test("every in-case screen at 1440 x 900 has the seal on the right, building per
   expect((await mark.boundingBox())!.width).toBe(40);
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.locator(".steps-seal:visible")).toHaveCount(0);
+  await stepsAre(page, ["done", "done", "now", "todo"]);
+  // a revisited earlier step: Evidence is the screen's own step (now), Check is done, as the tabs say
+  await page.goto(`/case/${id}/evidence`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await stepsAre(page, ["now", "done", "todo", "todo"]);
+  await sealAt(page, 1);
+  // the Seal screen before sealing: the tabs tick Report, and so do the rail and its seal (R6 review I2)
+  await page.goto(`/case/${id}/pack`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await stepsAre(page, ["done", "done", "done", "now"]);
+  await sealAt(page, 3);
 
+  await page.goto(`/case/${id}/report`);
+  await expect(page.getByRole("button", { name: "Seal my evidence pack" })).toBeVisible();
   await seal(page, id);
   await railFillsTheRight(page, "seal");
   // sealed: the real rosette is the rail's hero, with its one line

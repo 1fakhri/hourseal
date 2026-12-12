@@ -273,8 +273,9 @@ function AiNames({
       </div>
       <ul className="flex flex-col divide-y divide-line">
         {rows.map((row) => (
-          <li key={row.key} data-suspect={row.key} data-choice={row.choice ?? "none"} className="flex flex-col gap-2 py-2.5 md:flex-row md:items-center md:justify-between md:gap-4">
-            <span className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+          // the same row template as the rows above (taste-10 ruling 3, R6 review I4): the toggle in the fixed right column
+          <li key={row.key} data-suspect={row.key} data-choice={row.choice ?? "none"} className="sus-row py-2.5">
+            <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 self-center">
               <span className="text-[17px] leading-[26px] text-ink">{displayValue(row.field, ctx.country, ctx.tz)}</span>
               <span className="text-small text-ink-2">{seenText(row.field, ctx)}</span>
             </span>
