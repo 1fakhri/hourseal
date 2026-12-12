@@ -289,8 +289,9 @@ function mismatchSentence(m: MismatchItem, ctx: BeatCtx): string {
 /**
  * Where a side's value came from. The receipt: the user's own screenshot on the slip, the value ringed; from 760 the
  * whole receipt (a tall phone screenshot: a window round the value), under it the value's row only, zoomed to read, and
- * the row opens the whole receipt in the source sheet (UI gate 2, M4). The chat: one chat column, the message before
- * for context from 760, the value ringed in its message (or its time, for a time).
+ * the row opens the whole receipt in the source sheet (UI gate 2, M4). The chat: one chat column with the one message,
+ * the value ringed in it (or its time, for a time), at every width: the page's one-size H1 (taste-9 ruling 4) left no
+ * room for a second message above the question, and the phone never had one.
  */
 function SourceVisual({ src, value, ctx, time, onSee }: { src: ReviewSource; value: string; ctx: BeatCtx; time: boolean; onSee: () => void }) {
   if (src.kind === "receipt") {
@@ -319,7 +320,7 @@ function SourceVisual({ src, value, ctx, time, onSee }: { src: ReviewSource; val
     const msg = ctx.byId.get(src.messageId);
     if (!msg) return <p className="text-small text-ink-2">{r.pane.none}</p>;
     const mine = !!ctx.victim && msg.sender === ctx.victim;
-    // the message before it in the chat, for context (from 760): a message with words, never a "<Media omitted>" line
+    // the message before it names the chat's other side for the column head: a message with words, never "<Media omitted>"
     let before: ChatMessage | undefined;
     for (const x of ctx.byId.values()) {
       if (x === msg) break;
@@ -329,13 +330,6 @@ function SourceVisual({ src, value, ctx, time, onSee }: { src: ReviewSource; val
     const clock = formatClock(msg.at, ctx.tz);
     return (
       <ChatColumn name={head ?? r.mismatch.chatSide} note={r.mismatch.chatNote}>
-        {before && (
-          <div className="ev-before">
-            <Bubble dir={ctx.victim && before.sender === ctx.victim ? "out" : "in"} time={formatClock(before.at, ctx.tz)} className="bub-pre">
-              {before.text}
-            </Bubble>
-          </div>
-        )}
         <Bubble
           dir={mine ? "out" : "in"}
           className="bub-pre"

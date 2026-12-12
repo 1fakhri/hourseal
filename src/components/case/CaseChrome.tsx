@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowClockwise, Plus } from "@phosphor-icons/react/dist/ssr";
 import { t } from "@/i18n";
 import { SiteFooter } from "@/components/shell/SiteFooter";
@@ -7,14 +7,15 @@ import { SiteHeader } from "@/components/shell/SiteHeader";
 import { Button } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
 import { cn } from "@/ui/cn";
-import { RailTarget } from "./EvidenceRail";
+import { MarkTarget, RailTarget } from "./EvidenceRail";
 
 /**
  * The layout of every case screen: the sticky header with the clock band and, inside it, the subbar (demo line and
  * steps), so the steps stay on screen while the page scrolls (taste-7 ruling 13). Then the content on the wrap's left
  * edge: a 640 px task column, or (`wide`) the full grid for a screen that lays out its own columns. `rail` (every in-case
- * screen): from 1080 the content takes 8 of the 12 columns and the right 4 hold the evidence rail, sticky under the
- * header (taste-7 ruling 1); screens put their rail in it with `EvidenceRail`.
+ * screen): from 1080 the content takes 8 of the 12 columns and the right 4 hold the seal, sticky under the header
+ * (taste-9 ruling 1); under 1080 the seal is a mark beside the step tabs (ruling 3). Screens draw both with
+ * `EvidenceRail`.
  */
 export function CaseLayout({
   clock,
@@ -30,9 +31,12 @@ export function CaseLayout({
   children: ReactNode;
 }) {
   const [railEl, setRailEl] = useState<HTMLElement | null>(null);
+  // the step bar's seal mark (under 1080): the bar registers its slot, the screen's rail draws the seal into it
+  const [markEl, setMarkEl] = useState<HTMLElement | null>(null);
+  const mark = useMemo(() => ({ el: markEl, set: setMarkEl }), [markEl]);
   useCaseHead();
   return (
-    <>
+    <MarkTarget.Provider value={mark}>
       <SiteHeader sticky clock={clock ?? <ClockSkeleton empty />} below={subbar} />
       <main id="main" tabIndex={-1} className="flex-1 outline-none">
         <div className={cn("hs-wrap pt-5 lg:pt-8", rail && "case-cols")}>
@@ -47,7 +51,7 @@ export function CaseLayout({
         </div>
       </main>
       <SiteFooter />
-    </>
+    </MarkTarget.Provider>
   );
 }
 

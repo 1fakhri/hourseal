@@ -50,7 +50,9 @@ export function landingLetter(): string[] {
     fld("victim.bank", "Kotak Mahindra Bank"),
   ];
   const letter = renderPlaybook(indiaPlaybook, fields, { country: "in", role: "victim", tz: TZ, openedAt: OPENED }).letters.find((l) => l.id === "bank-letter");
-  const lines = (letter?.text ?? "").split("\n");
+  // the payment's day said relatively ("today at 10:04 PM"): a fixed date would contradict the live demo case, which is
+  // dated the day it is opened (R4 re-review: the payment row still read "20 Nov 2026")
+  const lines = (letter?.text ?? "").split("\n").map((l) => l.replace(/\bon \d{1,2} [A-Z][a-z]{2} \d{4}, /g, "today at ").replace(/\b\d{1,2} [A-Z][a-z]{2} \d{4}, /g, "today, "));
   const end = lines.findIndex((l) => /^1\. /.test(l));
   return lines.slice(0, end >= 0 ? end + 1 : 10);
 }

@@ -105,14 +105,18 @@ test('an edited copy shows "Different from the sealed file" with both hashes on 
   await expect(page.getByRole("button", { name: /hide fingerprints/i })).not.toHaveClass(/accent/);
 });
 
-test('one unchanged and one edited file: "1 file is different", the unchanged one on its own line', async ({ page }) => {
+test('one unchanged and one edited file: "1 file is different", then why, the unchanged one on its own row', async ({ page }) => {
   await page.goto(`/verify/${v1.slug}`);
   await expect(page.getByText("Timestamp confirmed")).toBeVisible({ timeout: 15_000 });
   await upload(page, file("receipt.txt", f.receipt), file("edited.txt", f.edited));
   const verdict = page.getByTestId("verdict");
   await expect(verdict).toHaveAttribute("data-verdict", "different");
   await expect(verdict.getByRole("heading")).toHaveText("1 file is different");
-  await expect(verdict).toContainText("1 other file unchanged since sealing");
+  // the red heading, then its red explanation; the unchanged file is said on its own row, never between them (taste-9 ruling 7)
+  await expect(verdict.locator("h2 + p")).toHaveText(/^edited\.txt is not the file that was sealed/);
+  await expect(verdict).not.toContainText("unchanged since sealing");
+  await expect(page.locator('.vfy-rows > li[data-status="unchanged"]')).toContainText("receipt.txt");
+  await expect(page.locator('.vfy-rows > li[data-status="unchanged"]')).toContainText("Unchanged");
   await expect(page.getByTestId("proves-body")).toHaveText(/^The 1 unchanged file is, byte for byte, the file sealed at .*The different file is not/);
 });
 

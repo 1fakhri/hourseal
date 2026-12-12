@@ -207,14 +207,10 @@ export const en = {
 
   // the case's right rail from 1080 px (taste-7 ruling 1): the receipt, the chat line and the seal slot
   caseRail: {
-    receipt: "Your receipt",
-    chat: "Your chat",
-    notSealed: "Not sealed yet",
-    // the seal builds one ring per finished step (taste-8 ruling 2), worded as the ruling gives it
+    // the seal builds band by band (taste-9 ruling 2), worded as taste-8 ruling 2 gives it
     progress: "Seal: {n} of {total} steps done",
-    sealWhat: "Sealing timestamps your files, so anyone can check later that nothing changed.",
-    empty: "Your payment screenshot and the chat line that matters will sit here, then the seal.",
-    sealed: "Sealed {time}, {tsa} timestamp",
+    // one line under the sealed rosette; the time is under the page's H1 already (taste-9 verdict)
+    sealed: "Sealed with a {tsa} timestamp",
   },
   caseHome: {
     title: "Your case",
@@ -431,7 +427,6 @@ export const en = {
     },
     aiSees: {
       title: "What the AI sees",
-      lead: "Your chat as you see it, next to what the AI gets (dates and amounts shown your way). Account numbers, UPI IDs, phone numbers, ID numbers, codes and most names become labels like [UPI-1].",
       leadShort: "Real values stay here. The AI gets labels.",
       whatsHidden: "What's hidden?",
       phonePane: "On your phone",
@@ -602,8 +597,6 @@ export const en = {
       scammer: "Scammer's",
       not: "Not the scammer's",
       choiceLabel: "Is {value} the scammer's?",
-      // the suggestion, in words beside the question (never inside a toggle's label)
-      likely: { scammer: "Probably the scammer's.", not: "Probably not the scammer's." },
       aiNames: {
         title: "Names only the AI found",
         lead: "Only the names you mark as the scammer's go in your letters.",
@@ -614,6 +607,12 @@ export const en = {
       caseNumber: "Looks like a case number (from “{quote}”)",
       accountOrCase: "Account or case number",
       seenChat: "seen in the chat at {time}",
+      // the one-line row (taste-9 ruling 9): where, in short, and why it is asked
+      shortChat: "chat, {time}",
+      shortChatNoTime: "in the chat",
+      whyCase: "may be a case number",
+      whyPayee: "not the payee on your receipt",
+      valueSource: ", {label}, see where it came from",
       seenChatNoTime: "seen in the chat",
       seenReceipt: "on your receipt",
       seenUser: "entered by you",
@@ -635,8 +634,6 @@ export const en = {
     transfer: "Transfer {n}",
     paidTo: "Paid-to details on your receipts",
     refId: "Reference number (Nomor referensi)",
-    seeSource: "See source",
-    seeSourceLabel: "See source for {label}",
     seeSourceHint: ", see where it came from",
     close: "Close",
     edit: "Edit",
@@ -705,9 +702,6 @@ export const en = {
     title: "Your report",
     lead: "Every answer the official form asks for, in its order. Nothing is filed for you.",
     call: {
-      title: "Call 1930 now",
-      titleCalled: "You called 1930",
-      body: "Call from your phone. The helpline can ask your bank to hold the money while it is still moving. Read them the lines below, with your amount, time and UTR filled in.",
       cta: "Call {number}",
       called: "You called 1930 at {time}. Keep these lines open for the portal.",
       calledCta: "I've called 1930",
@@ -721,10 +715,10 @@ export const en = {
     iascOpen: "Open IASC",
     stepN: "Step {n}",
     optional: "(optional)",
-    // the IASC form tab's second line: the scammer's account it is for
-    // the tab names the scammer's account outright (taste-8 ruling 14), so the victim's own account in the form below
-    // never reads as the tab's
-    tabAccount: "Scammer's {bank}account ending {last}",
+    // the IASC form tab: one line naming the scammer's account it is for (taste-9 ruling 8); the tab list's name says
+    // these are the scammer's accounts, so the victim's own account in the form below never reads as the tab's
+    tabAccount: "{bank}account {last}",
+    iascTitle: "Report to IASC",
     missingValue: "We didn't find this. Look for it on your receipt or in your banking app.",
     optionalMissing: "Leave blank if you don't know.",
     /** a masked own account in the 1930 script and the bank letter (U5 fix round 1); {last}: the digits the receipt shows */
@@ -762,7 +756,7 @@ export const en = {
       link: "[verify link: added when you seal]",
       time: "[added when you seal]",
     },
-    tabs: "IASC forms, one per scammer account",
+    tabs: "IASC forms, one per scammer's account",
     tab: "Form {n}",
     stepWord: "Step",
     proof: {

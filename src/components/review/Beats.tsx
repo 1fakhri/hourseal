@@ -39,16 +39,14 @@ export const labelOf = (f: Pick<ReviewField, "key" | "label">, country: CountryC
 export const sourceRef = (f: ReviewField, ctx: BeatCtx): SourceRef => ({ id: f.id, label: labelOf(f, ctx.country), source: f.source, value: f.value, display: displayValue(f, ctx.country, ctx.tz) });
 
 /**
- * How a number a user checks is set, never broken inside: an identifier (a UPI ID, an account number) in mono, an
- * amount or a time in Geist with tabular figures (UI gate 2 Type ruling). Below 360 px a long value may wrap rather
+ * How a number a user checks is set, never broken inside: an identifier (a UPI ID, an account number) and an amount or
+ * a time alike in the sans with tabular figures (taste-9 ruling 5: mono only for hashes). Below 360 px a long value may wrap rather
  * than push the page sideways. Both overrides carry the important modifier: .mono and .num are outside the cascade
  * layers, so a plain layered utility never wins over them (U4 fix round 1, U5 item 5).
  */
-export const valueClass = (key: string, value: string) =>
+export const valueClass = (key: string) =>
   cn(
-    // the mono face set by the utility, never only by the base-layer .mono, which a row's own font lost to: the UTR
-    // and the account read in the sans beside a mono UPI ID (taste-7 ruling 3)
-    MONO.has(key) && (value.includes("@") ? "font-mono tabular-nums" : "mono font-mono"),
+    MONO.has(key) && "mono",
     NUM.has(key) && "num",
     "whitespace-nowrap max-[359px]:whitespace-normal! max-[359px]:[overflow-wrap:anywhere]!",
   );
@@ -104,7 +102,7 @@ export function BeatShell({
       className={cn("gh-fill scroll-mt-[calc(var(--case-head)-1px)] border-t border-line", state === "open" ? "pb-10 pt-6 lg:pt-8 lg:first:border-t-0 lg:first:pt-0" : "py-1")}
     >
       {state === "open" ? (
-        <div className="mb-6 flex flex-col gap-1">
+        <div className="mb-6 flex flex-col gap-1 lg:mb-4">
           <p className="text-small text-ink-2">{fmt(r.beat.counter, { n, total })}</p>
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <h2 id={head} className="beat-h min-w-0">

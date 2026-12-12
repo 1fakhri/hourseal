@@ -159,8 +159,9 @@
   code,
   kbd,
   samp,
+  /* an identifier a user checks (the UTR, an account, a UPI ID): tabular figures in the surrounding face (taste-9
+     ruling 5) */
   .mono {
-    font-family: var(--mono);
     font-variant-numeric: tabular-nums;
   }
   /* icons keep their size when the text beside them wraps */
@@ -223,11 +224,9 @@
     margin-top: 12px;
     max-width: 36em;
   }
-  /* mono is for standalone identifiers only (a label/value field or a copy target), always tabular */
+  /* a standalone identifier (a label/value field or a copy target): the surrounding face and weight with tabular
+     figures, never broken inside (taste-9 ruling 5: the mono is for fingerprints and hashes only) */
   .id {
-    font-family: var(--mono);
-    font-weight: 400;
-    font-size: 0.92em;
     letter-spacing: 0;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
@@ -930,7 +929,30 @@
   .steps ol {
     display: none;
   }
+  /* under 1080: the step line, then the seal mark on the right (taste-9 ruling 3) */
+  @media (max-width: 1079.98px) {
+    .steps {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .steps-seal {
+      display: block;
+      flex-shrink: 0;
+      width: 40px;
+      height: 40px;
+      margin: 2px 0;
+    }
+    .steps-seal > svg {
+      display: block;
+    }
+  }
   @media (min-width: 1080px) {
+    .steps-seal {
+      display: none;
+    }
     .subbar {
       justify-content: space-between;
       min-height: 48px;
@@ -1018,9 +1040,9 @@
       min-width: 0;
     }
   }
-  /* sticky only where the rail fits the screen under the header (R4 review M2): on a short laptop screen (1366×768) it
-     scrolls with the page, so nothing in it sits below the fold for good */
-  @media (min-width: 1080px) and (min-height: 860px) {
+  /* the rail is the seal and one line (taste-9 ruling 1), short enough to stay under the header on any laptop screen
+     (1366×768 included), so it is sticky from 1080 */
+  @media (min-width: 1080px) {
     .case-rail-in {
       position: sticky;
       top: calc(var(--case-head) + 32px);
@@ -1031,49 +1053,17 @@
     flex-direction: column;
     gap: 28px;
   }
-  .rail-fig {
-    margin: 0;
-  }
-  .rail-fig figcaption {
-    font-size: 15px;
-    line-height: 22px;
-    color: var(--ink-2);
-    margin-bottom: 8px;
-  }
-  .rail .rail-chat .chat-h {
-    padding: 8px 14px;
-    font-size: 14px;
-    line-height: 19px;
-  }
-  .rail .rail-chat .chat-b {
-    padding: 12px 14px 14px 16px;
-  }
-  .rail .rail-chat .bub {
-    max-width: 92%;
-  }
   .rail-seal {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 10px;
-    padding-top: 20px;
-    border-top: 1px solid var(--line);
-  }
-  .rail-seal-hero,
-  .rail > .rail-seal:first-child {
-    padding-top: 0;
-    border-top: 0;
+    gap: 12px;
   }
   .rail-seal-hero {
     gap: 14px;
   }
-  /* the seal building (taste-8 ruling 2): the edge a hairline, one ring per finished step in the faint outline ink; a
-     new ring draws in once per session (EvidenceRail) */
-  .seal-progress-edge {
-    fill: none;
-    stroke: var(--line);
-    stroke-width: 5;
-  }
+  /* the seal building (taste-9 ruling 2): the whole rosette faint, a band darkening per finished step; a band darkens
+     in (drawn) once per session (EvidenceRail) */
   .seal-progress g[data-draw] path {
     stroke-dasharray: 1 1;
     stroke-dashoffset: 1;
@@ -1085,13 +1075,6 @@
     font-size: 17px;
     line-height: 26px;
     color: var(--ink);
-  }
-  .rail-quiet {
-    margin-top: -6px;
-    font-size: 15px;
-    line-height: 22px;
-    color: var(--ink-2);
-    max-width: 26em;
   }
 
   /* ---- the clock (case header): numerals at h2 size in the display face, then "left" ---- */
@@ -1271,25 +1254,65 @@
   .sus-fix {
     grid-column: 1 / -1;
   }
-  .sus-act {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    min-height: 48px;
-    margin-block: -13px;
-    padding-inline: 6px;
-    color: var(--brand);
-    font-weight: 500;
-    border-radius: 3px;
-    cursor: pointer;
+  /* the row's left part: one line (the value, where it appears in short, Edit), then under 1080 the question in words */
+  .sus-id {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
   }
-  .sus-act:hover {
+  .sus-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 12px;
+    min-width: 0;
+  }
+  /* the value opens its source (taste-9 verdict: the source behind the row) */
+  .sus-value {
+    min-height: 48px;
+    text-align: left;
+    cursor: pointer;
+    border-radius: 3px;
+  }
+  .sus-value:hover {
     text-decoration: underline;
-    text-underline-offset: 3px;
+    text-decoration-color: var(--ink-2);
+    text-underline-offset: 4px;
+  }
+  .sus-where {
+    min-width: 0;
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--ink-2);
+  }
+  .sus-q {
+    margin-top: 2px;
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--ink);
   }
   @media (min-width: 768px) {
     .sus-row {
       grid-template-columns: minmax(0, 1fr) 340px;
+    }
+  }
+  /* from 1080 each identifier is one line, its buttons on the same line (taste-9 ruling 9): the question is said in
+     short in the where ("may be a case number"), so its full sentence is for the narrower layouts */
+  @media (min-width: 1080px) {
+    .sus-line {
+      flex-wrap: nowrap;
+    }
+    .sus-value {
+      flex-shrink: 0;
+    }
+    .sus-where {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .sus-q {
+      display: none;
     }
   }
 
@@ -1427,8 +1450,8 @@
     margin: 0;
   }
 
-  /* ---- Check's head (R3 review, I2): the AI-busy line is one line, no rule; from 1080, while a question is open, its
-     heading is the page's headline and the page H1 is kept for the outline only ---- */
+  /* ---- Check's head: the AI-busy line is one line, no rule. The page H1 shows at every width, at the one H1 size, and an
+     open question's heading is a section heading under it (taste-9 ruling 4) ---- */
   .ck-note {
     max-width: none;
     display: flex;
@@ -1439,23 +1462,12 @@
     color: var(--ink);
   }
   @media (min-width: 1080px) {
-    body:has(.beats > section[data-state="open"]) .ck-head {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0, 0, 0, 0);
-      white-space: nowrap;
-      border: 0;
-    }
     .beats > section[data-state="open"] .beat-h {
       font-weight: 800;
       font-stretch: 82%;
       letter-spacing: -0.01em;
-      font-size: 40px;
-      line-height: 44px;
+      font-size: 32px;
+      line-height: 36px;
     }
   }
 
@@ -1497,9 +1509,6 @@
     min-height: 48px;
   }
   /* the chat side is one copy: cropped under 760 (the ringed message only, tighter) */
-  .ev-before {
-    display: none;
-  }
   .ev .chatcol .chat-h {
     padding: 7px 12px;
     font-size: 14px;
@@ -1559,9 +1568,6 @@
     .ev-lg {
       display: block;
     }
-    .ev-before {
-      display: block;
-    }
     .ev .chatcol .chat-h {
       padding: 9px 16px;
       font-size: 15px;
@@ -1614,14 +1620,7 @@
     font-weight: 500;
     color: var(--ink);
   }
-  /* an identifier inside a card or row: mono at body size and regular weight, never louder than the question beside it
-     (taste-8 ruling 8) */
-  .lv-value.font-mono,
-  .lv-value .id,
-  .fa-value.id {
-    font-weight: 400;
-    font-size: 16px;
-  }
+
 
   /* ---- the landing (taste-6 ruling 5): headline left, what it does right, then the catch as one object ---- */
   .landing-hero {
@@ -1850,7 +1849,6 @@
     overflow-wrap: break-word;
   }
   .form-r dd .id {
-    font-weight: 400;
     font-size: 15px;
     white-space: normal;
     overflow-wrap: anywhere;
@@ -1926,10 +1924,18 @@
   }
 
   /* ---- the Sealed page (handoff "Sealed", taste-6 ruling 4) ---- */
-  .sealed-call h1 {
+  /* one H1 size for every in-case step (taste-9 ruling 4): the size "Your evidence is sealed" set, at every step and on
+     the case home; every section heading is smaller */
+  .case-main h1 {
     font-size: 46px;
     line-height: 48px;
     font-stretch: 78%;
+  }
+  @media (min-width: 1080px) {
+    .case-main h1 {
+      font-size: 76px;
+      line-height: 74px;
+    }
   }
   .sealed-proof {
     margin-top: 12px;
@@ -2003,36 +2009,10 @@
     position: relative;
     z-index: 1;
   }
-  /* the stack: the front sheet full width, two sheets showing at its bottom edge only, and one seal */
-  /* the stack's box holds what shows below the front sheet (the two sheets under it, the seal's overhang), so nothing
-     crosses it: --hang is that room */
+  /* the document stack: the front sheet only, no stack-edge lines and no seal (taste-8 ruling 4; the seal sits beside the
+     H1 under 1080 and in the rail from 1080, taste-9 ruling 3) */
   .stack {
-    --seal: 96px;
-    --inset: 16px;
-    --hang: 0px;
     position: relative;
-    padding-bottom: var(--hang);
-  }
-  /* no stack-edge lines under the front sheet (taste-8 ruling 4): they read as a rendering artefact */
-  .stack-under {
-    display: none;
-  }
-  .stack-under i {
-    position: absolute;
-    inset: 0;
-    background: #fff;
-    border-radius: 2px;
-    box-shadow: var(--paper-shadow);
-  }
-  .stack-under i:nth-child(1) {
-    transform: translateY(10px);
-    left: 14px;
-    right: 14px;
-  }
-  .stack-under i:nth-child(2) {
-    transform: translateY(5px);
-    left: 7px;
-    right: 7px;
   }
   .stack .paper {
     position: relative;
@@ -2046,29 +2026,38 @@
   .sheet-body {
     flex: 1;
   }
-  /* the foot reserves the seal's corner, so the seal never covers text */
   .sfoot {
-    display: flex;
-    align-items: flex-end;
-    min-height: calc(var(--seal) + var(--inset) - var(--pi) + 8px);
     padding-top: 16px;
-    padding-right: calc(var(--seal) + var(--inset) - var(--pi) + 12px);
   }
   .sfoot p {
     font-size: 14px;
     line-height: 20px;
     color: var(--ink-2);
   }
-  /* under 1080 the seal sits inside the paper's bottom-right corner (taste-6 ruling 4) */
-  .stack-seal {
-    position: absolute;
-    z-index: 2;
-    right: var(--inset);
-    bottom: calc(var(--hang) + var(--inset));
-    width: var(--seal);
-    height: var(--seal);
-    opacity: 0.92;
-    pointer-events: none;
+  /* the report's call script (taste-9 ruling 6): its heading with the call inline beside it */
+  .call-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 24px;
+  }
+  /* the sealed headline and, under 1080, the 96 px seal beside it, above the fold (taste-9 ruling 3) */
+  .sealed-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .sealed-seal {
+    flex-shrink: 0;
+    width: 96px;
+    height: 96px;
+  }
+  @media (min-width: 1080px) {
+    .sealed-seal {
+      display: none;
+    }
   }
   .side {
     margin-top: 28px;
@@ -2201,28 +2190,12 @@
   @media (min-width: 1080px) {
     /* the page's 8 columns (the rail holds the seal, taste-7 ruling 2): the headline block, then the stack full width,
        its actions in one row under it */
-    .sealed-call h1 {
-      font-size: 76px;
-      line-height: 74px;
-    }
     .sealed-next .lead {
       font-size: 19px;
       line-height: 29px;
     }
     .docs {
       margin-top: 48px;
-    }
-    /* no seal on the stack at 1080 and up: the rail's seal is the one seal (taste-7 ruling 2) */
-    .stack {
-      --seal: 0px;
-      --inset: 0px;
-    }
-    .stack-seal {
-      display: none;
-    }
-    .sfoot {
-      min-height: 0;
-      padding-right: 0;
     }
     .side {
       margin-top: 24px;
@@ -2294,15 +2267,16 @@
       line-height: 40px;
     }
   }
-  /* a file that differs: its status in red words, never a bar (taste-8 ruling 3) */
   /* the timestamp certificate's own name, on request */
   .tsa-cert {
     margin-top: 2px;
   }
+  /* a 48 px target like every control (R4 re-review), its extra height taken from the space around the line */
   .tsa-cert summary {
     display: inline-flex;
     align-items: center;
-    min-height: 32px;
+    min-height: 48px;
+    margin-block: -8px;
     cursor: pointer;
     color: var(--brand);
     text-decoration: underline;
@@ -2318,7 +2292,6 @@
   figcaption,
   .vfy-seal-cap,
   .rail-seal-line,
-  .rail-quiet,
   .btn-hint {
     text-wrap: balance;
   }

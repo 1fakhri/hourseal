@@ -93,11 +93,11 @@ export function NumbersBody({
         {!empty && !unsaid && (
           <span
             className={cn(
-              // an identifier in mono at body size and regular weight, never louder than the rest (taste-8 ruling 8)
+              // every value at the same size and weight, an identifier in tabular figures (taste-9 ruling 5)
               "min-w-0 leading-[26px]",
-              MONO.has(f.key) ? "text-[16px] font-normal" : "text-[17px] font-medium",
+              "text-[17px] font-medium",
               removed ? "text-ink-2 line-through decoration-1" : "text-ink",
-              valueClass(f.key, f.value),
+              valueClass(f.key),
               // a long value (a UPI ID) may wrap on a narrow phone rather than run under the chevron
               // (important: .mono, an account's class, and .num, an amount's or a time's, are unlayered and would
               // otherwise keep it from breaking: U4 fix round 1, U5 item 5)

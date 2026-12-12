@@ -56,7 +56,8 @@ test("core loop India", async ({ page }) => {
   await readStory(page);
   await expect(page.getByRole("button", { name: "Copy the letter" })).toBeEnabled();
 
-  const card = page.getByRole("region", { name: "Call 1930 now" });
+  // the call block on the report is the script itself, its call button in its header (taste-9 ruling 6)
+  const card = page.getByRole("region", { name: "Say this to the 1930 operator" });
   await expect(card).toBeVisible();
   await expect(card.getByText(/418297365012/)).toBeVisible();
   await expect(card.getByRole("link", { name: "Call 1930" })).toHaveAttribute("href", "tel:1930");

@@ -3,6 +3,7 @@ import { fmt, t } from "@/i18n";
 import { fmtNodes } from "@/components/review/Beats";
 import type { LocalCase } from "@/lib/store/db";
 import { DemoRibbon } from "@/components/shell/DemoRibbon";
+import { MarkSlot } from "./EvidenceRail";
 
 export const STEPS = [
   { status: "evidence", path: "evidence" },
@@ -61,6 +62,8 @@ export function StepBar({ c, at }: { c: Pick<LocalCase, "id" | "status" | "isDem
             labels.allDone
           )}
         </p>
+        {/* under 1080: the seal beside the steps, in the same states as the rail's (taste-9 ruling 3) */}
+        <MarkSlot />
         <ol aria-label={labels.label}>
           {STEPS.map((step, i) => {
             const isCurrent = i === current;

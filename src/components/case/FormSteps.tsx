@@ -26,7 +26,7 @@ export function downloadBlob(name: string, blob: Blob) {
 }
 
 /**
- * A standalone identifier (a UPI ID, a UTR, an account number, a phone number): the mono face, breaking only after
+ * A standalone identifier (a UPI ID, a UTR, an account number, a phone number): Mukta with tabular figures at the weight of the values round it (taste-9 ruling 5), breaking only after
  * @ . / - _ first. A number grouped by spaces ("+91 54019 27386", "7712 0100 9834 105") is one too (taste-7 ruling 3).
  */
 export const isIdentifier = (v: string) =>
@@ -44,7 +44,7 @@ function Label({ f }: { f: RenderedField }) {
 
 /**
  * One answer the form asks for, as a label/value row on a rule (information, not a box): the label in ink-2, the value
- * in ink 500 (a standalone identifier in mono), and the one copy pattern at the right. A required value we couldn't
+ * in ink 500 (a standalone identifier in tabular figures), and the one copy pattern at the right. A required value we couldn't
  * fill has a bar in the needs ink at its edge and says what to do, with nothing to copy.
  */
 function FieldLine({ f }: { f: RenderedField }) {
@@ -71,7 +71,7 @@ function FieldLine({ f }: { f: RenderedField }) {
   const stack = long && !f.sameAs && !f.missing;
   return (
     // an optional answer that is not there (a UPI-only case has no suspect bank) is not something to fix
-    <li data-missing={f.missing ? (f.optional ? "optional" : "required") : undefined} data-stack={stack || undefined} className={cn("fa-row", f.missing && !f.optional && "row-needs")}>
+    <li data-missing={f.missing ? (f.optional ? "optional" : "required") : undefined} data-stack={stack || undefined} className="fa-row">
       <span className="flex min-w-0 flex-col">
         <Label f={f} />
         {f.missing && f.optional ? (

@@ -54,11 +54,11 @@ function Review({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const d = useCaseData(c.id);
   return (
     <>
-      {/* from 1080, while a question is open, its heading is the page's headline: this H1 stays for the outline but is
-          visually hidden (globals.css .ck-head), so the stack above the evidence is the mockup's (R3 review, I2) */}
-      <StepHeader c={c} at="review" title={r.title} lead={null} back={false} className="ck-head" />
-      {/* the rail as on every case screen (taste-7 ruling 1); once the questions load, they draw it (below) */}
-      {!(d.state === "ready" && d.data.extraction) && <EvidenceRail c={c} data={d.state === "ready" ? d.data : undefined} evidence={false} />}
+      {/* the page's H1 at every width, at the one H1 size; the open question's heading is a section under it (taste-9
+          ruling 4: the same step had different headings at different widths) */}
+      <StepHeader c={c} at="review" title={r.title} lead={null} back={false} />
+      {/* the seal as on every case screen (taste-9 ruling 1); once the questions load, they draw it (below) */}
+      {!(d.state === "ready" && d.data.extraction) && <EvidenceRail c={c} data={d.state === "ready" ? d.data : undefined} />}
       {d.state === "loading" && <ReviewSkeleton />}
       {d.state === "error" && <DataError onRetry={d.retry} />}
       {d.state === "ready" &&
@@ -168,7 +168,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
     <div className="flex flex-col gap-6">
       {/* the rail on Check holds only the seal, building as the steps finish (taste-8 rulings 1 and 2): the questions set
           the receipt and the chat out large themselves, so the rail never repeats them (R4 review I2) */}
-      <EvidenceRail c={c} data={data} evidence={false} />
+      <EvidenceRail c={c} data={data} />
       {stale && (
         <Notice
           tone="check"

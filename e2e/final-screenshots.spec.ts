@@ -54,36 +54,38 @@ const settled = (page: Page) =>
     )
     .catch(() => {});
 /**
- * A scrolled frame shows nothing cut under the sticky header: a rule within 40 px of the header's own rule moves under
- * it (one rule, not two), else a line of text the header's edge cuts scrolls down into view whole.
+ * A scrolled frame shows nothing cut under the sticky header: a rule within 40 px of the header's own rule first moves
+ * under it (one rule, not two); then, whatever that did, any line of text the header's edge cuts scrolls down into view
+ * whole (R4 re-review: the rule branch returned before this check). Repeats until nothing is cut (at most 4 passes).
  */
 const snap = (page: Page) =>
   page.evaluate(() => {
     const header = document.querySelector("header");
     if (!header || getComputedStyle(header).position !== "sticky" || window.scrollY === 0) return;
-    const line = header.getBoundingClientRect().bottom;
     const main = document.querySelector("main");
     if (!main) return;
+    const line = () => header.getBoundingClientRect().bottom;
     let rule: number | null = null;
     for (const el of main.querySelectorAll<HTMLElement>("*")) {
       const cs = getComputedStyle(el);
       if (!(parseFloat(cs.borderTopWidth) > 0) || cs.borderTopStyle === "none" || !el.checkVisibility()) continue;
-      const d = el.getBoundingClientRect().top - (line - 1);
+      const d = el.getBoundingClientRect().top - (line() - 1);
       if (Math.abs(d) <= 40 && (rule === null || Math.abs(d) < Math.abs(rule))) rule = d;
     }
-    if (rule !== null) {
-      if (rule !== 0) window.scrollBy({ top: rule, behavior: "instant" });
-      return;
-    }
-    let cut = 0;
-    const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+    if (rule) window.scrollBy({ top: rule, behavior: "instant" });
     const range = document.createRange();
-    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-      if (!n.textContent?.trim() || !n.parentElement?.checkVisibility()) continue;
-      range.selectNodeContents(n);
-      for (const r of range.getClientRects()) if (r.top < line && r.bottom > line && r.height < 80) cut = Math.max(cut, line - r.top + 8);
+    for (let pass = 0; pass < 4 && window.scrollY > 0; pass++) {
+      const edge = line();
+      let cut = 0;
+      const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        if (!n.textContent?.trim() || !n.parentElement?.checkVisibility()) continue;
+        range.selectNodeContents(n);
+        for (const r of range.getClientRects()) if (r.top < edge - 0.5 && r.bottom > edge + 0.5 && r.height < 80) cut = Math.max(cut, edge - r.top + 8);
+      }
+      if (!cut) return;
+      window.scrollBy({ top: -cut, behavior: "instant" });
     }
-    if (cut) window.scrollBy({ top: -cut, behavior: "instant" });
   });
 /** FINAL_AUDIT=<dir>: the collision audit and the font check (scratch functions) on each viewport frame. */
 const AUDIT_DIR = process.env.FINAL_AUDIT;
@@ -139,7 +141,7 @@ async function shot(page: Page, name: string, { at, full = false, widths = [1440
       // the Sealed page's seal draws in when it is first on screen: bring it into view and let it draw before the
       // full-page capture, or the capture shows its reserved corner empty (R3 review, I3)
       // (from 1080 px the seal is the rail's hero, taste-7 ruling 2; the stack's corner seal is hidden there)
-      const seal = page.locator(".stack-seal:visible, .rail-seal-hero:visible");
+      const seal = page.locator(".sealed-seal:visible, .rail-seal-hero:visible");
       if (await seal.count()) {
         await seal.first().scrollIntoViewIfNeeded();
         await page.waitForTimeout(2500);
@@ -362,8 +364,8 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
     const line = page.getByText("I paid to UPI ID", { exact: false }).first();
     raw["in-1930-paid-to"] = await line.innerText();
     expect.soft(raw["in-1930-paid-to"], "1930 line: the receipt's payee").toMatch(/secure\.helpdesk\.mh@okaxis/);
-    raw["in-1930-card"] = await page.getByRole("region", { name: "Call 1930 now" }).innerText().catch(() => "");
-    await shot(page, `${t}-13b-report-1930`, { at: near("Say this to the 1930 operator") });
+    raw["in-1930-card"] = await page.getByRole("region", { name: "Say this to the 1930 operator" }).innerText().catch(() => "");
+    await shot(page, `${t}-13b-report-1930`, { at: underLoc(() => page.locator("#call-card-title"), "section", 24) });
     await shot(page, `${t}-14-report-portal`, { at: near("Paid to (account number / UPI ID)", 120) });
     await shot(page, `${t}-15-bank-letter`, { at: near("The Branch Manager") });
   } else {

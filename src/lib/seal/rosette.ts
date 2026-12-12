@@ -170,10 +170,15 @@ export function rosette(hex: string, { variant = "full", size, px }: { variant?:
 
 /**
  * A full rosette's line work as its three rings, outside in: the border and the outer weave, the inner weave, the core
- * (with its centre ring). The seal that builds as the case progresses (taste-8 ruling 2) draws one ring per finished
- * step from a fixed, generic seed, never from anything the user gave.
+ * (with its centre ring). The seal that builds as the case progresses (taste-9 ruling 2) darkens one ring per finished
+ * step over the whole faint drawing, from a fixed, generic seed, never from anything the user gave.
  */
 export function rosetteRings(d: RosetteDrawing): [RosettePath[], RosettePath[], RosettePath[]] {
+  // the small stamp (the phone's 40 px mark): the border, the lobes, the core flower and its ring
+  if (d.variant === "stamp") {
+    const lobes = 2 + Math.max(5, Math.ceil(d.params.l1 / 2));
+    return [d.paths.slice(0, 2), d.paths.slice(2, lobes), d.paths.slice(lobes)];
+  }
   if (d.variant !== "full") return [d.paths, [], []];
   const outer = 2 + d.params.l1;
   const inner = outer + d.params.l2;

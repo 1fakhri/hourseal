@@ -289,7 +289,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   );
 }
 
-/** A letter's section covers the middle of the screen (its own action row is then the sticky one on a phone). */
+/** A letter's section spans the screen's bottom edge (its own action row is then the sticky one on a phone). */
 function useLetterOnScreen() {
   const [on, setOn] = useState(false);
   useEffect(() => {
@@ -304,12 +304,14 @@ function useLetterOnScreen() {
         }
         setOn(seen.size > 0);
       },
-      // the band just above the sticky bar: the letter is what the reader is on
-      { rootMargin: "-40% 0px -25% 0px" },
+      // the screen's bottom edge, where a sticky row pins: a letter spanning it has its own action row pinned there, so
+      // the page's bar steps aside and only one sticky action ever shows (R4 re-review: the two overlapped)
+      { rootMargin: "-99% 0px 0px 0px" },
     );
     els.forEach((el) => io.observe(el));
     return () => io.disconnect();
-  });
+    // built once (R4 re-review): the letters are on the page from the first render of the report
+  }, []);
   return on;
 }
 
@@ -372,27 +374,21 @@ function IascForms({ rendered, fields, data }: { rendered: RenderedPlaybook; fie
   return (
     <section aria-labelledby="iasc-forms-title" className="flex flex-col gap-4">
       <div className="flex flex-col gap-3">
-        <h2 id="iasc-forms-title">{rendered.channelName}</h2>
+        {/* plain words under the page's H1, never a parenthetical title (taste-9 ruling 8) */}
+        <h2 id="iasc-forms-title">{p.iascTitle}</h2>
         <External href="https://iasc.ojk.go.id">{p.iascOpen}</External>
       </div>
       {many ? (
         <Tabs.Root defaultValue="0" className="flex flex-col gap-5">
-          {/* a content switch is a segmented control, never tabs over a rule like the step nav (taste-6 ruling 3) */}
-          <Tabs.List aria-label={p.tabs} className="seg seg-fill sm:inline-flex sm:self-start">
+          {/* a content switch: full-size segments, each a one-line label naming the scammer's account it is for
+              (taste-9 ruling 8; the list's name says they are the scammer's accounts) */}
+          <Tabs.List aria-label={p.tabs} className="seg seg-fill iasc-tabs sm:inline-flex sm:self-start">
             {rendered.forms.map((f, i) => {
               const acc = accounts[i]?.value.replace(/\D/g, "");
               return (
-                <Tabs.Trigger
-                  key={f.id}
-                  value={String(i)}
-                  className="min-w-0 flex-col !gap-0 py-1 leading-5"
-                >
-                  <span className="font-semibold">{fmt(p.tab, { n: i + 1 })}</span>
-                  {acc && (
-                    <span className="text-[14px] leading-[18px] [text-wrap:balance]">
-                      {fmt(p.tabAccount, { bank: banks[i]?.value ? `${banks[i].value} ` : "", last: acc.slice(-4) })}
-                    </span>
-                  )}
+                <Tabs.Trigger key={f.id} value={String(i)} className="min-w-0 whitespace-nowrap">
+                  <span className="sr-only">{fmt(p.tab, { n: i + 1 })}, </span>
+                  {acc ? fmt(p.tabAccount, { bank: banks[i]?.value ? `${banks[i].value} ` : "", last: acc.slice(-4) }) : fmt(p.tab, { n: i + 1 })}
                 </Tabs.Trigger>
               );
             })}

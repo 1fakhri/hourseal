@@ -525,14 +525,21 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
   return (
     // one element: CaseLayout's gap would otherwise stack on each part's own margin (R3 review, I3 and M1)
     <div className="sealed">
-      {/* from 1080 the seal is the rail's hero, beside the headline (taste-7 ruling 2); the stack keeps none there */}
+      {/* from 1080 the seal is the rail's hero, beside the headline; under 1080 it sits beside the H1 (taste-9 ruling 3) */}
       <EvidenceRail c={c} data={data} pack={pack} seal="hero" justSealed={justSealed} />
       <div className="sealed-top">
         {/* the seal leads (taste-8 ruling 5): "Your evidence is sealed" and its proof line, then the first thing to do */}
         <section aria-labelledby="cert-title" data-testid="certificate" className="sealed-call">
-          <h1 id="cert-title" ref={heading} tabIndex={-1} className="outline-none">
-            {k.done}
-          </h1>
+          {/* under 1080 the seal sits beside the headline at 96 px, above the fold (taste-9 ruling 3); from 1080 it is
+              the rail's hero */}
+          <div className="sealed-head">
+            <h1 id="cert-title" ref={heading} tabIndex={-1} className="outline-none">
+              {k.done}
+            </h1>
+            <span role="img" aria-label={k.sealLabel} className="sealed-seal">
+              <Rosette hash={pack.sha256} variant="stamp" size={96} animate={justSealed} />
+            </span>
+          </div>
           {/* one line of proof directly under the headline (taste-6 ruling 4): local time first, then the verify page */}
           <div className="sealed-proof">
             <p>{sealedLine}</p>
@@ -597,10 +604,6 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
           <div className="docs-main">
             <DocTabs docs={docs} at={docs.indexOf(doc)} onPick={setTab} />
             <div className="stack">
-              <div className="stack-under" aria-hidden="true">
-                <i />
-                <i />
-              </div>
               {docs.map((d) => (
                 <div key={d.id} id={`doc-${d.id}`} role="tabpanel" aria-labelledby={`tab-${d.id}`} hidden={d !== doc} tabIndex={0} className="paper sheet">
                   {d.body}
@@ -609,11 +612,6 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
                   </div>
                 </div>
               ))}
-              {/* the one seal, drawn from this pack's fingerprint: in the paper's corner under 1080; from 1080 it is the
-                  rail's hero beside the headline (taste-7 ruling 2), so the stack has none */}
-              <span role="img" aria-label={k.sealLabel} className="stack-seal">
-                <Rosette hash={pack.sha256} variant="stamp" size={96} animate={justSealed} />
-              </span>
             </div>
           </div>
           <div className="side">

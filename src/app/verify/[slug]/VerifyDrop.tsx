@@ -362,14 +362,18 @@ function VerdictBanner({ v, onMore, disabled, ref }: { v: Verdict; onMore: () =>
       <div className="flex min-w-0 flex-1 items-start gap-3">
         <Icon size={28} aria-hidden="true" className={cn("mt-0.5 shrink-0", ink)} />
         <div className="flex min-w-0 flex-col gap-1">
+          {/* the headline, then its own explanation; a file that is fine is said on its own row in the list below,
+              never between them (taste-9 ruling 7). Only a note that is no file's row (an unreadable one) follows */}
           <h2 className={cn("text-[22px] leading-8", ink)}>{v.headline}</h2>
-          {v.others?.map((o) => (
-            <p key={o.text} className={cn("flex items-center gap-2 font-medium", o.tone === "ok" ? "text-ok" : "text-ink")}>
-              {o.tone === "ok" ? <CheckCircle size={20} aria-hidden="true" className="shrink-0" /> : <Question size={20} aria-hidden="true" className="shrink-0 text-needs" />}
-              {o.text}
-            </p>
-          ))}
           {v.detail && <p className="text-ink">{v.detail}</p>}
+          {v.others
+            ?.filter((o) => o.tone !== "ok")
+            .map((o) => (
+              <p key={o.text} className="flex items-center gap-2 font-medium text-ink">
+                <Question size={20} aria-hidden="true" className="shrink-0 text-needs" />
+                {o.text}
+              </p>
+            ))}
         </div>
       </div>
       <Button variant="secondary" disabled={disabled} onClick={onMore} className="w-full shrink-0 sm:w-auto">
@@ -462,7 +466,8 @@ function ResultRow({ row, stamp }: { row: Row; stamp: Stamp }) {
   return (
     // a row between rules; a file that differs says so in words, its status in red (never a bar: taste-8 ruling 3)
     <li data-status={v?.status ?? (row.unreadable ? "unreadable" : "checking")} className={cn("gh-fade flex flex-col gap-2", v?.status === "different" && "gh-shake")}>
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+      {/* the status in one place on every row: under the name on a phone, at the right from 640 (taste-9 verdict) */}
+      <div className="flex flex-col items-start gap-1 sm:flex-row sm:justify-between sm:gap-x-4">
         <span className="flex min-w-0 flex-col">
           <span className="font-medium [overflow-wrap:anywhere]">{row.name}</span>
           <span className="text-small text-ink-2">

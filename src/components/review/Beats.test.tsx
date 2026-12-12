@@ -67,18 +67,19 @@ describe("Who did you pay?", () => {
     const group = within(fir).getByRole("group", { name: "Is MCC/2026/11842 the scammer's?" });
     const [yes, no] = within(group).getAllByRole("button");
     for (const b of [yes, no]) expect(b).toHaveAttribute("aria-pressed", "false");
-    // the suggestion is words beside the question, never inside a toggle's label (taste-7 ruling 8)
+    // nothing leans either way (taste-9 ruling 9): no "probably" hint; why it is asked is said in short on its line
     expect(no).toHaveAccessibleName("Not the scammer's");
-    expect(within(fir).getByText(/Probably not the scammer's\./)).toBeVisible();
+    expect(within(fir).queryByText(/Probably/)).toBeNull();
+    expect(within(fir).getByText(/^may be a case number, /)).toBeVisible();
     // 48 px targets: two equal buttons in one fixed-width pair (.sus-choice sets their min-height and halves)
     for (const b of [yes, no]) expect(b.parentElement!.className).toContain("sus-choice");
     // the hint is words only: both buttons are drawn alike until one is tapped (U4 item 8)
     expect(no.className).toBe(yes.className);
     expect(no.className).not.toMatch(/shadow|border/);
-    // the question and the suggestion beside it, their lines aligned
+    // the question in full words under the line (it is said in short on the line from 1080)
     const q = within(fir).getByText("This may be a case number, not a bank account. Is it the scammer's?");
     expect(q).toHaveAttribute("data-question");
-    expect(q.parentElement!.className).toMatch(/\bflex\b/);
+    expect(q.className).toBe("sus-q");
     fireEvent.click(yes);
     expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ caseLike: true }), "scammer");
     // answering it (either way) is what lets the report through
@@ -131,7 +132,7 @@ describe("Who did you pay?", () => {
     const [yes, no] = within(group).getAllByRole("button");
     expect(yes).toHaveAccessibleName("Scammer's");
     expect(no).toHaveAccessibleName("Not the scammer's");
-    expect(screen.getByText(/Probably not the scammer's\./)).toBeVisible();
+    expect(screen.queryByText(/Probably/)).toBeNull();
     for (const b of [yes, no]) expect(b).toHaveAttribute("aria-pressed", "false");
     // an account written after a case word is typed for what it may be
     expect(screen.getAllByText(/Account or case number/).length).toBeGreaterThan(0);

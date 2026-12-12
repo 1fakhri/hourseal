@@ -3,7 +3,7 @@
 // question with their own two-way choice; the rest is a short read-only list behind one group answer, and "Change one"
 // gives each of those a single "Not the scammer's" toggle. Only the user's tap ever marks a row not the scammer's.
 import { useState } from "react";
-import { Check, FileMagnifyingGlass, PencilSimple } from "@phosphor-icons/react/dist/ssr";
+import { Check, PencilSimple } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { formatClock } from "@/lib/case/format";
 import type { ReviewField } from "@/lib/review/buildFields";
@@ -141,7 +141,7 @@ function FromReceipts({ rows, ctx }: { rows: PaidRow[]; ctx: BeatCtx }) {
             return (
               <li key={row.key} data-paid={row.key} className="flex min-w-0 flex-col py-2.5">
                 <span className="lv-label">{row.bank ? fmt(r.suspects.paid.bank, { label, bank: row.bank }) : label}</span>
-                <span className={cn("lv-value min-w-0", valueClass(row.field.key, row.field.value))}>
+                <span className={cn("lv-value min-w-0", valueClass(row.field.key))}>
                   <Breakable value={displayValue(row.field, ctx.country, ctx.tz)} />
                 </span>
               </li>
@@ -167,7 +167,7 @@ function CompactLine({ row, ctx }: { row: SuspectRow; ctx: BeatCtx }) {
         {not && <span className="font-medium text-ink">. {r.suspects.not}</span>}
       </span>
       <span className="flex items-center justify-between gap-2">
-        <span className={cn("lv-value min-w-0", not && "text-ink-2! line-through decoration-1", valueClass(f.key, f.value))}>
+        <span className={cn("lv-value min-w-0", not && "text-ink-2! line-through decoration-1", valueClass(f.key))}>
           <Breakable value={displayValue(f, ctx.country, ctx.tz)} />
         </span>
         {row.choice === "scammer" && <Check size={18} weight="bold" aria-label={r.suspects.scammer} className="shrink-0 text-ok" />}
@@ -187,7 +187,7 @@ function ChangeLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; onC
       {/* phones: the value and what it is at full width (never under an action), the two actions under them at the
           right; wider: the actions beside both lines */}
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
-        <span className={cn("lv-value col-span-2 row-start-2 min-w-0 md:col-span-1", not && "text-ink-2! line-through decoration-1", valueClass(f.key, f.value))}>
+        <span className={cn("lv-value col-span-2 row-start-2 min-w-0 md:col-span-1", not && "text-ink-2! line-through decoration-1", valueClass(f.key))}>
           <Breakable value={value} />
         </span>
         <span role="group" aria-label={fmt(r.suspects.choiceLabel, { value })} className="col-span-2 row-start-3 flex shrink-0 items-center justify-end gap-1 md:col-span-1 md:col-start-2 md:row-span-2 md:row-start-1">
@@ -295,46 +295,35 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
   const f = row.field;
   const value = displayValue(f, ctx.country, ctx.tz);
   const not = row.choice === "not";
-  const hint = row.check && row.choice === null && row.suggest ? r.suspects.likely[row.suggest] : null;
-  // one plain row for every identifier (taste-8 ruling 9): on the left the value, one line of where it was seen with its
-  // two quiet actions folded into it, then the question in plain words; on the right two equal buttons on one shared
-  // edge. No "Check this" label, no bar.
+  // one line per identifier from 1080 (taste-9 ruling 9): the value (it opens its source), where it appears in short
+  // (with why it is asked: a case number, another payee than the receipt's), Edit, then the two equal buttons on the
+  // same line. Under 1080 the question follows in full words. Nothing is pre-selected and no "probably" hint leans
+  // either way.
+  const where = [row.caseLike ? r.suspects.whyCase : row.payee ? r.suspects.whyPayee : null, seenShort(f, ctx)].filter(Boolean).join(", ");
   return (
-    <li
-      data-suspect={row.key}
-      data-choice={row.choice ?? "none"}
-      data-check={row.check || undefined}
-      className="sus-row border-t border-line py-3"
-    >
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <span className={cn("lv-value min-w-0", not && "text-ink-2! line-through decoration-1", valueClass(f.key, f.value))}>
-          <Breakable value={value} />
-        </span>
-        <span className="flex min-w-0 flex-wrap items-center gap-x-1 text-small text-ink-2">
-          <span className="min-w-0">{meta(row, ctx)}</span>
-          <span className="inline-flex shrink-0 items-center">
-            <button type="button" className="sus-act" aria-label={fmt(r.seeSourceLabel, { label: labelFor(row, ctx) })} onClick={() => ctx.see(sourceRef(f, ctx))}>
-              <FileMagnifyingGlass size={18} aria-hidden="true" />
-              {r.seeSource}
-            </button>
-            {!not && !fixing && (
-              <button type="button" className="sus-act" aria-label={fmt(r.numbers.fixLabel, { label: labelFor(row, ctx) })} onClick={() => setFixing(true)}>
-                <PencilSimple size={18} aria-hidden="true" />
-                {r.numbers.fix}
-              </button>
-            )}
+    <li data-suspect={row.key} data-choice={row.choice ?? "none"} data-check={row.check || undefined} className="sus-row border-t border-line py-3">
+      <div className="sus-id">
+        <span className="sus-line">
+          <button
+            type="button"
+            className={cn("sus-value lv-value min-w-0", not && "text-ink-2! line-through decoration-1", valueClass(f.key))}
+            onClick={() => ctx.see(sourceRef(f, ctx))}
+          >
+            <Breakable value={value} />
+            <span className="sr-only">{fmt(r.suspects.valueSource, { label: labelFor(row, ctx) })}</span>
+          </button>
+          <span className="sus-where" title={where}>
+            {where}
           </span>
+          {!not && !fixing && (
+            <IconAction label={fmt(r.numbers.fixLabel, { label: labelFor(row, ctx) })} onClick={() => setFixing(true)}>
+              <PencilSimple size={20} aria-hidden="true" />
+            </IconAction>
+          )}
         </span>
         {row.question && row.choice === null && (
-          // the question in plain words, the suggestion beside it (never a label before it: taste-8 ruling 9)
-          <p className="mt-1 text-small text-ink">
-            <span className="flex min-w-0 flex-wrap gap-x-1">
-              <span data-question className="min-w-0">
-                {row.question}
-              </span>
-              {/* the suggestion is said in words next to the question, never inside a button's label */}
-              {hint && <span className="font-normal text-ink-2">{hint}</span>}
-            </span>
+          <p data-question className="sus-q">
+            {row.question}
           </p>
         )}
         {not && <p className="text-small text-ink-2">{r.suspects.notNote}</p>}
@@ -359,10 +348,19 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
   );
 }
 
+/** Where a value appears, in short ("chat, 7:30 PM"), for the one-line row. */
+function seenShort(f: ReviewField, ctx: BeatCtx): string {
+  const s = f.source;
+  if (s.kind === "chat") {
+    const m = ctx.byId.get(s.messageId);
+    return m ? fmt(r.suspects.shortChat, { time: formatClock(m.at, ctx.tz) }) : r.suspects.shortChatNoTime;
+  }
+  return s.kind === "receipt" ? r.suspects.seenReceipt : r.suspects.seenUser;
+}
+
 /**
- * Scammer's | Not the scammer's: two 48 px toggles (aria-pressed), two equal buttons in one fixed width. A suggestion is a
- * hint in words beside the question ("Probably not the scammer's."), never drawn like a choice: both stay neutral
- * until the user taps one (U4 item 8).
+ * Scammer's | Not the scammer's: two 48 px toggles (aria-pressed), two equal buttons in one fixed width. Both stay
+ * neutral until the user taps one (U4 item 8, taste-9 ruling 9).
  */
 function Choice({ row, value, onChoose }: { row: SuspectRow; value: string; onChoose: (row: SuspectRow, c: SuspectChoice) => void }) {
   const opt = (c: SuspectChoice, label: string) => {
@@ -375,8 +373,7 @@ function Choice({ row, value, onChoose }: { row: SuspectRow; value: string; onCh
     );
   };
   return (
-    // two equal buttons, one fixed width on every row (taste-8 ruling 9): the chosen one filled with ink; a suggestion is
-    // said in words beside the question, never drawn as chosen
+    // two equal buttons, one fixed width on every row (taste-8 ruling 9): the chosen one filled with ink
     <div role="group" aria-label={fmt(r.suspects.choiceLabel, { value })} className="sus-choice">
       {opt("scammer", r.suspects.scammer)}
       {opt("not", r.suspects.not)}
