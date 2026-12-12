@@ -29,7 +29,7 @@ export const en = {
     catch: {
       caption: "From the demo case",
       label: "The demo case: the receipt says {receipt}, the chat says {chat}. Both are ringed in red, joined by one pen line: {note}",
-      note: "₹1 apart: which did you pay?",
+      note: "One rupee apart: which did you pay?",
       receiptLabel: "The demo case's payment receipt",
       chatLabel: "The demo case's WhatsApp chat with the scammer",
       // public/demo/in-chat.zip, word for word

@@ -50,16 +50,16 @@ export function GoldenHourClock({ c, variant }: { c: LocalCase; variant: "hero" 
       <>
         {first ? <ClockBand fraction={now ? g.fraction : 1} /> : <span aria-hidden="true" />}
         <p className="hclock" data-clock="compact" data-phase={g.phase} data-late={late || undefined}>
-          <b role="timer" aria-live="off" aria-labelledby={`${id}-l`}>
+          {/* named in full ("47 minutes 13 seconds left in the golden hour"): the visible words beside it are short */}
+          <b role="timer" aria-live="off" aria-label={now ? g.spoken : k.name}>
             {now ? <Reading text={g.text} /> : "--:--"}
           </b>
-          <span id={`${id}-l`} className="hclock-short">
+          <span aria-hidden="true" className="hclock-short">
             {first ? k.leftShort : paid ? k.sincePaid : k.sinceOpened}
           </span>
           <span aria-hidden="true" className="hclock-long">
             {long}
           </span>
-          <span className="sr-only">{now ? g.spoken : ""}</span>
         </p>
       </>
     );
@@ -74,15 +74,14 @@ export function GoldenHourClock({ c, variant }: { c: LocalCase; variant: "hero" 
         <span
           role="timer"
           aria-live="off"
-          aria-labelledby={`${id}-l`}
+          aria-label={now ? g.spoken : k.name}
           className={cn("hclock-num leading-none", first ? "text-[64px] lg:text-[88px]" : "text-[48px] lg:text-[64px]", late && "text-red")}
         >
           {now ? <Reading text={g.text} /> : "--:--"}
         </span>
-        <span id={`${id}-l`} className="text-[19px] font-medium leading-7 text-ink-2 lg:text-[22px] lg:leading-8">
+        <span aria-hidden="true" className="text-[19px] font-medium leading-7 text-ink-2 lg:text-[22px] lg:leading-8">
           {label}
         </span>
-        <span className="sr-only">{now ? g.spoken : ""}</span>
       </p>
       {first && <ClockBand fraction={now ? g.fraction : 1} className="mt-4 h-[30px]! max-w-[640px]" />}
       <p className="mt-3 text-small text-ink-2">{paid ? fmt(k.paidAt, { time: formatCaseTime(c.scamAt!, c.tz, true) }) : k.unsure}</p>

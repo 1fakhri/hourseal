@@ -1,9 +1,19 @@
 "use client";
 import { cn } from "@/ui/cn";
 
-/** "Register on the portal by 7:05 PM tomorrow" + "23 h 59 m left": one sentence each, no middle-dot meta string. */
-export function dueText(text: string, left?: string) {
-  return left ? `${text}. ${left}` : text;
+/**
+ * "Register on the portal by 7:05 PM tomorrow" + "23 h 59 m left": one sentence each, no middle-dot meta string. The
+ * time left never breaks inside ("3 / days 23 h left"): it is its own nowrap span.
+ */
+export function dueText(text: string, left?: string, leftClass?: string) {
+  if (!left) return text;
+  return (
+    <>
+      {text}
+      {". "}
+      <span className={cn("num", leftClass)}>{left}</span>
+    </>
+  );
 }
 
 /**
@@ -15,13 +25,7 @@ export function DueRow({ text, left, note, overdue, pending }: { text: string; l
   return (
     <li className="flex flex-col gap-0.5 py-3" data-overdue={overdue || undefined} data-pending={pending || undefined}>
       <span className={cn(overdue ? "font-medium text-red" : "text-ink")}>
-        {text}
-        {left && (
-          <>
-            {". "}
-            <span className="num font-semibold text-ink">{left}</span>
-          </>
-        )}
+        {dueText(text, left, "font-semibold text-ink")}
       </span>
       {note && <span className="text-small text-ink-2">{note}</span>}
     </li>

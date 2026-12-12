@@ -45,7 +45,7 @@ for (const [w, h, side] of [
       const box = page.locator(`.catch-${side}`);
       await expect(box.getByRole("group", { name: "The demo case's payment receipt" })).toContainText("₹49,999.00");
       await expect(box.getByRole("group", { name: "The demo case's WhatsApp chat with the scammer" })).toContainText("₹50,000");
-      await expect(box.getByText("₹1 apart: which did you pay?")).toBeVisible();
+      await expect(box.getByText("One rupee apart: which did you pay?")).toBeVisible();
       // two rings and the line between them (drawn after the fonts load)
       await expect(box.locator("[data-pen-ring] svg.pen")).toHaveCount(2);
       await expect(box.locator("svg.pen-link path")).not.toHaveCount(0);

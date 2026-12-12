@@ -38,6 +38,7 @@ export function CopyButton({
   }
 
   return (
+    <>
     <button type="button" onClick={copy} data-done={copied || undefined} className={cn("copy", className)}>
       {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
       <span className="copy-label">{copied ? "Copied" : label}</span>
@@ -47,9 +48,11 @@ export function CopyButton({
           <span className="sr-only">{what}</span>
         </>
       )}
+    </button>
+      {/* a sibling, so the button's own name never takes the announcement in ("Copied Copied UTR") */}
       <span aria-live="polite" className="sr-only">
         {copied ? `Copied ${what ?? ""}`.trim() : ""}
       </span>
-    </button>
+    </>
   );
 }

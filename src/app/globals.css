@@ -59,6 +59,11 @@
   }
 }
 
+/* one desktop breakpoint: Tailwind's lg is the handoff's 1080 (where the 12-column grid starts), never 1024 */
+@theme {
+  --breakpoint-lg: 1080px;
+}
+
 @theme inline {
   /* the handoff's names */
   --color-ground: var(--ground);
@@ -367,7 +372,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    min-height: 44px;
+    min-height: 48px;
     padding: 0;
     background: none;
     border: 0;
@@ -808,17 +813,17 @@
   }
 
   /* ---- rosette draw (the Sealed page only) ---- */
-  .ros path {
+  .ros g path {
     fill: none;
     stroke-linecap: round;
   }
-  .ros[data-draw] path {
+  .ros[data-draw] g path {
     stroke-dasharray: 1 1;
     stroke-dashoffset: 1;
     animation: hs-draw var(--dur, 0.95s) var(--ease) forwards;
     animation-delay: var(--d, 0s);
   }
-  .ros[data-draw="wait"] path {
+  .ros[data-draw="wait"] g path {
     animation-play-state: paused;
   }
 
@@ -1044,6 +1049,7 @@
   }
   .landing-title span {
     display: block;
+    text-wrap: wrap;
   }
   .landing-lede {
     margin-top: 16px;
@@ -1136,7 +1142,6 @@
     .landing-intro {
       grid-column: 7 / span 6;
       align-self: end;
-      padding-left: 40px;
     }
     .landing-lede {
       margin-top: 0;
@@ -1342,7 +1347,7 @@
     animation: none !important;
     scroll-behavior: auto !important;
   }
-  .ros[data-draw] path,
+  .ros[data-draw] g path,
   .pen-draw {
     stroke-dashoffset: 0;
   }

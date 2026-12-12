@@ -94,7 +94,7 @@ function Ink({ band, mid, delay, drawn, onDrawn, w, h }: { band: string; mid: st
           />
         </mask>
       )}
-      <path d={band} fill="#C4321F" fillOpacity={0.92} mask={drawn ? undefined : `url(#${maskId})`} />
+      <path d={band} style={{ fill: "var(--red)" }} fillOpacity={0.92} mask={drawn ? undefined : `url(#${maskId})`} />
     </>
   );
 }
