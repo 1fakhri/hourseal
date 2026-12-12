@@ -1,10 +1,10 @@
 "use client";
 import { useId } from "react";
-import { Hourglass } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { formatCaseTime, goldenHour } from "@/lib/case/clock";
 import type { LocalCase } from "@/lib/store/db";
 import { cn } from "@/ui/cn";
+import { ClockBand } from "./ClockBand";
 import { ClockDigits } from "./ClockDigits";
 import { useNow } from "./hooks";
 
@@ -21,77 +21,78 @@ export function useGoldenHour(c: Pick<LocalCase, "scamAt" | "openedAt">) {
 
 /**
  * The golden-hour clock, one component and one wording for India and Indonesia. During the first hour after paying
- * it counts down ("41:12 left in the golden hour"); after it, it shows the time since paying ("1 h 23 m since you
- * paid") and what still works. `hero`: the case home's visual anchor. `compact`: the sticky header on the other steps.
- * The seconds tick (the only perpetual motion in the app): text only, no transition, so reduced motion changes
- * nothing. Digits are tabular so the layout never shifts.
+ * it counts down; after it, it shows the time since paying and what still works. It counts from the receipt's payment
+ * time, a real deadline, never theatre.
+ * - `compact`: the case header (handoff "Header with the clock band"). Two grid cells: the band (a gauge with
+ *   60/45/30/15/0 ticks; a thin bar under 1080 px) and the numerals at h2 size with "left" (under 1080) or "left in the
+ *   first hour after the 10:04 PM payment". Quiet: it never competes with the page heading.
+ * - `hero`: the case home's anchor, information on the ground (no box).
+ * In the last 15 minutes the numerals and the band turn red. The seconds tick (the only perpetual motion in the app):
+ * text only, so reduced motion changes nothing. Digits are tabular so the layout never shifts.
  */
 export function GoldenHourClock({ c, variant }: { c: LocalCase; variant: "hero" | "compact" }) {
   const { now, g } = useGoldenHour(c);
   const id = useId();
   const paid = Boolean(c.scamAt);
   const first = g.phase === "first";
+  const late = first && now > 0 && g.fraction <= 0.25;
   const label = first ? k.left : paid ? k.sincePaid : k.sinceOpened;
 
   if (variant === "compact") {
+    const long = first
+      ? paid
+        ? fmt(k.headerLong, { time: formatCaseTime(c.scamAt!, c.tz) })
+        : k.headerLongOpened
+      : paid
+        ? k.sincePaid
+        : k.sinceOpened;
     return (
-      <div className="flex flex-col items-end leading-none" data-clock="compact" data-phase={g.phase}>
-        <span id={id} className="text-caption text-ink-secondary">
-          {first ? k.name : paid ? k.headerSincePaid : k.headerSinceOpened}
-        </span>
-        <span className="mt-1 flex items-baseline gap-1 whitespace-nowrap">
-          <span role="timer" aria-live="off" aria-labelledby={id} className="mono text-[22px] font-semibold leading-7 tracking-[-0.01em] text-ink">
-            {now ? <Reading text={g.text} small /> : "--:--"}
+      <>
+        {first ? <ClockBand fraction={now ? g.fraction : 1} /> : <span aria-hidden="true" />}
+        <p className="hclock" data-clock="compact" data-phase={g.phase} data-late={late || undefined}>
+          <b role="timer" aria-live="off" aria-labelledby={`${id}-l`}>
+            {now ? <Reading text={g.text} /> : "--:--"}
+          </b>
+          <span id={`${id}-l`} className="hclock-short">
+            {first ? k.leftShort : paid ? k.sincePaid : k.sinceOpened}
           </span>
-          {first && (
-            <span aria-hidden="true" className="text-caption font-medium text-ink-secondary">
-              {k.leftShort}
-            </span>
-          )}
+          <span aria-hidden="true" className="hclock-long">
+            {long}
+          </span>
           <span className="sr-only">{now ? g.spoken : ""}</span>
-        </span>
-      </div>
+        </p>
+      </>
     );
   }
 
   return (
-    <section aria-labelledby={`${id}-t`} data-clock="hero" data-phase={g.phase} className="flex flex-col gap-3 rounded-panel border border-line bg-surface p-5 md:gap-4 md:p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id={`${id}-t`} className="flex items-center gap-2 self-center text-small font-medium text-accent-ink">
-          <Hourglass size={20} aria-hidden="true" className="shrink-0" />
-          {k.name}
-        </h2>
-        <p className="text-small text-ink-secondary">{paid ? fmt(k.paidAt, { time: formatCaseTime(c.scamAt!, c.tz, true) }) : k.unsure}</p>
-      </div>
+    <section aria-labelledby={`${id}-t`} data-clock="hero" data-phase={g.phase} data-late={late || undefined} className="flex flex-col">
+      <h2 id={`${id}-t`} className="sr-only">
+        {k.name}
+      </h2>
       <p className="flex max-w-none flex-wrap items-baseline gap-x-3 gap-y-1">
         <span
           role="timer"
           aria-live="off"
           aria-labelledby={`${id}-l`}
-          className={cn(
-            "mono font-semibold leading-none tracking-[-0.04em] text-ink",
-            first ? "text-[56px] md:text-[80px]" : "text-[44px] md:text-[64px]",
-          )}
+          className={cn("hclock-num leading-none", first ? "text-[64px] lg:text-[88px]" : "text-[48px] lg:text-[64px]", late && "text-red")}
         >
           {now ? <Reading text={g.text} /> : "--:--"}
         </span>
-        <span id={`${id}-l`} className="text-[20px] font-medium leading-7 text-ink-secondary md:text-[24px] md:leading-8">
+        <span id={`${id}-l`} className="text-[19px] font-medium leading-7 text-ink-2 lg:text-[22px] lg:leading-8">
           {label}
         </span>
         <span className="sr-only">{now ? g.spoken : ""}</span>
       </p>
-      {first && (
-        <span aria-hidden="true" className="relative block h-2 overflow-hidden rounded-full bg-subtle">
-          <span className="absolute inset-0 origin-left rounded-full bg-accent" style={{ transform: `scaleX(${now ? g.fraction : 1})` }} />
-        </span>
-      )}
-      <p className="font-medium text-ink">{first ? k.first[c.country] : k.after[c.country]}</p>
+      {first && <ClockBand fraction={now ? g.fraction : 1} className="mt-4 h-[30px]! max-w-[640px]" />}
+      <p className="mt-3 text-small text-ink-2">{paid ? fmt(k.paidAt, { time: formatCaseTime(c.scamAt!, c.tz, true) }) : k.unsure}</p>
+      <p className="mt-1 font-medium text-ink">{first ? k.first[c.country] : k.after[c.country]}</p>
     </section>
   );
 }
 
-/** "41:12" with the colon pulled in (ClockDigits); "1 h 23 m" with the digits in mono and the units smaller, in sans, so the gaps read naturally. */
-function Reading({ text, small = false }: { text: string; small?: boolean }) {
+/** "41:12" with the colon pulled in (ClockDigits); "1 h 23 m" with the units smaller, in the sans, so the gaps read naturally. */
+function Reading({ text }: { text: string }) {
   if (!text.includes(" ")) return <ClockDigits text={text} />;
   return (
     <>
@@ -100,7 +101,7 @@ function Reading({ text, small = false }: { text: string; small?: boolean }) {
           <span key={i}>{part}</span>
         ) : (
           // the spaces live in the small sans span, so they are narrow but the text still reads "1 h 23 m"
-          <span key={i} className={cn("whitespace-pre font-sans font-semibold", small ? "text-caption" : "text-[0.5em]", "tracking-normal text-ink-secondary", i < all.length - 1 && "mr-[0.4em]")}>
+          <span key={i} className={cn("hclock-unit whitespace-pre", i < all.length - 1 && "mr-[0.3em]")}>
             {` ${part}${i < all.length - 1 ? " " : ""}`}
           </span>
         ),

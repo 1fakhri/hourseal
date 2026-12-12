@@ -1,7 +1,7 @@
 "use client";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowClockwise, ArrowRight, CaretDown, GlobeHemisphereEast, Lock, WarningOctagon, WifiSlash } from "@phosphor-icons/react/dist/ssr";
+import { ArrowClockwise, CaretDown, WarningOctagon, WifiSlash } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { isValidTimeZone, resolvePaidAt, wallTimeNow, zoneForCountry, type PaidDay } from "@/lib/case/clock";
 import { zoneOffsetMs } from "@/lib/checks/crossChecks";
@@ -9,7 +9,8 @@ import { saveCase, type LocalCase } from "@/lib/store/db";
 import { OpenCaseError, openServerCase } from "@/lib/supabase/openCase";
 import { useHydrated, useNow } from "@/components/case/hooks";
 import { Button } from "@/ui/Button";
-import { Field } from "@/ui/Field";
+import { Choice, ChoiceGroup } from "@/ui/Choice";
+import { Field, inputClass } from "@/ui/Field";
 import { cn } from "@/ui/cn";
 
 const s = t.start;
@@ -30,9 +31,6 @@ const detectedZone = () => {
 };
 const countryFromZone = (tz: string): LocalCase["country"] | null =>
   INDIA_ZONES.includes(tz) ? "in" : INDONESIA_ZONES.includes(tz) ? "id" : null;
-
-const controlCls =
-  "h-12 w-full rounded-control border border-line-strong bg-surface px-4 text-[17px] text-ink transition-colors duration-150 disabled:cursor-not-allowed disabled:bg-subtle disabled:text-ink-secondary aria-[invalid=true]:border-mismatch";
 
 type Errors = { country?: string; time?: string; tz?: string };
 type Fail = "offline" | "server" | "storage";
@@ -139,69 +137,54 @@ export function StartForm() {
   const zoneLabel = (z: string) => s.tz.zones[z] ?? z;
 
   return (
-    <form ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-8">
-      <Choice legend={s.country.legend} error={errors.country} errorId="country-error">
+    <form ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-10">
+      <ChoiceGroup legend={s.country.legend} error={errors.country} errorId="country-error">
         {(["in", "id"] as const).map((c) => (
-          <Tile
+          <Choice
             key={c}
             id={`country-${c}`}
             name="country"
+            value={c}
             checked={country === c}
             onChange={() => {
               setCountry(c);
               setErrors((x) => ({ ...x, country: undefined }));
             }}
-            title={s.country[c].name}
-            desc={s.country[c].channel}
+            hint={s.country[c].channel}
             invalid={Boolean(errors.country)}
-            describedBy={errors.country ? "country-error" : undefined}
-          />
+            aria-describedby={errors.country ? "country-error" : undefined}
+          >
+            {s.country[c].name}
+          </Choice>
         ))}
-      </Choice>
+      </ChoiceGroup>
 
-      <Choice legend={s.role.legend}>
+      <ChoiceGroup legend={s.role.legend}>
         {(["victim", "family"] as const).map((r) => (
-          <Tile
-            key={r}
-            id={`role-${r}`}
-            name="role"
-            checked={role === r}
-            onChange={() => setRole(r)}
-            title={s.role[r].name}
-            desc={s.role[r].hint}
-          />
+          <Choice key={r} id={`role-${r}`} name="role" value={r} checked={role === r} onChange={() => setRole(r)} hint={s.role[r].hint}>
+            {s.role[r].name}
+          </Choice>
         ))}
-      </Choice>
+      </ChoiceGroup>
 
-      <Field label={s.when.label} help={s.when.help} error={errors.time}>
+      <Field label={s.when.label} help={s.when.help} error={errors.time} question>
         {(p) => (
           <div className="flex flex-col gap-3">
-            <div role="radiogroup" aria-label={s.when.dayLabel} className="grid grid-cols-3 gap-2 sm:max-w-md">
+            <div role="radiogroup" aria-label={s.when.dayLabel} className="choices choices-inline">
               {(["today", "yesterday", "earlier"] as const).map((d) => (
-                <label
+                <Choice
                   key={d}
-                  data-control-border
-                  className={cn(
-                    "flex min-h-12 cursor-pointer items-center justify-center rounded-control border px-3 text-center font-medium transition-colors duration-150",
-                    "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent-ink",
-                    unsure && "cursor-not-allowed opacity-60",
-                    day === d ? "border-accent-ink bg-accent-wash text-ink shadow-[inset_0_0_0_1px_var(--accent-ink)]" : "border-line-strong bg-surface text-ink hover:bg-subtle",
-                  )}
+                  name="paid-day"
+                  value={d}
+                  checked={day === d}
+                  disabled={unsure || !hydrated}
+                  onChange={() => {
+                    setDay(d);
+                    setErrors((x) => ({ ...x, time: undefined }));
+                  }}
                 >
-                  <input
-                    type="radio"
-                    name="paid-day"
-                    value={d}
-                    checked={day === d}
-                    disabled={unsure || !hydrated}
-                    onChange={() => {
-                      setDay(d);
-                      setErrors((x) => ({ ...x, time: undefined }));
-                    }}
-                    className="sr-only"
-                  />
                   {s.when.days[d]}
-                </label>
+                </Choice>
               ))}
             </div>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
@@ -217,7 +200,7 @@ export function StartForm() {
                     setDate(e.target.value);
                     setErrors((x) => ({ ...x, time: undefined }));
                   }}
-                  className={cn(controlCls, "tabular-nums sm:w-52")}
+                  className={cn(inputClass, "tabular-nums sm:w-52")}
                 />
               )}
               <input
@@ -231,10 +214,15 @@ export function StartForm() {
                   setTime(e.target.value);
                   setErrors((x) => ({ ...x, time: undefined }));
                 }}
-                className={cn(controlCls, "tabular-nums sm:w-44")}
+                className={cn(inputClass, "tabular-nums sm:w-44")}
               />
+              {resolved && (
+                <p id={dayId} className="text-small font-medium text-ink sm:ml-2">
+                  {resolved.label}
+                </p>
+              )}
             </div>
-            <label className="inline-flex min-h-12 cursor-pointer items-center gap-3 self-start text-ink">
+            <label className="check">
               <input
                 type="checkbox"
                 checked={unsure}
@@ -242,36 +230,22 @@ export function StartForm() {
                   setUnsure(e.target.checked);
                   setErrors((x) => ({ ...x, time: undefined }));
                 }}
-                className="size-6 shrink-0 cursor-pointer accent-[var(--accent-ink)]"
               />
               {s.when.unsure}
             </label>
-            {resolved && (
-              <p id={dayId} className="text-small font-medium text-ink">
-                {resolved.label}
-              </p>
-            )}
           </div>
         )}
       </Field>
 
-      <div className="flex flex-col gap-3">
-        <p className="flex flex-wrap items-center gap-x-1 text-small text-ink-secondary">
-          <GlobeHemisphereEast size={20} aria-hidden="true" className="mr-1 shrink-0" />
-          <span>{fmt(s.tz.collapsed, { zone: s.tz.short[tz] ?? tz })}</span>
-          <span aria-hidden="true">·</span>
-          <button
-            type="button"
-            aria-expanded={tzOpen}
-            aria-controls="tz-fields"
-            onClick={() => setTzOpen((o) => !o)}
-            className="-mx-1 inline-flex min-h-12 items-center rounded-control px-2 font-medium text-accent-ink transition-colors duration-150 hover:bg-accent-wash"
-          >
+      <div className="-mt-6 flex flex-col gap-2">
+        <p className="text-small text-ink-2">
+          {fmt(s.tz.collapsed, { zone: s.tz.short[tz] ?? tz })}.{" "}
+          <button type="button" aria-expanded={tzOpen} aria-controls="tz-fields" onClick={() => setTzOpen((o) => !o)} className="link inline-flex min-h-12 items-center font-medium">
             {tzOpen ? s.tz.done : s.tz.change}
             <span className="sr-only"> {s.tz.changeLabel}</span>
           </button>
         </p>
-        {zoneSwitched && country && <p className="text-small text-ink-secondary">{s.tz.countryZone[country]}</p>}
+        {zoneSwitched && country && <p className="text-small text-ink-2">{s.tz.countryZone[country]}</p>}
         <div id="tz-fields" hidden={!tzOpen} className="flex flex-col gap-4">
           <Field label={s.tz.label} help={s.tz.help}>
             {(p) => (
@@ -284,7 +258,7 @@ export function StartForm() {
                     setTzSelect(e.target.value);
                     setErrors((x) => ({ ...x, tz: undefined }));
                   }}
-                  className={cn(controlCls, "appearance-none pr-12")}
+                  className={cn(inputClass, "appearance-none pr-12")}
                 >
                   {detected && !ZONES.includes(detected) && <option value={detected}>{fmt(s.tz.detected, { zone: detected })}</option>}
                   {ZONES.map((z) => (
@@ -294,7 +268,7 @@ export function StartForm() {
                   ))}
                   <option value={OTHER}>{s.tz.other}</option>
                 </select>
-                <CaretDown size={20} aria-hidden="true" className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-ink-secondary" />
+                <CaretDown size={20} aria-hidden="true" className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-ink-2" />
               </div>
             )}
           </Field>
@@ -312,7 +286,7 @@ export function StartForm() {
                   autoComplete="off"
                   spellCheck={false}
                   autoCapitalize="none"
-                  className={cn(controlCls, "mono")}
+                  className={inputClass}
                 />
               )}
             </Field>
@@ -321,111 +295,28 @@ export function StartForm() {
       </div>
 
       {failed && (
-        <div role="alert" className="flex items-start gap-3 rounded-panel border border-mismatch/40 bg-mismatch-wash p-4 md:p-5">
-          {failed === "offline" ? (
-            <WifiSlash size={24} aria-hidden="true" className="mt-0.5 shrink-0 text-mismatch" />
-          ) : (
-            <WarningOctagon size={24} aria-hidden="true" className="mt-0.5 shrink-0 text-mismatch" />
-          )}
-          <div className="flex flex-col items-start gap-3">
-            <p className="text-ink">{s.errors[failed]}</p>
-            <Button variant="secondary" onClick={() => formRef.current?.requestSubmit()} disabled={busy}>
-              <ArrowClockwise size={20} aria-hidden="true" />
-              {s.errors.retry}
-            </Button>
-          </div>
+        <div role="alert" className="flex flex-col items-start gap-3 border-l-4 border-red pl-4">
+          <p className="flex items-start gap-2 font-medium text-ink">
+            {failed === "offline" ? (
+              <WifiSlash size={22} aria-hidden="true" className="mt-0.5 shrink-0 text-red" />
+            ) : (
+              <WarningOctagon size={22} aria-hidden="true" className="mt-0.5 shrink-0 text-red" />
+            )}
+            {s.errors[failed]}
+          </p>
+          <Button variant="secondary" onClick={() => formRef.current?.requestSubmit()} disabled={busy}>
+            <ArrowClockwise size={20} aria-hidden="true" />
+            {s.errors.retry}
+          </Button>
         </div>
       )}
 
-      <div className="flex flex-col gap-4 border-t border-line pt-6">
+      <div className="flex flex-col gap-3 border-t border-line pt-6">
         <Button type="submit" size="lg" loading={busy} disabled={!hydrated} className="w-full sm:w-auto sm:self-start">
           {s.submit}
-          <ArrowRight size={20} aria-hidden="true" />
         </Button>
-        <p className="flex items-start gap-2 text-small text-ink-secondary">
-          <Lock size={20} aria-hidden="true" className="shrink-0 text-ink-secondary" />
-          {s.privacy}
-        </p>
+        <p className="text-small text-ink-2">{s.privacy}</p>
       </div>
     </form>
-  );
-}
-
-function Choice({ legend, error, errorId, children }: { legend: string; error?: string; errorId?: string; children: ReactNode }) {
-  return (
-    <fieldset className="flex flex-col gap-3">
-      <legend className="mb-3 text-[17px] font-semibold leading-[26px] text-ink">{legend}</legend>
-      <div className="grid gap-3 sm:grid-cols-2">{children}</div>
-      {error && (
-        <p id={errorId} className="flex items-center gap-2 text-small font-medium text-mismatch">
-          <WarningOctagon size={20} aria-hidden="true" className="shrink-0" />
-          {error}
-        </p>
-      )}
-    </fieldset>
-  );
-}
-
-function Tile({
-  id,
-  name,
-  checked,
-  onChange,
-  title,
-  desc,
-  invalid,
-  describedBy,
-}: {
-  id: string;
-  name: string;
-  checked: boolean;
-  onChange: () => void;
-  title: string;
-  desc: string;
-  invalid?: boolean;
-  describedBy?: string;
-}) {
-  const uid = useId();
-  return (
-    <label
-      data-control-border
-      className={cn(
-        "relative flex min-h-[76px] cursor-pointer items-start gap-3 rounded-control border bg-surface p-4 transition-colors duration-150",
-        "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent-ink",
-        checked
-          ? "border-accent-ink bg-accent-wash shadow-[inset_0_0_0_1px_var(--accent-ink)]"
-          : invalid
-            ? "border-mismatch hover:bg-subtle"
-            : "border-line-strong hover:bg-subtle",
-      )}
-    >
-      <input
-        id={id}
-        type="radio"
-        name={name}
-        checked={checked}
-        onChange={onChange}
-        aria-labelledby={`${uid}-t`}
-        aria-describedby={[`${uid}-d`, describedBy].filter(Boolean).join(" ")}
-        className="sr-only"
-      />
-      <span
-        aria-hidden="true"
-        className={cn(
-          "mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border-2 bg-surface",
-          checked ? "border-accent-ink" : "border-line-strong",
-        )}
-      >
-        {checked && <span className="size-3 rounded-full bg-accent-ink" />}
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span id={`${uid}-t`} className="font-semibold text-ink">
-          {title}
-        </span>
-        <span id={`${uid}-d`} className="text-small text-ink-secondary">
-          {desc}
-        </span>
-      </span>
-    </label>
   );
 }

@@ -48,12 +48,12 @@ async function shot(page: Page, name: string, el?: Locator) {
 }
 const beat = (page: Page, id: string) => page.locator(`section[data-beat="${id}"]`);
 
-test("the landing still (beat 1 of Check)", async ({ page }) => {
+test("the landing catch (the demo case's receipt and chat, ringed)", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/");
-  const still = page.getByRole("img", { name: /Example of the check screen/ });
+  const still = page.getByRole("figure", { name: /^The demo case:/ });
   await expect(still).toBeVisible();
-  await shot(page, "landing-still", still); // the hero shows it from lg up; phones see the clock and the steps instead
+  await shot(page, "landing-still", still);
 });
 
 test("the receipt reader's first download, with progress", async ({ page }) => {

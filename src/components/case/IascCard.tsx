@@ -7,7 +7,6 @@ import {
   ArrowSquareOut,
   Check,
   CheckCircle,
-  ShieldCheck,
 } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { iascAllFiled, toggleFiled } from "@/lib/case/due";
@@ -58,35 +57,15 @@ export function IascPanel({
     <section
       aria-labelledby="iasc-title"
       data-filed={all ? "all" : filed.some((n) => !forms || n <= forms) ? "some" : "none"}
-      className={cn(
-        "flex flex-col gap-5 rounded-panel border p-5 md:p-6",
-        all ? "border-line bg-surface" : "border-accent bg-accent-wash",
-      )}
+      className="flex flex-col gap-5 border-t border-line pt-6"
     >
-      <div className="flex items-start gap-4">
-        <span
-          className={cn(
-            "grid size-12 shrink-0 place-items-center rounded-full",
-            all ? "bg-ok-wash text-ok" : "bg-accent text-accent-on",
-          )}
-        >
-          {all ? (
-            <CheckCircle size={24} aria-hidden="true" />
-          ) : (
-            <ShieldCheck size={24} aria-hidden="true" />
-          )}
-        </span>
-        <div className="flex flex-col gap-1">
-          <h2 id="iasc-title">
-            {all ? h.iasc.titleFiled : after ? h.iasc.titleAfter : h.iasc.title}
-          </h2>
-          <p className="text-ink-secondary">{h.iasc.body}</p>
-          {!all && (
-            <p className="text-small font-medium text-ink">
-              {after ? h.iasc.timerAfter : h.iasc.timer}
-            </p>
-          )}
-        </div>
+      <div className="flex flex-col gap-1">
+        <h2 id="iasc-title" className="flex items-center gap-2">
+          {all && <CheckCircle size={26} weight="fill" aria-hidden="true" className="shrink-0 text-ok" />}
+          {all ? h.iasc.titleFiled : after ? h.iasc.titleAfter : h.iasc.title}
+        </h2>
+        <p className="text-ink-2">{h.iasc.body}</p>
+        {!all && <p className="mt-1 font-medium text-ink">{after ? h.iasc.timerAfter : h.iasc.timer}</p>}
       </div>
       <div className="flex flex-col gap-3">
         {/* one filled action per phone screen (U6 fix round 1, Minor 1): while the sticky bar holds it, this twin is secondary
@@ -138,7 +117,7 @@ export function IascPanel({
         )}
       </div>
       {saveError && (
-        <p role="alert" className="text-small font-medium text-mismatch">
+        <p role="alert" className="text-small font-medium text-red">
           {h.saveError}
         </p>
       )}

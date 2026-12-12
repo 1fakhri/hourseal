@@ -15,51 +15,48 @@ test.afterAll(async () => {
 test("landing renders and primary CTA goes to /start", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: "Just been scammed? The next hour matters." })).toBeVisible();
-  await expect(page.getByText("The AI never sees your account numbers")).toBeVisible();
-  await expect(page.getByText("Your files stay on your phone")).toBeVisible();
-  await expect(page.getByText("Nothing is filed without you")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Try the demo case" })).toHaveAttribute("href", "/demo");
-  // why now, sourced; the closing section repeats the same one action (no second primary)
-  await expect(page.getByTestId("why-now")).toHaveText("In Indonesia, 80% of scam victims report after 12 hours. The money moves within about an hour. (IASC figures, reported by Kontan)");
-  await expect(page.getByRole("heading", { name: "Start while the hour is still running" })).toBeVisible();
+  // the one privacy sentence, next to the action that starts a case (taste-5 ruling 7)
+  await expect(page.getByText("Your chat and receipt stay on this phone. The AI sees labels, never your numbers.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Try a demo case" })).toHaveAttribute("href", "/demo");
+  // what you leave with: the demo case's bank letter as the playbook writes it, stamped
+  const letter = page.getByRole("group", { name: "The first lines of the demo case's letter to the bank" });
+  await expect(letter).toContainText("The Branch Manager, Kotak Mahindra Bank");
+  await expect(letter).toContainText("transaction ID / UTR 418297365012");
+  await expect(letter.getByText("Full letter in the PDF")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Walk through the demo case" })).toHaveAttribute("href", "/demo");
+  // one primary action, no second one further down
   const ctas = page.getByRole("link", { name: "I just got scammed" });
-  await expect(ctas).toHaveCount(2);
-  for (const a of await ctas.all()) await expect(a).toHaveAttribute("href", "/start");
-  await ctas.first().click();
+  await expect(ctas).toHaveCount(1);
+  await expect(ctas).toHaveClass(/(^|\s)btn-primary(\s|$)/);
+  await ctas.click();
   await expect(page).toHaveURL(/\/start$/);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
-test.describe("landing clock on a phone (F5 M10, M11)", () => {
-  test.use({ viewport: { width: 390, height: 844 } });
-  test("the hero shows a compact clock reading 41:12, and the call to action stays above the fold", async ({ page }) => {
-    await page.goto("/");
-    const clock = page.getByTestId("hero-clock-compact");
-    await expect(clock).toBeVisible();
-    await expect(clock).toContainText("41:12");
-    const cta = (await page.getByRole("link", { name: "I just got scammed" }).first().boundingBox())!;
-    expect(cta.y + cta.height).toBeLessThanOrEqual(844);
-    // the colon is pulled in (negative side margins), so it reads "41:12", not a spaced "41 : 12"
-    const margins = await clock.locator("[data-colon]").evaluate((el) => [getComputedStyle(el).marginLeft, getComputedStyle(el).marginRight].map(parseFloat));
-    for (const m of margins) expect(m).toBeLessThan(-3);
+for (const [w, h, side] of [
+  [1440, 900, "lg"],
+  [390, 844, "sm"],
+] as const) {
+  test.describe(`landing catch at ${w} (taste-6 ruling 5)`, () => {
+    test.use({ viewport: { width: w, height: h } });
+    test("the demo case's receipt and chat, both amounts ringed and joined by one pen line, on the first screen", async ({ page }) => {
+      await page.goto("/");
+      const figure = page.getByRole("figure", { name: /^The demo case: the receipt says ₹49,999\.00, the chat says ₹50,000/ });
+      const box = page.locator(`.catch-${side}`);
+      await expect(box.getByRole("group", { name: "The demo case's payment receipt" })).toContainText("₹49,999.00");
+      await expect(box.getByRole("group", { name: "The demo case's WhatsApp chat with the scammer" })).toContainText("₹50,000");
+      await expect(box.getByText("₹1 apart: which did you pay?")).toBeVisible();
+      // two rings and the line between them (drawn after the fonts load)
+      await expect(box.locator("[data-pen-ring] svg.pen")).toHaveCount(2);
+      await expect(box.locator("svg.pen-link path")).not.toHaveCount(0);
+      // the call to action is above the fold, and the catch starts on the first screen
+      const cta = (await page.getByRole("link", { name: "I just got scammed" }).boundingBox())!;
+      expect(cta.y + cta.height).toBeLessThanOrEqual(h);
+      const fig = (await figure.boundingBox())!;
+      expect(fig.y).toBeLessThan(h);
+    });
   });
-});
-
-test.describe("landing still", () => {
-  test.use({ viewport: { width: 1440, height: 900 } });
-  test("the hero still matches the product: the mismatch beat in the Check screen's own words, the demo's values", async ({ page }) => {
-    await page.goto("/");
-    const still = page.getByRole("img", { name: /Example of the check screen/ });
-    await expect(still).toBeVisible();
-    await expect(still.getByText("Your receipt says ₹49,999. In the chat, you said you sent ₹50,000.")).toBeVisible(); // the Check screen's own words
-    await expect(still.getByText("One thing doesn't match")).toBeVisible();
-    await expect(still.getByText("INR 49,999.00")).toBeVisible(); // the receipt row the real crop rings
-    await expect(still.getByText("Use ₹49,999 (receipt)")).toBeVisible();
-    await expect(still.getByText("Use ₹50,000 (chat)")).toBeVisible();
-    await expect(still.getByText("These match your receipt")).toBeVisible();
-    await expect(still.getByText("Matches the screenshot")).toHaveCount(0);
-  });
-});
+}
 
 test.describe("with Supabase", () => {
   test.use({ timezoneId: "Asia/Kolkata" }); // India cases in India time (a phone elsewhere switches the zone)
@@ -165,7 +162,7 @@ test.describe("with Supabase", () => {
     await expect(page.getByRole("heading", { name: "Call 1930 now" })).toHaveCount(0);
     await expect(page.getByText(/You called 1930 at/)).toBeVisible();
     // after the call: an absolute deadline that only counts down, and where it counts from
-    await expect(page.getByText(/^Register on the portal by \d{1,2}:\d{2} (AM|PM) tomorrow · (24 h|23 h 5\d m) left$/)).toBeVisible();
+    await expect(page.getByText(/^Register on the portal by \d{1,2}:\d{2} (AM|PM) tomorrow\. (24 h|23 h 5\d m) left$/)).toBeVisible();
     await expect(page.getByText(/^The 24 hours count from your call at \d{1,2}:\d{2} (AM|PM)\.$/)).toBeVisible();
     const local = await localCase(page, id);
     expect(Number.isNaN(Date.parse(local!.calledAt as string))).toBe(false);
@@ -186,15 +183,15 @@ test.describe("with Supabase", () => {
     const local = (await localCase(page, id))!;
     await page.goto("/cases");
     await expect(page.getByText("Your files and answers are only on this phone.")).toBeVisible();
-    const item = page.getByRole("article", { name: /India · 1930/ });
+    const item = page.getByRole("article", { name: /India, 1930/ });
     await expect(item).toBeVisible();
     // before the 1930 call the portal's 24 hours have not started: no countdown, only the rule
     await expect(item.getByText("Register on the portal within 24 hours of your 1930 call", { exact: true })).toBeVisible();
     const due = deadline(local.scamAt as string, { workingDays: 3 }, local.tz as string);
-    await expect(item.getByText(new RegExp(`^Send the letter to your bank by ${formatDayTime(due.toISOString(), local.tz as string)} · \\d+ days( \\d+ h)? left$`))).toBeVisible();
+    await expect(item.getByText(new RegExp(`^Send the letter to your bank by ${formatDayTime(due.toISOString(), local.tz as string)}\\. \\d+ days( \\d+ h)? left$`))).toBeVisible();
 
     // Open is the one filled action; Delete is a quiet text link
-    await expect(item.getByRole("link", { name: "Open case" })).toHaveClass(/(^|\s)bg-accent(\s|$)/);
+    await expect(item.getByRole("link", { name: "Open case" })).toHaveClass(/(^|\s)btn-primary(\s|$)/);
     await expect(item.getByRole("button", { name: /Delete/ })).not.toHaveClass(/bg-|border-line/);
     await expect(item.getByRole("button", { name: /Delete/ })).toHaveText("Delete");
 
@@ -244,7 +241,7 @@ test.describe("phone in another zone", () => {
     await expect(page.getByRole("button", { name: "Open my case" })).toBeEnabled({ timeout: 20_000 });
     await page.locator("label").filter({ has: page.getByText("India", { exact: true }) }).click();
     await expect(page.getByText("Using India time (IST). Change it if you paid from elsewhere.")).toBeVisible();
-    // the time zone is one collapsed line ("Times in India (Kolkata) · Change"), opened only to change it
+    // the time zone is one collapsed line ("Times in India (Kolkata). Change"), opened only to change it
     await expect(page.getByText("Times in India (Kolkata)")).toBeVisible();
     await expect(page.getByLabel("Your time zone")).toBeHidden();
     await page.getByRole("button", { name: "Change the time zone" }).click();

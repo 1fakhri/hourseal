@@ -178,7 +178,7 @@ test("Indonesia demo: the same clock and certificate", async ({ page }) => {
 test("landing, demo chooser and my cases", async ({ page }) => {
   test.setTimeout(240_000);
   await page.goto("/");
-  await expect(page.getByTestId("why-now")).toBeVisible();
+  await expect(page.getByRole("figure", { name: /^The demo case:/ })).toBeVisible();
   await both(page, "landing");
   await shot(page, "landing-full", { full: true, widths: [1440, 390] });
   await page.goto("/demo");

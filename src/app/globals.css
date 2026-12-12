@@ -1,153 +1,177 @@
 @import "tailwindcss";
 
-/* Design tokens: see build/design-direction.md. Light is the default; dark follows the OS. */
+/*
+ * HourSeal design tokens and components: build/mockups/handoff.md (§2 tokens, §3 components) with the taste-6 rulings
+ * in build/design-direction.md. Light only. The reference CSS is build/mockups/src/shared.css; class names follow it
+ * where they don't collide with Tailwind (`.grid` is `.hs-grid`, `.wrap` is `.hs-wrap`, `.ring` is `.pen-ring`).
+ */
 :root {
-  --paper: #faf8f5;
-  --surface: #ffffff;
-  --subtle: #f3efe9;
-  --border: #e4ded5;
-  --border-strong: #8c857e; /* control outlines: >= 3:1 on paper and white */
-  --ink: #1c1917;
-  --ink-secondary: #57534e;
-  --ink-muted: #6b645e;
-
-  --accent: #f5b53d;
-  --accent-on: #1c1917;
-  --accent-ink: #92400e;
-  --accent-wash: #fdf3dc;
-  --horizon: #f8dca2; /* the landing hero's warm horizon (top of the gradient) */
-
-  --ok: #15803d;
-  --ok-wash: #ecfdf3;
-  --mismatch: #b91c1c;
-  --mismatch-wash: #fef2f2;
-  --check: #a16207;
-  --check-wash: #fefce8;
-  --info: #1d4ed8;
-  --info-wash: #eff6ff;
-
-  --radius-control: 10px;
-  --radius-panel: 16px;
-  --shadow-overlay: 0 12px 32px -12px rgba(28, 25, 23, 0.18);
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-
-  --screen-pad: 20px;
+  /* colour */
+  --ground: #eef3f0; /* page: cool security tint, never cream */
+  --white: #ffffff;
+  --ink: #14232a; /* text and primary fill */
+  --ink-2: #3a4b51; /* secondary text: 8.6:1 on ground, 9.7:1 on white */
+  --line: #c9d6d1; /* rules and dividers */
+  --guilloche: #8fb3aa; /* pattern lines only, never text */
+  --band: #7fa69d; /* the clock band's guilloche */
+  --brand: #0f5c5a; /* links, focus ring, logo mark, seal */
+  --red: #c4321f; /* mismatch pen, mismatch text, the clock in its last 15 min */
+  --ok: #1e7a4c;
+  --disabled: #dce5e1;
+  --disabled-ink: #5d6f74;
+  /* artefacts */
+  --thermal: #fcfcfa;
+  --pay-ink: #202124;
+  --pay-ink-2: #5f6368;
+  --pay-ok: #188038;
+  --pay-rule: #d0d5d2;
+  --chat: #e2ebe6;
+  --chat-head: #d3e0d9;
+  --bubble-in: #ffffff;
+  --bubble-out: #d7f2dc;
+  --chat-meta: #54656f;
+  --read-tick: #53bdeb;
+  --sheet-rule: #e6ece9; /* rules inside a paper document */
+  /* one shadow per material: only paper has one */
+  --paper-shadow: 0 0 0 1px rgba(20, 35, 42, 0.1), 0 1px 0 rgba(20, 35, 42, 0.06), 0 2px 3px -1px rgba(20, 35, 42, 0.16);
+  --bubble-shadow: 0 1px 0.5px rgba(11, 20, 26, 0.13); /* WhatsApp's own, bubbles and the day chip only */
+  /* overlays (the delete dialog) only */
+  --overlay-shadow: 0 0 0 1px rgba(20, 35, 42, 0.1), 0 16px 40px -16px rgba(20, 35, 42, 0.35);
+  /* type */
+  --display: var(--font-display), "Mukta", system-ui, sans-serif;
+  --sans: var(--font-sans), system-ui, sans-serif;
+  --serif: var(--font-serif), Georgia, serif;
+  --pay: var(--font-pay), system-ui, sans-serif;
+  --chatf: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --mono: var(--font-mono), ui-monospace, monospace;
+  --hand: var(--font-hand), "Segoe Print", cursive;
+  /* motion, layout */
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --pad: 20px;
+  --gut: 16px; /* 1080 px and up: --pad 40px, --gut 24px */
   --content-max: 1120px;
-  --task-max: 640px;
+  color-scheme: light;
 }
-
-@media (min-width: 768px) {
+@media (min-width: 1080px) {
   :root {
-    --screen-pad: 32px;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #141210;
-    --surface: #1c1917;
-    --subtle: #231f1c;
-    --border: #2e2a26;
-    --border-strong: #78716c;
-    --ink: #f5f5f4;
-    --ink-secondary: #a8a29e;
-    --ink-muted: #a8a29e;
-
-    --accent-ink: #f5b53d;
-    --accent-wash: rgba(245, 181, 61, 0.15);
-    --horizon: #3a2a12;
-
-    --ok: #86efac;
-    --ok-wash: rgba(34, 197, 94, 0.15);
-    --mismatch: #fca5a5;
-    --mismatch-wash: rgba(239, 68, 68, 0.15);
-    --check: #fde047;
-    --check-wash: rgba(234, 179, 8, 0.15);
-    --info: #93c5fd;
-    --info-wash: rgba(59, 130, 246, 0.15);
-
-    --shadow-overlay: 0 12px 32px -12px rgba(0, 0, 0, 0.6);
+    --pad: 40px;
+    --gut: 24px;
   }
 }
 
 @theme inline {
-  --color-paper: var(--paper);
-  --color-surface: var(--surface);
-  --color-subtle: var(--subtle);
-  --color-line: var(--border);
-  --color-line-strong: var(--border-strong);
+  /* the handoff's names */
+  --color-ground: var(--ground);
   --color-ink: var(--ink);
-  --color-ink-secondary: var(--ink-secondary);
-  --color-ink-muted: var(--ink-muted);
-  --color-accent: var(--accent);
-  --color-accent-on: var(--accent-on);
-  --color-accent-ink: var(--accent-ink);
-  --color-accent-wash: var(--accent-wash);
+  --color-ink-2: var(--ink-2);
+  --color-line: var(--line);
+  --color-guilloche: var(--guilloche);
+  --color-brand: var(--brand);
+  --color-red: var(--red);
   --color-ok: var(--ok);
-  --color-ok-wash: var(--ok-wash);
-  --color-mismatch: var(--mismatch);
-  --color-mismatch-wash: var(--mismatch-wash);
-  --color-check: var(--check);
-  --color-check-wash: var(--check-wash);
-  --color-info: var(--info);
-  --color-info-wash: var(--info-wash);
+  --color-disabled: var(--disabled);
+  --color-disabled-ink: var(--disabled-ink);
+  --color-thermal: var(--thermal);
+  --color-chat: var(--chat);
+  --color-sheet-rule: var(--sheet-rule);
 
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  /*
+   * Legacy names from the v1 palette, mapped onto v2 so the screens R2 and R3 restyle still render in the new
+   * colours until then. New code uses the names above. Remove once nothing uses them.
+   */
+  --color-paper: var(--ground);
+  --color-surface: var(--white);
+  --color-subtle: #e3ebe7;
+  --color-line-strong: var(--disabled-ink); /* control outlines: 5:1 on ground and white */
+  --color-ink-secondary: var(--ink-2);
+  --color-ink-muted: var(--ink-2);
+  --color-accent: var(--ink); /* the v1 primary fill: now ink */
+  --color-accent-on: var(--white);
+  --color-accent-ink: var(--brand);
+  --color-accent-wash: #dcebe6;
+  --color-ok-wash: #e7f4ec;
+  --color-mismatch: var(--red);
+  --color-mismatch-wash: #fbedea;
+  --color-check: #8a5a00;
+  --color-check-wash: #fbf3df;
+  --color-info: var(--brand);
+  --color-info-wash: #e3efec;
+
+  --font-display: var(--display);
+  --font-sans: var(--sans);
+  --font-serif: var(--serif);
+  --font-pay: var(--pay);
+  --font-chat: var(--chatf);
+  --font-mono: var(--mono);
+  --font-hand: var(--hand);
 
   --radius-control: 10px;
-  --radius-panel: 16px;
-  --shadow-overlay: 0 12px 32px -12px rgba(28, 25, 23, 0.18);
+  --radius-panel: 10px;
+  --shadow-overlay: var(--overlay-shadow);
+  --ease-out: var(--ease);
 
-  /* Type scale (mobile values; desktop h1/display sizes are set in the media query below) */
+  /* type scale (mobile; desktop sizes in the media query below) */
   --text-small: 15px;
   --text-small--line-height: 22px;
   --text-caption: 13px;
   --text-caption--line-height: 18px;
   --text-body: 17px;
-  --text-body--line-height: 26px;
-  --text-h2: 20px;
+  --text-body--line-height: 27px;
+  --text-h2: 22px;
   --text-h2--line-height: 28px;
-  --text-h1: 26px;
-  --text-h1--line-height: 32px;
-  --text-display: 32px;
-  --text-display--line-height: 40px;
+  --text-h1: 32px;
+  --text-h1--line-height: 36px;
+  --text-display: 46px;
+  --text-display--line-height: 48px;
 }
 
 @layer base {
   html {
-    background: var(--paper);
+    background: var(--ground);
+    -webkit-text-size-adjust: 100%;
   }
   body {
-    background: var(--paper);
+    background: var(--ground);
     color: var(--ink);
-    font-family: var(--font-sans);
-    font-size: 17px;
-    line-height: 26px;
-    letter-spacing: 0;
+    font: 400 17px/27px var(--sans);
+    font-variant-numeric: lining-nums;
     -webkit-font-smoothing: antialiased;
   }
-  h1,
-  h2 {
-    letter-spacing: -0.01em;
-    font-weight: 600;
-  }
+  /* headlines: the condensed display, tracked −0.01em (no tighter: "mm" and "tt" must not touch). H2 and H3 use the
+     display face too, so the voice never changes halfway down a page (taste-6 ruling 1). */
   h1 {
-    font-size: 26px;
-    line-height: 32px;
+    font-family: var(--display);
+    font-weight: 800;
+    font-stretch: 82%;
+    letter-spacing: -0.01em;
+    font-size: 32px;
+    line-height: 36px;
+    text-wrap: balance;
   }
   h2 {
-    font-size: 20px;
+    font-family: var(--display);
+    font-weight: 700;
+    font-stretch: 88%;
+    letter-spacing: -0.005em;
+    font-size: 22px;
     line-height: 28px;
+    text-wrap: balance;
+  }
+  h3 {
+    font-family: var(--display);
+    font-weight: 700;
+    font-stretch: 92%;
+    font-size: 19px;
+    line-height: 24px;
   }
   p {
-    max-width: 65ch;
+    max-width: 68ch;
   }
   code,
   kbd,
   samp,
   .mono {
-    font-family: var(--font-mono);
+    font-family: var(--mono);
     font-variant-numeric: tabular-nums;
   }
   /* icons keep their size when the text beside them wraps */
@@ -155,19 +179,1024 @@
     flex-shrink: 0;
   }
   :focus-visible {
-    outline: 2px solid var(--accent-ink);
+    outline: 2px solid var(--brand);
     outline-offset: 2px;
+  }
+  @media (min-width: 1080px) {
+    h1 {
+      font-size: 44px;
+      line-height: 46px;
+    }
+    h2 {
+      font-size: 26px;
+      line-height: 32px;
+    }
   }
 }
 
-@media (min-width: 768px) {
-  h1 {
-    font-size: 32px;
-    line-height: 40px;
+@layer components {
+  /* ---- one grid: one left edge for header, subbar and content at every width ---- */
+  .hs-wrap {
+    width: 100%;
+    max-width: calc(var(--content-max) + 2 * var(--pad));
+    margin-inline: auto;
+    padding-inline: var(--pad);
   }
-  .text-display {
-    font-size: 44px;
-    line-height: 52px;
+  .hs-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    column-gap: var(--gut);
+  }
+  @media (min-width: 1080px) {
+    .hs-grid {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+    }
+  }
+  /* the landing's display h1 */
+  .display {
+    font-family: var(--display);
+    font-weight: 800;
+    font-stretch: 82%;
+    letter-spacing: -0.004em;
+    font-size: 46px;
+    line-height: 48px;
+  }
+  @media (min-width: 1080px) {
+    .display {
+      font-size: 70px;
+      line-height: 70px;
+      font-stretch: 78%;
+    }
+  }
+  /* the same gap under every page headline */
+  .lead {
+    margin-top: 12px;
+    max-width: 36em;
+  }
+  /* mono is for standalone identifiers only (a label/value field or a copy target), always tabular */
+  .id {
+    font-family: var(--mono);
+    font-weight: 400;
+    font-size: 0.92em;
+    letter-spacing: 0;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---- links: brand, underlined ---- */
+  .link {
+    color: var(--brand);
+    font-weight: 500;
+    text-decoration: underline;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 4px;
+    border-radius: 3px;
+  }
+  .link:hover {
+    text-decoration-thickness: 2.5px;
+  }
+
+  /* ---- buttons: 52px, radius 10; primary ink fill, secondary a 1.5px ink outline, text a link-like action ---- */
+  .btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 52px;
+    padding: 2px 24px 0;
+    border-radius: 10px;
+    font: 600 17px/1.15 var(--sans);
+    cursor: pointer;
+    text-decoration: none;
+    text-align: center;
+    border: 1.5px solid var(--ink);
+    background: transparent;
+    color: var(--ink);
+    transition:
+      transform 0.12s var(--ease),
+      background-color 0.15s var(--ease);
+  }
+  .btn:active {
+    transform: scale(0.98);
+  }
+  .btn:hover {
+    background: rgba(20, 35, 42, 0.05);
+  }
+  .btn-primary {
+    background: var(--ink);
+    color: #fff;
+  }
+  .btn-primary:hover {
+    background: #22363f;
+  }
+  .btn-sm {
+    min-height: 48px;
+    padding-inline: 16px;
+    font-size: 16px;
+  }
+  .btn svg {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    margin-top: -2px;
+  }
+  .btn:disabled,
+  .btn[aria-disabled="true"] {
+    background: var(--disabled);
+    border-color: var(--disabled);
+    color: var(--disabled-ink);
+    cursor: not-allowed;
+    transform: none;
+  }
+  /* a primary that is waiting for the user (taste-6 ruling 7): it reads as waiting, not dead. The reason sits under it
+     (.btn-hint). Never the loading state (that keeps its fill). */
+  .btn-primary:disabled:not([aria-busy="true"]) {
+    background: transparent;
+    border-color: var(--ink);
+    color: var(--ink-2);
+  }
+  .btn[aria-busy="true"]:disabled {
+    background: transparent;
+    border-color: var(--ink);
+    color: var(--ink);
+    cursor: progress;
+  }
+  .btn-primary[aria-busy="true"]:disabled {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #fff;
+    cursor: progress;
+  }
+  .btn-hint {
+    margin-top: 8px;
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--ink-2);
+  }
+  /* the danger confirm (the delete dialog only): white on the signal red, 5.3:1 */
+  .btn-danger {
+    background: var(--red);
+    border-color: var(--red);
+    color: #fff;
+  }
+  .btn-danger:hover {
+    background: #a92a19;
+  }
+  /* text action: no box, brand, underlined on hover; still a 48px target */
+  .btn-text {
+    min-height: 48px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--brand);
+    font-weight: 500;
+  }
+  .btn-text:hover {
+    background: none;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .btn-text:disabled {
+    background: none;
+    color: var(--disabled-ink);
+  }
+
+  /* ---- the one copy pattern (tertiary): icon + "Copy …", becomes check + "Copied" ---- */
+  .copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--brand);
+    font: 500 16px/1 var(--sans);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .copy:hover .copy-label {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .copy svg {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    margin-top: -2px;
+  }
+  .copy[data-done] {
+    color: var(--ok);
+  }
+
+  /* ---- text inputs: the only thin outline in the system ---- */
+  .input {
+    min-height: 52px;
+    width: 100%;
+    border: 1.5px solid var(--disabled-ink);
+    border-radius: 10px;
+    background: var(--white);
+    padding: 2px 16px 0;
+    font: 400 17px/1.2 var(--sans);
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .input:focus-visible {
+    border-color: var(--brand);
+  }
+  .input:disabled {
+    background: var(--disabled);
+    border-color: var(--disabled);
+    color: var(--disabled-ink);
+    cursor: not-allowed;
+  }
+  .input[aria-invalid="true"] {
+    border-color: var(--red);
+  }
+
+  /* ---- CHOICES: a sentence with a radio, flush to the content edge (taste-6 ruling 6). No box: the ring shows the state,
+     hover gives the ring a halo, focus outlines the row. ---- */
+  .choices {
+    display: grid;
+    gap: 0;
+  }
+  .choice {
+    position: relative;
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    column-gap: 14px;
+    align-items: start;
+    min-height: 56px;
+    padding: 14px 0 12px;
+    cursor: pointer;
+    font-size: 18px;
+    line-height: 26px;
+    font-weight: 500;
+    border-radius: 4px;
+  }
+  .choice input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+  }
+  .choice-dot {
+    width: 24px;
+    height: 24px;
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--white);
+    margin-top: 1px;
+    transition: box-shadow 0.15s var(--ease);
+  }
+  .choice-dot::after {
+    content: "";
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: transparent;
+  }
+  .choice:hover .choice-dot {
+    box-shadow: 0 0 0 6px rgba(20, 35, 42, 0.08);
+  }
+  .choice:has(input:checked) .choice-dot::after {
+    background: var(--ink);
+  }
+  .choice:has(input:focus-visible) {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+  .choice:has(input:disabled) {
+    cursor: not-allowed;
+    color: var(--disabled-ink);
+  }
+  .choice:has(input:disabled) .choice-dot {
+    border-color: var(--disabled-ink);
+    box-shadow: none;
+  }
+  .choice[data-invalid] .choice-dot {
+    border-color: var(--red);
+  }
+  .choice-hint {
+    display: block;
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 400;
+    color: var(--ink-2);
+  }
+  .choice .n {
+    font-variant-numeric: tabular-nums;
+  }
+  /* a checkbox with its sentence (48 px row) */
+  .check {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    align-self: flex-start;
+    cursor: pointer;
+  }
+  .check input {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    margin: 0;
+    accent-color: var(--ink);
+    cursor: pointer;
+  }
+  /* short answers on one line (Today, Yesterday, Earlier) */
+  .choices-inline {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 32px;
+  }
+  /* a form question (a legend or a field label): the display face at h3 size, so the voice holds down the page */
+  .q {
+    display: block;
+    font-family: var(--display);
+    font-weight: 700;
+    font-stretch: 92%;
+    font-size: 20px;
+    line-height: 26px;
+    color: var(--ink);
+  }
+
+  /* ---- ARTEFACTS: each in its own material and its own native type ---- */
+  /* 1. the receipt: a payment-app slip in Roboto. Flat (no shadow), square corners, a crisp torn edge top and bottom. */
+  .rcp {
+    --z: 6px;
+    font-family: var(--pay);
+    color: var(--pay-ink);
+    background: var(--thermal);
+    padding: calc(14px + var(--z)) 20px calc(14px + var(--z));
+    -webkit-mask:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6'%3E%3Cpath d='M0 6 6 0 12 6z'/%3E%3C/svg%3E") top left/12px 6px repeat-x,
+      linear-gradient(#000 0 0) center/100% calc(100% - 10px) no-repeat,
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6'%3E%3Cpath d='M0 0 6 6 12 0z'/%3E%3C/svg%3E") bottom left/12px 6px repeat-x;
+    mask:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6'%3E%3Cpath d='M0 6 6 0 12 6z'/%3E%3C/svg%3E") top left/12px 6px repeat-x,
+      linear-gradient(#000 0 0) center/100% calc(100% - 10px) no-repeat,
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6'%3E%3Cpath d='M0 0 6 6 12 0z'/%3E%3C/svg%3E") bottom left/12px 6px repeat-x;
+  }
+  .rcp-hd {
+    text-align: center;
+  }
+  .rcp-ok {
+    color: var(--pay-ok);
+    font-weight: 500;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .rcp-amt {
+    margin: 8px 0 10px;
+    font-weight: 500;
+    font-size: 30px;
+    line-height: 36px;
+    font-variant-numeric: tabular-nums;
+  }
+  .rcp-to {
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .rcp-sub {
+    font-size: 13px;
+    line-height: 19px;
+    color: var(--pay-ink-2);
+    overflow-wrap: anywhere;
+  }
+  .rcp-rows {
+    margin-top: 12px;
+  }
+  .rcp-rows > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    padding: 7px 0;
+    border-top: 1px dashed var(--pay-rule);
+    font-size: 13px;
+    line-height: 19px;
+  }
+  .rcp-rows dt {
+    color: var(--pay-ink-2);
+    flex: none;
+  }
+  .rcp-rows dd {
+    margin: 0;
+    text-align: right;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  /* the phone crop: the head block only */
+  .rcp-crop {
+    padding: calc(12px + var(--z)) 12px calc(12px + var(--z));
+  }
+  .rcp-crop .rcp-amt {
+    font-size: 22px;
+    line-height: 28px;
+    margin: 8px 0;
+  }
+  .rcp-crop .rcp-to {
+    font-size: 13px;
+    line-height: 19px;
+  }
+
+  /* 2. paper documents: radius 2, the paper shadow, real margins */
+  .paper {
+    --pi: 24px;
+    background: var(--white);
+    box-shadow: var(--paper-shadow);
+    border-radius: 2px;
+    padding: var(--pi);
+    display: flex;
+    flex-direction: column;
+  }
+  @media (min-width: 1080px) {
+    .paper {
+      --pi: 32px;
+    }
+  }
+  .paper-foot {
+    margin-top: auto;
+    padding-top: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+  }
+  .paper-foot p {
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--ink-2);
+    padding-bottom: 4px;
+  }
+  .stamp {
+    flex: none;
+    width: 72px;
+    height: 72px;
+    opacity: 0.85;
+  }
+  /* the bank letter and the chronology: a document serif */
+  .serif {
+    font-family: var(--serif);
+    font-size: 15px;
+    line-height: 24px;
+    font-optical-sizing: auto;
+    overflow-wrap: break-word;
+  }
+  .serif p + p {
+    margin-top: 10px;
+  }
+  .serif b {
+    font-weight: 600;
+  }
+  .serif .date {
+    text-align: right;
+  }
+  /* a blank the user fills in by hand: an inline rule with its hint */
+  .blank {
+    display: inline-block;
+    min-width: 13em;
+    border-bottom: 1px solid var(--ink-2);
+    font-family: var(--sans);
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--ink-2);
+    padding: 0 2px;
+    text-align: center;
+  }
+
+  /* 3. chat: the platform face, bubbles straight on the chat ground; the column has no shadow */
+  .chatcol {
+    font-family: var(--chatf);
+    background: var(--chat);
+    color: #111b21;
+    display: flex;
+    flex-direction: column;
+  }
+  .chat-h {
+    background: var(--chat-head);
+    padding: 9px 16px;
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 600;
+  }
+  .chat-h small {
+    display: block;
+    font-weight: 400;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--ink-2);
+  }
+  .chat-b {
+    padding: 14px 16px 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1;
+    justify-content: flex-end;
+  }
+  .bub {
+    position: relative;
+    max-width: 86%;
+    padding: 6px 9px 5px 10px;
+    border-radius: 8px;
+    font-size: 14.5px;
+    line-height: 20px;
+    box-shadow: var(--bubble-shadow);
+    overflow-wrap: anywhere;
+  }
+  .bub p {
+    max-width: none;
+  }
+  .bub-in {
+    align-self: flex-start;
+    background: var(--bubble-in);
+    border-top-left-radius: 0;
+  }
+  .bub-out {
+    align-self: flex-end;
+    background: var(--bubble-out);
+    border-top-right-radius: 0;
+  }
+  .bub-out::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: -8px;
+    border-left: 8px solid var(--bubble-out);
+    border-bottom: 8px solid transparent;
+  }
+  .bub-in::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -8px;
+    border-right: 8px solid var(--bubble-in);
+    border-bottom: 8px solid transparent;
+  }
+  .bub p:has(.pen-ring) {
+    line-height: 23px;
+  }
+  .bub-meta {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    line-height: 15px;
+    color: var(--chat-meta);
+    margin-top: 2px;
+  }
+  .bub-meta svg {
+    width: 16px;
+    height: 11px;
+  }
+  .chat-day {
+    align-self: center;
+    margin: 0 auto 4px;
+    padding: 3px 10px;
+    border-radius: 7px;
+    background: var(--white);
+    font-size: 12.5px;
+    line-height: 18px;
+    color: var(--chat-meta);
+    box-shadow: var(--bubble-shadow);
+  }
+  /* the phone crop */
+  .chat-crop .chat-h {
+    padding: 7px 12px;
+    font-size: 14px;
+    line-height: 19px;
+  }
+  .chat-crop .chat-b {
+    padding: 10px 10px 12px 12px;
+  }
+  .chat-crop .bub {
+    max-width: 100%;
+  }
+
+  /* ---- the red pen ring: an absolutely placed overlay; the span's small side margins keep neighbours clear ---- */
+  .pen-ring {
+    position: relative;
+    display: inline-block;
+    white-space: nowrap;
+    margin: 0 var(--rm, 9px);
+  }
+  .pen-ring > svg.pen,
+  svg.pen-link {
+    position: absolute;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .pen-draw {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 1;
+    animation: hs-draw 0.75s cubic-bezier(0.4, 0.1, 0.35, 1) forwards;
+  }
+  /* the investigator's note along the pen line */
+  .hand {
+    font-family: var(--hand);
+    font-weight: 400;
+    color: var(--red);
+    font-size: 22px;
+    line-height: 28px;
+  }
+
+  /* ---- rosette draw (the Sealed page only) ---- */
+  .ros path {
+    fill: none;
+    stroke-linecap: round;
+  }
+  .ros[data-draw] path {
+    stroke-dasharray: 1 1;
+    stroke-dashoffset: 1;
+    animation: hs-draw var(--dur, 0.95s) var(--ease) forwards;
+    animation-delay: var(--d, 0s);
+  }
+  .ros[data-draw="wait"] path {
+    animation-play-state: paused;
+  }
+
+  /* ---- header: one row on the wrap's left edge, 64 px ---- */
+  .site-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding-block: 8px;
+  }
+  .case-top {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    column-gap: 16px;
+    padding-block: 8px;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--ink);
+    text-decoration: none;
+    min-height: 48px;
+    border-radius: 3px;
+  }
+  .brand-word {
+    font-family: var(--display);
+    font-weight: 700;
+    font-size: 22px;
+    line-height: 28px;
+    letter-spacing: -0.005em;
+    font-stretch: 92%;
+  }
+  .case-top .brand-word {
+    display: none;
+  }
+  .cases-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    font-size: 16px;
+    line-height: 22px;
+    white-space: nowrap;
+  }
+  @media (min-width: 640px) {
+    .case-top .brand-word {
+      display: inline;
+    }
+  }
+  @media (min-width: 1080px) {
+    .site-top,
+    .case-top {
+      padding-block: 8px;
+    }
+    .case-top {
+      column-gap: 24px;
+    }
+    .case-top .brand {
+      margin-right: 16px;
+    }
+    .cases-link {
+      margin-left: 8px;
+      font-size: 17px;
+    }
+  }
+
+  /* ---- subbar: the demo line and the steps, one quiet line ---- */
+  .subbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.28em;
+    min-height: 40px;
+    padding-top: 4px;
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--ink-2);
+  }
+  .subbar p {
+    max-width: none;
+  }
+  .subbar b {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .subbar-demo-long {
+    display: none;
+  }
+  .steps ol {
+    display: none;
+  }
+  @media (min-width: 1080px) {
+    .subbar {
+      justify-content: space-between;
+      min-height: 48px;
+    }
+    .subbar-demo {
+      order: 2;
+    }
+    .subbar-demo-long {
+      display: inline;
+    }
+    .steps-line {
+      display: none;
+    }
+    .steps ol {
+      display: flex;
+      align-items: center;
+      gap: 0 24px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .steps li {
+      display: flex;
+      font-size: 16px;
+      line-height: 22px;
+    }
+    .steps li > * {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-height: 48px;
+      border-bottom: 2px solid transparent;
+      color: var(--ink-2);
+      text-decoration: none;
+    }
+    .steps li a:hover {
+      color: var(--ink);
+    }
+    .steps li svg {
+      width: 14px;
+      height: 14px;
+      fill: var(--ok);
+    }
+    .steps li[aria-current] > * {
+      color: var(--ink);
+      font-weight: 600;
+      border-bottom-color: var(--brand);
+    }
+  }
+
+  /* ---- the clock (case header): numerals at h2 size in the display face, then "left" ---- */
+  .hclock {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    min-width: 0;
+    font-size: 15px;
+    line-height: 20px;
+    color: var(--ink-2);
+    max-width: none;
+  }
+  .hclock b,
+  .hclock-num {
+    font-family: var(--display);
+    font-weight: 700;
+    font-stretch: 88%;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  .hclock b {
+    font-size: 22px;
+    line-height: 28px;
+    white-space: nowrap;
+  }
+  /* "left" stays on the line; a longer label ("since you paid") may wrap on the narrowest phones */
+  .hclock-short {
+    line-height: 17px;
+    max-width: 7.5em;
+  }
+  .hclock[data-late] b {
+    color: var(--red);
+  }
+  .hclock-unit {
+    font-family: var(--sans);
+    font-weight: 600;
+    font-size: 0.55em;
+    color: var(--ink-2);
+  }
+  .hclock-long {
+    display: none;
+  }
+  @media (min-width: 1080px) {
+    .hclock b {
+      font-size: 26px;
+      line-height: 32px;
+    }
+    .hclock-short {
+      display: none;
+    }
+    .hclock-long {
+      display: inline;
+    }
+  }
+
+  /* ---- the clock band (case header) ---- */
+  .gauge {
+    height: 8px;
+    min-width: 0;
+  }
+  .gauge svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  @media (min-width: 1080px) {
+    .gauge {
+      height: 30px;
+    }
+  }
+
+  /* ---- the landing (taste-6 ruling 5): headline left, what it does right, then the catch as one object ---- */
+  .landing-hero {
+    padding-top: 20px;
+  }
+  .landing-hero > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .landing-title span {
+    display: block;
+  }
+  .landing-lede {
+    margin-top: 16px;
+    font-size: 18px;
+    line-height: 28px;
+    max-width: 34em;
+  }
+  .landing-cta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    margin-top: 24px;
+  }
+  .landing-cta .btn {
+    width: 100%;
+  }
+  .landing-privacy {
+    margin-top: 4px;
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--ink-2);
+    max-width: 36em;
+  }
+  .catch {
+    margin: 32px 0 0;
+  }
+  .catch-cap {
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--ink-2);
+  }
+  .catch-lg,
+  .catch-sm {
+    position: relative;
+  }
+  .catch-lg {
+    display: none;
+  }
+  .catch-sm {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 14px;
+    align-items: start;
+    margin-top: 10px;
+    max-width: 640px;
+  }
+  .catch-sm .chatcol {
+    align-self: stretch;
+  }
+  .catch-note {
+    max-width: none;
+  }
+  .catch-sm .catch-note {
+    margin-top: 44px;
+    font-size: 20px;
+    line-height: 25px;
+    transform: rotate(-3deg);
+    transform-origin: left top;
+  }
+  .landing-leave {
+    margin-top: 56px;
+    padding-top: 28px;
+    border-top: 1px solid var(--line);
+  }
+  .landing-leave-text p {
+    margin-top: 10px;
+    max-width: 32em;
+  }
+  .landing-letter {
+    margin-top: 24px;
+  }
+  @media (min-width: 640px) {
+    .landing-cta {
+      flex-direction: row;
+      align-items: center;
+      gap: 28px;
+    }
+    .landing-cta .btn {
+      width: auto;
+    }
+  }
+  @media (min-width: 1080px) {
+    .landing-hero {
+      padding-top: 48px;
+    }
+    .landing-title {
+      grid-column: 1 / span 6;
+    }
+    .landing-intro {
+      grid-column: 7 / span 6;
+      align-self: end;
+      padding-left: 40px;
+    }
+    .landing-lede {
+      margin-top: 0;
+      font-size: 19px;
+      line-height: 30px;
+    }
+    .landing-cta {
+      margin-top: 20px;
+    }
+    .catch {
+      margin-top: 48px;
+    }
+    .catch-sm {
+      display: none;
+    }
+    .catch-lg {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      column-gap: 24px;
+      align-items: stretch;
+      margin-top: 12px;
+    }
+    .catch-rcp {
+      grid-column: 1 / span 4;
+    }
+    .catch-lg .catch-note {
+      grid-column: 5 / span 4;
+      align-self: center;
+      justify-self: center;
+      margin: 0 0 8px;
+      font-size: 27px;
+      line-height: 32px;
+      transform: rotate(-4deg);
+      max-width: 9.5em;
+      text-align: center;
+    }
+    .catch-chat {
+      grid-column: 9 / span 4;
+    }
+    .landing-leave {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      column-gap: 24px;
+      margin-top: 72px;
+      padding-top: 40px;
+    }
+    .landing-leave-text {
+      grid-column: 1 / span 5;
+    }
+    .landing-letter {
+      grid-column: 7 / span 6;
+      margin-top: 0;
+      align-self: start;
+    }
+  }
+}
+
+@keyframes hs-draw {
+  to {
+    stroke-dashoffset: 0;
   }
 }
 
@@ -185,9 +1214,9 @@
   word-break: normal;
 }
 
-/* A line of meta ("WhatsApp chat · 974 B · Fingerprint"): each item after the first brings its own "·", and an item
-   that starts a new line has its dot clipped off, so no separator is ever left alone at a wrap (UI gate 2, m2).
-   Wrap the .meta-line in a .meta-clip. */
+/* A line of meta: each item after the first brings its own separator, and an item that starts a new line has it
+   clipped off, so no separator is ever left alone at a wrap (UI gate 2, m2). Wrap the .meta-line in a .meta-clip.
+   Legacy (v2 drops " · " meta strings): kept until R2/R3 replace the last ones. */
 .meta-clip {
   overflow-x: clip;
   overflow-y: visible;
@@ -198,8 +1227,6 @@
   align-items: center;
   margin-left: -1.25rem;
 }
-/* each item is its separator column then its words: a long item's own wrapped lines stay beside the column (never
-   under the clipped separator, which cut "MCC/2026/11842" to "C/2026/11842": U4) */
 .meta-line > * {
   display: flex;
   min-width: 0;
@@ -214,8 +1241,7 @@
   text-decoration: none;
 }
 
-/* Amounts and times (UI gate 2 Type ruling): Geist with tabular figures, never broken inside ("₹49,999",
-   "10 Dec 2026, 12:10 AM"). Geist Mono stays for identifiers: UTR, references, case numbers, accounts, UPI IDs, hashes.
+/* Amounts and times: the sans with tabular figures, never broken inside ("₹49,999", "10 Dec 2026, 12:10 AM").
    Unlayered like .mono, so a layered utility never wins over it: a narrow-phone override uses the important modifier
    ("max-[359px]:whitespace-normal!", U5 item 5). e2e/helpers/cascade.ts checks what the browser computes. */
 .num {
@@ -223,26 +1249,9 @@
   white-space: nowrap;
 }
 
-/* Landing hero flourish: a static warm horizon behind the top ~40% of the hero, CSS only, never animated. */
-.gh-horizon {
-  background-color: var(--paper);
-  background-image: linear-gradient(180deg, var(--horizon) 0px, var(--paper) 300px);
-}
-@media (min-width: 1024px) {
-  .gh-horizon {
-    background-image: linear-gradient(180deg, var(--horizon) 0px, var(--paper) 440px);
-  }
-}
-
-/* Progress rail fill: transform only. */
-.gh-rail-fill {
-  transform-origin: left center;
-  transition: transform 300ms var(--ease-out);
-}
-
 /* Skeletons: static shapes of what is loading (no spinner, and no loop: the clock is the only perpetual motion). */
 .gh-skeleton {
-  background: var(--subtle);
+  background: #e3ebe7;
 }
 
 /* Inline progress indicator for loading buttons (not a spinner). */
@@ -295,12 +1304,12 @@
   }
 }
 .gh-fade {
-  animation: gh-fade 200ms var(--ease-out) both;
+  animation: gh-fade 200ms var(--ease) both;
 }
 .gh-fade.gh-shake {
   animation:
-    gh-fade 200ms var(--ease-out) both,
-    gh-shake 300ms var(--ease-out) 200ms 1;
+    gh-fade 200ms var(--ease) both,
+    gh-shake 300ms var(--ease) 200ms 1;
 }
 
 /* "What the AI sees": a raw identifier morphs into its token chip (opacity + 4 px, 180 ms; staggered in JS). */
@@ -316,28 +1325,25 @@
 }
 .gh-chip-in {
   display: inline-block;
-  animation: gh-chip-in 180ms var(--ease-out) both;
+  animation: gh-chip-in 180ms var(--ease) both;
 }
 /* Review: the extracted fields fill in group by group (fade-up 200 ms; the delay is set per group). */
 .gh-fill {
-  animation: gh-fade 200ms var(--ease-out) both;
+  animation: gh-fade 200ms var(--ease) both;
 }
 
+/* reduced motion: every drawn-in line is static, transitions are opacity only */
 @media (prefers-reduced-motion: reduce) {
-  .gh-chip-in,
-  .gh-fill {
-    animation: none;
-  }
-  .gh-fade,
-  .gh-fade.gh-shake {
-    animation: none;
-  }
   *,
   *::before,
   *::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
+    transition-property: opacity !important;
+    transition-duration: 0.15s !important;
+    animation: none !important;
     scroll-behavior: auto !important;
+  }
+  .ros[data-draw] path,
+  .pen-draw {
+    stroke-dashoffset: 0;
   }
 }

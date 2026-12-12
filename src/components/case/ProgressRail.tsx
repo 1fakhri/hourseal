@@ -1,8 +1,7 @@
 import Link from "next/link";
-import { Check } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import type { LocalCase } from "@/lib/store/db";
-import { cn } from "@/ui/cn";
+import { DemoRibbon } from "@/components/shell/DemoRibbon";
 
 export const STEPS = [
   { status: "evidence", path: "evidence" },
@@ -18,87 +17,65 @@ export function stepIndex(status: LocalCase["status"]) {
 
 export type StepPath = (typeof STEPS)[number]["path"];
 
-/**
- * Evidence → Check → Report → Seal. Done steps show a tick and link back; the current step links forward;
- * later steps are plain text. The fill grows with transform: scaleX.
- * `at`: the step screen this rail is on (UI gate 2, m15): the current step is the screen's own, never one the case
- * has moved on to (on Check after confirming, Check stays current and Report is a step the user can open).
- * `compact`: on phones the rail is one line, "Step 2 of 4 · Check" (B2); from md up the full rail.
- */
-export function ProgressRail({ caseId, status, at, compact = false }: { caseId: string; status: LocalCase["status"]; at?: StepPath; compact?: boolean }) {
-  const reached = stepIndex(status);
-  const allDone = status === "sealed";
-  const here = at ? STEPS.findIndex((s) => s.path === at) : -1;
-  const current = here >= 0 ? here : reached;
-  const fill = allDone ? 1 : Math.max(current, reached) / (STEPS.length - 1);
-  const labels = t.caseHome.rail;
+const labels = t.caseHome.rail;
 
-  const rail = (
-    <div className="relative">
-      {/* track and fill, between the first and the last circle centres */}
-      <span aria-hidden="true" className="absolute left-[12.5%] right-[12.5%] top-5 h-0.5 rounded-full bg-line" />
-      <span
-        aria-hidden="true"
-        className="gh-rail-fill absolute left-[12.5%] right-[12.5%] top-5 h-0.5 rounded-full bg-accent"
-        style={{ transform: `scaleX(${fill})` }}
-      />
-      <ol aria-label={labels.label} className="relative grid grid-cols-4">
-        {STEPS.map((step, i) => {
-          const isCurrent = i === current && !(allDone && here < 0);
-          const done = !isCurrent && (i < reached || i < current || allDone);
-          // a step the case has reached is always one tap away
-          const open = done || isCurrent || i <= reached;
-          const name = labels.steps[step.status];
-          const state = done ? labels.done : isCurrent ? labels.current : labels.upcoming;
-          const body = (
-            <>
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "relative grid size-10 place-items-center rounded-full border-2 text-small font-semibold",
-                  done && "border-accent bg-accent text-accent-on",
-                  isCurrent && "border-accent-ink bg-surface text-accent-ink",
-                  !done && !isCurrent && "border-line-strong bg-surface text-ink-secondary",
-                )}
-              >
-                {done ? <Check size={20} weight="bold" aria-hidden="true" /> : <span className="tabular-nums">{i + 1}</span>}
-              </span>
-              <span className={cn("text-small", done || isCurrent ? "font-medium text-ink" : "text-ink-secondary")}>
-                {name}
-              </span>
-              <span className="sr-only">, {state}</span>
-            </>
-          );
-          const cls = "flex min-h-12 flex-col items-center gap-2 rounded-control px-1 text-center";
-          return (
-            <li key={step.status} className="relative flex justify-center">
-              {open ? (
-                <Link
-                  href={`/case/${caseId}/${step.path}`}
-                  aria-current={isCurrent ? "step" : undefined}
-                  className={cn(cls, "transition-colors duration-150 hover:bg-subtle/60")}
-                >
-                  {body}
-                </Link>
-              ) : (
-                <span className={cls}>{body}</span>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    </div>
-  );
-  if (!compact) return rail;
+/** The Phosphor check (14 px, regular), inline so the server renders it. */
+function Tick() {
   return (
-    <>
-      <p data-testid="rail-compact" className="flex items-center gap-3 text-small font-medium text-ink md:hidden">
-        <span className="tabular-nums">{fmt(labels.compact, { n: current + 1, total: STEPS.length, name: labels.steps[STEPS[current].status] })}</span>
-        <span aria-hidden="true" className="relative h-1 flex-1 overflow-hidden rounded-full bg-line">
-          <span className="gh-rail-fill absolute inset-y-0 left-0 w-full origin-left rounded-full bg-accent" style={{ transform: `scaleX(${(current + 1) / STEPS.length})` }} />
-        </span>
-      </p>
-      <div className="hidden md:block">{rail}</div>
-    </>
+    <svg viewBox="0 0 256 256" aria-hidden="true" focusable="false">
+      <path d="M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z" />
+    </svg>
+  );
+}
+
+/**
+ * The subbar under the case header (handoff "Step tabs and demo line", taste-6 ruling 3): the one location signal, a
+ * quiet progress line, never tabs. Under 1080 px one line: "Demo case. Step 2 of 4: **Check**". From 1080: the four
+ * steps as plain links (Evidence, Check, Report, Seal; a done step has a check and a hidden ", done"; the current one
+ * is ink 600 with a 2 px brand underline) and, on the right, "Demo case. Nothing is filed."
+ * `at`: the step screen this is on (UI gate 2, m15): the current step is the screen's own, never one the case has moved
+ * on to. Without `at` (the case home) the current step is the one the case is at; a sealed case has every step done.
+ */
+export function StepBar({ c, at }: { c: Pick<LocalCase, "id" | "status" | "isDemo">; at?: StepPath }) {
+  const reached = stepIndex(c.status);
+  const allDone = c.status === "sealed";
+  const here = at ? STEPS.findIndex((s) => s.path === at) : -1;
+  const current = here >= 0 ? here : allDone ? -1 : reached;
+  const name = (i: number) => labels.steps[STEPS[i].status];
+  return (
+    <div className="hs-wrap subbar">
+      {c.isDemo && <DemoRibbon />}
+      <nav className="steps">
+        <p className="steps-line">
+          {current >= 0 ? (
+            <>
+              {fmt(labels.compactLead, { n: current + 1, total: STEPS.length })} <b>{name(current)}</b>
+            </>
+          ) : (
+            labels.allDone
+          )}
+        </p>
+        <ol aria-label={labels.label}>
+          {STEPS.map((step, i) => {
+            const isCurrent = i === current;
+            const done = !isCurrent && (i < reached || i < current || allDone);
+            const open = !isCurrent && (done || i <= reached);
+            const body = (
+              <>
+                {done && <Tick />}
+                {isCurrent && <span className="sr-only">{fmt(labels.compactLead, { n: i + 1, total: STEPS.length })} </span>}
+                {name(i)}
+                <span className="sr-only">, {done ? labels.done : isCurrent ? labels.current : labels.upcoming}</span>
+              </>
+            );
+            return (
+              <li key={step.status} aria-current={isCurrent ? "step" : undefined}>
+                {open ? <Link href={`/case/${c.id}/${step.path}`}>{body}</Link> : <span>{body}</span>}
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
+    </div>
   );
 }

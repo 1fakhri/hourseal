@@ -85,7 +85,7 @@ async function coversNothing(page: Page, tag: string, rows: string) {
 const filledActions = (page: Page) =>
   page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>("main a, main button")]
-      .filter((el) => el.classList.contains("bg-accent") && el.checkVisibility())
+      .filter((el) => el.classList.contains("btn-primary") && el.checkVisibility())
       .map((el) => (el.textContent ?? "").trim()),
   );
 

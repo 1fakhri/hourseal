@@ -1,12 +1,10 @@
 import { t } from "@/i18n";
-import { Container } from "./Container";
 
+/** The footer on every page: one line, "HourSeal gives guidance, not legal advice. It files nothing for you." */
 export function SiteFooter() {
   return (
-    <footer className="mt-auto border-t border-line">
-      <Container className="py-6">
-        <p className="text-small text-ink-secondary">{t.app.footer}</p>
-      </Container>
+    <footer className="hs-wrap mt-auto pb-10 pt-14">
+      <p className="text-small text-ink-2">{t.app.footer}</p>
     </footer>
   );
 }

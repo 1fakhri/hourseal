@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowClockwise, ArrowRight, Clock, FolderOpen, Plus, Trash, WarningOctagon } from "@phosphor-icons/react/dist/ssr";
+import { ArrowClockwise, Plus, Trash, WarningOctagon } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { formatCaseTime } from "@/lib/case/clock";
 import { caseDeadlines, iascFormCount } from "@/lib/case/due";
@@ -10,6 +10,7 @@ import type { ReceiptSlot } from "@/lib/case/data";
 import type { ReviewField } from "@/lib/review/buildFields";
 import { deleteCase, getJson, listCases, type LocalCase } from "@/lib/store/db";
 import { useNow } from "@/components/case/hooks";
+import { dueText } from "@/components/case/DueRow";
 import { fmtNodes } from "@/components/review/Beats";
 import { Button } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
@@ -63,12 +64,12 @@ export function CasesList() {
 
   return (
     <>
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col">
         <h1 ref={headingRef} tabIndex={-1} className="outline-none">
           {m.title}
         </h1>
-        <p className="text-ink-secondary">{m.lead}</p>
-        <p role="status" className="text-small font-medium text-ok empty:hidden">
+        <p className="lead text-ink-2">{m.lead}</p>
+        <p role="status" className="mt-2 text-small font-medium text-ok empty:hidden">
           {notice}
         </p>
       </div>
@@ -76,12 +77,9 @@ export function CasesList() {
       {s.state === "loading" && <ListSkeleton />}
 
       {s.state === "error" && (
-        <Panel role="alert" className="flex flex-col items-start gap-4">
-          <span className="grid size-12 place-items-center rounded-full bg-mismatch-wash text-mismatch">
-            <WarningOctagon size={24} aria-hidden="true" />
-          </span>
+        <Panel role="alert" className="flex flex-col items-start gap-3">
           <h2>{t.caseHome.loadError.title}</h2>
-          <p className="text-ink-secondary">{t.caseHome.loadError.body}</p>
+          <p className="text-ink-2">{t.caseHome.loadError.body}</p>
           <Button
             variant="secondary"
             onClick={() => {
@@ -96,31 +94,25 @@ export function CasesList() {
       )}
 
       {s.state === "ready" && cases.length === 0 && (
-        <Panel className="flex flex-col items-start gap-4 border-dashed bg-transparent">
-          <span className="grid size-12 place-items-center rounded-full bg-accent-wash text-accent-ink">
-            <FolderOpen size={24} aria-hidden="true" />
-          </span>
-          <div className="flex flex-col gap-1">
-            <h2>{m.empty.title}</h2>
-            <p className="text-ink-secondary">{m.empty.body}</p>
-          </div>
-          <ButtonLink href="/start" size="lg" className="w-full sm:w-auto">
+        <Panel className="flex flex-col items-start gap-1">
+          <h2>{m.empty.title}</h2>
+          <p className="text-ink-2">{m.empty.body}</p>
+          <ButtonLink href="/start" size="lg" className="mt-4 w-full sm:w-auto">
             {m.empty.cta}
-            <ArrowRight size={20} aria-hidden="true" />
           </ButtonLink>
         </Panel>
       )}
 
       {cases.length > 0 && (
         <>
-          <ul className="flex flex-col gap-4">
+          <ul className="flex flex-col border-b border-line">
             {cases.map((c) => (
-              <li key={c.id}>
+              <li key={c.id} className="border-t border-line">
                 <CaseCard c={c} now={now} onDelete={() => setPending(c)} />
               </li>
             ))}
           </ul>
-          <ButtonLink href="/start" variant="secondary" className="w-full sm:w-auto sm:self-start">
+          <ButtonLink href="/start" variant="ghost" className="-mt-2 self-start">
             <Plus size={20} aria-hidden="true" />
             {m.newCase}
           </ButtonLink>
@@ -137,7 +129,7 @@ export function CasesList() {
         }}
       >
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-40 bg-[rgba(28,25,23,0.45)]" />
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-[rgba(20,35,42,0.45)]" />
           <Dialog.Content
             onCloseAutoFocus={(e) => {
               // the card that opened the dialog may be gone: land on the page heading instead
@@ -147,12 +139,12 @@ export function CasesList() {
                 headingRef.current?.focus();
               }
             }}
-            className="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-[480px] flex-col gap-4 rounded-panel border border-line bg-surface p-5 shadow-[var(--shadow-overlay)] outline-none sm:inset-x-6 sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 md:p-6"
+            className="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-[480px] flex-col gap-3 rounded-[10px] bg-white p-6 shadow-[var(--overlay-shadow)] outline-none sm:inset-x-6 sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2"
           >
-            <Dialog.Title className="text-h2 font-semibold tracking-[-0.01em]">{m.dialog.title}</Dialog.Title>
-            <Dialog.Description className="text-ink-secondary">{m.dialog.body}</Dialog.Description>
+            <Dialog.Title className="font-display text-[22px] font-bold leading-7 [font-stretch:88%]">{m.dialog.title}</Dialog.Title>
+            <Dialog.Description className="text-ink-2">{m.dialog.body}</Dialog.Description>
             {deleteFailed && (
-              <p role="alert" className="text-small font-medium text-mismatch">
+              <p role="alert" className="text-small font-medium text-red">
                 {t.caseHome.saveError}
               </p>
             )}
@@ -200,67 +192,48 @@ function CaseCard({ c, now, onDelete }: { c: LocalCase; now: number; onDelete: (
   const due = now ? caseDeadlines(c, new Date(now), summary?.iascForms) : [];
   const sealed = c.status === "sealed";
   return (
-    <article aria-labelledby={headingId} className="flex flex-col gap-4 rounded-panel border border-line bg-surface p-5 md:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <h2 id={headingId} className="text-h2">
-            {label}
-          </h2>
-          {summary?.line && (
-            // the amount in Geist with tabular figures, the masked UPI ID or account in mono (UI gate 2, m18)
-            <p data-testid="case-summary" className="font-medium text-ink [overflow-wrap:anywhere]">
-              {summary.amount && summary.payee
-                ? fmtNodes(t.cases.summary.both, { amount: <span className="num">{summary.amount}</span>, payee: <span className="mono">{summary.payee}</span> })
-                : summary.payee
-                  ? fmtNodes(t.cases.summary.payee, { payee: <span className="mono">{summary.payee}</span> })
-                  : <span className="num">{summary.line}</span>}
-            </p>
-          )}
-          <p className="text-small text-ink-secondary">{fmt(m.opened, { time: opened })}</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {c.isDemo && (
-            <span className="inline-flex items-center rounded-full bg-accent-wash px-3 py-1 text-small font-medium text-accent-ink">
-              {m.demo}
-            </span>
-          )}
-          <span
-            className={cn(
-              "inline-flex items-center rounded-full px-3 py-1 text-small font-medium",
-              sealed ? "bg-ok-wash text-ok" : "bg-subtle text-ink-secondary",
-            )}
-          >
-            {m.status[c.status]}
-          </span>
-        </div>
+    <article aria-labelledby={headingId} className="flex flex-col gap-4 py-6">
+      <div className="flex flex-col">
+        <h2 id={headingId}>{label}</h2>
+        {summary?.line && (
+          // the amount with tabular figures; the masked UPI ID or account stays in the sentence's face (handoff: mono
+          // is for standalone identifier fields only)
+          <p data-testid="case-summary" className="mt-1 font-medium text-ink [overflow-wrap:anywhere]">
+            {summary.amount && summary.payee
+              ? fmtNodes(t.cases.summary.both, { amount: <span className="num">{summary.amount}</span>, payee: summary.payee })
+              : summary.payee
+                ? fmtNodes(t.cases.summary.payee, { payee: summary.payee })
+                : <span className="num">{summary.line}</span>}
+          </p>
+        )}
+        <p className="mt-1 text-small text-ink-2">
+          {fmt(m.opened, { time: opened })}.{" "}
+          {c.isDemo && <>{m.demo}. </>}
+          <span className={cn(sealed && "font-medium text-ok")}>{m.status[c.status]}.</span>
+        </p>
       </div>
 
       {!sealed && due.length > 0 && (
-        <ul className="flex flex-col gap-2 border-t border-line pt-4">
+        <ul className="flex flex-col gap-1.5">
           {due.map((d) => (
-            <li key={d.id} className={cn("flex items-start gap-2.5 text-small", d.overdue ? "font-medium text-mismatch" : "text-ink")}>
-              {d.overdue ? (
-                <WarningOctagon size={20} aria-hidden="true" className="mt-px shrink-0" />
-              ) : (
-                <Clock size={20} aria-hidden="true" className="mt-px shrink-0 text-accent-ink" />
-              )}
-              <span>{d.left ? `${d.text} · ${d.left}` : d.text}</span>
+            <li key={d.id} className={cn("flex items-start gap-2 text-small", d.overdue ? "font-medium text-red" : "text-ink")}>
+              {d.overdue && <WarningOctagon size={20} aria-hidden="true" className="mt-px shrink-0" />}
+              <span>{dueText(d.text, d.left)}</span>
             </li>
           ))}
         </ul>
       )}
 
-      <div className="flex flex-col items-center gap-1 sm:flex-row sm:justify-between sm:gap-4">
+      <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-6">
         <ButtonLink href={`/case/${c.id}`} className="w-full sm:w-auto">
           {m.open}
-          <ArrowRight size={20} aria-hidden="true" />
         </ButtonLink>
-        {/* deleting is rare and final: a quiet text link, never as loud as Open */}
+        {/* deleting is rare and final: a quiet text button, never as loud as Open */}
         <button
           type="button"
           onClick={onDelete}
           aria-label={fmt(m.deleteLabel, { label, time: opened })}
-          className="inline-flex min-h-12 items-center rounded-control px-3 text-small font-medium text-ink-secondary underline decoration-ink-secondary/40 underline-offset-4 transition-colors duration-150 hover:text-ink hover:decoration-ink"
+          className="inline-flex min-h-12 items-center text-small font-medium text-ink-2 underline decoration-1 underline-offset-4 transition-colors duration-150 hover:text-ink"
         >
           {m.delete}
         </button>
@@ -273,10 +246,10 @@ function ListSkeleton() {
   return (
     <div role="status" aria-label={m.loading} className="flex flex-col gap-4">
       {[0, 1].map((i) => (
-        <div key={i} className="flex flex-col gap-4 rounded-panel border border-line bg-surface p-5 md:p-6">
-          <span className="gh-skeleton h-6 w-40 rounded-control" />
+        <div key={i} className="flex flex-col gap-3 border-t border-line pt-6">
+          <span className="gh-skeleton h-6 w-40 rounded-[4px]" />
           <span className="gh-skeleton h-4 w-56 rounded-full" />
-          <span className="gh-skeleton h-12 w-full rounded-control sm:w-36" />
+          <span className="gh-skeleton h-[52px] w-full rounded-[10px] sm:w-36" />
         </div>
       ))}
     </div>

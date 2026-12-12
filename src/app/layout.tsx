@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { GeistSans } from "geist/font/sans";
-import { GeistMono } from "geist/font/mono";
 import { t } from "@/i18n";
+import { fontVariables } from "./fonts";
 import "./globals.css";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://hourseal.vercel.app";
@@ -9,7 +8,7 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://hourseal.vercel.app
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   applicationName: t.app.name,
-  title: { default: t.app.titleDefault, template: `%s · ${t.app.name}` },
+  title: { default: t.app.titleDefault, template: `%s: ${t.app.name}` },
   description: t.app.description,
   openGraph: {
     type: "website",
@@ -23,17 +22,15 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false },
 };
 
+// light only (handoff §2): the security ground in the browser chrome too
 export const viewport: Viewport = {
-  colorScheme: "light dark",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#FAF8F5" },
-    { media: "(prefers-color-scheme: dark)", color: "#141210" },
-  ],
+  colorScheme: "light",
+  themeColor: "#EEF3F0",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable} h-full`}>
+    <html lang="en" className={`${fontVariables} h-full`}>
       <body className="flex min-h-full flex-col">{children}</body>
     </html>
   );

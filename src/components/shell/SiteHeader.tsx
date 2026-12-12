@@ -1,71 +1,49 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { FolderOpen } from "@phosphor-icons/react/dist/ssr";
 import { t } from "@/i18n";
 import { cn } from "@/ui/cn";
-import { Container } from "./Container";
 import { LogoMark } from "./LogoMark";
 
 /**
- * The shared header: skip link, logo + "HourSeal", optional extra content (the golden-hour clock on case
- * pages) and a "My cases" link. `sticky` pins it with a paper backdrop (case pages); `below` renders under the
- * bar inside the sticky area (the demo ribbon).
+ * The header (handoff "Header with the clock band"): the skip link, the mark and the wordmark "HourSeal", then "My
+ * cases" as a text link (or `publicLabel` on the public verify page). One row on the wrap's left edge, 64 px tall.
+ * `clock`: case screens put the golden-hour band and numerals between them (two grid cells: GoldenHourClock compact),
+ * and the wordmark gives way below 640 px. `sticky` pins it (case screens). `bare`: no rule under it (the landing).
  */
 export function SiteHeader({
   sticky = false,
-  transparent = false,
-  compact = false,
+  bare = false,
   publicLabel,
-  children,
-  below,
+  clock,
 }: {
+  sticky?: boolean;
+  bare?: boolean;
   /** the public verify page: no "My cases" (the viewer may not be the case's owner), this label instead */
   publicLabel?: string;
-  sticky?: boolean;
-  transparent?: boolean;
-  /** case pages on phones: the wordmark gives way to the clock ("My cases" keeps its label everywhere) */
-  compact?: boolean;
-  children?: ReactNode;
-  below?: ReactNode;
+  clock?: ReactNode;
 }) {
   return (
-    <header
-      className={cn(
-        sticky && "sticky top-0 z-30",
-        transparent ? "bg-transparent" : "border-b border-line bg-paper" /* opaque: nothing ghosts under it in a still (UI gate 2, M10) */,
-      )}
-    >
+    <header className={cn("bg-ground", !bare && "border-b border-line", sticky && "sticky top-0 z-30")}>
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded-control focus:bg-surface focus:px-4 focus:py-3 focus:font-medium focus:text-accent-ink focus:shadow-[var(--shadow-overlay)]"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded-[10px] focus:bg-white focus:px-4 focus:py-3 focus:font-medium focus:text-brand focus:shadow-[var(--overlay-shadow)]"
       >
         {t.app.skipLink}
       </a>
-      <Container className="flex min-h-16 items-center justify-between gap-3">
-        <Link
-          href="/"
-          aria-label={compact ? t.app.homeLink : undefined}
-          className="-ml-2 inline-flex min-h-12 min-w-12 items-center gap-2.5 rounded-control px-2 font-semibold tracking-tight text-ink"
-        >
+      <div className={cn("hs-wrap", clock ? "case-top" : "site-top")}>
+        <Link href="/" aria-label={t.app.homeLink} className="brand">
           <LogoMark />
-          <span className={cn(compact && "max-sm:sr-only")}>{t.app.name}</span>
+          <span className="brand-word">{t.app.name}</span>
         </Link>
-        <div className="flex items-center gap-1 sm:gap-3">
-          {children}
-          {publicLabel ? (
-            <span className="text-small font-medium text-ink-secondary">{publicLabel}</span>
-          ) : (
-          <Link
-            href="/cases"
-            className="-mr-2 inline-flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-control px-3 text-small font-medium text-accent-ink transition-colors duration-150 hover:bg-accent-wash"
-          >
-            <FolderOpen size={20} aria-hidden="true" />
-            <span>{t.app.myCases}</span>
+        {clock}
+        {publicLabel ? (
+          <span className="text-small font-medium text-ink-2">{publicLabel}</span>
+        ) : (
+          <Link href="/cases" className="link cases-link">
+            {t.app.myCases}
           </Link>
-          )}
-        </div>
-      </Container>
-      {below}
+        )}
+      </div>
     </header>
   );
 }

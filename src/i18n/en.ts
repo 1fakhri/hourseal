@@ -9,35 +9,55 @@ export const en = {
     skipLink: "Skip to main content",
     homeLink: "HourSeal home",
     myCases: "My cases",
-    footer: "Built for the SLAY HACKS 2026 hackathon. Not legal advice.",
+    footer: "HourSeal gives guidance, not legal advice. It files nothing for you.",
+    // the demo line in the subbar (handoff "Step tabs and demo line"); demoRibbon names it for assistive tech
     demoRibbon: "Demo case: sample files",
-    demoRibbonNote: "Nothing here is real or filed anywhere.",
+    demoShort: "Demo case.",
+    demoLong: "Nothing is filed.",
   },
 
   landing: {
-    eyebrow: "For scam victims and the people helping them",
     title: "Just been scammed? The next hour matters.",
-    lead: "HourSeal reads your WhatsApp chat and payment receipt, fills in the report for 1930 (India) or IASC (Indonesia), and seals your evidence so no one can say it was changed.",
+    // the display h1 is set as two lines that end on the column-6 line
+    titleLines: ["Just been scammed?", "The next hour matters."],
+    lead: "HourSeal reads your WhatsApp chat and payment receipt, catches what doesn’t match, fills in your report for the 1930 helpline in India or IASC in Indonesia, and seals your evidence so no one can say it was changed.",
     cta: "I just got scammed",
-    demo: "Try the demo case",
-    trust: {
-      ai: "The AI never sees your account numbers or UPI IDs",
-      files: "Your files stay on your phone",
-      filed: "Nothing is filed without you",
+    demo: "Try a demo case",
+    // the one privacy sentence, next to the action that starts a case (taste-5 ruling 7)
+    privacy: "Your chat and receipt stay on this phone. The AI sees labels, never your numbers.",
+    // the catch: the India demo case's receipt and chat (public/demo), ringed, joined by one pen line
+    catch: {
+      caption: "From the demo case",
+      label: "The demo case: the receipt says {receipt}, the chat says {chat}. Both are ringed in red, joined by one pen line: {note}",
+      note: "₹1 apart: which did you pay?",
+      receiptLabel: "The demo case's payment receipt",
+      chatLabel: "The demo case's WhatsApp chat with the scammer",
+      // public/demo/in-chat.zip, word for word
+      chatName: "Mumbai Cyber Cell",
+      chatNote: "The scammer, posing as police",
+      scammer: "To verify your accounts are not involved in money laundering you must transfer your savings to the RBI safe custody account.",
+      // the phone crop quotes the end of the line
+      scammerShort: "…transfer your savings to the RBI safe custody account.",
+      mineBefore: "I have transferred",
+      mineAfter: "just now. UTR {utr}",
+      mineShort: "just now.",
+      scammerAt: "9:52 PM",
+      mineAt: "10:05 PM",
+      chat: "₹50,000",
+      from: "From",
+      utr: "UTR",
+      date: "Date",
     },
-    trustLabel: "What we promise",
-    // research/04-problem-space.md, "Scams, Indonesia" (Kontan, IASC figures; Antara for OJK's 10-minute advice)
-    whyNow: "In Indonesia, 80% of scam victims report after 12 hours. The money moves within about an hour.",
-    whyNowSource: "IASC figures, reported by Kontan",
-    clock: { name: "Golden hour", reading: "41:12", left: "left", line: "Your bank can still hold the money." },
-    close: {
-      title: "Start while the hour is still running",
-      body: "Every step works on your phone, takes a few minutes, and gives you something you can use right away: the call script, the form answers, the sealed pack.",
+    leave: {
+      title: "What you leave with",
+      letter: "A letter to your bank, already written: the amount, the UTR, where the money went, and a request to hold it.",
+      form: "Every answer cybercrime.gov.in or IASC asks for, in the form’s order, and a script for your 1930 call.",
+      sealed: "All of it sealed with an independent timestamp, so no one can say your evidence was changed.",
+      walk: "Walk through the demo case",
+      letterLabel: "The first lines of the demo case's letter to the bank",
+      letterNote: "Full letter in the PDF",
     },
-    stepTime: ["About 3 minutes", "About 4 minutes", "About 3 minutes"],
-    howTitle: "How it works",
-    howLead: "About ten minutes, one step at a time.",
-    stepLabel: "Step {n}: ",
+    // what happens after /start (its side column)
     steps: [
       {
         title: "Add your WhatsApp chat and receipt",
@@ -52,15 +72,6 @@ export const en = {
         body: "Copy each answer straight into the official form, then seal your evidence with an independent timestamp anyone can check.",
       },
     ],
-    // the Check screen's still (its sentences come from t.review, so they match the product); the demo's values
-    still: {
-      label: "Example of the check screen: the receipt says ₹49,999 but the chat says ₹50,000",
-      receiptRow: "Amount debited",
-      receiptValue: "INR 49,999.00",
-      sender: "Meera Iyer",
-      before: "I have transferred ",
-      after: " just now.",
-    },
   },
 
   demo: {
@@ -71,8 +82,10 @@ export const en = {
       "In a few minutes you have your country's report filled in: the 1930 call lines and the cybercrime.gov.in answers in India, the IASC report in Indonesia. You also get a sealed evidence pack anyone can check.",
     inTitle: "India: digital-arrest scam (₹49,999, UPI)",
     inDesc: "A fake police call, one UPI payment, and a receipt that disagrees with the chat.",
+    inChannel: "Reports to the 1930 helpline and cybercrime.gov.in",
     idTitle: "Indonesia: fake bank customer service (2 transfers, 2 accounts)",
     idDesc: "A fake bank agent, two transfers to two accounts, so two IASC forms.",
+    idChannel: "Reports to IASC, the Anti-Scam Centre run by OJK",
     go: "Start this case",
     starting: "Opening your case…",
     note: "Sample files and staged conversations, not real people. Everything runs for real: the AI sees labels instead of numbers and most names, the timestamp is real.",
@@ -92,8 +105,8 @@ export const en = {
     lead: "Three quick questions, then we'll show you the one next thing to do.",
     country: {
       legend: "Where did it happen?",
-      in: { name: "India", channel: "1930 helpline + cybercrime.gov.in" },
-      id: { name: "Indonesia", channel: "IASC by OJK" },
+      in: { name: "India", channel: "The 1930 helpline and cybercrime.gov.in" },
+      id: { name: "Indonesia", channel: "IASC, the Anti-Scam Centre run by OJK" },
       error: "Choose where it happened",
     },
     role: {
@@ -173,6 +186,9 @@ export const en = {
     name: "Golden hour",
     left: "left in the golden hour",
     leftShort: "left",
+    // the case header from 1080 px (handoff): the receipt's payment time, the real deadline
+    headerLong: "left in the first hour after the {time} payment",
+    headerLongOpened: "left in the first hour after you opened this case",
     sincePaid: "since you paid",
     sinceOpened: "since you opened this case",
     headerSincePaid: "Since you paid",
@@ -192,8 +208,8 @@ export const en = {
   caseHome: {
     title: "Your case",
     country: {
-      in: "India · 1930 helpline and cybercrime.gov.in",
-      id: "Indonesia · IASC by OJK",
+      in: "India, reporting to 1930 and cybercrime.gov.in",
+      id: "Indonesia, reporting to IASC",
     },
     opened: "Opened {time}",
     call1930: {
@@ -231,11 +247,13 @@ export const en = {
       done: "done",
       current: "current step",
       upcoming: "not started",
-      // phones, on a step screen: the rail as one line (UI gate 2, B2)
-      compact: "Step {n} of {total} · {name}",
+      // under 1080 px the steps are one line: "Step 2 of 4: Check" (the name set in ink)
+      compactLead: "Step {n} of {total}:",
+      allDone: "All 4 steps done",
     },
     next: {
       label: "Next step",
+      of: "Next step, {n} of {total}",
       evidence: {
         heading: "Your WhatsApp chat and a payment screenshot",
         body: "About two minutes. Account numbers, UPI IDs, phone numbers, codes and most names are hidden before anything leaves your phone.",
@@ -981,7 +999,7 @@ export const en = {
   cases: {
     title: "My cases",
     lead: "Cases opened on this phone. Your files and answers are only on this phone.",
-    label: { in: "India · 1930", id: "Indonesia · IASC" },
+    label: { in: "India, 1930", id: "Indonesia, IASC" },
     opened: "Opened {time}",
     status: {
       evidence: "Adding evidence",
@@ -989,7 +1007,7 @@ export const en = {
       report: "Report ready",
       sealed: "Sealed",
     },
-    demo: "Demo",
+    demo: "Demo case",
     summary: { both: "{amount} to {payee}", payee: "To {payee}", account: "account ending {last4}", phone: "phone ending {last4}" },
     open: "Open case",
     delete: "Delete",

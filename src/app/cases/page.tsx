@@ -12,7 +12,7 @@ export default function CasesPage() {
     <>
       <SiteHeader />
       <main id="main" tabIndex={-1} className="flex-1 outline-none">
-        <Container width="task" className="flex flex-col gap-8 pb-16 pt-8 md:pt-12">
+        <Container width="task" className="flex flex-col gap-8 pb-6 pt-8 lg:pt-12">
           <CasesList />
         </Container>
       </main>

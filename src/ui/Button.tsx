@@ -1,7 +1,12 @@
 import type { ComponentProps } from "react";
 import { cn } from "./cn";
 
+/**
+ * primary: ink fill (one per screen). secondary: a 1.5 px ink outline. ghost: the text action (brand, no box).
+ * danger: the destructive confirm, inside a dialog only.
+ */
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+/** sm: a 48 px compact row action; md and lg: the 52 px button */
 export type ButtonSize = "sm" | "md" | "lg";
 export type ButtonProps = ComponentProps<"button"> & {
   variant?: ButtonVariant;
@@ -10,62 +15,45 @@ export type ButtonProps = ComponentProps<"button"> & {
 };
 
 const variants = {
-  primary: "bg-accent text-accent-on border border-transparent hover:brightness-95",
-  secondary: "bg-surface text-ink border border-line hover:bg-subtle",
-  // the quiet action: the same dark text as secondary, no border (accent-ink is for links only)
-  ghost: "bg-transparent text-ink border border-transparent hover:bg-subtle",
-  // destructive confirm only (inside a dialog): white on red-700 is 6.5:1 in both themes
-  danger: "bg-[#b91c1c] text-white border border-transparent hover:brightness-110",
+  primary: "btn-primary",
+  secondary: "btn-secondary",
+  ghost: "btn-text",
+  danger: "btn-danger",
 } as const;
 
-const sizes = {
-  // compact rows (Copy, Download beside a value): still a 48 px target, small text
-  sm: "min-h-12 px-4 text-small",
-  md: "min-h-12 px-5 text-[17px]",
-  lg: "min-h-14 px-6 text-[17px]",
-} as const;
-
-/** The button look, for links that act as buttons (see ButtonLink). */
+/**
+ * The button look (handoff "Buttons"), also for links that act as buttons (ButtonLink). Height 52, radius 10, Mukta 600
+ * 17, a 10 px gap to an optional 20 px Phosphor icon. Labels say the action, never an arrow glyph.
+ */
 export function buttonClass({ variant = "primary", size = "md" }: { variant?: ButtonVariant; size?: ButtonSize } = {}) {
-  return cn(
-    "relative inline-flex items-center justify-center gap-2 rounded-control font-medium",
-    "transition-[transform,background-color,filter] duration-150 ease-out active:scale-[0.98]",
-    variants[variant],
-    sizes[size],
-  );
+  return cn("btn", variants[variant], size === "sm" && "btn-sm");
 }
 
-export function Button({
-  variant = "primary",
-  size = "md",
-  loading = false,
-  disabled,
-  className,
-  children,
-  type = "button",
-  ...rest
-}: ButtonProps) {
+/**
+ * A button. A disabled primary reads as waiting (ink outline): put the reason under it with ButtonHint. `loading` keeps
+ * the fill and shows a thin progress line (no spinner).
+ */
+export function Button({ variant = "primary", size = "md", loading = false, disabled, className, children, type = "button", ...rest }: ButtonProps) {
   return (
     <button
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={cn(
-        buttonClass({ variant, size }),
-        "disabled:cursor-not-allowed disabled:opacity-55 disabled:active:scale-100",
-        // dark: a faded accent fill reads as a live button; a waiting primary is a plain grey slab (loading keeps the accent)
-        variant === "primary" && disabled && !loading && "dark:disabled:bg-subtle dark:disabled:text-ink-secondary dark:disabled:opacity-100 dark:disabled:border-line",
-        className,
-      )}
+      data-variant={variant}
+      className={cn(buttonClass({ variant, size }), className)}
       {...rest}
     >
       {children}
-      {loading && (
-        <span
-          aria-hidden="true"
-          className="gh-progress absolute inset-x-3 bottom-1.5 h-[3px] overflow-hidden rounded-full opacity-70"
-        />
-      )}
+      {loading && <span aria-hidden="true" className="gh-progress absolute inset-x-3 bottom-1.5 h-[3px] overflow-hidden rounded-full opacity-70" />}
     </button>
+  );
+}
+
+/** The reason a primary is waiting ("Choose one to continue"), right under it (taste-6 ruling 7). Link it with aria-describedby. */
+export function ButtonHint({ id, children }: { id?: string; children: React.ReactNode }) {
+  return (
+    <p id={id} className="btn-hint">
+      {children}
+    </p>
   );
 }

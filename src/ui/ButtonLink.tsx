@@ -7,15 +7,20 @@ type Common = { variant?: ButtonVariant; size?: ButtonSize; className?: string }
 
 /** An in-app link that looks like a button (navigation stays a link for assistive tech). */
 export function ButtonLink({
-  variant,
+  variant = "primary",
   size,
   className,
   ...rest
 }: Common & LinkProps<string> & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, keyof LinkProps<string>>) {
-  return <Link className={cn(buttonClass({ variant, size }), className)} {...rest} />;
+  return <Link data-variant={variant} className={cn(buttonClass({ variant, size }), className)} {...rest} />;
 }
 
 /** An external or tel: link that looks like a button. */
-export function ButtonAnchor({ variant, size, className, ...rest }: Common & ComponentProps<"a">) {
-  return <a className={cn(buttonClass({ variant, size }), className)} {...rest} />;
+export function ButtonAnchor({ variant = "primary", size, className, ...rest }: Common & ComponentProps<"a">) {
+  return <a data-variant={variant} className={cn(buttonClass({ variant, size }), className)} {...rest} />;
+}
+
+/** A text link (handoff: brand, 1.5 px underline, 4 px offset; thicker on hover), at least 44 px tall when it stands alone. */
+export function TextLink({ className, standalone = false, ...rest }: LinkProps<string> & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, keyof LinkProps<string>> & { standalone?: boolean }) {
+  return <Link className={cn("link", standalone && "inline-flex min-h-12 items-center", className)} {...rest} />;
 }

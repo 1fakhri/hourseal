@@ -15,7 +15,7 @@ describe("CallCard on the report", () => {
     render(<CallCard card={card as never} c={c} update={vi.fn()} />);
     const call = screen.getByRole("link", { name: /Call 1930/ });
     expect(call).toHaveAttribute("href", "tel:1930");
-    expect(call.className).not.toMatch(/(^|\s)bg-accent(\s|$)/);
-    expect(call.className).toMatch(/(^|\s)bg-surface(\s|$)/);
+    expect(call.className).not.toMatch(/(^|\s)btn-primary(\s|$)/);
+    expect(call.className).toMatch(/(^|\s)btn-secondary(\s|$)/);
   });
 });

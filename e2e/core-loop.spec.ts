@@ -355,14 +355,14 @@ test.describe("mobile", () => {
     const filledNow = () =>
       page.evaluate(() =>
         [...document.querySelectorAll<HTMLElement>("main a, main button")]
-          .filter((el) => el.classList.contains("bg-accent") && el.checkVisibility())
+          .filter((el) => el.classList.contains("btn-primary") && el.checkVisibility())
           .map((el) => (el.textContent ?? "").trim()),
       );
     const callBar = page.locator("[data-sticky-bar]").filter({ visible: true });
-    await expect(callBar.getByRole("link", { name: "Call 1930" })).toHaveClass(/(^|\s)bg-accent(\s|$)/);
+    await expect(callBar.getByRole("link", { name: "Call 1930" })).toHaveClass(/(^|\s)btn-primary(\s|$)/);
     expect(await filledNow(), "filled primary actions on the India report before the call").toEqual(["Call 1930"]);
     await expect(page.getByRole("button", { name: "Seal my evidence pack" })).toHaveCount(1);
-    await expect(page.getByRole("button", { name: "Seal my evidence pack" })).not.toHaveClass(/(^|\s)bg-accent(\s|$)/);
+    await expect(page.getByRole("button", { name: "Seal my evidence pack" })).not.toHaveClass(/(^|\s)btn-primary(\s|$)/);
     let bar = (await callBar.boundingBox())!;
     expect(bar.y + bar.height).toBeLessThanOrEqual(845);
     expect(bar.y + bar.height).toBeGreaterThan(840);
@@ -371,7 +371,7 @@ test.describe("mobile", () => {
     // Seal: now the one filled action, in the bar
     const sealBtn = page.getByRole("button", { name: "Seal my evidence pack" });
     await expect(sealBtn).toHaveCount(1);
-    await expect(sealBtn).toHaveClass(/(^|\s)bg-accent(\s|$)/);
+    await expect(sealBtn).toHaveClass(/(^|\s)btn-primary(\s|$)/);
     expect(await filledNow(), "filled primary actions on the India report after the call").toEqual(["Seal my evidence pack"]);
     bar = (await page.locator("[data-sticky-bar]").filter({ has: sealBtn }).boundingBox())!;
     expect(bar.y + bar.height).toBeLessThanOrEqual(845);

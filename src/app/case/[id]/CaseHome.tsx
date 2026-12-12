@@ -1,18 +1,13 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import {
-  ArrowRight,
-  Check,
-  CheckCircle,
-  Phone,
-} from "@phosphor-icons/react/dist/ssr";
+import { Check, CheckCircle, Phone } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { formatCaseTime } from "@/lib/case/clock";
 import { caseDeadlines, iascFormCount } from "@/lib/case/due";
 import { caseTitle } from "@/lib/case/title";
 import type { LocalCase } from "@/lib/store/db";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
-import { ProgressRail, STEPS, stepIndex } from "@/components/case/ProgressRail";
+import { STEPS, stepIndex } from "@/components/case/ProgressRail";
 import { DueRow } from "@/components/case/DueRow";
 import { GoldenHourClock } from "@/components/case/GoldenHourClock";
 import { useNow } from "@/components/case/hooks";
@@ -21,7 +16,6 @@ import { IascPanel } from "@/components/case/IascCard";
 import { fmtNodes } from "@/components/review/Beats";
 import { Button } from "@/ui/Button";
 import { ButtonAnchor, ButtonLink } from "@/ui/ButtonLink";
-import { Panel } from "@/ui/Panel";
 
 const h = t.caseHome;
 
@@ -39,22 +33,16 @@ function Home({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const forms = c.country === "id" ? iascFormCount(d.state === "ready" ? d.data.fields : undefined, d.state === "ready") : undefined;
   return (
     <>
-      <div className="flex flex-col gap-1">
-        <p className="text-small font-medium text-accent-ink">{h.country[c.country]}</p>
+      <div className="flex flex-col">
         <h1>{title ?? h.title}</h1>
-        <p className="text-small text-ink-secondary">{fmt(h.opened, { time: formatCaseTime(c.openedAt, c.tz, true) })}</p>
+        <p className="lead text-ink-2">
+          {h.country[c.country]}. {fmt(h.opened, { time: formatCaseTime(c.openedAt, c.tz, true) })}
+        </p>
       </div>
 
       <GoldenHourClock c={c} variant="hero" />
 
       {c.country === "in" ? <CallPanel c={c} update={update} /> : <IascPanel c={c} update={update} forms={forms} />}
-
-      <section aria-labelledby="progress-title" className="flex flex-col gap-4">
-        <h2 id="progress-title" className="sr-only">
-          {h.rail.label}
-        </h2>
-        <ProgressRail caseId={c.id} status={c.status} />
-      </section>
 
       <NextStep c={c} primary={!needsCall} />
 
@@ -97,24 +85,19 @@ function CallPanel({ c, update }: { c: LocalCase; update: CaseUpdate }) {
     const rest = { ...c };
     delete rest.calledAt;
     return (
-      <div
-        ref={doneRef}
-        tabIndex={-1}
-        role="status"
-        className="flex items-start gap-3 rounded-panel border border-line bg-surface p-4 outline-none md:p-5"
-      >
-        <CheckCircle size={24} aria-hidden="true" className="mt-0.5 shrink-0 text-ok" />
+      <div ref={doneRef} tabIndex={-1} role="status" className="flex items-start gap-3 border-t border-line pt-6 outline-none">
+        <CheckCircle size={24} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0 text-ok" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           {/* the time never breaks inside ("12:26 AM"; UI gate 2, m2) */}
           <p className="font-medium text-ink">{fmtNodes(h.call1930.called, { time: <span className="num">{formatCaseTime(c.calledAt, c.tz)}</span> })}</p>
-          <p className="text-small text-ink-secondary">{h.call1930.calledNext[c.status]}</p>
+          <p className="text-small text-ink-2">{h.call1930.calledNext[c.status]}</p>
           {saveError && (
-            <p role="alert" className="text-small font-medium text-mismatch">
+            <p role="alert" className="text-small font-medium text-red">
               {h.saveError}
             </p>
           )}
         </div>
-        <Button variant="ghost" className="-my-1 -mr-2 shrink-0 px-3" disabled={busy} onClick={() => save(rest, "call")}>
+        <Button variant="ghost" className="-my-2 shrink-0" disabled={busy} onClick={() => save(rest, "call")}>
           {h.call1930.undo}
         </Button>
       </div>
@@ -122,33 +105,24 @@ function CallPanel({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   }
 
   return (
-    <section aria-labelledby="call-title" className="flex flex-col gap-5 rounded-panel border border-accent bg-accent-wash p-5 md:p-6">
-      <div className="flex items-start gap-4">
-        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-accent text-accent-on">
-          <Phone size={24} aria-hidden="true" />
-        </span>
-        <div className="flex flex-col gap-1">
-          <h2 id="call-title">{h.call1930.title}</h2>
-          <p className="text-ink-secondary">{h.call1930.body}</p>
-        </div>
+    <section aria-labelledby="call-title" className="flex flex-col gap-5 border-t border-line pt-6">
+      <div className="flex flex-col gap-1">
+        <h2 id="call-title">{h.call1930.title}</h2>
+        <p className="text-ink-2">{h.call1930.body}</p>
       </div>
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <ButtonAnchor ref={callRef} href="tel:1930" size="lg" className="w-full sm:flex-1">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <ButtonAnchor ref={callRef} href="tel:1930" size="lg" className="w-full sm:w-auto">
           <Phone size={20} aria-hidden="true" />
-          <span>
-            {h.call1930.cta.split("{number}")[0]}
-            <span className="mono">1930</span>
-            {h.call1930.cta.split("{number}")[1]}
-          </span>
+          {fmt(h.call1930.cta, { number: "1930" })}
         </ButtonAnchor>
-        <Button variant="secondary" size="lg" className="w-full sm:flex-1" disabled={busy} onClick={() => save({ ...c, calledAt: new Date().toISOString() }, "done")}>
+        <Button variant="secondary" size="lg" className="w-full sm:w-auto" disabled={busy} onClick={() => save({ ...c, calledAt: new Date().toISOString() }, "done")}>
           <Check size={20} aria-hidden="true" />
           {h.call1930.done}
         </Button>
       </div>
-      <p className="text-small text-ink-secondary">{h.call1930.doneNote}</p>
+      <p className="-mt-2 text-small text-ink-2">{h.call1930.doneNote}</p>
       {saveError && (
-        <p role="alert" className="text-small font-medium text-mismatch">
+        <p role="alert" className="text-small font-medium text-red">
           {h.saveError}
         </p>
       )}
@@ -164,26 +138,16 @@ function NextStep({ c, primary }: { c: LocalCase; primary: boolean }) {
   const step = STEPS[i];
   const copy = h.next[step.status];
   return (
-    <Panel className="flex flex-col gap-4">
-      <section aria-labelledby="next-title" className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1">
-          <p className="text-small font-medium text-accent-ink">
-            {h.next.label} · {i + 1}/{STEPS.length}
-          </p>
-          <h2 id="next-title">{copy.heading}</h2>
-          <p className="text-ink-secondary">{copy.body}</p>
-        </div>
-        <ButtonLink
-          href={`/case/${c.id}/${step.path}`}
-          variant={primary ? "primary" : "secondary"}
-          size="lg"
-          className="w-full sm:w-auto sm:self-start"
-        >
-          {copy.cta}
-          <ArrowRight size={20} aria-hidden="true" />
-        </ButtonLink>
-      </section>
-    </Panel>
+    <section aria-labelledby="next-title" className="flex flex-col gap-4 border-t border-line pt-6">
+      <div className="flex flex-col gap-1">
+        <p className="text-small text-ink-2">{fmt(h.next.of, { n: i + 1, total: STEPS.length })}</p>
+        <h2 id="next-title">{copy.heading}</h2>
+        <p className="text-ink-2">{copy.body}</p>
+      </div>
+      <ButtonLink href={`/case/${c.id}/${step.path}`} variant={primary ? "primary" : "secondary"} size="lg" className="w-full sm:w-auto sm:self-start">
+        {copy.cta}
+      </ButtonLink>
+    </section>
   );
 }
 
@@ -192,11 +156,9 @@ function DueList({ c, forms }: { c: LocalCase; forms: number | undefined }) {
   if (!now) return null;
   const items = caseDeadlines(c, new Date(now), forms);
   return (
-    <section aria-labelledby="due-title" className="flex flex-col gap-3">
-      <h2 id="due-title" className="text-[17px] leading-[26px]">
-        {h.due.title}
-      </h2>
-      <ul className="flex flex-col divide-y divide-line rounded-panel border border-line bg-surface">
+    <section aria-labelledby="due-title" className="flex flex-col gap-2 border-t border-line pt-6">
+      <h2 id="due-title">{h.due.title}</h2>
+      <ul className="flex flex-col divide-y divide-line">
         {items.map((d) => (
           <DueRow key={d.id} text={d.text} left={d.left} note={d.note} overdue={d.overdue} pending={d.pending} />
         ))}
@@ -213,14 +175,12 @@ function Details({ c }: { c: LocalCase }) {
     [d.tz, t.start.tz.short[c.tz] ?? c.tz],
   ];
   return (
-    <section aria-labelledby="details-title" className="flex flex-col gap-3">
-      <h2 id="details-title" className="text-[17px] leading-[26px]">
-        {d.title}
-      </h2>
+    <section aria-labelledby="details-title" className="flex flex-col gap-3 border-t border-line pt-6">
+      <h2 id="details-title">{d.title}</h2>
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-small">
         {rows.map(([k, v]) => (
           <div key={k} className="contents">
-            <dt className="text-ink-secondary">{k}</dt>
+            <dt className="text-ink-2">{k}</dt>
             <dd className="text-ink">{v}</dd>
           </div>
         ))}

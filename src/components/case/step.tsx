@@ -1,5 +1,5 @@
 "use client";
-// Shared pieces of the four core-loop screens: the device data hook, the step header (rail + title), the
+// Shared pieces of the four core-loop screens: the device data hook, the step header (title + lead), the
 // step lists used for extraction and sealing progress, inline notices and the per-screen states.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
@@ -11,7 +11,7 @@ import { Button } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
 import { Panel } from "@/ui/Panel";
 import { cn } from "@/ui/cn";
-import { ProgressRail, type StepPath } from "./ProgressRail";
+import type { StepPath } from "./ProgressRail";
 
 export type DataState = { state: "loading" } | { state: "error" } | { state: "ready"; data: CaseData; version: number };
 
@@ -43,29 +43,21 @@ export function useCaseData(caseId: string) {
 }
 
 /**
- * The progress rail, the step title and its one-line lead (`lead` null: none, as on Check, where the beats start
- * right under the title, UI gate 2 B2). The rail sits in the same centred 640 px column on every step (M6), one line
- * on phones (B2), and its current step is this screen's (m15).
+ * The step title and its one-line lead (`lead` null: none, as on Check, where the beats start right under the title,
+ * UI gate 2 B2), under a way back to the case home. The steps themselves are in the subbar under the header (CaseFrame:
+ * StepBar), the one location signal; `at` is kept for the screens that pass it.
  */
-export function StepHeader({ c, at, title, lead, children }: { c: LocalCase; at: StepPath; title: string; lead: string | null; children?: ReactNode }) {
+export function StepHeader({ c, title, lead, children }: { c: LocalCase; at: StepPath; title: string; lead: string | null; children?: ReactNode }) {
   return (
-    <>
-      <div className="mx-auto w-full max-w-[640px]">
-        <ProgressRail caseId={c.id} status={c.status} at={at} compact />
-      </div>
-      <div className="flex flex-col gap-2">
-        <Link
-          href={`/case/${c.id}`}
-          className="-ml-2 inline-flex min-h-12 items-center gap-1.5 self-start rounded-control px-2 text-small font-medium text-accent-ink transition-colors duration-150 hover:bg-accent-wash"
-        >
-          <ArrowLeft size={20} aria-hidden="true" />
-          {t.step.back}
-        </Link>
-        <h1>{title}</h1>
-        {lead && <p className="text-ink-secondary">{lead}</p>}
-        {children}
-      </div>
-    </>
+    <div className="flex flex-col">
+      <Link href={`/case/${c.id}`} className="link inline-flex min-h-12 items-center gap-1.5 self-start text-small">
+        <ArrowLeft size={18} aria-hidden="true" />
+        {t.step.back}
+      </Link>
+      <h1 className="mt-1">{title}</h1>
+      {lead && <p className="lead text-ink-2">{lead}</p>}
+      {children && <div className="mt-3 flex flex-col gap-2">{children}</div>}
+    </div>
   );
 }
 

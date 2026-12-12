@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { t } from "@/i18n";
-import { Container } from "@/components/shell/Container";
 import { SiteFooter } from "@/components/shell/SiteFooter";
 import { SiteHeader } from "@/components/shell/SiteHeader";
 import { DemoChooser } from "./DemoChooser";
@@ -12,14 +11,16 @@ export default function DemoPage() {
     <>
       <SiteHeader />
       <main id="main" tabIndex={-1} className="flex-1 outline-none">
-        <Container className="flex max-w-[960px] flex-col gap-8 pb-16 pt-8 md:pt-12">
-          <div className="flex flex-col gap-2">
+        <div className="hs-wrap pb-6 pt-8 lg:pt-12">
+          <div className="max-w-[860px]">
             <h1>{t.demo.title}</h1>
-            <p className="max-w-[56ch] text-ink-secondary">{t.demo.lead}</p>
-            <p className="max-w-[56ch] text-ink-secondary">{t.demo.outcome}</p>
+            <p className="lead text-ink-2">{t.demo.lead}</p>
+            <p className="lead text-ink-2">{t.demo.outcome}</p>
+            <div className="mt-8">
+              <DemoChooser />
+            </div>
           </div>
-          <DemoChooser />
-        </Container>
+        </div>
       </main>
       <SiteFooter />
     </>
