@@ -119,7 +119,8 @@ function Question({
   const choice = (use: Use) => {
     const value = show(m, m[use].value, ctx);
     const tpl = m.typed === use ? r.mismatch.choiceTyped : use === "receipt" ? r.mismatch.choiceReceipt : r.mismatch.choiceChat;
-    return fmtNodes(tpl, { value: <span className={MONO.has(m.field.key) ? "id" : "n"}>{value}</span> });
+    // inside a sentence an identifier stays in the sentence's face (taste-4 ruling 1): never mono here
+    return fmtNodes(tpl, { value: <span className="n">{value}</span> });
   };
   const submit = () => {
     if (pick === "receipt" || pick === "chat") return onChoose(m, pick);
@@ -155,7 +156,7 @@ function Question({
         {side(m, "chat", ctx)}
       </div>
 
-      <ChoiceGroup legend={r.mismatch.question[m.kind]} legendAs="h3">
+      <ChoiceGroup legend={r.mismatch.question[m.kind]} legendAs="h3" className="ev-q">
         {(["receipt", "chat"] as const).map((use) => (
           <Choice key={use} name={`${uid}-use`} value={use} checked={pick === use} onChange={() => setPick(use)}>
             {choice(use)}
@@ -168,7 +169,9 @@ function Question({
           onChange={() => {
             setPick("neither");
             setError(null);
-            requestAnimationFrame(() => input.current?.focus());
+            // as before the restyle: start from the receipt's value, ready to correct
+            if (!draft) setDraft(show(m, m.receipt.value, ctx));
+            requestAnimationFrame(() => input.current?.select());
           }}
         >
           {r.mismatch.neither[m.kind]}
@@ -199,6 +202,17 @@ function Question({
               {error}
             </p>
           )}
+          <Button
+            variant="ghost"
+            className="self-start"
+            onClick={() => {
+              setPick(null);
+              setDraft("");
+              setError(null);
+            }}
+          >
+            {r.cancel}
+          </Button>
         </div>
       )}
 
@@ -305,11 +319,11 @@ function SourceVisual({ src, value, ctx, time, onSee }: { src: ReviewSource; val
     const head = mine ? (before && before.sender !== ctx.victim ? before.sender : otherSender(ctx)) : msg.sender;
     const clock = formatClock(msg.at, ctx.tz);
     return (
-      <ChatColumn name={head ?? r.mismatch.chatSide}>
+      <ChatColumn name={head ?? r.mismatch.chatSide} note={r.mismatch.chatNote}>
         {before && (
           <div className="ev-before">
             <Bubble dir={ctx.victim && before.sender === ctx.victim ? "out" : "in"} time={formatClock(before.at, ctx.tz)} className="bub-pre">
-              <span className="line-clamp-4">{before.text}</span>
+              {before.text}
             </Bubble>
           </div>
         )}

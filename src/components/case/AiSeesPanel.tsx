@@ -348,7 +348,7 @@ export function AiSeesPanel({
               data-testid="ai-exact"
               tabIndex={0}
               aria-label={a.exactLabel}
-              className="mt-2 max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-[2px] bg-white p-4 font-mono text-[13px] leading-5 text-ink shadow-[var(--paper-shadow)]"
+              className="mt-2 max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-[2px] bg-white p-4 font-mono text-[14px] leading-[22px] text-ink shadow-[var(--paper-shadow)]"
             >
               <code>{exact}</code>
             </pre>

@@ -28,7 +28,7 @@ export function CaseLayout({
       <SiteHeader sticky clock={clock ?? <ClockSkeleton empty />} />
       {subbar}
       <main id="main" tabIndex={-1} className="flex-1 outline-none">
-        <div className="hs-wrap pb-6 pt-5 lg:pt-6">
+        <div className="hs-wrap pt-5 lg:pt-6">
           <div className={cn("flex flex-col gap-8", !wide && "max-w-[640px]")}>{children}</div>
         </div>
       </main>

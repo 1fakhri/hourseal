@@ -98,8 +98,10 @@ test("India demo: every Check state and the report's story card", async ({ page 
   await shot(page, "suspects-answered");
   await beat(page, "suspects").getByRole("button", { name: "Change one" }).click();
   await shot(page, "suspects-change-one");
-  await beat(page, "suspects").getByRole("button", { name: "Done" }).click();
-  await beat(page, "suspects").getByRole("button", { name: "Yes, these are the scammer's" }).click();
+  // while changing, the group answer also ends the change; "Done" shows only once nothing is left (UI gate 2, m13)
+  const confirm = beat(page, "suspects").getByRole("button", { name: "Yes, these are the scammer's" }).filter({ visible: true });
+  if (await confirm.count()) await confirm.first().click();
+  else await beat(page, "suspects").getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("button", { name: "Everything's right: make my report" })).toBeEnabled();
   await shot(page, "all-done");
 

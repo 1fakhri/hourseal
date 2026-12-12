@@ -102,10 +102,7 @@ export function NumbersBody({
     const head = (
       <>
         {/* the label 15/22 in ink-2 over the value 17/26 (handoff "label/value rows"); its origin after it in words */}
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-small text-ink-2">
-          {label}
-          {!empty && (confirmed || row.edited || row.filled || f.source.kind !== "receipt") && originChip(row, confirmed)}
-        </span>
+        <span className="text-small text-ink-2">{label}</span>
         {!empty && !unsaid && (
           <span
             className={cn(
@@ -122,6 +119,9 @@ export function NumbersBody({
             {MONO.has(f.key) ? <Breakable value={shown} /> : shown}
           </span>
         )}
+        {/* where it came from, in words, on its own line under the value: a wrapped origin beside the label pushed one
+            column's value down against the other's (R2 review, Minor 12) */}
+        {!empty && (confirmed || row.edited || row.filled || f.source.kind !== "receipt") && <span className="text-small text-ink-2">{originChip(row, confirmed)}</span>}
       </>
     );
     return (

@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { hasSupabaseEnv, ownSession } from "./helpers/cases";
-import { answerCheck, cleanupCoreCases, demoFilesReady, extract, readStory, seal, slot, startDemo } from "./helpers/coreLoop";
+import { answerCheck, cleanupCoreCases, demoFilesReady, extract, pickMismatchSide, readStory, seal, slot, startDemo } from "./helpers/coreLoop";
 import { inViewport, linesOf, offCentre, orphans, overflowingButtons, scrollTop, viewBox, viewBoxes } from "./helpers/layout";
 
 test.skip(!hasSupabaseEnv, "needs the dev Supabase env (.env.local)");
@@ -106,13 +106,15 @@ test("U6: India demo (items 2, 3, 4, 5, 6, 10, 11)", async ({ page }) => {
   // item 11: the landing's trust lines, icon and words centred as one
   await page.setViewportSize(PHONE);
   await page.goto("/");
+  // R1's landing has no icon trust list any more (one privacy line under the CTA): item 11 has nothing left to measure
   const trust = page.getByRole("list", { name: "What we promise" }).getByRole("listitem");
-  await expect(trust).toHaveCount(3);
-  const trustOff = await Promise.all([0, 1, 2].map((i) => offCentre(trust.nth(i))));
-  note("item11-landing-390", trustOff);
-  await trust.first().scrollIntoViewIfNeeded();
+  if (await trust.count()) {
+    const trustOff = await Promise.all([0, 1, 2].map((i) => offCentre(trust.nth(i))));
+    note("item11-landing-390", trustOff);
+    await trust.first().scrollIntoViewIfNeeded();
+    for (const [i, off] of trustOff.entries()) expect.soft(off, `trust line ${i + 1}: off centre by ${off} px`).toBeLessThanOrEqual(4);
+  }
   await shot(page, "in-00-landing");
-  for (const [i, off] of trustOff.entries()) expect.soft(off, `trust line ${i + 1}: off centre by ${off} px`).toBeLessThanOrEqual(4);
 
   const id = await startDemo(page, "India");
   await demoFilesReady(page, 2);
@@ -130,7 +132,8 @@ test("U6: India demo (items 2, 3, 4, 5, 6, 10, 11)", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await scrollTop(page);
   // item 10: the phone's receipt crop holds its whole ring (the outline too)
-  const crop = page.locator('[data-mismatch] button[aria-label="See the whole receipt"] > div').first();
+  // R2: the phone's row crop sits above its own "See the whole receipt" button, no longer inside it
+  const crop = page.locator("[data-mismatch] .ev-sm [data-receipt-crop]").first();
   await crop.scrollIntoViewIfNeeded();
   // the amount's box as the receipt reader found it (tight on the printed value)
   const receipts = (await slot(page, id, "receipts")) as Array<{ fields: { amount?: { bbox?: { x0: number; y0: number; x1: number; y1: number } } } }>;
@@ -149,7 +152,8 @@ test("U6: India demo (items 2, 3, 4, 5, 6, 10, 11)", async ({ page }) => {
       crop: { top: box.top, bottom: box.bottom, left: box.left, right: box.right },
       ring: { top: rb.top - o, bottom: rb.bottom + o, left: rb.left - o, right: rb.right + o },
       onImage,
-      holdsValue: onImage.x0 <= bbox.x0 && onImage.y0 <= bbox.y0 && onImage.x1 >= bbox.x1 && onImage.y1 >= bbox.y1,
+      // within one image pixel: the ring's box is placed in percent, so its edges land a sub-pixel off the reader's box
+      holdsValue: onImage.x0 <= bbox.x0 + 1 && onImage.y0 <= bbox.y0 + 1 && onImage.x1 >= bbox.x1 - 1 && onImage.y1 >= bbox.y1 - 1,
       bbox,
     };
   }, bbox);
@@ -161,7 +165,7 @@ test("U6: India demo (items 2, 3, 4, 5, 6, 10, 11)", async ({ page }) => {
   expect.soft(ring.holdsValue, `the ring ${JSON.stringify(ring.onImage)} holds the value ${JSON.stringify(ring.bbox)}`).toBe(true);
 
   // item 2: the numbers beat
-  await page.locator('section[data-state="open"]').getByRole("button", { name: /^Use .+ \(receipt\)$/ }).first().click();
+  await pickMismatchSide(page, "receipt");
   await expect(page.locator('section[data-beat="numbers"]')).toHaveAttribute("data-state", "open");
   await page.waitForTimeout(1000); // the app brings the beat into view
   await primaryOnScreen(page, "in-numbers-390", /^Yes, these match my receipt$/);

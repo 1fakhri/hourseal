@@ -11,7 +11,6 @@ import type { StoryFlag } from "@/lib/review/storyCheck";
 import { Notice } from "@/components/case/step";
 import { Paper } from "@/components/artefacts/Paper";
 import { Button } from "@/ui/Button";
-import { cn } from "@/ui/cn";
 import { InlineEdit } from "./FieldEdit";
 import { DoneLine } from "./Beats";
 
@@ -186,6 +185,15 @@ export function StoryCard({
 }
 
 /** One text, collapsed to a few lines, with Show all and Edit. */
+/** The start of a long text that ends at a clean break: its first paragraph, cut back to whole sentences under 260. */
+export function firstPart(text: string): string {
+  const para = text.split(/\n\s*\n/)[0].trim();
+  if (para.length <= 260) return para;
+  const head = para.slice(0, 260);
+  const end = Math.max(head.lastIndexOf(". "), head.lastIndexOf("! "), head.lastIndexOf("? "));
+  return end > 60 ? head.slice(0, end + 1) : para;
+}
+
 function TextBlock({
   f,
   title,
@@ -242,23 +250,28 @@ function TextBlock({
           onCancel={() => setEditing(false)}
         />
       ) : lines ? (
-        <ol className="flex flex-col border-b border-line">
-          {(open || !cut ? rows : rows.slice(0, 3)).map((l, i) => {
-            const at = l.indexOf(": ");
-            return (
-              <li key={i} className="flex flex-col gap-0.5 border-t border-line py-2 sm:flex-row sm:gap-4">
-                {at > 0 && <span className="num shrink-0 text-small text-ink-2 sm:w-44">{l.slice(0, at)}</span>}
-                <span className="text-ink">{at > 0 ? l.slice(at + 2) : l}</span>
-              </li>
-            );
-          })}
-        </ol>
+        // the chronology goes to the police: a document, on paper in the serif (taste-5 ruling 1); the times stay in the
+        // interface face, so they line up as a column
+        <Paper className="max-w-[680px]">
+          <ol className="flex flex-col">
+            {(open || !cut ? rows : rows.slice(0, 3)).map((l, i) => {
+              const at = l.indexOf(": ");
+              return (
+                <li key={i} className="flex flex-col gap-0.5 border-t border-sheet-rule py-2 first:border-t-0 first:pt-0 last:pb-0 sm:flex-row sm:gap-4">
+                  {at > 0 && <span className="num shrink-0 pt-px text-small text-ink-2 sm:w-44">{l.slice(0, at)}</span>}
+                  <span className="serif text-ink">{at > 0 ? l.slice(at + 2) : l}</span>
+                </li>
+              );
+            })}
+          </ol>
+        </Paper>
       ) : (
         long ? (
           // the story is the letters' text: on paper, in the serif (handoff "Paper document")
           <Paper className="max-w-[680px]">
             <div className="serif">
-              <p className={cn("whitespace-pre-line", cut && !open && "line-clamp-4")}>{display ?? (f.value || s.empty)}</p>
+              {/* folded: the first whole paragraph (or whole sentences), never a line cut with an ellipsis (taste-3 ruling 3) */}
+              <p className="whitespace-pre-line">{cut && !open ? firstPart(display ?? f.value) : (display ?? (f.value || s.empty))}</p>
             </div>
           </Paper>
         ) : (

@@ -243,6 +243,8 @@ export const en = {
     },
     rail: {
       label: "Your progress",
+      // the step nav's name (the subbar)
+      nav: "Steps",
       steps: { evidence: "Evidence", review: "Check", report: "Report", sealed: "Seal" },
       done: "done",
       current: "current step",
@@ -510,6 +512,8 @@ export const en = {
       ref: "Your receipt's reference is {receipt}. The chat gives {chat}.",
       receiptSide: "Your receipt",
       chatSide: "Your chat",
+      // the small line under the chat's name in the evidence pair
+      chatNote: "From the chat you added",
       neither: { amount: "Neither. I'll type the amount", time: "Neither. I'll type the time", ref: "Neither. I'll type the reference" },
       resolvedReceipt: "Using {used} from your receipt. The chat said {other}; your report page says so.",
       resolvedChat: "Using {used} from the chat. Your receipt said {other}; we'll mention it in your report.",

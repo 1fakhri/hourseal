@@ -45,7 +45,7 @@ export function StepBar({ c, at }: { c: Pick<LocalCase, "id" | "status" | "isDem
   return (
     <div className="hs-wrap subbar">
       {c.isDemo && <DemoRibbon />}
-      <nav className="steps" aria-label="Steps">
+      <nav className="steps" aria-label={t.caseHome.rail.nav}>
         <p className="steps-line">
           {current >= 0 ? (
             <>

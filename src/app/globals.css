@@ -512,6 +512,7 @@
   }
   .choice .n {
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   /* a checkbox with its sentence (48 px row) */
   .check {
@@ -1289,16 +1290,21 @@
     max-width: 100%;
   }
   @media (min-width: 760px) {
+    /* each side takes its own height: a stretched chat is empty chat ground (R2 review, Important 1) */
     .ev {
       column-gap: 24px;
-      align-items: stretch;
+      align-items: start;
     }
-    .ev > figure {
-      display: flex;
-      flex-direction: column;
+    /* the screenshot at about its own CSS-pixel size (a 2x or 3x phone capture), never blown up to the column, so the
+       slip's amount reads at the slip scale (about 30 px), not twice it */
+    .ev-lg .rcp-img {
+      max-width: min(100%, 284px);
     }
-    .ev > figure > :last-child {
-      flex: 1;
+    /* the answers under their sources: the receipt's under the receipt, the chat's under the chat, Neither below the
+       receipt's (handoff "Check"), so Continue comes up a row */
+    .ev-q .choices {
+      grid-template-columns: 1fr 1fr;
+      column-gap: 24px;
     }
     .ev-sm {
       display: none;

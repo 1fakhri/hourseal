@@ -160,7 +160,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   const no = beats.suspects.filter((s) => s.choice === "not").length;
 
   return (
-    <div className="flex flex-col gap-6 pb-4">
+    <div className="flex flex-col gap-6">
       {stale && (
         <Notice
           tone="check"

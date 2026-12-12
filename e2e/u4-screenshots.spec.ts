@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { hasSupabaseEnv, ownSession } from "./helpers/cases";
-import { answerCheck, cleanupCoreCases, demo, demoFilesReady, extract, readStory, seal, startDemo, startFromLanding } from "./helpers/coreLoop";
+import { answerCheck, cleanupCoreCases, demo, demoFilesReady, extract, pickMismatchSide, readStory, seal, startDemo, startFromLanding } from "./helpers/coreLoop";
 import { verifyLinkFits } from "./helpers/verifyLink";
 import { wrapOverridesWin } from "./helpers/cascade";
 
@@ -97,7 +97,7 @@ test("U4: India demo (items 1, 7, 8, 9, 10)", async ({ page }) => {
   for (let i = 0; i < 4; i++) {
     const open = page.locator('section[data-state="open"]');
     if ((await open.getAttribute("data-beat")) !== "mismatch") break;
-    await open.getByRole("button", { name: /^Use .+ \(receipt\)$/ }).first().click();
+    await pickMismatchSide(page, "receipt");
     await page.waitForTimeout(400);
   }
   await shot(page, "in-09-check-numbers", { at: under('section[data-beat="numbers"]') });

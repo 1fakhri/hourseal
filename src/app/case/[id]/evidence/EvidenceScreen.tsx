@@ -876,8 +876,9 @@ function FileRow({
         <span id={printId} hidden={!print} className="flex flex-col gap-1 pt-1">
           {print && (
             <>
-              {/* the SHA-256 is a standalone identifier: the mono, on the ground, broken anywhere (64 hex digits) */}
-              <code className="select-all font-mono text-[14px] leading-[22px] tracking-[0.02em] text-ink" style={{ wordBreak: "break-all" }}>
+              {/* the SHA-256 is a standalone identifier: the mono, on the ground; 32 digits a line, so the 64 split evenly and
+                  never leave two digits alone on a second line (R2 review, Minor 13) */}
+              <code className="max-w-[calc(32ch+0.64em)] select-all font-mono text-[14px] leading-[22px] tracking-[0.02em] text-ink" style={{ wordBreak: "break-all" }}>
                 {f.sha256}
               </code>
               <span className="text-small text-ink-2">{e.files.fingerprintWhat}</span>

@@ -9,7 +9,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { hasSupabaseEnv, ownSession } from "./helpers/cases";
 import { contrastFailures, smallTargets, textUnderActions } from "./helpers/contrast";
-import { answerCheck, cleanupCoreCases, demoFilesReady, extract, localFile, readStory, seal, startDemo } from "./helpers/coreLoop";
+import { answerCheck, cleanupCoreCases, demoFilesReady, extract, localFile, pickMismatchSide, readStory, seal, startDemo } from "./helpers/coreLoop";
 
 test.skip(!hasSupabaseEnv || !process.env.SHOTS, "set SHOTS=1 (needs .env.local)");
 test.describe.configure({ mode: "serial" });
@@ -123,14 +123,15 @@ async function walk(page: Page, tile: "India" | "Indonesia", tag: "in" | "id") {
   if (tag === "in") {
     // M15: the chat's amount used; the numbers beat keeps "differs from your receipt"
     const amount = page.locator('[data-mismatch="amount"]');
-    await amount.getByRole("button", { name: /^Use .+ \(chat\)$/ }).click();
+    // R2: a radio sentence and Continue, not one button per side
+    await pickMismatchSide(page, "chat");
     await expect(amount).toHaveCount(0);
   }
   // the rest of the mismatches, then each beat as it opens
   for (let i = 0; i < 4; i++) {
     const open = page.locator('section[data-state="open"]');
     if ((await open.getAttribute("data-beat")) !== "mismatch") break;
-    await open.getByRole("button", { name: /^Use .+ \(receipt\)$/ }).first().click();
+    await pickMismatchSide(page, "receipt");
     await page.waitForTimeout(400);
   }
   // M8, M9, M15: the numbers beat
