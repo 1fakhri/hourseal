@@ -146,8 +146,8 @@ function Question({
             chat: <Nowrap>{show(m, m.chat.value, ctx)}</Nowrap>,
           })}
         </p>
-        {/* on a phone the sentence above says it: the lead is for screen readers there (B2) */}
-        <p className="text-small text-ink-2 max-md:sr-only">{m.typed ? r.mismatch.leadTyped : r.mismatch.lead}</p>
+        {/* the sentence above says it: the lead is for screen readers only (B2; from md too since the R3 review, I2) */}
+        <p className="sr-only">{m.typed ? r.mismatch.leadTyped : r.mismatch.lead}</p>
         {m.kind === "time" && <p className="text-small text-ink-2">{r.mismatch.timeHint}</p>}
       </div>
 
@@ -205,10 +205,13 @@ function Question({
           <Button
             variant="ghost"
             className="self-start"
-            onClick={() => {
+            onClick={(ev) => {
+              // the button goes with the field: focus returns to the Neither answer, not to the page (R3 review, M10)
+              const form = ev.currentTarget.form;
               setPick(null);
               setDraft("");
               setError(null);
+              requestAnimationFrame(() => form?.querySelector<HTMLInputElement>('input[type="radio"][value="neither"]')?.focus());
             }}
           >
             {r.cancel}
@@ -288,10 +291,16 @@ function SourceVisual({ src, value, ctx, time, onSee }: { src: ReviewSource; val
     const slot = ctx.receipts.find((s) => s.fileId === src.fileId);
     const url = ctx.urls.get(src.fileId);
     return (
-      <div>
-        {/* .ev-lg / .ev-sm switch at 760 (component classes: no display utility on the same element, it would win) */}
+      <div className="ev-src">
+        {/* .ev-lg / .ev-sm switch at 760 (component classes: no display utility on the same element, it would win).
+            From 760 the screenshot is scaled from the ringed row (about 15 px text) and windowed to the chat's height. */}
         <div className="ev-lg">
-          <ReceiptShot slot={slot} url={url} bbox={src.bbox} mode="whole" />
+          <ReceiptShot slot={slot} url={url} bbox={src.bbox} mode="focus" />
+          {slot && url && (
+            <button type="button" onClick={onSee} className="btn btn-text self-start text-small">
+              {r.mismatch.seeReceipt}
+            </button>
+          )}
         </div>
         <div className="ev-sm">
           <div className="flex flex-col gap-1">

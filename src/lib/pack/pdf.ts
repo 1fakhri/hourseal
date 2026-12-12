@@ -15,7 +15,7 @@ import type { CaseMeta, RenderedPlaybook } from "@/lib/playbooks/types";
 import { base64ToBytes } from "@/lib/tsa/bytes";
 import { verifyTimestamp } from "@/lib/tsa/verify";
 import { fillSeal } from "@/lib/playbooks/render";
-import { humanSize } from "@/lib/case/format";
+import { humanSize, zoneAbbr } from "@/lib/case/format";
 import { rosette } from "@/lib/seal/rosette";
 import { canonicalBytes, fieldsDigest, manifestSha256, type Manifest } from "./manifest";
 
@@ -51,7 +51,6 @@ const FOOT = 36;
 const INK = rgb(0.1, 0.1, 0.12);
 const MUTED = rgb(0.36, 0.36, 0.4);
 const LINE = rgb(0.78, 0.78, 0.8);
-const BOX = rgb(0.96, 0.96, 0.95);
 // the seal's two inks (the brand teal and its guilloche tint, as on screen)
 const SEAL_INK = rgb(15 / 255, 92 / 255, 90 / 255);
 const SEAL_INK2 = rgb(143 / 255, 179 / 255, 170 / 255);
@@ -66,9 +65,10 @@ function fmtTime(iso: string, tz: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   const local = new Intl.DateTimeFormat("en-GB", {
-    timeZone: tz, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZoneName: "short",
+    timeZone: tz, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
   }).format(d);
-  return `${local} (${d.toISOString().replace("T", " ").replace(/\.\d{3}Z$/, " UTC")})`;
+  // the zone as the app names it (IST, WIB), never "GMT+5:30" (R3 review, M7)
+  return `${local} ${zoneAbbr(iso, tz)} (${d.toISOString().replace("T", " ").replace(/\.\d{3}Z$/, " UTC")})`;
 }
 
 
@@ -176,24 +176,24 @@ class Writer {
     this.y -= 8;
   }
 
-  /** A shaded box around a block of paragraphs (kept on one page). */
+  /** A titled block of points under a rule (kept on one page): a rule, not a grey box (R3 review, M7). */
   box(title: string, items: string[], size = 9.5) {
     const pad = 10;
-    const inner = this.width - 2 * pad - 10;
+    const inner = this.width - 10;
     const lh = size * 1.4;
     const lines = items.map((i) => this.wrap(i, this.sans, size, inner));
-    const h = pad * 2 + 18 + lines.reduce((n, l) => n + l.length * lh + 4, 0);
+    const h = pad + 18 + lines.reduce((n, l) => n + l.length * lh + 4, 0);
     this.ensure(h);
     const top = this.y;
-    this.page.drawRectangle({ x: M, y: top - h, width: this.width, height: h, color: BOX, borderColor: LINE, borderWidth: 0.6 });
+    this.page.drawLine({ start: { x: M, y: top }, end: { x: A4[0] - M, y: top }, thickness: 0.6, color: LINE });
     let y = top - pad - 12;
-    this.page.drawText(this.clean(title, this.bold), { x: M + pad, y, size: 11, font: this.bold, color: INK });
+    this.page.drawText(this.clean(title, this.bold), { x: M, y, size: 11, font: this.bold, color: INK });
     y -= 8;
     for (const block of lines) {
       block.forEach((l, i) => {
         y -= lh;
-        if (i === 0) this.page.drawText("•", { x: M + pad, y: y + size * 0.3, size, font: this.sans, color: INK });
-        if (l) this.page.drawText(l, { x: M + pad + 10, y: y + size * 0.3, size, font: this.sans, color: INK });
+        if (i === 0) this.page.drawText("•", { x: M, y: y + size * 0.3, size, font: this.sans, color: INK });
+        if (l) this.page.drawText(l, { x: M + 10, y: y + size * 0.3, size, font: this.sans, color: INK });
       });
       y -= 4;
     }
@@ -291,10 +291,11 @@ export async function buildPdf(input: PdfInput, deps: PdfDeps = {}): Promise<Blo
     });
   w.pad = STAMP + 12;
   w.text("Evidence pack", { font: bold, size: 22, gap: 2 });
-  w.text(`Sealed summary for police and the bank · version ${manifest.version}`, { color: MUTED, gap: 10 });
+  w.text(`Sealed summary for police and the bank, version ${manifest.version}`, { color: MUTED, gap: 10 });
   w.label("Case");
   w.text(manifest.caseId, { font: mono, size: 10 });
-  w.text(`${COUNTRY[meta.country]} · reported by the ${meta.role === "victim" ? "victim" : "victim's family"} · case opened ${fmtTime(meta.openedAt, tz)}`, { gap: 8 });
+  w.text(`${COUNTRY[meta.country]}, reported by the ${meta.role === "victim" ? "victim" : "victim's family"}`, { gap: 0 });
+  w.text(`Case opened ${fmtTime(meta.openedAt, tz)}`, { gap: 8 });
   w.pad = 0;
   w.label("Sealed at (independent time-stamp authority's clock)");
   w.text(sealedAt, { font: bold, size: 11, gap: 0 });
@@ -308,7 +309,7 @@ export async function buildPdf(input: PdfInput, deps: PdfDeps = {}): Promise<Blo
     w.text(`This version replaces version ${manifest.version - 1} (pack ${manifest.prevPackId}). Files sealed in earlier versions still check against those versions.`, { gap: 8 });
   }
   w.label(`Files sealed (${manifest.files.length})`);
-  for (const f of manifest.files) w.text(`${f.name} · ${humanSize(f.size)}`, { size: 9.5, gap: 0 });
+  for (const f of manifest.files) w.text(`${f.name}, ${humanSize(f.size)}`, { size: 9.5, gap: 0 });
   w.y -= 10;
 
   const n = manifest.files.length;
@@ -396,7 +397,7 @@ export async function buildPdf(input: PdfInput, deps: PdfDeps = {}): Promise<Blo
   w.y -= 4;
   w.text("Files", { font: bold, size: 11, gap: 2 });
   for (const f of manifest.files) {
-    w.text(`${f.name} · ${f.kind} · ${f.mime} · ${f.size} bytes`, { size: 9.5, gap: 0 });
+    w.text(`${f.name}: ${f.kind}, ${f.mime}, ${f.size} bytes`, { size: 9.5, gap: 0 });
     w.text(f.sha256, { font: mono, size: 9, gap: 4 });
   }
   w.y -= 4;

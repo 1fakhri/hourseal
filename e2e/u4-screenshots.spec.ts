@@ -123,7 +123,7 @@ test("U4: India demo (items 1, 7, 8, 9, 10)", async ({ page }) => {
   const card = page.getByText("I paid to UPI ID", { exact: false }).first();
   await expect(card).toHaveText(/I paid to UPI ID secure\.helpdesk\.mh@okaxis\./);
   await shot(page, "in-13-report", { full: true });
-  await shot(page, "in-13-report-1930", { at: async (p) => p.getByText("Say this first").first().scrollIntoViewIfNeeded() });
+  await shot(page, "in-13-report-1930", { at: async (p) => p.getByText("Say this to the 1930 operator").first().scrollIntoViewIfNeeded() });
   await shot(page, "in-14-report-portal", { at: async (p) => p.getByText("Paid to (account number / UPI ID)").first().scrollIntoViewIfNeeded() });
   await shot(page, "in-15-bank-letter", { at: async (p) => p.getByText("The Branch Manager", { exact: false }).first().scrollIntoViewIfNeeded() });
   // item 10: the whole verify URL

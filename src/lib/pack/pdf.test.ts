@@ -93,6 +93,10 @@ describe("buildPdf", () => {
     expect(p1).toContain(CASE);
     expect(p1).toContain("www.freetsa.org");
     expect(p1).toContain("20 Nov 2026");
+    // the zone as the app names it, and no middle-dot meta strings (R3 review, M7)
+    expect(p1).toContain("IST (2026-11-20");
+    expect(p1).not.toContain("GMT+5:30");
+    expect(p1).not.toContain(" · ");
     expect(p1).toContain("https://hourseal.example/verify/AbCdEfGhIjKlMnOpQrStUv");
     expect(p1).toMatch(/What this proves/);
     expect(p1).toMatch(/What it doesn.t prove/);
@@ -175,6 +179,7 @@ describe("buildPdf", () => {
     const { bytes } = await make("id");
     const all = (await pagesText(bytes)).join("\n");
     expect(all).toContain("Rp");
+    expect(all).toContain("WIB (2026-"); // Jakarta's zone as the app names it
   });
 });
 

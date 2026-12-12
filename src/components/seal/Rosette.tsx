@@ -6,7 +6,7 @@ import { cn } from "@/ui/cn";
 /**
  * The guilloche rosette drawn from a SHA-256 (lib/seal/rosette): the Sealed page's seal (`full`), the small stamp on a
  * document preview (`stamp`, under 120 px) and the logo (`mark`). Decorative: the hash text always sits beside it.
- * `animate` (the Sealed page only): the lines draw in once, about 1.2 s with a stagger, when 35% of it is in view;
+ * `animate` (the Sealed page only): the lines draw in once, about 1.2 s with a stagger, when any of it comes into view;
  * static under reduced motion (globals.css).
  */
 /** The crack a broken seal splits along: top to bottom, jagged, a little off centre (viewBox units). */
@@ -46,14 +46,15 @@ export function Rosette({
       const id = window.requestAnimationFrame(() => setDraw("go"));
       return () => window.cancelAnimationFrame(id);
     }
+    // as soon as any of it is on screen (R3 review, I3): a seal half under the fold still draws on load
     const io = new IntersectionObserver(
       (es) => {
-        if (es[0].intersectionRatio > 0.35) {
+        if (es[0].isIntersecting) {
           setDraw("go");
           io.disconnect();
         }
       },
-      { threshold: [0.35] },
+      { threshold: 0 },
     );
     io.observe(ref.current);
     return () => io.disconnect();

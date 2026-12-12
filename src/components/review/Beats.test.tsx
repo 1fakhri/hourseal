@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { rulesExtract } from "@/lib/ai/rules";
 import { buildAiRequest } from "@/lib/ai/request";
 import { parseWhatsAppExport } from "@/lib/chat/parse";
@@ -248,6 +248,17 @@ describe("the mismatch question (R2: radio sentences, a Continue that waits)", (
     fireEvent.change(input, { target: { value: "45000" } });
     fireEvent.click(go);
     expect(onType).toHaveBeenCalledWith(items[0], "45000");
+  });
+
+  it("Cancel on Neither clears the field and returns focus to the Neither answer (R3 review, M10)", async () => {
+    const { ctx, inputs } = setup();
+    const items = buildBeats(inputs, emptyReviewState()).mismatches;
+    render(<MismatchBody items={items} ctx={ctx} onChoose={() => {}} onClear={() => {}} onType={() => null} />);
+    const neither = screen.getByRole("radio", { name: "Neither. I'll type the amount" });
+    fireEvent.click(neither);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("textbox", { name: "The amount you paid" })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(neither));
   });
 });
 

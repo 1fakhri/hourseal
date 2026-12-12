@@ -169,7 +169,7 @@ test("India demo: the rules fallback (AI unavailable)", async ({ page }) => {
   if (await read.count()) await read.click();
   await expect(card.getByText("Needs you")).toHaveCount(0);
   await card.screenshot({ path: `${OUT}/${PREFIX}-report-rules-leftout-1440.png` });
-  await expect(page.getByRole("button", { name: "Copy letter" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Copy the letter" })).toBeEnabled();
   const letter = (await page.getByRole("region", { name: /Complaint letter/ }).textContent()) ?? "";
   expect(letter).not.toContain("What happened:");
 });

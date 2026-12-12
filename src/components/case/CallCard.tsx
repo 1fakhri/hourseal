@@ -9,6 +9,7 @@ import { Paper, PaperFoot } from "@/components/artefacts/Paper";
 import { Button } from "@/ui/Button";
 import { ButtonAnchor } from "@/ui/ButtonLink";
 import { CopyButton } from "@/ui/CopyButton";
+import { cn } from "@/ui/cn";
 import type { CaseUpdate } from "./CaseFrame";
 
 const p = t.report.call;
@@ -63,7 +64,8 @@ export function CallCard({ card, c, update }: { card: NonNullable<RenderedPlaybo
       </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
         {/* secondary on the report whether or not the call is logged: Seal is the report's one filled primary (the case home owns the filled "Call 1930") */}
-        <ButtonAnchor href="tel:1930" size="lg" variant="secondary" className="w-full sm:w-auto">
+        {/* on a phone, before the call is logged, the sticky bar holds "Call 1930": it appears once (R3 review, M5) */}
+        <ButtonAnchor href="tel:1930" size="lg" variant="secondary" className={cn("w-full sm:w-auto", !called && "max-md:hidden")}>
           <Phone size={20} aria-hidden="true" />
           {fmt(p.cta, { number: card.number })}
         </ButtonAnchor>

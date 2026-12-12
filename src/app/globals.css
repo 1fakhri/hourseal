@@ -1214,12 +1214,61 @@
   .rcp-img img {
     display: block;
   }
+  .rcp-focus {
+    position: relative;
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 240px;
+  }
+  .rcp-focus .rcp-win {
+    position: absolute;
+    inset: calc(6px + var(--z)) 10px;
+    overflow: hidden;
+  }
+  .rcp-focus .rcp-at {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    container-type: inline-size;
+  }
   /* a pen ring round a box in a picture (not a word): the ringed span fills the box it is placed on */
   .pen-ring.pen-box {
     display: block;
     width: 100%;
     height: 100%;
     margin: 0;
+  }
+
+  /* ---- Check's head (R3 review, I2): the AI-busy line is one line, no rule; from 1080, while a question is open, its
+     heading is the page's headline and the page H1 is kept for the outline only ---- */
+  .ck-note {
+    max-width: none;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--ink);
+  }
+  @media (min-width: 1080px) {
+    body:has(.beats > section[data-state="open"]) .ck-head {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    .beats > section[data-state="open"] .beat-h {
+      font-weight: 800;
+      font-stretch: 82%;
+      letter-spacing: -0.01em;
+      font-size: 40px;
+      line-height: 44px;
+    }
   }
 
   /* ---- Check: the evidence pair, then the question (handoff "Check"). Under 760 the two crops sit side by side. ---- */
@@ -1267,10 +1316,23 @@
       column-gap: 24px;
       align-items: start;
     }
-    /* the screenshot at about its own CSS-pixel size (a 2x or 3x phone capture), never blown up to the column, so the
-       slip's amount reads at the slip scale (about 30 px), not twice it */
-    .ev-lg .rcp-img {
-      max-width: min(100%, 284px);
+    /* the receipt side is as tall as the chat beside it: the screenshot (scaled from its ringed row, ReceiptShot
+       "focus") shows through a window that fills that height, so the pair's height (and Continue) doesn't move */
+    .ev > figure[data-side="receipt"] {
+      align-self: stretch;
+      display: flex;
+      flex-direction: column;
+    }
+    .ev-src {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+    }
+    .ev-src > .ev-lg {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
     }
     /* the answers under their sources: the receipt's under the receipt, the chat's under the chat, Neither below the
        receipt's (handoff "Check"), so Continue comes up a row */
@@ -1982,12 +2044,10 @@
     column-gap: 16px;
     align-items: start;
   }
+  /* the caption renders only in the 1080+ aside */
   .vfy-seal-cap {
-    font-size: 13px;
-    line-height: 18px;
     color: var(--ink-2);
     text-align: center;
-    max-width: 104px;
   }
   .vfy-rows > li {
     border-top: 1px solid var(--line);

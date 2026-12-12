@@ -68,8 +68,8 @@ export function IascPanel({
         {!all && <p className="mt-1 font-medium text-ink">{after ? h.iasc.timerAfter : h.iasc.timer}</p>}
       </div>
       <div className="flex flex-col gap-3">
-        {/* one filled action per phone screen (U6 fix round 1, Minor 1): while the sticky bar holds it, this twin is secondary
-            below md */}
+        {/* one filled action per phone screen: while the sticky bar holds it, there is no twin here below md (R3 review,
+            M5, superseding the U6 secondary twin) */}
         <ButtonAnchor
           href="https://iasc.ojk.go.id"
           target="_blank"
@@ -82,26 +82,18 @@ export function IascPanel({
           <ArrowSquareOut size={20} aria-hidden="true" />
           <span className="sr-only">({h.iasc.external})</span>
         </ButtonAnchor>
-        {phoneBar && !all && (
-          <ButtonAnchor href="https://iasc.ojk.go.id" target="_blank" rel="noopener noreferrer" variant="secondary" size="lg" className="w-full md:hidden">
-            {h.iasc.cta}
-            <ArrowSquareOut size={20} aria-hidden="true" />
-            <span className="sr-only">({h.iasc.external})</span>
-          </ButtonAnchor>
-        )}
         {/* a Filed check per form, on their own row */}
         {update && !!forms && (
-          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+          <div className="flex flex-col items-start gap-1 sm:flex-row sm:flex-wrap sm:gap-x-6">
             {Array.from({ length: forms }, (_, i) => i + 1).map((n) => {
               const on = filed.includes(n);
               return (
+                // a text action (a filed mark is a note, not the step's action): no wall of bordered buttons
                 <Button
                   key={n}
-                  variant="secondary"
-                  size="lg"
+                  variant="ghost"
                   aria-pressed={on}
                   disabled={busy}
-                  className="w-full sm:w-auto"
                   onClick={() => void mark(n)}
                 >
                   {on && <Check size={20} weight="bold" aria-hidden="true" />}

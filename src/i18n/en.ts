@@ -230,7 +230,7 @@ export const en = {
     iasc: {
       title: "Report to IASC within the hour",
       titleAfter: "Report to IASC now: it still helps",
-      body: "IASC, the Anti-Scam Centre run by OJK, works with banks to block the scammer's account. The sooner you report, the better the chance. We'll prepare every answer the form asks for.",
+      body: "IASC, the Anti-Scam Centre run by OJK, works with banks to block the scammer's account. We'll prepare every answer the form asks for.",
       cta: "Open the IASC website",
       external: "opens in a new tab",
       titleFiled: "Reported to IASC",
@@ -867,7 +867,6 @@ export const en = {
     copyFingerprint: "Copy the fingerprint",
     files: "Files sealed",
     evidence: "Sealed evidence",
-    storedAs: "Stored as",
     neutralNames: "We store a neutral name for each file, not your chat's title or your file names.",
     share: "Share",
     shareWhatsApp: "Send on WhatsApp",
@@ -1025,7 +1024,7 @@ export const en = {
     // under the large seal: what its state means
     seal: {
       waiting: "This pack's seal, drawn from its fingerprint.",
-      whole: "Every file you checked matches: the seal is whole.",
+      whole: "The files you checked match the seal.",
       broken: "A file you checked is different: the seal is broken.",
       failed: "The timestamp did not verify, so the seal is not confirmed.",
     },

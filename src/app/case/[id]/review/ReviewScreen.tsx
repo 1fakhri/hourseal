@@ -4,6 +4,7 @@
 // chronology are read at the report step, where they are used.
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Question } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import type { ScamType } from "@/lib/ai/schema";
 import { extractionCurrent, orderedReceipts, type CaseData } from "@/lib/case/data";
@@ -52,7 +53,9 @@ function Review({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const d = useCaseData(c.id);
   return (
     <>
-      <StepHeader c={c} at="review" title={r.title} lead={null} />
+      {/* from 1080, while a question is open, its heading is the page's headline: this H1 stays for the outline but is
+          visually hidden (globals.css .ck-head), so the stack above the evidence is the mockup's (R3 review, I2) */}
+      <StepHeader c={c} at="review" title={r.title} lead={null} back={false} className="ck-head" />
       {d.state === "loading" && <ReviewSkeleton />}
       {d.state === "error" && <DataError onRetry={d.retry} />}
       {d.state === "ready" &&
@@ -175,10 +178,14 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
       )}
       {/* one banner: the AI fallback and what stayed on the phone */}
       {beats.rules ? (
-        <Notice tone="check">
-          <p className="font-medium">{flagged ? r.rulesFlagged : r.rules}</p>
-          {droppedText && <p className="mt-1">{droppedText}</p>}
-        </Notice>
+        // one line, no rule of its own: it qualifies what follows, it isn't a question (R3 review, I2)
+        <p data-tone="check" className="ck-note">
+          <Question size={20} aria-hidden="true" className="mt-[2px] shrink-0 text-needs" />
+          <span>
+            {flagged ? r.rulesFlagged : r.rules}
+            {droppedText && <> {droppedText}</>}
+          </span>
+        </p>
       ) : (
         droppedText && <Notice tone="info">{droppedText}</Notice>
       )}
@@ -187,7 +194,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
       {beats.over && <Notice tone="check">{r.overCap}</Notice>}
 
       {/* the beats, one after another on rules (no cards): a finished beat is one line, the open one its question */}
-      <div className="flex flex-col border-b border-line">
+      <div className="beats flex flex-col border-b border-line">
         {beats.mismatches.length > 0 && (
           <BeatShell
             id="mismatch"

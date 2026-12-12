@@ -407,6 +407,7 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
   const [pdf, setPdf] = useState<{ state: "idle" | "building" | "error" } | { state: "ready"; url: string }>({ state: "idle" });
   const [tab, setTab] = useState(0);
   const [calling, setCalling] = useState(false);
+  const [callError, setCallError] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const hydrated = useHydrated();
   const canShare = hydrated && typeof navigator.share === "function";
@@ -497,8 +498,12 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
   async function markCalled() {
     if (!update) return;
     setCalling(true);
+    setCallError(false);
     try {
       await update({ ...c, calledAt: new Date().toISOString() });
+    } catch {
+      // the call was made either way: say the note didn't save, as the report's call card does (R3 review, M4)
+      setCallError(true);
     } finally {
       setCalling(false);
     }
@@ -514,7 +519,8 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
   const external = <span className="sr-only">({t.step.external})</span>;
 
   return (
-    <>
+    // one element: CaseLayout's gap would otherwise stack on each part's own margin (R3 review, I3 and M1)
+    <div className="sealed">
       <div className="sealed-top">
         <section aria-labelledby="cert-title" data-testid="certificate" className="sealed-call">
           <h1 id="cert-title" ref={heading} tabIndex={-1} className="outline-none">
@@ -566,6 +572,11 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
               </ButtonAnchor>
             )}
           </div>
+          {headline === "call" && callError && (
+            <p role="alert" className="mt-2 text-small font-medium text-red">
+              {t.step.saveError}
+            </p>
+          )}
         </section>
       </div>
 
@@ -742,6 +753,6 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
       <p role="status" className={cn("sr-only")}>
         {justSealed ? `${k.done}. ${sealedLine}` : ""}
       </p>
-    </>
+    </div>
   );
 }

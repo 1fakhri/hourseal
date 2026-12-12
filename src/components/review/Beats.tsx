@@ -99,13 +99,13 @@ export function BeatShell({
       aria-labelledby={head}
       data-beat={id}
       data-state={state}
-      className={cn("gh-fill scroll-mt-28 border-t border-line", state === "open" ? "pb-10 pt-6 lg:pt-8" : "py-1")}
+      className={cn("gh-fill scroll-mt-28 border-t border-line", state === "open" ? "pb-10 pt-6 lg:pt-8 lg:first:border-t-0 lg:first:pt-0" : "py-1")}
     >
       {state === "open" ? (
         <div className="mb-6 flex flex-col gap-1">
           <p className="text-small text-ink-2">{fmt(r.beat.counter, { n, total })}</p>
           <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <h2 id={head} className="min-w-0">
+            <h2 id={head} className="beat-h min-w-0">
               {title}
             </h2>
             {aside}

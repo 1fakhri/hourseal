@@ -227,9 +227,10 @@ const STORY = {
 export async function readStory(page: Page, country?: "in" | "id") {
   // only an India report has the 1930 card ("Call 1930 now", or "You called 1930" once logged); guessing from the word "IASC" put the Indonesian story
   // on an India case (the U4 frame u4-in-13-report: U5 fix round 1, Minor 5). Callers that know the country pass it.
-  const c = country ?? ((await page.getByRole("region", { name: /^(Call 1930 now|You called 1930)$/ }).count()) ? "in" : "id");
   const card = page.getByRole("region", { name: "Read this before it goes in your report" });
   await expect(card).toBeVisible();
+  // guessed only once the report has rendered (a guess before it put the Indonesian story in an India letter: R3 review)
+  const c = country ?? ((await page.getByRole("region", { name: /^(Call 1930 now|You called 1930)$/ }).count()) ? "in" : "id");
   const seal = page.getByRole("button", { name: "Seal my evidence pack" });
   if (!(await card.getByText("Needs you").count())) return;
   await expect(seal).toBeEnabled(); // sealing never waits on the story: the seal covers the files, not the prose
@@ -250,7 +251,9 @@ export async function confirmAll(page: Page, id: string) {
   await page.getByRole("button", { name: "Everything's right: make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   await expect(page.getByRole("heading", { level: 1, name: "Your report" })).toBeVisible();
-  await readStory(page);
+  // the case's own country, never a guess from the page (R3 review: the India letter got the Indonesian story)
+  const country = (await localCase(page, id))?.country as "in" | "id" | undefined;
+  await readStory(page, country);
 }
 
 export async function seal(page: Page, id: string) {

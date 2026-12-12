@@ -71,6 +71,13 @@ async function shot(page: Page, name: string, { at, full = false, widths = [1440
     await page.screenshot({ path: `${OUT}/${name}-${w}.png` });
     if (w > 500) raw[name] = (await page.locator("main").first().innerText().catch(() => "")).slice(0, 8000);
     if (full) {
+      // the Sealed page's seal draws in when it is first on screen: bring it into view and let it draw before the
+      // full-page capture, or the capture shows its reserved corner empty (R3 review, I3)
+      const seal = page.locator(".stack-seal");
+      if (await seal.count()) {
+        await seal.first().scrollIntoViewIfNeeded();
+        await page.waitForTimeout(2500);
+      }
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
       await unpin(page, true);
       await page.waitForTimeout(200);
@@ -288,8 +295,8 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
     const line = page.getByText("I paid to UPI ID", { exact: false }).first();
     raw["in-1930-paid-to"] = await line.innerText();
     expect.soft(raw["in-1930-paid-to"], "1930 line: the receipt's payee").toMatch(/secure\.helpdesk\.mh@okaxis/);
-    raw["in-1930-card"] = await page.getByRole("region", { name: "Say this first" }).innerText().catch(() => "");
-    await shot(page, `${t}-13b-report-1930`, { at: near("Say this first") });
+    raw["in-1930-card"] = await page.getByRole("region", { name: "Call 1930 now" }).innerText().catch(() => "");
+    await shot(page, `${t}-13b-report-1930`, { at: near("Say this to the 1930 operator") });
     await shot(page, `${t}-14-report-portal`, { at: near("Paid to (account number / UPI ID)", 120) });
     await shot(page, `${t}-15-bank-letter`, { at: near("The Branch Manager") });
   } else {
@@ -324,7 +331,7 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
   raw[`${t}-verify-link-text`] = await page.getByTestId("pack-verify-link").innerText();
   raw[`${t}-verify-link`] = (await page.getByTestId("pack-verify-link").getAttribute("title")) ?? raw[`${t}-verify-link-text`];
   expect.soft(raw[`${t}-verify-link-text`].trim(), "the whole verify URL on screen").toMatch(/^https:\/\/hourseal\.vercel\.app\/verify\/[A-Za-z0-9_-]{22}$/);
-  await expect.soft(page.getByRole("button", { name: "Copy verify link" })).toBeVisible();
+  await expect.soft(page.getByRole("button", { name: "Copy the link" })).toBeVisible();
   raw[`${t}-seal-url`] = page.url();
   save();
   const verifySlug = raw[`${t}-verify-link`].match(/verify\/([A-Za-z0-9_-]+)/)![1];

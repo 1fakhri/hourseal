@@ -47,14 +47,32 @@ export function useCaseData(caseId: string) {
  * UI gate 2 B2), under a way back to the case home. The steps themselves are in the subbar under the header (CaseFrame:
  * StepBar), the one location signal; `at` is kept for the screens that pass it.
  */
-export function StepHeader({ c, title, lead, children }: { c: LocalCase; at: StepPath; title: string; lead: string | null; children?: ReactNode }) {
+export function StepHeader({
+  c,
+  title,
+  lead,
+  children,
+  back = true,
+  className,
+}: {
+  c: LocalCase;
+  at: StepPath;
+  title: string;
+  lead: string | null;
+  children?: ReactNode;
+  /** the "Back to your case" link (Check drops it: the step nav leads back, R3 review I2) */
+  back?: boolean;
+  className?: string;
+}) {
   return (
-    <div className="flex flex-col">
-      <Link href={`/case/${c.id}`} className="link inline-flex min-h-12 items-center gap-1.5 self-start text-small">
-        <ArrowLeft size={18} aria-hidden="true" />
-        {t.step.back}
-      </Link>
-      <h1 className="mt-1">{title}</h1>
+    <div className={cn("flex flex-col", className)}>
+      {back && (
+        <Link href={`/case/${c.id}`} className="link inline-flex min-h-12 items-center gap-1.5 self-start text-small">
+          <ArrowLeft size={18} aria-hidden="true" />
+          {t.step.back}
+        </Link>
+      )}
+      <h1 className={cn(back && "mt-1")}>{title}</h1>
       {lead && <p className="lead text-ink-2">{lead}</p>}
       {children && <div className="mt-3 flex flex-col gap-2">{children}</div>}
     </div>
