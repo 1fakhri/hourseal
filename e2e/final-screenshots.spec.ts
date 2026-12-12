@@ -315,7 +315,17 @@ async function startDemo(page: Page, tile: "India" | "Indonesia") {
   await expect(button).toBeEnabled({ timeout: 30_000 });
   raw[`${tile}-tile`] = await button.innerText();
   await button.click();
-  await page.waitForURL(/\/case\/[0-9a-f-]{36}\/evidence/, { timeout: 40_000 });
+  // one retry through the chooser's own "Try again" if starting the case failed (recorded, so it is not hidden)
+  const failed = page.getByRole("alert").getByRole("button", { name: "Try again" }).first();
+  const opened = page.waitForURL(/\/case\/[0-9a-f-]{36}\/evidence/, { timeout: 60_000 });
+  opened.catch(() => {}); // awaited below when it wins; a lost race must not be an unhandled rejection
+  const first = await Promise.race([opened.then(() => "opened" as const), failed.waitFor({ timeout: 60_000 }).then(() => "failed" as const)]);
+  if (first === "failed") {
+    test.info().annotations.push({ type: "demo-start-retry", description: `${tile}: the demo case did not start; pressed Try again` });
+    console.warn(`[startDemo] ${tile}: the demo case did not start; pressed Try again`);
+    await failed.click();
+    await page.waitForURL(/\/case\/[0-9a-f-]{36}\/evidence/, { timeout: 60_000 });
+  } else await opened;
   return page.url().match(/[0-9a-f]{8}-[0-9a-f-]{27}/)![0];
 }
 

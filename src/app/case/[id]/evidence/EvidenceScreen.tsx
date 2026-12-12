@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { CaretDown, CaretUp, CheckCircle, Question, SealCheck, Trash } from "@phosphor-icons/react/dist/ssr";
+import { ArrowClockwise, CaretDown, CaretUp, CheckCircle, Question, SealCheck, Trash } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { buildAiRequest } from "@/lib/ai/request";
 import { ExtractionResult } from "@/lib/ai/schema";
@@ -14,7 +14,7 @@ import { applyReview, emptyReviewState } from "@/lib/review/model";
 import { saveFields } from "@/lib/review/store";
 import { DEMO_DATE_ORDER, DEMO_VICTIM } from "@/lib/demo/start";
 import { chosenVictim, extractWait, initialVictim } from "@/lib/case/victim";
-import { fetchDemoFiles } from "@/lib/demo/files";
+import { DemoFilesError, fetchDemoFiles, loadSamples } from "@/lib/demo/files";
 import { addFile, deleteFile, saveJson, type LocalCase, type LocalFile } from "@/lib/store/db";
 import { OfflineError, postApi } from "@/lib/supabase/api";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
@@ -86,12 +86,21 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
   useEffect(() => {
     caseRef.current = c;
   }, [c]);
-  // the receipt reader downloads while the user picks files (not on a data saver, and not once a receipt is read)
+  // /demo sends the judge here (?demo=1) to an empty demo case: the sample files are added on arrival (below)
+  const [arriving] = useState(() => c.isDemo && initial.files.length === 0 && new URLSearchParams(window.location.search).get("demo") === "1");
+  const [samples, setSamples] = useState<"idle" | "loading" | "failed">("idle");
+  const samplesBusy = useRef(false);
+  const preloadReader = () => {
+    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    if (!saveData) preloadOcr(c.country === "id" ? ["eng", "ind"] : ["eng"]);
+  };
+  // the receipt reader downloads while the user picks files (not on a data saver, and not once a receipt is read).
+  // On a demo arrival it waits for the sample files: its ~6 MB held back their receipt font (loadSamples)
   const needsReader = initial.receipts.length === 0;
   useEffect(() => {
-    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-    if (needsReader && !saveData) preloadOcr(c.country === "id" ? ["eng", "ind"] : ["eng"]);
-  }, [needsReader, c.country]);
+    if (needsReader && !arriving) preloadReader();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsReader, arriving, c.country]);
 
   const mutate = (f: (d: CaseData) => CaseData) => {
     ref.current = f(ref.current);
@@ -279,19 +288,30 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
     return { ...req, map };
   }, [data.chat, data.map, receipts, c.id, c.country]);
 
+  /** The demo case's sample files (on arrival, "Use the sample files", or "Try again"): one try at a time. */
+  async function addSamples() {
+    if (!c.isDemo || samplesBusy.current) return;
+    samplesBusy.current = true;
+    setSamples("loading");
+    try {
+      await loadSamples({ build: () => fetchDemoFiles(c.country, c.openedAt), preload: preloadReader, add: (f) => addAll(f, DEMO_DATE_ORDER) });
+      setSamples("idle");
+    } catch (x) {
+      // the files could not be made (a download failed or never ended): say so and offer "Try again", never an
+      // empty list forever
+      setSamples(x instanceof DemoFilesError ? "failed" : "idle");
+      if (!(x instanceof DemoFilesError)) fail(t.step.saveError);
+    } finally {
+      samplesBusy.current = false;
+    }
+  }
+
   // /demo sends the judge here with the sample files already added; "Extract the details" stays theirs to press
   const autoLoaded = useRef(false);
   useEffect(() => {
-    if (!c.isDemo || autoLoaded.current || ref.current.files.length > 0) return;
-    if (new URLSearchParams(window.location.search).get("demo") !== "1") return;
+    if (!arriving || autoLoaded.current) return;
     autoLoaded.current = true;
-    fetchDemoFiles(c.country, c.openedAt).then(
-      (f) => addAll(f, DEMO_DATE_ORDER),
-      () => {
-        autoLoaded.current = false; // a retry (reload, remount) may try again
-        fail(t.step.saveError);
-      },
-    );
+    void addSamples();
     // once, on arrival
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -419,7 +439,27 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
           </ul>
         )}
 
-        <DropZone onFiles={addAll} compact={data.files.length > 0} demo={c.isDemo ? { country: c.country, openedAt: c.openedAt } : null} />
+        {samples === "loading" && data.files.length === 0 && (
+          <p role="status" className="text-ink-2">
+            {e.samples.adding}
+          </p>
+        )}
+        {samples === "failed" && (
+          <Notice
+            tone="mismatch"
+            alert
+            action={
+              <Button variant="secondary" onClick={() => void addSamples()} className="shrink-0 self-start">
+                <ArrowClockwise size={20} aria-hidden="true" />
+                {t.step.retry}
+              </Button>
+            }
+          >
+            {e.samples.failed}
+          </Notice>
+        )}
+
+        <DropZone onFiles={addAll} compact={data.files.length > 0} samples={c.isDemo ? { add: addSamples, loading: samples === "loading" } : null} />
 
         <p role="status" className="sr-only">
           {notice}
@@ -623,14 +663,14 @@ function Consent({ hasFiles }: { hasFiles: boolean }) {
 function DropZone({
   onFiles,
   compact,
-  demo,
+  samples,
 }: {
   onFiles: (f: FileList | File[], dateOrder?: ChatSlot["dateOrder"]) => Promise<void>;
   compact: boolean;
-  demo: { country: "in" | "id"; openedAt: string } | null;
+  /** a demo case: "Use the sample files" (Loaded's addSamples, which shows its own progress and failure) */
+  samples: { add: () => Promise<void>; loading: boolean } | null;
 }) {
   const [over, setOver] = useState(false);
-  const [loadingDemo, setLoadingDemo] = useState(false);
   const hydrated = useHydrated();
   const touch = useTouch();
   const input = useRef<HTMLInputElement>(null);
@@ -645,16 +685,6 @@ function DropZone({
       window.removeEventListener("drop", stop);
     };
   }, []);
-
-  async function loadDemo() {
-    if (!demo) return;
-    setLoadingDemo(true);
-    try {
-      await onFiles(await fetchDemoFiles(demo.country, demo.openedAt), DEMO_DATE_ORDER);
-    } finally {
-      setLoadingDemo(false);
-    }
-  }
 
   return (
     <section aria-labelledby="drop-title" className="flex flex-col gap-4">
@@ -700,8 +730,8 @@ function DropZone({
           <Button variant={compact ? "secondary" : "primary"} disabled={!hydrated} onClick={() => input.current?.click()} className="w-full sm:w-auto">
             {hydrated ? e.drop.choose : e.drop.loading}
           </Button>
-          {demo && (
-            <Button variant="ghost" disabled={!hydrated} loading={loadingDemo} onClick={loadDemo} className="self-start">
+          {samples && (
+            <Button variant="ghost" disabled={!hydrated} loading={samples.loading} onClick={() => void samples.add()} className="self-start">
               {e.drop.demo}
             </Button>
           )}

@@ -60,6 +60,22 @@ test("on days 1 to 12 the sample case never asks which way the dates are written
   await expect(page.getByRole("button", { name: "Extract the details" })).toBeDisabled();
 });
 
+test("when the sample files can't be made, the screen says so and Try again adds them", async ({ page }) => {
+  test.setTimeout(120_000);
+  let broken = true;
+  await page.route("**/demo/in-chat.zip", (r) => (broken ? r.abort() : r.continue()));
+  await startDemo(page, "India");
+  const alert = page.getByRole("alert").filter({ hasText: "We couldn't get the sample files ready." });
+  await expect(alert).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("list", { name: "Your files" })).toHaveCount(0);
+  await expect(page.getByText("Adding the sample chat and receipts to this case…")).toHaveCount(0);
+  broken = false;
+  await alert.getByRole("button", { name: "Try again" }).click();
+  await demoFilesReady(page, 2, { retry: false });
+  await expect(alert).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: "Meera Iyer" })).toBeChecked();
+});
+
 test("demo runs the real extraction", async ({ page }) => {
   test.setTimeout(300_000);
   const id = await startDemo(page, "India");

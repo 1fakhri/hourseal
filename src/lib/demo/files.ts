@@ -18,6 +18,52 @@ async function retimedZip(name: string, country: "in" | "id", openedAt: string):
   return new File([blob], name, { type: "application/zip" });
 }
 
+/** The sample files could not be built (a download failed, or it took longer than DEMO_FILES_TIMEOUT_MS). */
+export class DemoFilesError extends Error {
+  constructor(cause?: unknown) {
+    super("demo files not ready", { cause });
+  }
+}
+
+/** About 150 KB of samples plus the 600 KB receipt font: 2 to 5 s on a throttled slow phone (4x CPU, 200 KB/s), up
+ * to 25 s on a cold first visit there. Past 40 s something is stuck: the screen says so and offers "Try again". */
+export const DEMO_FILES_TIMEOUT_MS = 40_000;
+
+/**
+ * Adds a demo case's sample files: builds them, then starts the receipt reader download, then adds them. The order
+ * matters: the reader is about 6 MB, and started first it held back the receipt font for 10 to 37 s on production
+ * (fix-demo-flake). A build that fails or never ends rejects with DemoFilesError (the screen offers "Try again"); one
+ * that finishes after the timeout is dropped, so a retry never adds the files twice.
+ */
+export async function loadSamples({
+  build,
+  add,
+  preload,
+  timeoutMs = DEMO_FILES_TIMEOUT_MS,
+}: {
+  build: () => Promise<File[]>;
+  add: (files: File[]) => Promise<void>;
+  preload?: () => void;
+  timeoutMs?: number;
+}): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let files: File[];
+  try {
+    files = await Promise.race([
+      build(),
+      new Promise<never>((_, rej) => {
+        timer = setTimeout(() => rej(new Error("timed out")), timeoutMs);
+      }),
+    ]);
+  } catch (x) {
+    throw new DemoFilesError(x);
+  } finally {
+    clearTimeout(timer);
+  }
+  preload?.();
+  await add(files);
+}
+
 export async function fetchDemoFiles(country: "in" | "id", openedAt: string): Promise<File[]> {
   const { drawReceipt } = await import("./receiptImage");
   const receipts = demoReceipts(country, openedAt);

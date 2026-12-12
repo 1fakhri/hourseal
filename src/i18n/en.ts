@@ -364,6 +364,11 @@ export const en = {
       demo: "Use the sample files",
       demoNote: "This is a demo case. Add the staged chat and receipts in one tap.",
     },
+    // the demo case's sample files, added on arrival from /demo (fix-demo-flake)
+    samples: {
+      adding: "Adding the sample chat and receipts to this case…",
+      failed: "We couldn't get the sample files ready. Check your internet connection and try again.",
+    },
     howto: {
       title: "How to export a WhatsApp chat",
       android: "Android",
