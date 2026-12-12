@@ -207,8 +207,8 @@ export const en = {
 
   // the case's right rail from 1080 px: the seal and its line (taste-9 ruling 1), the steps and the time (taste-10 ruling 1)
   caseRail: {
-    // the seal builds band by band (taste-9 ruling 2), worded as taste-8 ruling 2 gives it
-    progress: "Seal: {n} of {total} steps done",
+    // the seal builds band by band (taste-9 ruling 2); a plain phrase under it, no "Seal:" label (taste-7 ruling 4)
+    progress: "{n} of {total} steps done",
     // one line under the sealed rosette; the time is under the page's H1 already (taste-9 verdict)
     sealed: "Sealed with a {tsa} timestamp",
     stepsLabel: "Your progress",

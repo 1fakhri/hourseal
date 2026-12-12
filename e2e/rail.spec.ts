@@ -59,7 +59,7 @@ async function sealAt(page: Page, n: number) {
   await expect(rail.locator(`[data-rail-seal="open"] svg[data-rings="${n}"]`)).toBeVisible();
   await expect(rail.locator('[data-rail-seal="open"] svg > g[opacity="0.25"]')).toHaveCount(3);
   await expect(rail.locator("[data-rail-seal=\"open\"] svg > g[data-ring]")).toHaveCount(n);
-  await expect(rail).toContainText(`Seal: ${n} of 3 steps done`);
+  await expect(rail.locator(".rail-seal p")).toHaveText(`${n} of 3 steps done`);
 }
 
 test("every in-case screen at 1440 x 900 has the seal on the right, building per step; under 1080 a 40 px mark", async ({ page }) => {
