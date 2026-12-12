@@ -127,12 +127,16 @@ test('shows the TSA time and name and the "What this proves / what it doesn\'t" 
   await expect(page.getByTestId("tsa-time")).toHaveText(/^\d{1,2} \w{3} \d{4}, \d{1,2}:\d{2} [AP]M\s*\S.* time$/);
   await expect(page.getByTestId("tsa-time-utc")).toContainText(utcText(v1.tsaTime));
   await expect(page.getByTestId("tsa-name")).toHaveText(/^(FreeTSA|DigiCert), an independent timestamp authority$/);
+  // the certificate's own name only on request (taste-8 ruling 15)
+  await expect(page.getByTestId("tsa-cn")).toBeHidden();
+  await page.locator("details.tsa-cert > summary").click();
   await expect(page.getByTestId("tsa-cn")).toHaveText(v1.tsa);
   await expect(page.getByRole("heading", { name: "What this proves, and what it doesn't" })).toBeVisible();
   await expect(page.getByText("byte for byte")).toBeVisible();
   await expect(page.getByText(/who wrote it/)).toBeVisible();
   await expect(page.getByText("Your files stay on this device")).toBeVisible();
-  await expect(page.getByText("Version 1", { exact: true })).toBeVisible();
+  // the version closes the explainer's paragraph (taste-8, in-20)
+  await expect(page.getByText(/Version 1\.?$/)).toBeVisible();
 });
 
 test("old file verifies against its version", async ({ page }) => {

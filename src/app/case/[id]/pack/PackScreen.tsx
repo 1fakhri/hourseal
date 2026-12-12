@@ -15,7 +15,7 @@ import { saveJson, type LocalCase } from "@/lib/store/db";
 import { OfflineError, postApi } from "@/lib/supabase/api";
 import { formatUtc } from "@/lib/verify/match";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
-import { EvidenceRail } from "@/components/case/EvidenceRail";
+import { EvidenceRail, tsaShort } from "@/components/case/EvidenceRail";
 import { CallScript } from "@/components/case/CallCard";
 import { DueList } from "@/components/case/DueRow";
 import { isIdentifier } from "@/components/case/FormSteps";
@@ -528,9 +528,10 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
       {/* from 1080 the seal is the rail's hero, beside the headline (taste-7 ruling 2); the stack keeps none there */}
       <EvidenceRail c={c} data={data} pack={pack} seal="hero" justSealed={justSealed} />
       <div className="sealed-top">
+        {/* the seal leads (taste-8 ruling 5): "Your evidence is sealed" and its proof line, then the first thing to do */}
         <section aria-labelledby="cert-title" data-testid="certificate" className="sealed-call">
           <h1 id="cert-title" ref={heading} tabIndex={-1} className="outline-none">
-            {headline === "call" ? k.call.title : headline === "iasc" ? t.caseHome.iasc.title : headline === "iascAfter" ? t.caseHome.iasc.titleAfter : k.done}
+            {k.done}
           </h1>
           {/* one line of proof directly under the headline (taste-6 ruling 4): local time first, then the verify page */}
           <div className="sealed-proof">
@@ -554,7 +555,12 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
               )}
             </p>
           )}
-          <p className="lead mt-3 text-ink-2">{headline === "call" ? k.call.lead : headline === "done" ? k.next[c.country] : k.iasc.lead}</p>
+        </section>
+        <section aria-labelledby="sealed-next-title" className="sealed-next">
+          <h2 id="sealed-next-title">
+            {headline === "call" ? k.call.title : headline === "iasc" ? t.caseHome.iasc.title : headline === "iascAfter" ? t.caseHome.iasc.titleAfter : k.nextTitle}
+          </h2>
+          <p className="lead text-ink-2">{headline === "call" ? k.call.lead : headline === "done" ? k.next[c.country] : k.iasc.lead}</p>
           <div className="sealed-act">
             {headline === "call" ? (
               <>
@@ -646,9 +652,10 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
         <p data-testid="pack-local-time" className="when">
           {sealedLine}
         </p>
+        {/* the authority by its plain name ("DigiCert"); its certificate's own name only on request (taste-8 ruling 15) */}
         <p className="tsa">
           {fmtNodes(k.tsaLine, {
-            name: authority ?? pack.tsa,
+            name: tsaShort(authority ?? pack.tsa),
             time: (
               <span data-testid="pack-tsa-time" className="num">
                 {formatUtc(pack.tsaTime)}
@@ -656,6 +663,10 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
             ),
           })}
         </p>
+        <details className="tsa-cert text-small text-ink-2">
+          <summary>{t.verify.certificate}</summary>
+          <span className="block [overflow-wrap:anywhere]">{pack.tsa}</span>
+        </details>
         <p className="sub">{k.sub}</p>
         <div className="pg">
           <div>

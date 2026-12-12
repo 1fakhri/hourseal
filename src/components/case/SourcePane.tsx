@@ -98,7 +98,7 @@ export function SourceView({
               <li
                 key={m.id}
                 aria-current={main ? "true" : undefined}
-                className={cn("flex flex-col gap-1 border-t border-line py-2.5", main ? "border-l-4 border-l-brand pl-3" : "")}
+                className="flex flex-col gap-1 border-t border-line py-2.5"
               >
                 <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-small text-ink-2">
                   <span className="font-medium text-ink">{m.system ? "WhatsApp" : m.sender}</span>

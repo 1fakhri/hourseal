@@ -1,4 +1,5 @@
 "use client";
+import { leadBold } from "@/components/case/step";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowClockwise, WarningOctagon, WifiSlash } from "@phosphor-icons/react/dist/ssr";
@@ -51,7 +52,7 @@ export function DemoChooser() {
               <p id={`demo-${tile.country}-d`}>{tile.desc}</p>
               <p className="text-small text-ink-2">{tile.channel}</p>
             </div>
-            {/* the button's name starts with the case's title ("India: …"), then the action */}
+            {/* the button's name starts with the case's title ("The demo case in India, …"), then the action */}
             <Button
               variant="secondary"
               disabled={!hydrated || busy !== null}
@@ -73,18 +74,18 @@ export function DemoChooser() {
         </p>
       )}
       <noscript>
-        <p className="mt-4 border-l-4 border-red pl-4 text-ink">{d.noscript}</p>
+        <p className="mt-4 font-semibold text-ink">{d.noscript}</p>
       </noscript>
 
       {failed && (
-        <div role="alert" className="mt-6 flex flex-col items-start gap-3 border-l-4 border-red pl-4">
-          <p className="flex items-start gap-2 font-medium text-ink">
+        <div role="alert" className="mt-6 flex flex-col items-start gap-3">
+          <p className="flex items-start gap-2 text-ink">
             {failed.kind === "offline" ? (
               <WifiSlash size={22} aria-hidden="true" className="mt-0.5 shrink-0 text-red" />
             ) : (
               <WarningOctagon size={22} aria-hidden="true" className="mt-0.5 shrink-0 text-red" />
             )}
-            {d.errors[failed.kind]}
+            <span>{leadBold(d.errors[failed.kind])}</span>
           </p>
           <Button variant="secondary" onClick={() => start(failed.country)} disabled={busy !== null}>
             <ArrowClockwise size={20} aria-hidden="true" />

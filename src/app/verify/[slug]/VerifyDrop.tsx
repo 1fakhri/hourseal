@@ -335,28 +335,29 @@ function SealFigure({ hash, state, size, caption = false, className }: { hash: s
   );
 }
 
-const TONE: Record<Exclude<VerdictKind, "none">, { Icon: typeof CheckCircle; ink: string; rule: string; alert?: true }> = {
-  unchanged: { Icon: CheckCircle, ink: "text-ok", rule: "border-ok" },
-  different: { Icon: WarningOctagon, ink: "text-red", rule: "border-red" },
-  unconfirmed: { Icon: WarningOctagon, ink: "text-red", rule: "border-red", alert: true },
-  unreadable: { Icon: Question, ink: "text-needs", rule: "border-needs" },
-  checking: { Icon: Info, ink: "text-ink-2", rule: "border-line" },
+const TONE: Record<Exclude<VerdictKind, "none">, { Icon: typeof CheckCircle; ink: string; alert?: true }> = {
+  unchanged: { Icon: CheckCircle, ink: "text-ok" },
+  different: { Icon: WarningOctagon, ink: "text-red" },
+  unconfirmed: { Icon: WarningOctagon, ink: "text-red", alert: true },
+  unreadable: { Icon: Question, ink: "text-needs" },
+  checking: { Icon: Info, ink: "text-ink-2" },
 };
 
 /**
- * The overall verdict at the top of the results: information, so a rule in the verdict's ink at its left, the icon and
- * the words (never a tinted box), with the collapsed drop zone ("Check more files").
+ * The overall verdict at the top of the results: the icon and the headline in the verdict's ink, then the words in ink
+ * (never a bar, never a tinted box), with the collapsed drop zone ("Check more files").
  */
 function VerdictBanner({ v, onMore, disabled, ref }: { v: Verdict; onMore: () => void; disabled: boolean; ref: React.Ref<HTMLDivElement> }) {
   if (v.kind === "none") return null;
-  const { Icon, ink, rule, alert } = TONE[v.kind];
+  // its colour is in the headline and the seal, never a bar (taste-8 ruling 3)
+  const { Icon, ink, alert } = TONE[v.kind];
   return (
     <div
       ref={ref}
       data-testid="verdict"
       data-verdict={v.kind}
       role={alert ? "alert" : undefined}
-      className={cn("gh-fade flex scroll-mt-24 flex-col gap-4 border-l-4 py-1 pl-4 sm:flex-row sm:items-start sm:justify-between", rule)}
+      className="gh-fade flex scroll-mt-24 flex-col gap-4 py-1 sm:flex-row sm:items-start sm:justify-between"
     >
       <div className="flex min-w-0 flex-1 items-start gap-3">
         <Icon size={28} aria-hidden="true" className={cn("mt-0.5 shrink-0", ink)} />
@@ -394,7 +395,7 @@ function TimestampSection({ pack, stamp }: { pack: PublicPack; stamp: Stamp }) {
       </div>
 
       {stamp.state === "failed" ? (
-        <div className="flex flex-col gap-1 border-l-4 border-red py-0.5 pl-4">
+        <div className="flex flex-col gap-1 py-0.5">
           <p className="flex items-center gap-2 font-medium text-red">
             <WarningOctagon size={20} aria-hidden="true" className="shrink-0" /> {k.failedTitle}
           </p>
@@ -427,9 +428,13 @@ function TimestampSection({ pack, stamp }: { pack: PublicPack; stamp: Stamp }) {
               {stamp.state === "ok" ? (
                 <>
                   <span data-testid="tsa-name">{fmt(k.authorityValue, { name: stamp.authority })}</span>
-                  <span data-testid="tsa-cn" className="block text-small font-normal text-ink-2">
-                    {stamp.tsa}
-                  </span>
+                  {/* the certificate's own name (a raw CN) only on request (taste-8 ruling 15) */}
+                  <details className="tsa-cert text-small font-normal text-ink-2">
+                    <summary>{k.certificate}</summary>
+                    <span data-testid="tsa-cn" className="block [overflow-wrap:anywhere]">
+                      {stamp.tsa}
+                    </span>
+                  </details>
                 </>
               ) : (
                 <span className="text-ink-2">{k.checking}</span>
@@ -439,12 +444,10 @@ function TimestampSection({ pack, stamp }: { pack: PublicPack; stamp: Stamp }) {
         </dl>
       )}
 
+      {/* the version closes the same paragraph: alone under it, "Version 1" read as an orphan (taste-8, in-20) */}
       <p className="text-small text-ink-2">
-        {k.explainer} {stamp.state === "ok" ? k.sigOk : stamp.state === "failed" ? k.sigFailed : k.sigChecking}
-      </p>
-      <p className="text-small text-ink-2">
-        {fmt(k.version, { v: pack.version })}
-        {replaces && <>. {k.replaces}</>}
+        {k.explainer} {stamp.state === "ok" ? k.sigOk : stamp.state === "failed" ? k.sigFailed : k.sigChecking} {fmt(k.version, { v: pack.version })}
+        {replaces ? <>. {k.replaces}</> : "."}
       </p>
     </section>
   );
@@ -457,7 +460,7 @@ function ResultRow({ row, stamp }: { row: Row; stamp: Stamp }) {
   const panelId = useId();
   const r = k.row;
   return (
-    // a row between rules; a file that differs has the signal-red bar at its edge and says so in words
+    // a row between rules; a file that differs says so in words, its status in red (never a bar: taste-8 ruling 3)
     <li data-status={v?.status ?? (row.unreadable ? "unreadable" : "checking")} className={cn("gh-fade flex flex-col gap-2", v?.status === "different" && "gh-shake")}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <span className="flex min-w-0 flex-col">

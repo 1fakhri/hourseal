@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Check, CheckCircle, Phone } from "@phosphor-icons/react/dist/ssr";
+import { CheckCircle, Phone } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { formatCaseTime } from "@/lib/case/clock";
 import { caseDeadlines, iascFormCount } from "@/lib/case/due";
@@ -118,8 +118,8 @@ function CallPanel({ c, update }: { c: LocalCase; update: CaseUpdate }) {
           <Phone size={20} aria-hidden="true" />
           {fmt(h.call1930.cta, { number: "1930" })}
         </ButtonAnchor>
-        <Button variant="secondary" size="lg" className="w-full sm:w-auto" disabled={busy} onClick={() => save({ ...c, calledAt: new Date().toISOString() }, "done")}>
-          <Check size={20} aria-hidden="true" />
+        {/* one treatment everywhere (taste-8 ruling 11): a text action beside the primary, as on Report and Seal */}
+        <Button variant="ghost" size="lg" className="self-start sm:self-auto" disabled={busy} onClick={() => save({ ...c, calledAt: new Date().toISOString() }, "done")}>
           {h.call1930.done}
         </Button>
       </div>

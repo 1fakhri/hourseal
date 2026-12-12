@@ -6,6 +6,7 @@ import { TOKEN_SRC, type ExtractionRequest } from "@/lib/ai/schema";
 import { chatBubbles, hiddenByKind, receiptValue } from "@/lib/case/aiSees";
 import { breakSegments } from "@/lib/case/breaks";
 import type { TokenMap } from "@/lib/privacy/tokenize";
+import { buttonClass } from "@/ui/Button";
 import { cn } from "@/ui/cn";
 import { Bubble, ChatColumn } from "@/components/artefacts/ChatColumn";
 import { ReceiptSlip } from "@/components/artefacts/ReceiptSlip";
@@ -156,7 +157,7 @@ export function AiSeesPanel({
       type="button"
       onClick={replay}
       title={phone ? a.replay : undefined}
-      className={cn("btn btn-text gap-1.5", phone && "min-w-12", done || replays > 0 ? "" : "invisible")}
+      className={cn(phone ? "btn btn-text min-w-12 gap-1.5" : buttonClass({ variant: "secondary", size: "sm" }), done || replays > 0 ? "" : "invisible")}
     >
       <ArrowCounterClockwise size={20} aria-hidden="true" />
       <span className={phone ? "sr-only" : undefined}>{a.replay}</span>
@@ -260,58 +261,38 @@ export function AiSeesPanel({
 
   return (
     <section ref={ref} aria-labelledby="ai-sees-title" data-state={done ? "done" : "animating"} className="flex flex-col gap-4 border-t border-line pt-8">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-        <div className="flex max-w-[640px] flex-col gap-1">
-          <h2 id="ai-sees-title">{a.title}</h2>
-          {/* on a phone one line, so the first bubbles are in the first screen (UI gate 2, M11) */}
-          <p className="text-ink-2 md:hidden">{a.leadShort}</p>
-          <p className="hidden text-ink-2 md:block">{a.lead}</p>
-        </div>
-        {/* ticks up as the labels arrive: always the number of details visibly hidden. Its place is held from the
-            first frame, so nothing moves when it appears (M11) */}
-        {distinct > 0 && (
-          <div className="hidden shrink-0 items-center gap-5 md:flex">
-            <span
-              data-testid={shown > 0 ? "ai-hidden-count" : undefined}
-              aria-hidden={shown > 0 ? undefined : true}
-              className={cn("font-semibold tabular-nums text-ink", shown > 0 ? "" : "invisible")}
-            >
-              {counter}
-            </span>
-            {replayButton(false)}
-          </div>
-        )}
+      {/* one sentence, then the count as a figure with Replay beside it and the notes behind "What's hidden?", at every
+          width (taste-8 ruling 6: the side-by-side chats lead on a laptop too, never three paragraphs above them) */}
+      <div className="flex max-w-[640px] flex-col gap-1">
+        <h2 id="ai-sees-title">{a.title}</h2>
+        <p className="text-ink-2">{a.leadShort}</p>
       </div>
 
       {!empty && (
-        // wide screens: the notes as plain lines, the hidden kinds' line held in place before it fills in (M11)
-        <ul className="hidden max-w-[760px] flex-col gap-1 text-small text-ink-2 md:flex">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          {/* ticks up as the labels arrive: always the number of details visibly hidden. Its place is held from the
+              first frame, so nothing moves when it appears (M11) */}
           {distinct > 0 && (
-            <li className={done ? undefined : "invisible"} aria-hidden={done ? undefined : true}>
-              {fmt(a.hiddenKinds, { list: kindList })}
-            </li>
-          )}
-          <li>{a.notHidden}</li>
-          {windowed && <li>{fmt(a.windowed, windowed)}</li>}
-          <li>{a.provider}</li>
-        </ul>
-      )}
-
-      {!empty && (
-        // phones: the counter and "What's hidden?" on one line, the notes behind the disclosure (M11)
-        <div className="flex flex-wrap items-center gap-x-4 md:hidden">
-          {distinct > 0 && (
-            <span data-testid={shown > 0 ? "ai-hidden-count-phone" : undefined} className={cn("font-semibold tabular-nums text-ink", shown > 0 ? "" : "invisible")}>
+            <span
+              data-testid={shown > 0 ? "ai-hidden-count" : undefined}
+              aria-hidden={shown > 0 ? undefined : true}
+              className={cn("ai-count tabular-nums text-ink", shown > 0 ? "" : "invisible")}
+            >
               {counter}
             </span>
           )}
-          {distinct > 0 && replayButton(true)}
-          <details className="disc w-full text-small text-ink-2">
+          {distinct > 0 && (
+            <>
+              <span className="md:hidden">{replayButton(true)}</span>
+              <span className="hidden md:inline-flex">{replayButton(false)}</span>
+            </>
+          )}
+          <details className="disc w-full text-small text-ink-2 md:w-auto md:basis-full">
             <summary>
               <span className="disc-label">{a.whatsHidden}</span>
               <CaretDown aria-hidden="true" />
             </summary>
-            <ul className="flex flex-col gap-1 pb-2">
+            <ul className="flex max-w-[760px] flex-col gap-1 pb-2">
               {distinct > 0 && <li>{fmt(a.hiddenKinds, { list: kindList })}</li>}
               <li>{a.notHidden}</li>
               {windowed && <li>{fmt(a.windowed, windowed)}</li>}

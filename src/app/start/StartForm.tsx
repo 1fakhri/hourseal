@@ -1,4 +1,5 @@
 "use client";
+import { leadBold } from "@/components/case/step";
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowClockwise, CaretDown, WarningOctagon, WifiSlash } from "@phosphor-icons/react/dist/ssr";
@@ -295,14 +296,14 @@ export function StartForm() {
       </div>
 
       {failed && (
-        <div role="alert" className="flex flex-col items-start gap-3 border-l-4 border-red pl-4">
-          <p className="flex items-start gap-2 font-medium text-ink">
+        <div role="alert" className="flex flex-col items-start gap-3">
+          <p className="flex items-start gap-2 text-ink">
             {failed === "offline" ? (
               <WifiSlash size={22} aria-hidden="true" className="mt-0.5 shrink-0 text-red" />
             ) : (
               <WarningOctagon size={22} aria-hidden="true" className="mt-0.5 shrink-0 text-red" />
             )}
-            {s.errors[failed]}
+            <span>{leadBold(s.errors[failed])}</span>
           </p>
           <Button variant="secondary" onClick={() => formRef.current?.requestSubmit()} disabled={busy}>
             <ArrowClockwise size={20} aria-hidden="true" />
