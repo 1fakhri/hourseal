@@ -15,19 +15,23 @@ import { MarkTarget, RailTarget } from "./EvidenceRail";
  * edge: a 640 px task column, or (`wide`) the full grid for a screen that lays out its own columns. `rail` (every in-case
  * screen): from 1080 the content takes 8 of the 12 columns and the right 4 hold the seal, sticky under the header
  * (taste-9 ruling 1); under 1080 the seal is a mark beside the step tabs (ruling 3). Screens draw both with
- * `EvidenceRail`.
+ * `EvidenceRail`. `flow` (the evidence step): from 1080 the screen's top-level parts sit in the 12-column grid themselves,
+ * the rail beside the first two (the heading and the task column) only, so a `.case-full` part below them (What the AI
+ * sees) takes the full width once the rail has scrolled away with them (taste-10 ruling 4).
  */
 export function CaseLayout({
   clock,
   subbar,
   wide = false,
   rail = false,
+  flow = false,
   children,
 }: {
   clock?: ReactNode;
   subbar?: ReactNode;
   wide?: boolean;
   rail?: boolean;
+  flow?: boolean;
   children: ReactNode;
 }) {
   const [railEl, setRailEl] = useState<HTMLElement | null>(null);
@@ -39,7 +43,7 @@ export function CaseLayout({
     <MarkTarget.Provider value={mark}>
       <SiteHeader sticky clock={clock ?? <ClockSkeleton empty />} below={subbar} />
       <main id="main" tabIndex={-1} className="flex-1 outline-none">
-        <div className={cn("hs-wrap pt-5 lg:pt-8", rail && "case-cols")}>
+        <div className={cn("hs-wrap pt-5 lg:pt-8", rail && "case-cols", rail && flow && "case-flow")}>
           <div className={cn("case-main flex flex-col gap-8", !wide && !rail && "max-w-[640px]", !wide && rail && "max-lg:max-w-[640px]")}>
             <RailTarget.Provider value={railEl}>{children}</RailTarget.Provider>
           </div>

@@ -145,8 +145,9 @@ export function FormSteps({ form, extra }: { form: RenderedForm; extra?: (step: 
                   <span className="sr-only">{p.stepWord} </span>
                   {n}
                 </span>
-                <span>{old ? old[2] : s.title}</span>
+                <span>{titleParts(old ? old[2] : s.title).main}</span>
               </h3>
+              {titleParts(old ? old[2] : s.title).aside && <p className="fa-step-sub">{titleParts(old ? old[2] : s.title).aside}</p>}
               <ul className="fa">
                 {s.fields.map((f, j) => (
                   <FieldLine key={f.label + j} f={f} />
@@ -165,6 +166,18 @@ export function FormSteps({ form, extra }: { form: RenderedForm; extra?: (step: 
  * A letter on paper, in its own serif, to copy or download as a print-ready PDF. What it still needs from the user is
  * a note above it; the blanks are drawn as blanks to fill by hand.
  */
+/**
+ * A title's parenthesised part said on its own quiet line under the heading, never in it (taste-10 ruling 7):
+ * "Data Korban (Victim)" is the heading "Data Korban" over "Victim". The letter PDFs keep
+ * the playbook's title as it is.
+ */
+export function titleParts(title: string): { main: string; aside?: string } {
+  const m = /^(.*?)\s*\(([^()]+)\)\s*(.*)$/.exec(title);
+  if (!m || !m[1].trim()) return { main: title };
+  const aside = m[2].trim();
+  return { main: `${m[1]} ${m[3]}`.trim(), aside: aside.includes(".") ? aside : aside.charAt(0).toUpperCase() + aside.slice(1) };
+}
+
 export function Letter({
   id,
   title,
@@ -199,7 +212,8 @@ export function Letter({
   return (
     <section aria-labelledby={`${id}-title`} data-letter-section={id} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h2 id={`${id}-title`}>{title}</h2>
+        <h2 id={`${id}-title`}>{titleParts(title).main}</h2>
+        {titleParts(title).aside && <p className="font-medium text-ink">{titleParts(title).aside}</p>}
         {note && <p className="text-small text-ink-2">{note}</p>}
       </div>
       {needs.length > 0 && (

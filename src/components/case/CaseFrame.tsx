@@ -23,11 +23,14 @@ function stepAt(pathname: string | null): StepPath | undefined {
 export function CaseFrame({
   id,
   wide = false,
+  flow = false,
   heroClock = false,
   children,
 }: {
   id: string;
   wide?: boolean;
+  /** the parts in the page grid themselves (CaseLayout `flow`) */
+  flow?: boolean;
   /** the case home shows the clock as its hero, so the header carries none */
   heroClock?: boolean;
   children: (c: LocalCase, update: CaseUpdate) => ReactNode;
@@ -41,6 +44,7 @@ export function CaseFrame({
       <CaseLayout
         wide={wide}
         rail
+        flow={flow}
         clock={heroClock ? <ClockSkeleton empty /> : <GoldenHourClock c={c} variant="compact" />}
         subbar={<StepBar c={c} at={at} />}
       >
@@ -49,7 +53,7 @@ export function CaseFrame({
     );
   }
   return (
-    <CaseLayout wide={wide} rail clock={lc.state === "loading" && !heroClock ? <ClockSkeleton /> : <ClockSkeleton empty />}>
+    <CaseLayout wide={wide} rail flow={flow} clock={lc.state === "loading" && !heroClock ? <ClockSkeleton /> : <ClockSkeleton empty />}>
       {lc.state === "loading" ? <CaseSkeleton /> : lc.state === "missing" ? <MissingCase /> : <CaseLoadError onRetry={lc.retry} />}
     </CaseLayout>
   );

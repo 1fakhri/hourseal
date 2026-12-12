@@ -24,6 +24,7 @@ export function IascPanel({
   update,
   forms,
   phoneBar = false,
+  website = true,
 }: {
   c: LocalCase;
   update?: CaseUpdate;
@@ -31,6 +32,8 @@ export function IascPanel({
   forms: number | undefined;
   /** the page's sticky bar holds "Open the IASC website" on phones (the report, U6 item 3): this one is secondary there */
   phoneBar?: boolean;
+  /** the website button here; the report sets it off, its forms carry it beside their heading (taste-10 ruling 5) */
+  website?: boolean;
 }) {
   // the same per-second phase as the clock above it, so the title and the clock never disagree
   const { now, g } = useGoldenHour(c);
@@ -70,18 +73,20 @@ export function IascPanel({
       <div className="flex flex-col gap-3">
         {/* one filled action per phone screen: while the sticky bar holds it, there is no twin here below md (R3 review,
             M5, superseding the U6 secondary twin) */}
-        <ButtonAnchor
-          href="https://iasc.ojk.go.id"
-          target="_blank"
-          rel="noopener noreferrer"
-          variant={all ? "secondary" : "primary"}
-          size="lg"
-          className={cn("w-full sm:w-auto sm:self-start", phoneBar && !all && "max-md:hidden")}
-        >
-          {h.iasc.cta}
-          <ArrowSquareOut size={20} aria-hidden="true" />
-          <span className="sr-only">({h.iasc.external})</span>
-        </ButtonAnchor>
+        {website && (
+          <ButtonAnchor
+            href="https://iasc.ojk.go.id"
+            target="_blank"
+            rel="noopener noreferrer"
+            variant={all ? "secondary" : "primary"}
+            size="lg"
+            className={cn("w-full sm:w-auto sm:self-start", phoneBar && !all && "max-md:hidden")}
+          >
+            {h.iasc.cta}
+            <ArrowSquareOut size={20} aria-hidden="true" />
+            <span className="sr-only">({h.iasc.external})</span>
+          </ButtonAnchor>
+        )}
         {/* a Filed check per form, on their own row */}
         {update && !!forms && (
           <div className="flex flex-col items-start gap-1 sm:flex-row sm:flex-wrap sm:gap-x-6">

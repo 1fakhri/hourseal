@@ -94,7 +94,11 @@ test.describe("Indonesia", () => {
     const second = page.getByRole("tabpanel");
     await expect(second.getByText("0231847562").first()).toBeVisible();
     await expect(second.getByText(/Compressed to|Already under/).first()).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByRole("link", { name: /Open IASC/ }).first()).toHaveAttribute("target", "_blank");
+    // the website is the filled primary beside the forms' heading (taste-10 ruling 5)
+    const forms = page.getByRole("region", { name: "Report to IASC", exact: true });
+    await expect(page.getByRole("link", { name: /^Open the IASC website/ }), "one website button on the report").toHaveCount(1);
+    await expect(forms.getByRole("link", { name: /^Open the IASC website/ })).toHaveAttribute("target", "_blank");
+    await expect(forms.getByRole("link", { name: /^Open the IASC website/ })).toHaveClass(/btn-primary/);
 
     await seal(page, id);
     await expect(page.getByTestId("pack-files").getByRole("listitem")).toHaveCount(3);

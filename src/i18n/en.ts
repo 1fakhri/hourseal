@@ -205,12 +205,17 @@ export const en = {
     },
   },
 
-  // the case's right rail from 1080 px (taste-7 ruling 1): the receipt, the chat line and the seal slot
+  // the case's right rail from 1080 px: the seal and its line (taste-9 ruling 1), the steps and the time (taste-10 ruling 1)
   caseRail: {
     // the seal builds band by band (taste-9 ruling 2), worded as taste-8 ruling 2 gives it
     progress: "Seal: {n} of {total} steps done",
     // one line under the sealed rosette; the time is under the page's H1 already (taste-9 verdict)
     sealed: "Sealed with a {tsa} timestamp",
+    stepsLabel: "Your progress",
+    state: { done: "Done", now: "Now", todo: "To do" },
+    timeLeft: "{time} left in the first hour",
+    timeSincePaid: "{time} since you paid",
+    timeSinceOpened: "{time} since you opened this case",
   },
   caseHome: {
     title: "Your case",
@@ -610,8 +615,6 @@ export const en = {
       // the one-line row (taste-9 ruling 9): where, in short, and why it is asked
       shortChat: "chat, {time}",
       shortChatNoTime: "in the chat",
-      whyCase: "may be a case number",
-      whyPayee: "a different payee",
       valueSource: ", {label}, see where it came from",
       seenChatNoTime: "seen in the chat",
       seenReceipt: "on your receipt",
@@ -625,7 +628,9 @@ export const en = {
       payeeQuestion: "Your receipt shows the money went to {value}. Is this one the scammer's too?",
       // the payees the receipts show, checked in the numbers beat: listed as already included (U10 item 2)
       paid: {
-        title: "From your receipts (you checked these above)",
+        // no parenthesised text in a heading (taste-10 ruling 7): the aside is its own line
+        title: "From your receipts",
+        lead: "You checked these above.",
         included: "Already in your report.",
         bank: "{label}, {bank}",
       },
@@ -712,7 +717,6 @@ export const en = {
       what: "the call script",
     },
     portalOpen: "Open cybercrime.gov.in",
-    iascOpen: "Open IASC",
     stepN: "Step {n}",
     optional: "(optional)",
     // the IASC form tab: one line naming the scammer's account it is for (taste-9 ruling 8); the tab list's name says
@@ -760,7 +764,7 @@ export const en = {
     tab: "Form {n}",
     stepWord: "Step",
     proof: {
-      title: "Bukti Transfer (transfer proof) for this form",
+      title: "Bukti Transfer: the transfer proof for this form",
       body: "IASC takes images up to {limit}. We made a smaller copy on this phone; the original stays sealed as it is.",
       compressing: "Making a copy under {limit}…",
       compressed: "Compressed to {size}",
@@ -1003,8 +1007,6 @@ export const en = {
       differentMany: "{n} are different",
       unreadable: "{n} couldn't be read",
       // under a red or "couldn't read" headline: the files that are fine, in their own line
-      others: "{n} other files unchanged since sealing",
-      othersOne: "1 other file unchanged since sealing",
       file: "1 file",
       files: "{n} files",
       allChecked: "Every sealed file matches.",

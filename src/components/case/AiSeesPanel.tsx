@@ -150,17 +150,16 @@ export function AiSeesPanel({
   const counter = hiddenNow === 1 ? a.hiddenOne : fmt(a.hidden, { n: hiddenNow });
   const kindList = [...byKind].map(([k, n]) => `${a.kinds[k] ?? k}${n > 1 ? ` (${n})` : ""}`).join(", ");
   const real = (tok: string) => map.get(tok)?.value;
-  // held in place (invisible) until the first morph has run, so nothing moves when it appears. On phones the icon only,
-  // so the counter, Replay and "What's hidden?" stay on one line (M11: the first bubbles in the first screen)
+  // held in place (invisible) until the first morph has run, so nothing moves when it appears. On phones a text button
+  // with its word, never a bare glyph (taste-10 ruling 7)
   const replayButton = (phone: boolean) => (
     <button
       type="button"
       onClick={replay}
-      title={phone ? a.replay : undefined}
       className={cn(phone ? "btn btn-text min-w-12 gap-1.5" : buttonClass({ variant: "secondary", size: "sm" }), done || replays > 0 ? "" : "invisible")}
     >
       <ArrowCounterClockwise size={20} aria-hidden="true" />
-      <span className={phone ? "sr-only" : undefined}>{a.replay}</span>
+      <span>{a.replay}</span>
     </button>
   );
   const isMine = (sender: string) => !!victim && (sender === victim || real(sender) === victim);

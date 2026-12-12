@@ -38,7 +38,11 @@ const NOT_LOADING: OcrLoad = { loaded: 0, total: 0, ready: false };
 const useOcrLoad = () => useSyncExternalStore(onOcrLoad, ocrLoad, () => NOT_LOADING);
 
 export function EvidenceScreen({ id }: { id: string }) {
-  return <CaseFrame id={id} wide>{(c, update) => <Evidence c={c} update={update} />}</CaseFrame>;
+  return (
+    <CaseFrame id={id} wide flow>
+      {(c, update) => <Evidence c={c} update={update} />}
+    </CaseFrame>
+  );
 }
 
 function Evidence({ c, update }: { c: LocalCase; update: CaseUpdate }) {
@@ -445,18 +449,21 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
         {data.chat && <VictimPicker chat={data.chat} role={c.role} onChoose={chooseVictim} settled={!busy && !needsOrder} />}
       </div>
 
+      {/* the full width from 1080: the rail stays beside the part above (CaseLayout flow, taste-10 ruling 4) */}
       {preview && (
-        <AiSeesPanel
-          body={preview.body}
-          map={preview.map}
-          windowed={preview.chat.windowed ? { kept: preview.chat.kept, total: preview.chat.total } : undefined}
-          receiptCount={receipts.length}
-          country={c.country}
-          tz={c.tz}
-          victim={chosenVictim(data.chat)}
-          dateAmbiguous={needsOrder}
-          raws={preview.chat.raws}
-        />
+        <div className="case-full">
+          <AiSeesPanel
+            body={preview.body}
+            map={preview.map}
+            windowed={preview.chat.windowed ? { kept: preview.chat.kept, total: preview.chat.total } : undefined}
+            receiptCount={receipts.length}
+            country={c.country}
+            tz={c.tz}
+            victim={chosenVictim(data.chat)}
+            dateAmbiguous={needsOrder}
+            raws={preview.chat.raws}
+          />
+        </div>
       )}
 
       {/* on phones the section dissolves into the page column, so its sticky bar can stay on screen while you scroll */}

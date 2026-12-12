@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { RenderedField } from "@/lib/playbooks/types";
-import { FormSteps, Letter } from "./FormSteps";
+import { FormSteps, Letter, titleParts } from "./FormSteps";
 
 const form = (f: RenderedField) => ({ id: "portal", title: "Portal", steps: [{ title: "Suspect details", fields: [f] }] });
 
@@ -61,5 +61,19 @@ describe("Letter", () => {
     expect(screen.getByText("Needs you before you send it")).toBeInTheDocument();
     expect(screen.getByText("your account number")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Download the PDF, Complaint letter" })).toBeInTheDocument();
+  });
+});
+
+describe("titleParts (taste-10 ruling 7: no parenthesised text in a heading)", () => {
+  it("moves the parenthesised part to its own line, capitalised, and keeps a domain as written", () => {
+    expect(titleParts("Data Korban (Victim)")).toEqual({ main: "Data Korban", aside: "Victim" });
+    expect(titleParts("Complaint letter to your bank (send within 3 working days)")).toEqual({ main: "Complaint letter to your bank", aside: "Send within 3 working days" });
+    expect(titleParts("National Cyber Crime Reporting Portal (cybercrime.gov.in)")).toEqual({ main: "National Cyber Crime Reporting Portal", aside: "cybercrime.gov.in" });
+    expect(titleParts("Suspect details")).toEqual({ main: "Suspect details" });
+  });
+  it("a step title is split on screen: the heading has no brackets", () => {
+    render(<FormSteps form={{ id: "iasc", title: "IASC", steps: [{ title: "Data Korban (Victim)", fields: [] }] }} />);
+    expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent(/Data Korban$/);
+    expect(screen.getByText("Victim")).toBeInTheDocument();
   });
 });

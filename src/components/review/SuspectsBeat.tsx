@@ -2,7 +2,7 @@
 // Beat 3, "Who did you pay?": the scammer's identifiers from the chat. Rows someone was unsure about each ask their own
 // question with their own two-way choice; the rest is a short read-only list behind one group answer, and "Change one"
 // gives each of those a single "Not the scammer's" toggle. Only the user's tap ever marks a row not the scammer's.
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Check, PencilSimple } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { formatClock } from "@/lib/case/format";
@@ -125,14 +125,17 @@ export function SuspectsBody({
 }
 
 /**
- * "From your receipts (you checked these above)" (U10 item 2): the scammer's accounts and UPI IDs the receipts show,
+ * "From your receipts", "You checked these above." (U10 item 2): the scammer's accounts and UPI IDs the receipts show,
  * already confirmed in the numbers beat, so the step never reads as if it skipped them. Styled as the short list below
  * (two columns from md), with no buttons: nothing to answer here, and they are not counted among the marked ones.
  */
 function FromReceipts({ rows, ctx }: { rows: PaidRow[]; ctx: BeatCtx }) {
   return (
     <section aria-labelledby="paid-title" data-paid-list className="flex flex-col gap-2">
-      <h3 id="paid-title">{r.suspects.paid.title}</h3>
+      <div className="flex flex-col gap-0.5">
+        <h3 id="paid-title">{r.suspects.paid.title}</h3>
+        <p className="text-small text-ink-2">{r.suspects.paid.lead}</p>
+      </div>
       {/* information, not a choice: label/value rows on rules, nothing to press */}
       <div>
         <ul className="grid border-b border-line md:grid-cols-2 md:gap-x-6 [&>li]:border-t [&>li]:border-line md:[&>li:last-child:nth-child(odd)]:col-span-2">
@@ -295,13 +298,13 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
   const f = row.field;
   const value = displayValue(f, ctx.country, ctx.tz);
   const not = row.choice === "not";
-  // one line per identifier from 1080 (taste-9 ruling 9): the value (it opens its source), where it appears in short
-  // (with why it is asked: a case number, another payee than the receipt's), Edit, then the two equal buttons on the
-  // same line. Under 1080 the question follows in full words. Nothing is pre-selected and no "probably" hint leans
+  // the value (it opens its source), where it was seen in short, Edit; under it the row's question in full words, at
+  // every width (taste-10 ruling 3); the answer beside it from 768. Nothing is pre-selected and no "probably" hint leans
   // either way.
-  // the why when there is one, else where it was seen: short enough to stay whole beside the buttons at 1080 (the
-  // first production frames cut "not the payee on your receipt, chat, 8:31 PM" to an ellipsis); the value opens the source
-  const where = (row.caseLike ? r.suspects.whyCase : row.payee ? r.suspects.whyPayee : null) ?? seenShort(f, ctx);
+  // where it was seen, short ("chat, 8:55 PM"): why it is asked is the question under the line
+  const where = seenShort(f, ctx);
+  const qid = useId();
+  const asked = row.question && row.choice === null;
   return (
     <li data-suspect={row.key} data-choice={row.choice ?? "none"} data-check={row.check || undefined} className="sus-row border-t border-line py-3">
       <div className="sus-id">
@@ -323,14 +326,14 @@ function SuspectLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; on
             </IconAction>
           )}
         </span>
-        {row.question && row.choice === null && (
-          <p data-question className="sus-q">
+        {asked && (
+          <p id={qid} data-question className="sus-q">
             {row.question}
           </p>
         )}
         {not && <p className="text-small text-ink-2">{r.suspects.notNote}</p>}
       </div>
-      <Choice row={row} value={value} onChoose={onChoose} />
+      <Choice row={row} value={value} onChoose={onChoose} describedBy={asked ? qid : undefined} />
       {fixing && (
         <div className="sus-fix">
           <InlineEdit
@@ -364,19 +367,33 @@ function seenShort(f: ReviewField, ctx: BeatCtx): string {
  * Scammer's | Not the scammer's: two 48 px toggles (aria-pressed), two equal buttons in one fixed width. Both stay
  * neutral until the user taps one (U4 item 8, taste-9 ruling 9).
  */
-function Choice({ row, value, onChoose }: { row: SuspectRow; value: string; onChoose: (row: SuspectRow, c: SuspectChoice) => void }) {
+function Choice({
+  row,
+  value,
+  onChoose,
+  describedBy,
+}: {
+  row: SuspectRow;
+  value: string;
+  onChoose: (row: SuspectRow, c: SuspectChoice) => void;
+  describedBy?: string;
+}) {
   const opt = (c: SuspectChoice, label: string) => {
     const on = row.choice === c;
     return (
       <button type="button" aria-pressed={on} onClick={() => onChoose(row, c)}>
         {on && <Check size={16} weight="bold" aria-hidden="true" />}
         {label}
+        {/* each part names its identifier ("Scammer's, rbi.safecustody@oksbi"): the same two words on every row are
+            otherwise ambiguous to voice control (R5 review M10) */}
+        <span className="sr-only">, {value}</span>
       </button>
     );
   };
   return (
-    // two equal buttons, one fixed width on every row (taste-8 ruling 9): the chosen one filled with ink
-    <div role="group" aria-label={fmt(r.suspects.choiceLabel, { value })} className="sus-choice">
+    // one answer per identifier: two parts, nothing pressed until the user taps one; a compact segmented toggle from
+    // 1080 (taste-10 ruling 3), two equal buttons below it. The chosen part filled with ink.
+    <div role="group" aria-label={fmt(r.suspects.choiceLabel, { value })} aria-describedby={describedBy} className="sus-choice">
       {opt("scammer", r.suspects.scammer)}
       {opt("not", r.suspects.not)}
     </div>

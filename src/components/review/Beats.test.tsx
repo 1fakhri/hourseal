@@ -59,7 +59,7 @@ describe("Who did you pay?", () => {
     const { inputs, ctx } = setup();
     const beats = buildBeats(inputs, emptyReviewState());
     const row = beats.suspects.find((x) => x.caseNumber)!;
-    expect(row).toMatchObject({ choice: null, check: true, caseLike: true, suggest: "not", caseNumber: { quote: "FIR No. MCC/2026/11842" } });
+    expect(row).toMatchObject({ choice: null, check: true, caseLike: true, caseNumber: { quote: "FIR No. MCC/2026/11842" } });
     expect(beats.ready).toBe(false);
     const onChoose = vi.fn();
     render(<SuspectsBody rows={beats.suspects} ctx={ctx} onChoose={onChoose} onConfirmRest={() => {}} />);
@@ -67,19 +67,19 @@ describe("Who did you pay?", () => {
     const group = within(fir).getByRole("group", { name: "Is MCC/2026/11842 the scammer's?" });
     const [yes, no] = within(group).getAllByRole("button");
     for (const b of [yes, no]) expect(b).toHaveAttribute("aria-pressed", "false");
-    // nothing leans either way (taste-9 ruling 9): no "probably" hint; why it is asked is said in short on its line
-    expect(no).toHaveAccessibleName("Not the scammer's");
+    // nothing leans either way (taste-9 ruling 9): no "probably" hint; each part names its identifier (R5 review M10)
+    expect(no).toHaveAccessibleName("Not the scammer's, MCC/2026/11842");
     expect(within(fir).queryByText(/Probably/)).toBeNull();
-    expect(within(fir).getByText("may be a case number", { exact: true })).toBeVisible();
     // 48 px targets: two equal buttons in one fixed-width pair (.sus-choice sets their min-height and halves)
     for (const b of [yes, no]) expect(b.parentElement!.className).toContain("sus-choice");
     // the hint is words only: both buttons are drawn alike until one is tapped (U4 item 8)
     expect(no.className).toBe(yes.className);
     expect(no.className).not.toMatch(/shadow|border/);
-    // the question in full words under the line (it is said in short on the line from 1080)
+    // the question in full words under the line at every width (taste-10 ruling 3), and it describes the answer
     const q = within(fir).getByText("This may be a case number, not a bank account. Is it the scammer's?");
     expect(q).toHaveAttribute("data-question");
     expect(q.className).toBe("sus-q");
+    expect(group).toHaveAttribute("aria-describedby", q.id);
     fireEvent.click(yes);
     expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ caseLike: true }), "scammer");
     // answering it (either way) is what lets the report through
@@ -100,7 +100,6 @@ describe("Who did you pay?", () => {
       check: true,
       caseLike: false,
       choice: null,
-      suggest: null,
       question: "The AI was not sure about this one. Check it against the chat.",
     });
     const rows = [name("Inspector Rathore", 1), name("Sunil Kumar", 2)];
@@ -130,8 +129,8 @@ describe("Who did you pay?", () => {
     render(<SuspectsBody rows={[{ ...fir, caseNumber: undefined }]} ctx={ctx} onChoose={() => {}} onConfirmRest={() => {}} />);
     const group = screen.getByRole("group", { name: /the scammer's\?$/ });
     const [yes, no] = within(group).getAllByRole("button");
-    expect(yes).toHaveAccessibleName("Scammer's");
-    expect(no).toHaveAccessibleName("Not the scammer's");
+    expect(yes).toHaveAccessibleName(/^Scammer's, /);
+    expect(no).toHaveAccessibleName(/^Not the scammer's, /);
     expect(screen.queryByText(/Probably/)).toBeNull();
     for (const b of [yes, no]) expect(b).toHaveAttribute("aria-pressed", "false");
     // an account written after a case word is typed for what it may be
@@ -184,7 +183,7 @@ describe("Who did you pay? shows the receipts' payees as already in the report (
     see: () => {},
     edit: () => null,
   });
-  const fromReceipts = () => screen.getByRole("region", { name: "From your receipts (you checked these above)" });
+  const fromReceipts = () => screen.getByRole("region", { name: "From your receipts" });
 
   it("Indonesia: both receipt accounts, each with its bank, shown as included; only the chat's name is asked about", () => {
     const inputs = indonesia("gemini");
@@ -228,7 +227,7 @@ describe("Who did you pay? shows the receipts' payees as already in the report (
   it("no receipt payee: no group", () => {
     const { beats, ctx } = setup();
     render(<SuspectsBody rows={beats.suspects} paid={[]} ctx={ctx} onChoose={() => {}} onConfirmRest={() => {}} />);
-    expect(screen.queryByRole("region", { name: "From your receipts (you checked these above)" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "From your receipts" })).toBeNull();
   });
 });
 

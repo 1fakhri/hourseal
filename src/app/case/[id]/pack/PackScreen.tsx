@@ -18,7 +18,7 @@ import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { EvidenceRail, tsaShort } from "@/components/case/EvidenceRail";
 import { CallScript } from "@/components/case/CallCard";
 import { DueList } from "@/components/case/DueRow";
-import { isIdentifier } from "@/components/case/FormSteps";
+import { isIdentifier, titleParts } from "@/components/case/FormSteps";
 import { useGoldenHour } from "@/components/case/GoldenHourClock";
 import { SealProgress } from "@/components/case/SealProgress";
 import { useHydrated } from "@/components/case/hooks";
@@ -268,7 +268,8 @@ function FormPreview({ sections }: { sections: Section[] }) {
     <div className="sheet-body">
       {sections.map((sec, n) => (
         <div key={sec.title + n} className="form-sec">
-          <p className="sheet-h">{sec.title}</p>
+          <p className="sheet-h">{titleParts(sec.title).main}</p>
+          {titleParts(sec.title).aside && <p className="sheet-h-sub">{titleParts(sec.title).aside}</p>}
           <dl>
             {sec.fields.map((f, i) => {
               const id = isIdentifier(f.value) && f.value.length <= 80;

@@ -27,7 +27,7 @@ import { EvidenceRail } from "@/components/case/EvidenceRail";
 import { CallCard } from "@/components/case/CallCard";
 import { IascPanel } from "@/components/case/IascCard";
 import { DueList } from "@/components/case/DueRow";
-import { FormSteps, Letter } from "@/components/case/FormSteps";
+import { FormSteps, Letter, titleParts } from "@/components/case/FormSteps";
 import { DataError, Notice, Skeleton, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
 import { Button, buttonClass } from "@/ui/Button";
 import { ButtonAnchor, ButtonLink } from "@/ui/ButtonLink";
@@ -151,7 +151,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
     <>
       {rendered.callCard && <CallCard card={rendered.callCard} c={c} update={update} />}
       {/* Indonesia's first-hour action, at parity with India's call card (UI gate 2, M14) */}
-      {c.country === "id" && <IascPanel c={c} update={update} forms={rendered.forms.length} phoneBar={urgent === "iasc"} />}
+      {c.country === "id" && <IascPanel c={c} update={update} forms={rendered.forms.length} phoneBar={urgent === "iasc"} website={false} />}
 
       {inputs && (
         <StoryCard
@@ -191,7 +191,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
       {c.country === "in" ? (
         <IndiaForms rendered={rendered} />
       ) : (
-        <IascForms rendered={rendered} fields={fields} data={data} />
+        <IascForms rendered={rendered} fields={fields} data={data} phoneBar={urgent === "iasc"} />
       )}
 
       {rendered.deadlines.length > 0 && <Deadlines rendered={rendered} tz={c.tz} />}
@@ -295,25 +295,36 @@ function useLetterOnScreen() {
   useEffect(() => {
     const els = [...document.querySelectorAll("[data-letter-section]")];
     if (!els.length || typeof IntersectionObserver === "undefined") return;
-    const seen = new Set<Element>();
-    const io = new IntersectionObserver(
-      (es) => {
-        for (const e of es) {
-          if (e.isIntersecting) seen.add(e.target);
-          else seen.delete(e.target);
-        }
-        setOn(seen.size > 0);
-      },
-      // the screen's bottom edge, where a sticky row pins: a letter spanning it has its own action row pinned there, so
-      // the page's bar steps aside and only one sticky action ever shows (R4 re-review: the two overlapped)
-      { rootMargin: "-99% 0px 0px 0px" },
-    );
-    els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
-    // built once (R4 re-review): the letters are on the page from the first render of the report
+    let io: IntersectionObserver | undefined;
+    // the bottom band the page's bar takes (88 px): a letter in it has its own action row pinned there, so the page's
+    // bar steps aside; once the letter's end rises above the band its row is above the bar, so the two never overlap
+    // (R4 re-review; R5 review M7: a 1 % band let the bar return over the letter's row for a short scroll)
+    const build = () => {
+      io?.disconnect();
+      const seen = new Set<Element>();
+      io = new IntersectionObserver(
+        (es) => {
+          for (const e of es) {
+            if (e.isIntersecting) seen.add(e.target);
+            else seen.delete(e.target);
+          }
+          setOn(seen.size > 0);
+        },
+        { rootMargin: `-${Math.max(0, window.innerHeight - BAR_BAND)}px 0px 0px 0px` },
+      );
+      els.forEach((el) => io!.observe(el));
+    };
+    build();
+    window.addEventListener("resize", build);
+    return () => {
+      window.removeEventListener("resize", build);
+      io?.disconnect();
+    };
+    // built once (R4 re-review), again only when the window resizes: the letters are on the page from the first render
   }, []);
   return on;
 }
+const BAR_BAND = 88;
 
 function External({ href, children }: { href: string; children: string }) {
   return (
@@ -333,7 +344,10 @@ function IndiaForms({ rendered }: { rendered: RenderedPlaybook }) {
       {rendered.forms.map((form) => (
         <section key={form.id} aria-labelledby={`${form.id}-title`} className="flex flex-col gap-4">
           <div className="flex flex-col gap-3">
-            <h2 id={`${form.id}-title`}>{form.title}</h2>
+            <div className="flex flex-col gap-1">
+              <h2 id={`${form.id}-title`}>{titleParts(form.title).main}</h2>
+              {titleParts(form.title).aside && <p className="text-ink-2">{titleParts(form.title).aside}</p>}
+            </div>
             <External href="https://cybercrime.gov.in">{p.portalOpen}</External>
           </div>
           <FormSteps form={form} />
@@ -354,7 +368,18 @@ function proofsFor(i: number, fields: ReviewField[], files: LocalFile[], order: 
   return chosen.map((id) => files.find((f) => f.id === id)).filter((f): f is LocalFile => !!f);
 }
 
-function IascForms({ rendered, fields, data }: { rendered: RenderedPlaybook; fields: ReviewField[]; data: CaseData }) {
+function IascForms({
+  rendered,
+  fields,
+  data,
+  phoneBar,
+}: {
+  rendered: RenderedPlaybook;
+  fields: ReviewField[];
+  data: CaseData;
+  /** the page's sticky bar holds "Open the IASC website" on phones: no twin in the section's header there */
+  phoneBar: boolean;
+}) {
   const accounts = fields.filter((f) => f.key === "suspect.account");
   const banks = fields.filter((f) => f.key === "suspect.bank");
   const order = orderedReceipts(data).map((r) => r.fileId);
@@ -373,20 +398,31 @@ function IascForms({ rendered, fields, data }: { rendered: RenderedPlaybook; fie
   );
   return (
     <section aria-labelledby="iasc-forms-title" className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3">
-        {/* plain words under the page's H1, never a parenthetical title (taste-9 ruling 8) */}
+      {/* the website as the filled primary beside the section's heading; the account switcher is the tab row that heads
+          the form, nothing between them (taste-10 ruling 5) */}
+      <div className="call-head">
         <h2 id="iasc-forms-title">{p.iascTitle}</h2>
-        <External href="https://iasc.ojk.go.id">{p.iascOpen}</External>
+        <ButtonAnchor
+          href="https://iasc.ojk.go.id"
+          target="_blank"
+          rel="noopener noreferrer"
+          size="lg"
+          className={cn("w-full sm:w-auto", phoneBar && "max-md:hidden")}
+        >
+          {t.caseHome.iasc.cta}
+          <ArrowSquareOut size={20} aria-hidden="true" />
+          <span className="sr-only">({t.step.external})</span>
+        </ButtonAnchor>
       </div>
       {many ? (
-        <Tabs.Root defaultValue="0" className="flex flex-col gap-5">
-          {/* a content switch: full-size segments, each a one-line label naming the scammer's account it is for
-              (taste-9 ruling 8; the list's name says they are the scammer's accounts) */}
-          <Tabs.List aria-label={p.tabs} className="seg seg-fill iasc-tabs sm:inline-flex sm:self-start">
+        <Tabs.Root defaultValue="0" className="flex flex-col">
+          {/* one tab per scammer's account, each a one-line label (taste-9 ruling 8); the list's name says they are the
+              scammer's accounts, and each tab's hidden "Form n, " which form it is */}
+          <Tabs.List aria-label={p.tabs} className="form-tabs">
             {rendered.forms.map((f, i) => {
               const acc = accounts[i]?.value.replace(/\D/g, "");
               return (
-                <Tabs.Trigger key={f.id} value={String(i)} className="min-w-0 whitespace-nowrap">
+                <Tabs.Trigger key={f.id} value={String(i)}>
                   <span className="sr-only">{fmt(p.tab, { n: i + 1 })}, </span>
                   {acc ? fmt(p.tabAccount, { bank: banks[i]?.value ? `${banks[i].value} ` : "", last: acc.slice(-4) }) : fmt(p.tab, { n: i + 1 })}
                 </Tabs.Trigger>
@@ -394,8 +430,7 @@ function IascForms({ rendered, fields, data }: { rendered: RenderedPlaybook; fie
             })}
           </Tabs.List>
           {rendered.forms.map((f, i) => (
-            <Tabs.Content key={f.id} value={String(i)} className="flex flex-col gap-4">
-              <h3>{f.title}</h3>
+            <Tabs.Content key={f.id} value={String(i)} className="flex flex-col gap-4 pt-5">
               {body(i)}
             </Tabs.Content>
           ))}

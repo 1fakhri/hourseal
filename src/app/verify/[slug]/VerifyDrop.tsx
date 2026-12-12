@@ -357,29 +357,26 @@ function VerdictBanner({ v, onMore, disabled, ref }: { v: Verdict; onMore: () =>
       data-testid="verdict"
       data-verdict={v.kind}
       role={alert ? "alert" : undefined}
-      className="gh-fade flex scroll-mt-24 flex-col gap-4 py-1 sm:flex-row sm:items-start sm:justify-between"
+      className="gh-fade flex scroll-mt-24 items-start gap-3 py-1"
     >
-      <div className="flex min-w-0 flex-1 items-start gap-3">
-        <Icon size={28} aria-hidden="true" className={cn("mt-0.5 shrink-0", ink)} />
-        <div className="flex min-w-0 flex-col gap-1">
-          {/* the headline, then its own explanation; a file that is fine is said on its own row in the list below,
-              never between them (taste-9 ruling 7). Only a note that is no file's row (an unreadable one) follows */}
-          <h2 className={cn("text-[22px] leading-8", ink)}>{v.headline}</h2>
-          {v.detail && <p className="text-ink">{v.detail}</p>}
-          {v.others
-            ?.filter((o) => o.tone !== "ok")
-            .map((o) => (
-              <p key={o.text} className="flex items-center gap-2 font-medium text-ink">
-                <Question size={20} aria-hidden="true" className="shrink-0 text-needs" />
-                {o.text}
-              </p>
-            ))}
-        </div>
+      <Icon size={28} aria-hidden="true" className={cn("mt-0.5 shrink-0", ink)} />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        {/* the headline, then its own explanation; a file that is fine is said on its own row in the list below,
+            never between them (taste-9 ruling 7). Only a note that is no file's row (an unreadable one) follows, then
+            the action under the words, never beside them (taste-10 ruling 6) */}
+        <h2 className={cn("text-[22px] leading-8", ink)}>{v.headline}</h2>
+        {v.detail && <p className="text-ink">{v.detail}</p>}
+        {v.others?.map((o) => (
+          <p key={o.text} className="flex items-center gap-2 font-medium text-ink">
+            <Question size={20} aria-hidden="true" className="shrink-0 text-needs" />
+            {o.text}
+          </p>
+        ))}
+        <Button variant="secondary" disabled={disabled} onClick={onMore} className="mt-3 w-full sm:w-auto sm:self-start">
+          <Plus size={20} aria-hidden="true" className="shrink-0" />
+          {k.drop.more}
+        </Button>
       </div>
-      <Button variant="secondary" disabled={disabled} onClick={onMore} className="w-full shrink-0 sm:w-auto">
-        <Plus size={20} aria-hidden="true" className="shrink-0" />
-        {k.drop.more}
-      </Button>
     </div>
   );
 }
@@ -428,7 +425,7 @@ function TimestampSection({ pack, stamp }: { pack: PublicPack; stamp: Stamp }) {
           </div>
           <div className="py-3">
             <dt className="text-small text-ink-2">{k.authority}</dt>
-            <dd className="font-medium">
+            <dd className="font-medium text-balance">
               {stamp.state === "ok" ? (
                 <>
                   <span data-testid="tsa-name">{fmt(k.authorityValue, { name: stamp.authority })}</span>

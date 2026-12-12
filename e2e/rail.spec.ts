@@ -24,21 +24,29 @@ async function railFillsTheRight(page: Page, screen: string) {
   expect(Math.min(box.x + box.width, vw) - Math.max(box.x, edge), `${screen}: rail width inside the right 35%`).toBeGreaterThan(0.6 * (vw - edge) - 60);
   expect(box.y, `${screen}: rail top on screen`).toBeLessThan(900 - 120);
   expect(box.height, `${screen}: rail height`).toBeGreaterThan(120);
-  // the seal and its one line, nothing else
+  // the seal and its one line, then the four steps and the time left (taste-10 ruling 1); no clips
   await expect(rail.locator("figure"), `${screen}: no clips in the rail`).toHaveCount(0);
   await expect(rail.locator(".rail-seal"), `${screen}: one seal`).toHaveCount(1);
-  await expect(rail.locator("p"), `${screen}: one status line`).toHaveCount(1);
+  await expect(rail.locator(".rail-seal p"), `${screen}: one status line`).toHaveCount(1);
+  await expect(rail.locator(".rail-steps > li"), `${screen}: the four steps`).toHaveCount(4);
+  await expect(rail.locator(".rail-time"), `${screen}: the time left`).toHaveText(/^\d+:\d{2} left in the first hour$/);
   // and the content beside it never runs under it
-  const main = page.locator(".case-main").first();
-  const m = (await main.boundingBox())!;
-  expect(m.x + m.width, `${screen}: content stays left of the rail`).toBeLessThanOrEqual(box.x + 1);
+  // (the evidence step lays its parts in the grid itself: What the AI sees, below the rail's rows, takes the full width)
+  const right = await page
+    .locator(".case-main:visible")
+    .first()
+    .evaluate((m, railTop) => {
+      const parts = getComputedStyle(m).display === "contents" ? [...m.children].filter((c) => !c.classList.contains("case-full")) : [m];
+      return Math.max(...parts.map((c) => c.getBoundingClientRect()).filter((r) => r.height > 0 && r.top < railTop + 2000).map((r) => r.right));
+    }, box.y);
+  expect(right, `${screen}: content stays left of the rail`).toBeLessThanOrEqual(box.x + 1);
 }
 
 /** The building seal at `n` of 3: three faint bands, n of them darkened. */
 async function sealAt(page: Page, n: number) {
   const rail = page.getByTestId("evidence-rail");
   await expect(rail.locator(`[data-rail-seal="open"] svg[data-rings="${n}"]`)).toBeVisible();
-  await expect(rail.locator('[data-rail-seal="open"] svg > g[opacity="0.15"]')).toHaveCount(3);
+  await expect(rail.locator('[data-rail-seal="open"] svg > g[opacity="0.25"]')).toHaveCount(3);
   await expect(rail.locator("[data-rail-seal=\"open\"] svg > g[data-ring]")).toHaveCount(n);
   await expect(rail).toContainText(`Seal: ${n} of 3 steps done`);
 }
@@ -59,6 +67,13 @@ test("every in-case screen at 1440 x 900 has the seal on the right, building per
   await extract(page, id);
   await railFillsTheRight(page, "check");
   await sealAt(page, 1);
+  // the checklist: Evidence done, Check now (this screen), Report and Seal to do
+  expect(await page.getByTestId("evidence-rail").locator(".rail-steps > li").evaluateAll((ls) => ls.map((l) => l.getAttribute("data-state")))).toEqual([
+    "done",
+    "now",
+    "todo",
+    "todo",
+  ]);
 
   await confirmAll(page, id);
   await railFillsTheRight(page, "report");

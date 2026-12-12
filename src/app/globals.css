@@ -20,7 +20,7 @@
   --brand: #0f5c5a; /* links, focus ring, logo mark, seal */
   --red: #c4321f; /* mismatch pen, mismatch text, the clock in its last 15 min */
   --ok: #1e7a4c;
-  --needs: #8a5a00; /* a question waiting on the user: text and icon only, never a wash (5.2:1 on ground) */
+  --needs: #7a4f00; /* a question waiting on the user: text and icon only, never a wash (6.3:1 on ground, 5.9:1 on the chat tint; taste-10 ruling 7) */
   --disabled: #dce5e1;
   --disabled-ink: #5d6f74;
   /* artefacts */
@@ -1040,8 +1040,30 @@
       min-width: 0;
     }
   }
-  /* the rail is the seal and one line (taste-9 ruling 1), short enough to stay under the header on any laptop screen
-     (1366×768 included), so it is sticky from 1080 */
+  /* the evidence step (CaseLayout flow): the screen's parts in the grid themselves; the rail beside the heading and
+     the task column only, so What the AI sees below takes all 12 columns (taste-10 ruling 4) */
+  @media (min-width: 1080px) {
+    .case-flow {
+      row-gap: 32px;
+    }
+    /* over the layout's flex utility (utilities outrank this layer) */
+    .case-flow > .case-main {
+      display: contents !important;
+    }
+    .case-flow > .case-main > * {
+      grid-column: 1 / span 8;
+      min-width: 0;
+    }
+    .case-flow > .case-main > .case-full {
+      grid-column: 1 / -1;
+    }
+    /* beside the page's heading and its task column (the evidence step's first two parts) */
+    .case-flow > .case-rail {
+      grid-row: 1 / span 2;
+    }
+  }
+  /* the rail is the seal, its line, the four steps and the time (taste-9 ruling 1, taste-10 ruling 1): about 450 px,
+     short enough to stay under the header on any laptop screen (1366×768 included), so it is sticky from 1080 */
   @media (min-width: 1080px) {
     .case-rail-in {
       position: sticky;
@@ -1051,7 +1073,7 @@
   .rail {
     display: flex;
     flex-direction: column;
-    gap: 28px;
+    gap: 24px;
   }
   .rail-seal {
     display: flex;
@@ -1074,6 +1096,63 @@
     font-weight: 600;
     font-size: 17px;
     line-height: 26px;
+    color: var(--ink);
+  }
+  /* the steps under the seal (taste-10 ruling 1): a quiet checklist on hairlines, then the time left */
+  .rail-steps {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--line);
+  }
+  .rail-steps > li {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 10px;
+    min-height: 40px;
+    border-bottom: 1px solid var(--line);
+    font-size: 15px;
+    line-height: 22px;
+  }
+  .rail-step-icon {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 1.5px solid var(--ink-2);
+  }
+  .rail-steps > li[data-state="done"] .rail-step-icon {
+    border-color: var(--brand);
+    background: var(--brand);
+    color: #fff;
+  }
+  .rail-steps > li[data-state="now"] .rail-step-icon {
+    border-color: var(--ink);
+    background: radial-gradient(circle, var(--ink) 0 3.5px, transparent 4px);
+  }
+  .rail-step-name {
+    color: var(--ink);
+  }
+  .rail-steps > li[aria-current="step"] .rail-step-name {
+    font-weight: 600;
+  }
+  .rail-step-state {
+    font-size: 14px;
+    color: var(--ink-2);
+  }
+  .rail-steps > li[data-state="now"] .rail-step-state {
+    color: var(--ink);
+    font-weight: 500;
+  }
+  .rail-time {
+    margin-top: 12px;
+    font-size: 15px;
+    line-height: 22px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-2);
+  }
+  .rail-time[data-phase="first"] {
     color: var(--ink);
   }
 
@@ -1195,6 +1274,41 @@
     width: 20px;
     height: 20px;
   }
+  /* a form's tab row (the IASC forms, taste-10 ruling 5): the tabs head the form on one hairline, the chosen one in ink
+     with an ink rule under it; equal parts on a phone */
+  .form-tabs {
+    display: flex;
+    border-bottom: 1px solid var(--line);
+  }
+  .form-tabs > button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    padding: 2px 20px 0;
+    margin-bottom: -1px;
+    border-bottom: 3px solid transparent;
+    background: transparent;
+    color: var(--ink-2);
+    font: 500 16px/22px var(--sans);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .form-tabs > button:hover {
+    color: var(--ink);
+  }
+  .form-tabs > [aria-selected="true"] {
+    color: var(--ink);
+    font-weight: 600;
+    border-bottom-color: var(--ink);
+  }
+  @media (max-width: 639.98px) {
+    .form-tabs > button {
+      flex: 1 1 0;
+      min-width: 0;
+      padding-inline: 8px;
+    }
+  }
   /* full width, the parts equal (phones) */
   .seg-fill {
     display: grid;
@@ -1299,25 +1413,54 @@
       grid-template-columns: minmax(0, 1fr) 340px;
     }
   }
-  /* from 1080 each identifier is one line, its buttons on the same line (taste-9 ruling 9): the question is said in
-     short in the where ("may be a case number"), so its full sentence is for the narrower layouts */
+  /* from 1080 (taste-10 ruling 3): the value, where it was seen and Edit on one line, the row's explanation under it
+     as on a phone, and the answer a compact two-part segmented toggle in a fixed right-hand column, so the screen reads
+     as questions, not a wall of buttons. Nothing pre-selected; each part a 48 px target. */
   @media (min-width: 1080px) {
     .sus-row {
-      column-gap: 16px;
+      grid-template-columns: minmax(0, 1fr) 288px;
+      column-gap: 24px;
     }
     .sus-line {
       flex-wrap: nowrap;
     }
+    /* a long value wraps inside its own box once the "where" has given way (R5 review M5) */
     .sus-value {
-      flex-shrink: 0;
+      flex: 0 1 auto;
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
+    /* the ellipsis needs overflow hidden: the 2 px padding keeps Mukta's descenders inside it (R5 review M4) */
     .sus-where {
+      flex: 0 100 auto;
       overflow: hidden;
       white-space: nowrap;
       text-overflow: ellipsis;
+      padding-block: 2px;
+      margin-block: -2px;
     }
-    .sus-q {
-      display: none;
+    /* Edit at the end of the line: every row's pencil on one edge */
+    .sus-line > :last-child:not(.sus-where):not(.sus-value) {
+      margin-left: auto;
+    }
+    .sus-choice {
+      grid-template-columns: 116px 172px;
+      gap: 0;
+      justify-self: end;
+    }
+    .sus-choice > button {
+      padding: 2px 12px 0;
+    }
+    .sus-choice > button:first-child {
+      border-radius: 10px 0 0 10px;
+    }
+    .sus-choice > button + button {
+      margin-left: -1.5px;
+      border-radius: 0 10px 10px 0;
+    }
+    .sus-choice > button:focus-visible {
+      position: relative;
+      z-index: 1;
     }
   }
 
@@ -1387,16 +1530,17 @@
   .tok-raw > [data-raw]::before {
     content: attr(data-raw);
   }
-  /* on the phone side: the real value that will be hidden, underlined in the brand ink */
+  /* on the phone side: the real value that will be hidden, on a quiet brand tint (taste-10 ruling 4: underlines read
+     as links) */
   .tok-real {
-    background: none;
+    background: rgba(15, 92, 90, 0.13);
     color: inherit;
-    font-weight: 600;
-    text-decoration: underline;
-    text-decoration-color: var(--brand);
-    text-decoration-thickness: 2px;
-    text-underline-offset: 3px;
-    text-decoration-skip-ink: none;
+    font-weight: 500;
+    border-radius: 3px;
+    padding: 0 2px;
+    margin: 0 -2px;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
   }
   /* a chat column that scrolls inside the page (its header stays) */
   .chat-scroll {
@@ -1691,10 +1835,13 @@
   .catch-note {
     max-width: none;
   }
+  /* close under the receipt crop, so it sits above the fold on a phone, and clear of the gap the pen line runs down
+     (taste-10 ruling 7: never clipped at the fold, never crossed by the line) */
   .catch-sm .catch-note {
-    margin-top: 44px;
-    font-size: 20px;
-    line-height: 25px;
+    margin-top: 12px;
+    padding-right: 4px;
+    font-size: 18px;
+    line-height: 22px;
     transform: rotate(-3deg);
     transform-origin: left top;
   }
@@ -1926,6 +2073,19 @@
   .fa-step > span:first-child {
     color: var(--ink-2);
     font-variant-numeric: tabular-nums;
+  }
+  /* a step title's parenthesised part, on its own line under it (taste-10 ruling 7) */
+  .fa-step-sub {
+    margin-top: -10px;
+    padding-left: 24px;
+    color: var(--ink-2);
+  }
+  .sheet-h-sub {
+    margin-top: -2px;
+    margin-bottom: 6px;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--ink-2);
   }
 
   /* ---- the Sealed page (handoff "Sealed", taste-6 ruling 4) ---- */

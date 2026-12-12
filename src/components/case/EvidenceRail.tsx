@@ -1,19 +1,23 @@
 "use client";
-// The case's seal, beside every in-case screen (taste-9 rulings 1 to 3). From 1080 px the right rail holds the seal and
-// its one-line status, sticky, and nothing else: no receipt or chat clips (they went stale once the user had answered
-// and cropped badly). Under 1080 the same seal is a 40 px mark beside the step tabs. Before sealing it is the full
-// generic rosette in faint ink, one band darkening per finished step (evidence, check, report); sealed, the real rosette
-// drawn from the manifest hash in full ink. It reads only what the screen already holds and changes nothing.
-// Decorative for assistive tech (aria-hidden): the steps and the sealed state are also in the page.
+// The case's seal and progress, beside every in-case screen (taste-9 rulings 1 to 3, taste-10 ruling 1). From 1080 px
+// the right rail holds, sticky: the seal and its one-line status, then the four steps as a quiet checklist (done, now,
+// to do) and the time left in the first hour. No receipt or chat clips (they went stale once the user had answered and
+// cropped badly). Under 1080 the same seal is a 40 px mark beside the step tabs. Before sealing it is the full generic
+// rosette in faint ink (about 25 %), one band darkening per finished step (evidence, check, report); sealed, the real
+// rosette drawn from the manifest hash in full ink. It reads only what the screen already holds and changes nothing.
+// The drawings are decorative for assistive tech (aria-hidden): the steps and the sealed state are also in words.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { usePathname } from "next/navigation";
+import { Check } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import type { CaseData, PackRecord } from "@/lib/case/data";
 import { currentPack } from "@/lib/case/data";
 import type { LocalCase } from "@/lib/store/db";
 import { Rosette } from "@/components/seal/Rosette";
 import { PREVIEW_SEED, rosette, rosetteRings } from "@/lib/seal/rosette";
-import { stepIndex } from "./ProgressRail";
+import { STEPS, stepIndex } from "./ProgressRail";
+import { useGoldenHour } from "./GoldenHourClock";
 import { cn } from "@/ui/cn";
 
 const k = t.caseRail;
@@ -71,12 +75,15 @@ function useOnce(key: string, count = 1): [number, () => void] {
   return [before, mark];
 }
 
-/** The faint full rosette under the bands (about 15 % ink) and a finished band, darker; sealed is full ink (Rosette). */
-const PREVIEW = { faint: 0.15, done: 0.6 };
+/**
+ * The faint full rosette under the bands (about 25 % ink: 15 % read as a broken image, taste-10 ruling 2) and a finished
+ * band, darker; sealed is full ink (Rosette).
+ */
+const PREVIEW = { faint: 0.25, done: 0.65 };
 const INK = { ink: "#0F5C5A", ink2: "#8FB3AA" };
 
 /**
- * The seal before sealing (taste-9 ruling 2): the whole generic rosette (PREVIEW_SEED, never user data) at about 15 %
+ * The seal before sealing (taste-9 ruling 2): the whole generic rosette (PREVIEW_SEED, never user data) at about 25 %
  * ink, never a hollow ring; each finished step darkens one band, outside in. A band darkens in (drawn) the first time it
  * shows in a session, then stays still on every later screen. Under 120 px the small "stamp" drawing, split the same way.
  */
@@ -119,15 +126,74 @@ function SealProgress({ c, size }: { c: LocalCase; size: number }) {
   );
 }
 
-/** The seal at `size`: the real rosette once sealed, else the seal building band by band. */
-export function SealMark({ c, pack, size, animate = false }: { c: LocalCase; pack: PackRecord | undefined; size: number; animate?: boolean }) {
+/**
+ * The seal at `size`: the real rosette once sealed, else the seal building band by band. `pending`: a sealed case whose
+ * pack has not loaded yet: an empty place of the same size, never a generic "3 of 3" drawing that then swaps to the real
+ * one (R5 review M8).
+ */
+export function SealMark({
+  c,
+  pack,
+  size,
+  animate = false,
+  pending = false,
+}: {
+  c: LocalCase;
+  pack: PackRecord | undefined;
+  size: number;
+  animate?: boolean;
+  pending?: boolean;
+}) {
   if (pack) return <Rosette hash={pack.sha256} variant={size >= 120 ? "full" : "stamp"} size={size} animate={animate} />;
+  if (pending) return <span className="block" style={{ width: size, height: size }} data-seal-pending />;
   return <SealProgress c={c} size={size} />;
 }
 
 /**
- * The rail (from 1080 px): the seal and its one-line status, nothing else (taste-9 ruling 1), and the same seal as a
- * 40 px mark beside the step tabs under 1080 (ruling 3). `data`: the case's device data as the screen holds it (for the
+ * The four steps under the seal (taste-10 ruling 1): a quiet checklist, each step done, now (the screen's own step, or
+ * on the case home the step to do next) or to do; then the time left in the first hour, as in the header.
+ */
+function RailProgress({ c }: { c: LocalCase }) {
+  const last = usePathname()?.split("/").filter(Boolean).at(-1);
+  const here = STEPS.findIndex((s) => s.path === last);
+  const sealed = c.status === "sealed";
+  const reached = stepIndex(c.status);
+  const now = here >= 0 ? here : sealed ? -1 : reached;
+  const { now: tick, g } = useGoldenHour(c);
+  const time = !tick
+    ? null
+    : g.phase === "first"
+      ? fmt(k.timeLeft, { time: g.text })
+      : fmt(c.scamAt ? k.timeSincePaid : k.timeSinceOpened, { time: g.text });
+  return (
+    <div className="rail-progress">
+      <ol className="rail-steps" aria-label={k.stepsLabel}>
+        {STEPS.map((s, i) => {
+          const state = sealed || i < reached ? "done" : i === now ? "now" : "todo";
+          return (
+            <li key={s.path} data-state={state} aria-current={i === here ? "step" : undefined}>
+              <span className="rail-step-icon" aria-hidden="true">
+                {state === "done" && <Check size={14} weight="bold" />}
+              </span>
+              <span className="rail-step-name">{t.caseHome.rail.steps[s.status]}</span>
+              <span className="rail-step-state">{k.state[state]}</span>
+            </li>
+          );
+        })}
+      </ol>
+      {/* the header carries the timer for assistive tech; this is the same reading, seen beside the work */}
+      {time && (
+        <p className="rail-time" aria-hidden="true" data-phase={g.phase}>
+          {time}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The rail (from 1080 px): the seal and its one-line status (taste-9 ruling 1), then the steps and the time left
+ * (taste-10 ruling 1); and the same seal as a 40 px mark beside the step tabs under 1080 (taste-9 ruling 3). `data`: the case's device data as the screen holds it (for the
  * sealed pack; undefined while it loads). `seal`: "hero" on the Sealed page (240 px). `justSealed`: the seal draws in
  * once.
  */
@@ -145,19 +211,24 @@ export function EvidenceRail({
   justSealed?: boolean;
 }) {
   const pack = packIn ?? (data ? currentPack(data) : undefined);
+  // sealed, but its pack not read yet: show no seal and no count until it is (R5 review M8)
+  const pending = !pack && !data && c.status === "sealed";
   const hero = seal === "hero";
   const { el: markEl } = useContext(MarkTarget);
   return (
     <>
       <InRail>
         <div className="rail" data-testid="evidence-rail">
-          <div className={cn("rail-seal", hero && "rail-seal-hero")} data-rail-seal={pack ? "sealed" : "open"}>
-            <SealMark c={c} pack={pack} size={hero ? 240 : 200} animate={justSealed} />
-            <p className="rail-seal-line">{pack ? fmt(k.sealed, { tsa: tsaShort(pack.tsa) }) : fmt(k.progress, { n: stepsDone(c.status), total: STEPS_TO_SEAL })}</p>
+          <div className={cn("rail-seal", hero && "rail-seal-hero")} data-rail-seal={pack ? "sealed" : pending ? "pending" : "open"}>
+            <SealMark c={c} pack={pack} size={hero ? 240 : 200} animate={justSealed} pending={pending} />
+            <p className="rail-seal-line">
+              {pack ? fmt(k.sealed, { tsa: tsaShort(pack.tsa) }) : pending ? "\u00a0" : fmt(k.progress, { n: stepsDone(c.status), total: STEPS_TO_SEAL })}
+            </p>
           </div>
+          <RailProgress c={c} />
         </div>
       </InRail>
-      {markEl && createPortal(<SealMark c={c} pack={pack} size={40} />, markEl)}
+      {markEl && createPortal(<SealMark c={c} pack={pack} size={40} pending={pending} />, markEl)}
     </>
   );
 }
