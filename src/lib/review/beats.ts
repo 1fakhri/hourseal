@@ -66,10 +66,6 @@ export type SuspectRow = {
   caseNumber?: { quote: string };
   /** the one question shown for a Check this row */
   question?: string;
-  /** the question is that the receipt names another payee (said in short on the row's one line, taste-9 ruling 9) */
-  payee?: true;
-  /** what the screen points at before the user answers (a hint, never an answer) */
-  suggest: SuspectChoice | null;
 };
 /** A payee a receipt shows (its account or UPI ID, with the bank the same receipt names), checked in beat 2. */
 export type PaidRow = { field: ReviewField; key: string; bank?: string };
@@ -182,8 +178,6 @@ export function buildBeats(inputs: ReviewInputs, state: ReviewState): Beats {
         caseLike,
         ...(caseNumber ? { caseNumber } : {}),
         ...(check && question ? { question } : {}),
-        ...(g.sides ? { payee: true as const } : {}),
-        suggest: caseLike ? "not" : check ? null : "scammer",
       };
     });
 

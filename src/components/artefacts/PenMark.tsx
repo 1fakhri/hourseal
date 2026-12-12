@@ -18,13 +18,10 @@ export function PenRing({
   margin,
   id,
   className,
-  still = false,
 }: {
   children: ReactNode;
   seed: number;
   delay?: number;
-  /** drawn already, no draw-in (the rail's rings after their first showing in a session) */
-  still?: boolean;
   /** horizontal pad round the word (default max(7, 0.45 × font size); 5 for an amount inside a sentence) */
   padX?: number;
   /** side margin of the ringed span (px): 9 by default, 0 at a line start */
@@ -34,7 +31,7 @@ export function PenRing({
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [shape, setShape] = useState<PenRingShape | null>(null);
-  const [drawn, setDrawn] = useState(still);
+  const [drawn, setDrawn] = useState(false);
 
   useIsoLayout(() => {
     const el = ref.current;

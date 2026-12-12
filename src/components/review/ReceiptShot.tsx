@@ -68,7 +68,6 @@ export function ReceiptShot({
   mode = "window",
   seed = 0.4,
   ring = true,
-  still = false,
   className,
 }: {
   slot: ReceiptSlot | undefined;
@@ -77,8 +76,6 @@ export function ReceiptShot({
   mode?: "whole" | "window" | "row" | "line" | "focus";
   seed?: number;
   ring?: boolean;
-  /** the ring drawn already, no draw-in */
-  still?: boolean;
   className?: string;
 }) {
   if (!slot || !url) return <p className="text-small text-ink-2">{r.mismatch.noImage}</p>;
@@ -133,7 +130,7 @@ export function ReceiptShot({
               lineHeight: 1,
             }}
           >
-            <PenRing key={`${bbox.x0},${bbox.y0}`} seed={seed} margin={0} className="pen-box" still={still}>
+            <PenRing key={`${bbox.x0},${bbox.y0}`} seed={seed} margin={0} className="pen-box">
               <span />
             </PenRing>
           </span>

@@ -32,7 +32,7 @@ test.skip(!process.env.FINAL, "set FINAL=1");
 test.describe.configure({ mode: "serial" });
 test.use({ baseURL: process.env.FINAL_BASE ?? "https://hourseal.vercel.app", timezoneId: "Asia/Kolkata", actionTimeout: 30_000 });
 
-const OUT = resolve(__dirname, "../../pitch/screenshots/final");
+const OUT = process.env.FINAL_OUT ?? resolve(__dirname, "../../pitch/screenshots/final");
 const RAW = resolve(OUT, "flow-raw.json");
 // one country per invocation keeps the other's text
 const raw: Record<string, string> = existsSync(RAW) ? JSON.parse(readFileSync(RAW, "utf8")) : {};
@@ -54,39 +54,114 @@ const settled = (page: Page) =>
     )
     .catch(() => {});
 /**
- * A scrolled frame shows nothing cut under the sticky header: a rule within 40 px of the header's own rule first moves
- * under it (one rule, not two); then, whatever that did, any line of text the header's edge cuts scrolls down into view
- * whole (R4 re-review: the rule branch returned before this check). Repeats until nothing is cut (at most 4 passes).
+ * What the sticky header's bottom edge would cut if the page were scrolled `d` px further (R5 review I1), on line
+ * boxes, never glyph boxes (Mukta's glyph box is taller than its line, so glyph boxes of adjacent lines overlap):
+ * - a text line whose line box straddles the edge;
+ * - a control (button, tab, field) that straddles it or starts within 8 px under it;
+ * - a true rule (a top border with no side borders, or an hr) within 24 px under it (it reads as a second header rule).
+ * Content inside anything sticky or fixed (the rail, the bottom bars) never moves with the scroll and is left out; text
+ * a scroll pane clips is measured as the pane shows it.
  */
-const snap = (page: Page) =>
-  page.evaluate(() => {
-    const header = document.querySelector("header");
-    if (!header || getComputedStyle(header).position !== "sticky" || window.scrollY === 0) return;
-    const main = document.querySelector("main");
-    if (!main) return;
-    const line = () => header.getBoundingClientRect().bottom;
-    let rule: number | null = null;
-    for (const el of main.querySelectorAll<HTMLElement>("*")) {
-      const cs = getComputedStyle(el);
-      if (!(parseFloat(cs.borderTopWidth) > 0) || cs.borderTopStyle === "none" || !el.checkVisibility()) continue;
-      const d = el.getBoundingClientRect().top - (line() - 1);
-      if (Math.abs(d) <= 40 && (rule === null || Math.abs(d) < Math.abs(rule))) rule = d;
-    }
-    if (rule) window.scrollBy({ top: rule, behavior: "instant" });
-    const range = document.createRange();
-    for (let pass = 0; pass < 4 && window.scrollY > 0; pass++) {
-      const edge = line();
-      let cut = 0;
-      const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
-      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-        if (!n.textContent?.trim() || !n.parentElement?.checkVisibility()) continue;
-        range.selectNodeContents(n);
-        for (const r of range.getClientRects()) if (r.top < edge - 0.5 && r.bottom > edge + 0.5 && r.height < 80) cut = Math.max(cut, edge - r.top + 8);
+const SNAP_PROBE = () => {
+  const header = document.querySelector("header");
+  const main = document.querySelector("main");
+  if (!header || !main || getComputedStyle(header).position !== "sticky") return null;
+  const pinned = new WeakMap<Element, boolean>();
+  const isPinned = (el: Element | null): boolean => {
+    if (!el || el === main) return false;
+    if (pinned.has(el)) return pinned.get(el)!;
+    const pos = getComputedStyle(el).position;
+    const v = pos === "sticky" || pos === "fixed" || isPinned(el.parentElement);
+    pinned.set(el, v);
+    return v;
+  };
+  const clipOf = new WeakMap<Element, DOMRect | null>();
+  const clip = (el: Element | null): DOMRect | null => {
+    if (!el || el === main) return null;
+    if (clipOf.has(el)) return clipOf.get(el)!;
+    const cs = getComputedStyle(el);
+    const v = cs.overflowY !== "visible" || cs.overflowX !== "visible" ? el.getBoundingClientRect() : clip(el.parentElement);
+    clipOf.set(el, v);
+    return v;
+  };
+  const y0 = window.scrollY;
+  type Box = { top: number; bottom: number; what: string };
+  const lines: Box[] = [];
+  const controls: Box[] = [];
+  const rules: Box[] = [];
+  const range = document.createRange();
+  const walk = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const el = n.parentElement;
+    if (!n.textContent?.trim() || !el?.checkVisibility() || isPinned(el)) continue;
+    const cs = getComputedStyle(el);
+    const fs = parseFloat(cs.fontSize);
+    const lh = cs.lineHeight === "normal" ? fs * 1.2 : parseFloat(cs.lineHeight);
+    const c = clip(el);
+    range.selectNodeContents(n);
+    for (const r of range.getClientRects()) {
+      if (r.width < 1 || r.height < 1) continue;
+      const mid = (r.top + r.bottom) / 2;
+      let top = mid - lh / 2;
+      let bottom = mid + lh / 2;
+      if (c) {
+        top = Math.max(top, c.top);
+        bottom = Math.min(bottom, c.bottom);
+        if (bottom - top < 2) continue;
       }
-      if (!cut) return;
-      window.scrollBy({ top: -cut, behavior: "instant" });
+      lines.push({ top: top + y0, bottom: bottom + y0, what: n.textContent.trim().slice(0, 40) });
     }
-  });
+  }
+  for (const el of main.querySelectorAll<HTMLElement>('button, a.btn, [role="tab"], input:not([type="hidden"]), select, textarea')) {
+    if (!el.checkVisibility() || isPinned(el)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.height > 0) controls.push({ top: r.top + y0, bottom: r.bottom + y0, what: `control "${(el.textContent ?? "").trim().slice(0, 30)}"` });
+  }
+  for (const el of main.querySelectorAll<HTMLElement>("*")) {
+    const cs = getComputedStyle(el);
+    const rule =
+      el.tagName === "HR" ||
+      (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== "none" && !(parseFloat(cs.borderLeftWidth) > 0) && !(parseFloat(cs.borderRightWidth) > 0));
+    if (!rule || !el.checkVisibility() || isPinned(el)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width >= 120) rules.push({ top: r.top + y0, bottom: r.top + y0 + 1, what: `rule <${el.tagName.toLowerCase()}.${el.className}>`.slice(0, 60) });
+  }
+  const edge0 = header.getBoundingClientRect().bottom + y0;
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  return { y0, edge0, max, lines, controls, rules };
+};
+type Probe = NonNullable<ReturnType<typeof SNAP_PROBE>>;
+/** What the edge cuts at scroll offset `d` from the probe's (empty: nothing). */
+function cutsAt(p: Probe, d: number): string[] {
+  const e = p.edge0 + d;
+  const out: string[] = [];
+  for (const l of p.lines) if (l.top < e - 0.5 && l.bottom > e + 0.5) out.push(`text "${l.what}" cut`);
+  for (const c of p.controls) if (c.top < e + 8 && c.bottom > e + 0.5) out.push(`${c.what} under the edge`);
+  for (const r of p.rules) if (r.top > e + 0.5 && r.top < e + 24) out.push(`${r.what} under the edge`);
+  return out;
+}
+/**
+ * A scrolled frame shows nothing cut under the sticky header: the smallest scroll nudge (up to 120 px either way, up
+ * first on a tie) after which no line box, control or rule is cut by the header's edge (cutsAt).
+ */
+const snap = async (page: Page) => {
+  const p = await page.evaluate(SNAP_PROBE);
+  if (!p || p.y0 === 0) return;
+  for (let k = 0; k <= 120; k++) {
+    for (const d of k ? [-k, k] : [0]) {
+      if (p.y0 + d < 0 || p.y0 + d > p.max) continue;
+      if (!cutsAt(p, d).length) {
+        if (d) await page.evaluate((d) => window.scrollBy({ top: d, behavior: "instant" }), d);
+        return;
+      }
+    }
+  }
+};
+/** The frame as shot: anything the header's edge cuts (fails the spec, softly, so every frame is still shot). */
+async function edgeCuts(page: Page): Promise<string[]> {
+  const p = await page.evaluate(SNAP_PROBE);
+  return p && p.y0 > 0 ? cutsAt(p, 0) : [];
+}
 /** FINAL_AUDIT=<dir>: the collision audit and the font check (scratch functions) on each viewport frame. */
 const AUDIT_DIR = process.env.FINAL_AUDIT;
 const auditFns = AUDIT_DIR ? { audit: readFileSync(resolve(AUDIT_DIR, "audit-fn.txt"), "utf8"), fonts: readFileSync(resolve(AUDIT_DIR, "fontchk-fn.txt"), "utf8") } : null;
@@ -136,6 +211,8 @@ async function shot(page: Page, name: string, { at, full = false, widths = [1440
     await settled(page);
     await page.screenshot({ path: `${OUT}/${name}-${w}.png` });
     await auditFrame(page, `${name}-${w}`);
+    // no text line, control or rule cut by the sticky header in any frame (R5 review I1)
+    expect.soft(await edgeCuts(page), `${name}-${w}: cut by the header's edge`).toEqual([]);
     if (w > 500) raw[name] = (await page.locator("main").first().innerText().catch(() => "")).slice(0, 8000);
     if (full) {
       // the Sealed page's seal draws in when it is first on screen: bring it into view and let it draw before the
@@ -372,7 +449,7 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
     // the IASC forms as a section of the report (its rule and the end of the section above it), never framed as if
     // its heading started the page (taste-8, in-14)
     await shot(page, `${t}-14-iasc-forms`, { at: underLoc(() => page.locator("#iasc-forms-title"), "section", 120) });
-    await shot(page, `${t}-14b-data-korban`, { at: near("Data Korban (Victim)") });
+    await shot(page, `${t}-14b-data-korban`, { at: underLoc(() => page.locator("h3.fa-step", { hasText: "Data Korban" }), "li", 0) });
     raw["id-masked-hint"] = String(await page.getByText("Type your full account number", { exact: false }).count());
     await shot(page, `${t}-14c-masked-account`, { at: near("Type your full account number", 260) });
     await shot(page, `${t}-15-iasc-chronology`, { at: near("Kronologi Kejadian (Chronology, with times)") });

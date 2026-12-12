@@ -417,7 +417,7 @@ describe("case-like numbers", () => {
   it("an FIR number nobody paid is Check this, worded as a possible case number, with the suggestion pointing to Not the scammer's", () => {
     const b = buildBeats(india(), emptyReviewState());
     const fir = b.suspects.find((r) => r.field.value.includes("11842"))!;
-    expect(fir).toMatchObject({ check: true, caseLike: true, question: CASE_LIKE_REASON, suggest: "not", choice: null });
+    expect(fir).toMatchObject({ check: true, caseLike: true, question: CASE_LIKE_REASON, choice: null });
     // a suggestion only: the group confirm does not decide it either way
     const s = confirmSuggested(emptyReviewState(), b);
     expect(buildBeats(india(), s).suspects.find((r) => r.field.value.includes("11842"))!.choice).toBeNull();

@@ -90,6 +90,12 @@ export function CallCard({ card, c, update }: { card: NonNullable<RenderedPlaybo
           {!called && calledButton("max-md:hidden")}
         </div>
       </div>
+      {/* a save error under the button that raised it: the header's from 768, the one under the script below (R5 M6) */}
+      {error && (
+        <p role="alert" className="text-small font-medium text-red max-md:hidden">
+          {t.step.saveError}
+        </p>
+      )}
       {called && (
         <p role="status" className="flex items-start gap-2 text-ink">
           <CheckCircle size={22} aria-hidden="true" className="mt-px shrink-0 text-ok" />
@@ -107,7 +113,7 @@ export function CallCard({ card, c, update }: { card: NonNullable<RenderedPlaybo
         </div>
       </div>
       {error && (
-        <p role="alert" className="text-small font-medium text-red">
+        <p role="alert" className="text-small font-medium text-red md:hidden">
           {t.step.saveError}
         </p>
       )}

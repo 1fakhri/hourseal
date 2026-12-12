@@ -19,31 +19,37 @@ export type VerdictInput = {
   /** the names of the different files, as dropped */
   names?: string[];
 };
-/** `others`: the files that are fine, said under the headline in body weight (never joined to it with a "·"). */
-export type Verdict = { kind: VerdictKind; headline: string; detail?: string; others?: Array<{ tone: "ok" | "neutral"; text: string }> };
+/**
+ * `others`: a note under the explanation that is no file's own row (the files that could not be read). A file that is
+ * fine is said on its own row in the list, never in the verdict (taste-9 ruling 7).
+ */
+export type Verdict = { kind: VerdictKind; headline: string; detail?: string; others?: Array<{ tone: "neutral"; text: string }> };
 
 const files = (n: number) => (n === 1 ? v.file : fmt(v.files, { n }));
 const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")}${v.and}${names.at(-1)}`);
 
 /**
- * The headline is the one verdict that matters (UI gate 2, M3): "1 file is different" (red), with the files that are
- * fine on their own line below ("2 other files unchanged since sealing", green). Green only when every checked file
- * is unchanged and the seal is confirmed; a failed seal overrides both (the results then prove nothing).
+ * The headline is the one verdict that matters (UI gate 2, M3): "1 file is different" (red), then why; the files that
+ * are fine are said on their own rows. Green only when every checked file is unchanged and the seal is confirmed; a
+ * failed seal overrides both (the results then prove nothing).
  */
 export function verdict(i: VerdictInput): Verdict {
   const total = i.unchanged + i.different + i.unreadable + i.pending;
   if (total === 0) return { kind: "none", headline: "" };
   if (i.seal === "failed") return { kind: "unconfirmed", headline: t.verify.failedTitle, detail: v.unconfirmedDetail };
   if (i.pending > 0 || i.seal === "checking") return { kind: "checking", headline: v.checking };
-  const ok = i.unchanged ? { tone: "ok" as const, text: fmt(i.unchanged === 1 ? v.othersOne : v.others, { n: i.unchanged }) } : null;
   const unread = i.unreadable ? fmt(v.unreadable, { n: files(i.unreadable) }) : "";
   if (i.different) {
     const names = i.names ?? [];
     const detail = names.length ? fmt(names.length === 1 ? v.differentOne : v.differentMany2, { names: list(names) }) : undefined;
-    const others = [...(ok ? [ok] : []), ...(unread ? [{ tone: "neutral" as const, text: unread }] : [])];
-    return { kind: "different", headline: fmt(i.different === 1 ? v.different : v.differentMany, { n: files(i.different) }), detail, ...(others.length ? { others } : {}) };
+    return {
+      kind: "different",
+      headline: fmt(i.different === 1 ? v.different : v.differentMany, { n: files(i.different) }),
+      detail,
+      ...(unread ? { others: [{ tone: "neutral" as const, text: unread }] } : {}),
+    };
   }
-  if (i.unreadable) return { kind: "unreadable", headline: unread, detail: v.unreadableDetail, ...(ok ? { others: [ok] } : {}) };
+  if (i.unreadable) return { kind: "unreadable", headline: unread, detail: v.unreadableDetail };
   const left = i.sealed - i.matched;
   return { kind: "unchanged", headline: fmt(v.unchanged, { n: files(i.unchanged) }), detail: left > 0 ? fmt(left === 1 ? v.notChecked : v.notCheckedMany, { n: left }) : v.allChecked };
 }

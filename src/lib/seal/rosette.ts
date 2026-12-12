@@ -39,6 +39,8 @@ export type RosetteDrawing = {
   paths: RosettePath[];
   /** the mark only: the hourglass cut out of the line work (negative space) */
   hourglass?: string;
+  /** full and stamp: where the second and third rings start in `paths` (set by the builder, so the split never drifts) */
+  bands?: [number, number];
 };
 
 /** The hourglass the logo mark cuts out of its line work. */
@@ -126,6 +128,7 @@ export function rosette(hex: string, { variant = "full", size, px }: { variant?:
       const ph = (TAU * i) / lo;
       add(trace((t) => 0.72 + 0.13 * (0.62 + 0.38 * Math.cos(p.pe * t)) * Math.sin(lobes * t + ph), p.rot, n(900)), "ink", 0.04 + i * 0.02);
     }
+    const flowerAt = paths.length;
     for (let i = 0; i < 6; i++) {
       const ph = (TAU * i) / 6;
       add(
@@ -135,7 +138,8 @@ export function rosette(hex: string, { variant = "full", size, px }: { variant?:
       );
     }
     add(trace(() => 0.13, 0, n(200)), "ink", 0.4);
-    return { variant, params: p, paths };
+    // the border (2 lines), the lobes, then the core flower and its ring
+    return { variant, params: p, paths, bands: [2, flowerAt] };
   }
 
   const R1 = 0.81;
@@ -148,6 +152,7 @@ export function rosette(hex: string, { variant = "full", size, px }: { variant?:
     const ph = (TAU * i) / p.l1;
     add(trace((t) => R1 + p.a1 * (0.62 + 0.38 * Math.cos(p.pe * t)) * Math.sin(p.n1 * t + ph), p.rot, n(1400)), "ink", 0.02 + i * 0.012);
   }
+  const innerAt = paths.length;
   // inner weave (guilloche ink), frequency-modulated
   for (let i = 0; i < p.l2; i++) {
     const ph = (TAU * i) / p.l2;
@@ -158,6 +163,7 @@ export function rosette(hex: string, { variant = "full", size, px }: { variant?:
       sw * 1.2,
     );
   }
+  const coreAt = paths.length;
   // core: a woven flower of 6 + 2·cc lines
   const L3 = 6 + p.cc * 2;
   for (let i = 0; i < L3; i++) {
@@ -165,7 +171,7 @@ export function rosette(hex: string, { variant = "full", size, px }: { variant?:
     add(trace((t) => Rc * (0.4 + 0.6 * Math.pow(0.5 + 0.5 * Math.cos(p.k * t + ph), p.dk)), p.rot, n(1400)), "ink", 0.28 + i * 0.02);
   }
   add(trace(() => Rc * 0.33, 0, n(300)), "ink", 0.45, sw * 1.2);
-  return { variant, params: p, paths };
+  return { variant, params: p, paths, bands: [innerAt, coreAt] };
 }
 
 /**
@@ -174,15 +180,10 @@ export function rosette(hex: string, { variant = "full", size, px }: { variant?:
  * step over the whole faint drawing, from a fixed, generic seed, never from anything the user gave.
  */
 export function rosetteRings(d: RosetteDrawing): [RosettePath[], RosettePath[], RosettePath[]] {
-  // the small stamp (the phone's 40 px mark): the border, the lobes, the core flower and its ring
-  if (d.variant === "stamp") {
-    const lobes = 2 + Math.max(5, Math.ceil(d.params.l1 / 2));
-    return [d.paths.slice(0, 2), d.paths.slice(2, lobes), d.paths.slice(lobes)];
-  }
-  if (d.variant !== "full") return [d.paths, [], []];
-  const outer = 2 + d.params.l1;
-  const inner = outer + d.params.l2;
-  return [d.paths.slice(0, outer), d.paths.slice(outer, inner), d.paths.slice(inner)];
+  // the band boundaries come from the builder (R5 review M9: re-deriving them here could drift from the drawing)
+  if (!d.bands) return [d.paths, [], []];
+  const [a, b] = d.bands;
+  return [d.paths.slice(0, a), d.paths.slice(a, b), d.paths.slice(b)];
 }
 
 /** The building seal's fixed seed: generic, the same for every case (never derived from user data). */
