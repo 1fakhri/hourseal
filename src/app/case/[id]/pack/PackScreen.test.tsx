@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { CaseData, PackRecord } from "@/lib/case/data";
 import { sha256Hex } from "@/lib/evidence/hash";
 import type { LocalCase, LocalFile } from "@/lib/store/db";
-import { Certificate } from "./PackScreen";
+import { Certificate, tsaShort } from "./PackScreen";
 
 const c: LocalCase = { id: "c1", country: "in", role: "victim", tz: "Asia/Kolkata", openedAt: "2026-12-07T08:00:00.000Z", isDemo: true, status: "sealed" };
 
@@ -79,5 +79,12 @@ describe("Certificate: the sealed files", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("A file on this phone changed since it was sealed, so it can't go in the download. The PDF and the verify link still work.");
     expect(alert).not.toHaveTextContent(/try again/i);
+  });
+});
+
+describe("tsaShort (moved from EvidenceRail.test.tsx)", () => {
+  it("names the authority in one word", () => {
+    expect(tsaShort("DigiCert SHA256 RSA4096 Timestamp Responder 2025 1")).toBe("DigiCert");
+    expect(tsaShort("FreeTSA.org TSA")).toBe("FreeTSA");
   });
 });

@@ -57,7 +57,7 @@ export function CallCard({ card, c, update }: { card: NonNullable<RenderedPlaybo
   const script = card.lines.map((l) => l.text).join("\n");
   const calledButton = (className: string) => (
     <Button
-      variant="ghost"
+      variant="text"
       size="lg"
       disabled={busy}
       className={className}
@@ -83,7 +83,7 @@ export function CallCard({ card, c, update }: { card: NonNullable<RenderedPlaybo
         {/* the call has one rank everywhere (taste-7 ruling 6): the filled primary until it is logged, then a secondary
             way to call again */}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <ButtonAnchor href="tel:1930" variant={called ? "secondary" : "primary"} className={cn(!called && "max-md:hidden")}>
+          <ButtonAnchor href="tel:1930" variant={called ? "line" : "primary"} className={cn(!called && "max-md:hidden")}>
             <Phone size={20} aria-hidden="true" />
             {fmt(p.cta, { number: card.number })}
           </ButtonAnchor>

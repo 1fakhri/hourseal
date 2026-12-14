@@ -22,16 +22,16 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false },
 };
 
-// light only (handoff §2): the security ground in the browser chrome too
+// light only: the white paper of v3 in the browser chrome too
 export const viewport: Viewport = {
   colorScheme: "light",
-  themeColor: "#EEF3F0",
+  themeColor: "#ffffff",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${fontVariables} h-full`}>
-      <body className="flex min-h-full flex-col">{children}</body>
+    <html lang="en" className={fontVariables}>
+      <body className="flex min-h-full flex-col bg-paper text-ink">{children}</body>
     </html>
   );
 }

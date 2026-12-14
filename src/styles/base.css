@@ -1,0 +1,727 @@
+/*
+ * HourSeal v3 base: body, type, buttons, links, the brand, form primitives and the artefacts. Ported from
+ * build/mockups-v3/hourseal.css lines 1-113 and its artefact block, with the Petrol overrides of color/hourseal-c.css
+ * applied in place (there is no brand-c class). Tokens: src/app/globals.css.
+ */
+
+@layer base {
+  html {
+    height: 100%;
+    /* a target brought into view (a link to #id, scrollIntoView) clears the sticky chrome above and below it */
+    scroll-padding-top: calc(var(--case-head) + 16px);
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+    background: var(--paper);
+  }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.5;
+    font-variation-settings: "wdth" 100;
+    color: var(--ink);
+    background: var(--paper);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  html:has(.actionbar) {
+    scroll-padding-bottom: 96px;
+  }
+  a {
+    color: inherit;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    margin: 0;
+    font-weight: 600;
+    text-wrap: balance;
+  }
+  /* a page's one headline is the app H1; a section's is the app H2 (direction §2) */
+  h1 {
+    font-size: 36px;
+    line-height: 1.1;
+    font-weight: 620;
+    letter-spacing: -0.025em;
+    font-variation-settings: "wdth" 108;
+  }
+  h2 {
+    font-size: 20px;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+  h3 {
+    font-size: 18px;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+  }
+  @media (max-width: 720px) {
+    h1 {
+      font-size: 29px;
+      line-height: 1.12;
+    }
+  }
+  button {
+    font: inherit;
+    color: inherit;
+  }
+  /* icons keep their size when the text beside them wraps */
+  svg {
+    flex-shrink: 0;
+  }
+  /* the focus ring: 3 px petrol, 3 px out */
+  :focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+}
+
+@layer components {
+  /* Mona Sans's tabular figures are a slashed-zero mono set: never turn them on (src/styles.test.ts) */
+  .mono {
+    font-family: var(--mono);
+    font-size: 0.92em;
+    letter-spacing: 0;
+  }
+  .nowrap {
+    white-space: nowrap;
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .icon {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .icon-sm {
+    width: 16px;
+    height: 16px;
+  }
+
+  /* ---------- type ---------- */
+  .display .soft,
+  .h2 .soft {
+    color: var(--ink-3);
+  }
+  .h3 {
+    font-size: 24px;
+    line-height: 1.2;
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    font-variation-settings: "wdth" 104;
+  }
+  .lead {
+    font-size: 21px;
+    line-height: 1.5;
+    color: var(--ink-2);
+    max-width: 36em;
+  }
+  .body-l {
+    font-size: 18px;
+    line-height: 1.55;
+    color: var(--ink-2);
+  }
+  .small {
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--ink-3);
+  }
+  .label {
+    font-size: 13px;
+    line-height: 1.3;
+    font-weight: 500;
+    color: var(--ink-3);
+  }
+  .eyebrow {
+    font-size: 15px;
+    font-weight: 560;
+    color: var(--ink-3);
+    margin-bottom: var(--s5);
+  }
+  .app-lead {
+    font-size: 17px;
+    line-height: 1.55;
+    color: var(--ink-2);
+    margin-top: var(--s3);
+    max-width: 34em;
+  }
+  @media (max-width: 720px) {
+    .lead {
+      font-size: 18px;
+    }
+    .app-lead {
+      font-size: 16px;
+    }
+  }
+
+  /* ---------- buttons and links ---------- */
+  .btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 52px;
+    padding: 0 26px;
+    border-radius: 999px;
+    border: 0;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.005em;
+    text-decoration: none;
+    text-align: center;
+    cursor: pointer;
+    white-space: nowrap;
+    background: transparent;
+    color: var(--ink);
+    transition: background-color 0.15s var(--ease);
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: #ffffff;
+  }
+  .btn-primary:hover {
+    background: var(--accent-hover);
+  }
+  .btn-ink {
+    background: var(--ink);
+    color: #ffffff;
+  }
+  .btn-quiet {
+    background: var(--canvas);
+    color: var(--ink);
+  }
+  .btn-quiet:hover {
+    background: #eceef1;
+  }
+  .btn-line {
+    background: transparent;
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+  }
+  .btn-line:hover {
+    box-shadow: inset 0 0 0 1px var(--ink-3);
+  }
+  /* the destructive confirm, inside a dialog only */
+  .btn-danger {
+    background: var(--red);
+    color: #ffffff;
+  }
+  .btn-danger:hover {
+    background: #b32416;
+  }
+  .btn-sm {
+    min-height: 40px;
+    padding: 0 18px;
+    font-size: 15px;
+  }
+  .btn-lg {
+    min-height: 60px;
+    padding: 0 32px;
+    font-size: 17px;
+  }
+  .btn-block {
+    width: 100%;
+  }
+  .btn:disabled,
+  .btn[aria-disabled="true"] {
+    background: var(--canvas);
+    box-shadow: none;
+    color: var(--ink-3);
+    cursor: not-allowed;
+  }
+  /* loading keeps the fill (a thin progress line runs inside it) */
+  .btn-primary[aria-busy="true"]:disabled {
+    background: var(--accent);
+    color: #ffffff;
+    cursor: progress;
+  }
+  .btn-ink[aria-busy="true"]:disabled {
+    background: var(--ink);
+    color: #ffffff;
+    cursor: progress;
+  }
+  .btn[aria-busy="true"]:disabled {
+    cursor: progress;
+  }
+  /* the reason a primary waits, right under it */
+  .btn-hint {
+    margin-top: 8px;
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--ink-2);
+  }
+  .link {
+    color: var(--ink);
+    font-weight: 560;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    text-decoration-thickness: 1px;
+    text-decoration-color: var(--line-2);
+  }
+  .link:hover {
+    text-decoration-color: currentColor;
+  }
+  .textbtn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: none;
+    border: 0;
+    padding: 0;
+    min-height: 40px;
+    font-size: 15px;
+    font-weight: 560;
+    color: var(--ink);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .textbtn:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    text-decoration-color: var(--line-2);
+  }
+  .textbtn:disabled {
+    color: var(--ink-3);
+    cursor: not-allowed;
+    text-decoration: none;
+  }
+  /* every target is at least 48 px on a phone (ruling R8) */
+  @media (max-width: 720px) {
+    .btn {
+      white-space: normal;
+    }
+    .btn-sm,
+    .textbtn {
+      min-height: 48px;
+    }
+    /* an icon-only text action (Remove, its words for screen readers only) is still a 48 px square */
+    .textbtn {
+      min-width: 48px;
+      justify-content: center;
+    }
+  }
+
+  /* ---------- brand ---------- */
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    min-width: 48px;
+    text-decoration: none;
+    color: var(--ink);
+  }
+  .brand svg {
+    width: 28px;
+    height: 28px;
+  }
+  .wordmark {
+    font-size: 20px;
+    font-weight: 680;
+    letter-spacing: -0.03em;
+    font-variation-settings: "wdth" 116;
+  }
+
+  /* ---------- form primitives ---------- */
+  /* a form question (a legend or a field label) */
+  .q {
+    display: block;
+    font-size: 18px;
+    line-height: 1.35;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+  .hint {
+    margin-top: 4px;
+    font-size: 15px;
+    line-height: 1.45;
+    color: var(--ink-3);
+  }
+  .field-label {
+    display: block;
+    font-size: 16px;
+    line-height: 1.4;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .field-error {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+    font-size: 14px;
+    font-weight: 560;
+    color: var(--red);
+  }
+  .input {
+    width: 100%;
+    min-height: 52px;
+    border: 0;
+    border-radius: 10px;
+    box-shadow: inset 0 0 0 1px var(--line-2);
+    background: #ffffff;
+    padding: 0 16px;
+    font: inherit;
+    font-size: 16px;
+    color: var(--ink);
+  }
+  textarea.input {
+    padding-block: 14px;
+  }
+  .input:hover {
+    box-shadow: inset 0 0 0 1px var(--ink-3);
+  }
+  .input:disabled {
+    background: var(--canvas);
+    color: var(--ink-3);
+    cursor: not-allowed;
+  }
+  .input[aria-invalid="true"] {
+    box-shadow: inset 0 0 0 2px var(--red);
+  }
+
+  /* choices: full-width rows with an inset radio, not cards (direction §4) */
+  .choice-set,
+  .choices {
+    display: grid;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  /* short answers side by side (Today, Yesterday, Earlier) */
+  .choices-inline {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .choice-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .choice {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 60px;
+    padding: 14px 18px;
+    border-radius: var(--r);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+    background: #ffffff;
+    font-size: 16px;
+    line-height: 1.4;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .choice:hover {
+    box-shadow: inset 0 0 0 1px var(--ink-3);
+  }
+  .choice input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+  }
+  /* .choice-dot and .choice-hint: the v2 markup still on the Check and evidence screens (Tasks 4 and 5 move it to .rd) */
+  .choice .rd,
+  .choice .choice-dot {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1.5px var(--ink-3);
+    flex: none;
+    display: grid;
+    place-items: center;
+    background: #ffffff;
+  }
+  .choice.sel,
+  .choice:has(input:checked),
+  .choice[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .choice.sel .rd,
+  .choice:has(input:checked) .rd,
+  .choice:has(input:checked) .choice-dot,
+  .choice[aria-pressed="true"] .choice-dot {
+    box-shadow: inset 0 0 0 7px var(--ink);
+  }
+  .choice:has(input:focus-visible) {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
+  }
+  .choice:has(input:disabled) {
+    color: var(--ink-3);
+    cursor: not-allowed;
+  }
+  .choice[data-invalid] .rd,
+  .choice[data-invalid] .choice-dot {
+    box-shadow: inset 0 0 0 2px var(--red);
+  }
+  .choice .c-main {
+    font-weight: 560;
+  }
+  .choice .c-sub {
+    color: var(--ink-3);
+    margin-left: 6px;
+  }
+  .choice .choice-hint {
+    display: block;
+    color: var(--ink-3);
+    font-size: 15px;
+  }
+  .choice .c-right {
+    margin-left: auto;
+    font-size: 14px;
+    color: var(--ink-3);
+  }
+  .choice.compact {
+    min-height: 48px;
+    padding: 10px 14px;
+    justify-content: center;
+    font-weight: 560;
+  }
+  button.choice {
+    width: 100%;
+    text-align: left;
+    border: 0;
+    font-family: inherit;
+  }
+  @media (max-width: 720px) {
+    .choice {
+      min-height: 64px;
+      padding: 12px 14px;
+      font-size: 15px;
+    }
+    .choice .c-sub {
+      display: block;
+      margin-left: 0;
+      font-size: 14px;
+    }
+    .choice-row {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* ======================================================================
+     ARTEFACTS (the only "objects": receipt, chat, documents). Each root carries data-artefact: the green inside them
+     is the depicted app's own (Payment successful, WhatsApp), never HourSeal's. Scoped under .receipt and .chat so the
+     v2 bubbles (.chatcol .bub) keep their own rules until Task 4 and 5.
+     ====================================================================== */
+  .receipt {
+    background: #ffffff;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 22px 22px 8px;
+    font-size: 14px;
+  }
+  .receipt-top {
+    text-align: center;
+    padding-bottom: 18px;
+    border-bottom: 1px dashed var(--line-2);
+  }
+  .receipt-ok {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 560;
+    color: #0a7a47;
+  }
+  .receipt-amt {
+    font-size: 34px;
+    font-weight: 620;
+    letter-spacing: -0.02em;
+    margin-top: 8px;
+    font-variation-settings: "wdth" 104;
+    display: inline-block;
+    position: relative;
+  }
+  .receipt-to {
+    margin-top: 6px;
+    font-size: 14px;
+    color: var(--ink);
+  }
+  .receipt-upi {
+    font-size: 13px;
+    color: var(--ink-3);
+  }
+  .receipt-rows div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid #f0f1f4;
+    font-size: 13.5px;
+  }
+  .receipt-rows div:last-child {
+    border-bottom: 0;
+  }
+  .receipt-rows dt,
+  .receipt-rows span:first-child {
+    color: var(--ink-3);
+  }
+  .receipt-rows span:last-child {
+    text-align: right;
+    font-weight: 520;
+  }
+
+  .chat {
+    background: var(--chat);
+    border-radius: 14px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .chat-head {
+    background: #f6f5f3;
+    padding: 12px 16px;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    border-bottom: 1px solid #e6e1d8;
+  }
+  .chat-head b {
+    display: block;
+    font-size: 14.5px;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+  .chat-head span {
+    font-size: 12.5px;
+    color: #5b606b;
+  }
+  .chat-body {
+    padding: 14px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+  }
+  .avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: #c9ccd3;
+    display: grid;
+    place-items: center;
+    font-size: 14px;
+    font-weight: 600;
+    color: #ffffff;
+    flex: none;
+  }
+  .chat .bub {
+    max-width: 86%;
+    padding: 7px 10px 6px;
+    border-radius: 10px;
+    font-size: 14px;
+    line-height: 1.42;
+    background: #ffffff;
+    box-shadow: 0 1px 0 rgba(11, 20, 26, 0.08);
+    color: #111b21;
+  }
+  .chat .bub.out {
+    align-self: flex-end;
+    background: var(--bubble-out);
+  }
+  .chat .bub time {
+    display: block;
+    text-align: right;
+    font-size: 11px;
+    color: #5b606b;
+    margin-top: 2px;
+  }
+  .chat .bub .who {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #0a6b5e;
+    margin-bottom: 1px;
+  }
+  .chat .bub.out .who {
+    color: #3d5f2e;
+  }
+  .chat .bub mark {
+    background: #fff3a8;
+    color: inherit;
+    padding: 0 2px;
+    border-radius: 3px;
+  }
+  /* the [UPI-1] label chips: the petrol tint (ruling R4), mono */
+  .chat .bub .lbl {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    background: var(--brand-tint);
+    color: var(--accent);
+    padding: 0 4px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+  .chat .chat-sys {
+    align-self: center;
+    background: #fff8d6;
+    color: #54595f;
+    font-size: 12px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    text-align: center;
+    max-width: 90%;
+  }
+
+  /* the pen: a hand-drawn ring (two passes, open end) */
+  .ringed {
+    position: relative;
+    display: inline-block;
+    white-space: nowrap;
+  }
+  .ringed > svg.pen-ring {
+    position: absolute;
+    left: -11%;
+    top: -24%;
+    width: 122%;
+    height: 148%;
+    overflow: visible;
+    pointer-events: none;
+  }
+  svg.pen-ring path {
+    fill: none;
+    stroke: var(--red);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .pen-note {
+    color: var(--red);
+    font-weight: 600;
+    font-size: 15px;
+    letter-spacing: -0.005em;
+  }
+  svg.connector {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+  }
+  svg.connector path {
+    fill: none;
+    stroke: var(--red);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+  }
+}

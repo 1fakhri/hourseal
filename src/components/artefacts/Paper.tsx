@@ -8,7 +8,7 @@ import { cn } from "@/ui/cn";
  */
 export function Paper({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn("paper", className)} {...rest}>
+    <div data-artefact="" className={cn("paper", className)} {...rest}>
       {children}
     </div>
   );

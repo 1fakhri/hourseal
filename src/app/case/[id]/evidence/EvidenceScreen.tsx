@@ -18,7 +18,9 @@ import { DemoFilesError, fetchDemoFiles, loadSamples } from "@/lib/demo/files";
 import { addFile, deleteFile, saveJson, type LocalCase, type LocalFile } from "@/lib/store/db";
 import { OfflineError, postApi } from "@/lib/supabase/api";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
-import { EvidenceRail } from "@/components/case/EvidenceRail";
+import { CaseFile } from "@/components/case/CaseFile";
+import { CaseAside } from "@/components/case/CaseChrome";
+import { caseFileRows } from "@/lib/case/caseFile";
 import { AiSeesPanel } from "@/components/case/AiSeesPanel";
 import { STICKY_BAR, scrollUnderHeader, useHydrated, useTouch } from "@/ui/client";
 import { DataError, Notice, Skeleton, StepHeader, StepList, useCaseData } from "@/components/case/step";
@@ -39,7 +41,7 @@ const useOcrLoad = () => useSyncExternalStore(onOcrLoad, ocrLoad, () => NOT_LOAD
 
 export function EvidenceScreen({ id }: { id: string }) {
   return (
-    <CaseFrame id={id} wide flow>
+    <CaseFrame id={id}>
       {(c, update) => <Evidence c={c} update={update} />}
     </CaseFrame>
   );
@@ -439,7 +441,9 @@ function Loaded({ c, update, initial, reload }: { c: LocalCase; update: CaseUpda
 
   return (
     <>
-      <EvidenceRail c={c} data={data} />
+      <CaseAside>
+        <CaseFile title={t.shell.caseFile.title} note={t.shell.caseFile.note} rows={caseFileRows(c, data, "evidence")} />
+      </CaseAside>
       {/* the task column: 640 under 1080; from 1080 the 8 content columns, so its rules end at the rail's gutter (ruling 1) */}
       <div className="flex max-w-[640px] flex-col gap-8 lg:max-w-none">
         <Consent hasFiles={data.files.length > 0} />
@@ -452,7 +456,7 @@ function Loaded({ c, update, initial, reload }: { c: LocalCase; update: CaseUpda
                   tone="mismatch"
                   alert
                   action={
-                    <Button variant="ghost" className="shrink-0 self-start" onClick={() => setErrors((xs) => xs.filter((y) => y.id !== x.id))}>
+                    <Button variant="text" className="shrink-0 self-start" onClick={() => setErrors((xs) => xs.filter((y) => y.id !== x.id))}>
                       {e.errors.dismiss}
                     </Button>
                   }
@@ -474,7 +478,7 @@ function Loaded({ c, update, initial, reload }: { c: LocalCase; update: CaseUpda
             tone="mismatch"
             alert
             action={
-              <Button variant="secondary" onClick={() => void addSamples()} className="shrink-0 self-start">
+              <Button variant="line" onClick={() => void addSamples()} className="shrink-0 self-start">
                 <ArrowClockwise size={20} aria-hidden="true" />
                 {t.step.retry}
               </Button>
@@ -514,7 +518,6 @@ function Loaded({ c, update, initial, reload }: { c: LocalCase; update: CaseUpda
         {data.chat && <VictimPicker chat={data.chat} role={c.role} onChoose={chooseVictim} settled={!busy && !needsOrder} />}
       </div>
 
-      {/* the full width from 1080: the rail stays beside the part above (CaseLayout flow, taste-10 ruling 4) */}
       {preview && (
         <div className="case-full">
           <AiSeesPanel
@@ -752,11 +755,11 @@ function DropZone({
           }}
         />
         <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:gap-7">
-          <Button variant={compact ? "secondary" : "primary"} disabled={!hydrated} onClick={() => input.current?.click()} className="w-full sm:w-auto">
+          <Button variant={compact ? "line" : "primary"} disabled={!hydrated} onClick={() => input.current?.click()} className="w-full sm:w-auto">
             {hydrated ? e.drop.choose : e.drop.loading}
           </Button>
           {samples && (
-            <Button variant="ghost" disabled={!hydrated} loading={samples.loading} onClick={() => void samples.add()} className="self-start">
+            <Button variant="text" disabled={!hydrated} loading={samples.loading} onClick={() => void samples.add()} className="self-start">
               {e.drop.demo}
             </Button>
           )}
@@ -972,7 +975,7 @@ function FileRow({
           {fmt(e.files.sealed, { v: sealed })}
         </span>
       ) : (
-        <Button variant="ghost" className="-mt-2.5 shrink-0" disabled={reading} aria-label={fmt(e.files.removeLabel, { name: f.name })} onClick={onRemove}>
+        <Button variant="text" className="-mt-2.5 shrink-0" disabled={reading} aria-label={fmt(e.files.removeLabel, { name: f.name })} onClick={onRemove}>
           <Trash size={20} aria-hidden="true" />
           <span className="max-sm:sr-only">{e.files.remove}</span>
         </Button>
@@ -1017,7 +1020,7 @@ function DateOrder({ chat, onChoose }: { chat: ChatSlot; onChoose: (o: "dmy" | "
             <span className="min-w-0">
               {label}
               <span className="choice-hint">
-                <span className="tabular-nums">
+                <span className="num">
                   {a}/{b}
                 </span>{" "}
                 = {example}

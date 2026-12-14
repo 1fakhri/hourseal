@@ -142,7 +142,7 @@ export function NumbersBody({
         )}
         {editing && !empty && !removed && !row.ask && fixing !== f.id && (
           <div className="-mt-2 flex justify-end pb-1">
-            <Button variant="ghost" aria-label={fmt(r.numbers.fixLabel, { label })} onClick={() => setFixing(f.id)}>
+            <Button variant="text" aria-label={fmt(r.numbers.fixLabel, { label })} onClick={() => setFixing(f.id)}>
               <PencilSimple size={20} aria-hidden="true" />
               {r.numbers.fix}
             </Button>
@@ -290,7 +290,7 @@ export function NumbersBody({
             </p>
           )}
           {done ? (
-            <Button variant="ghost" className="self-start" aria-label={r.numbers.undoLabel} onClick={onUndo}>
+            <Button variant="text" className="self-start" aria-label={r.numbers.undoLabel} onClick={onUndo}>
               {r.numbers.undo}
             </Button>
           ) : (
@@ -303,7 +303,7 @@ export function NumbersBody({
             // two-line button read as two buttons: taste-7, in-09)
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4">
               {confirmButton("w-full max-md:hidden sm:w-auto sm:whitespace-nowrap")}
-              <Button variant="ghost" className="self-start sm:self-auto sm:whitespace-nowrap" aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
+              <Button variant="text" className="self-start sm:self-auto sm:whitespace-nowrap" aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
                 {!editing && <PencilSimple size={20} aria-hidden="true" />}
                 {editing ? r.numbers.editDone : r.numbers.editToggle}
               </Button>

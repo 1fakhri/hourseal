@@ -117,7 +117,7 @@ export function BeatShell({
             {state === "done" ? (
               <CheckCircle size={22} weight="fill" aria-hidden="true" className="shrink-0 text-ok" />
             ) : (
-              <span aria-hidden="true" className="w-[22px] shrink-0 text-left tabular-nums text-ink-2">
+              <span aria-hidden="true" className="w-[22px] shrink-0 text-left text-ink-2">
                 {n}
               </span>
             )}
@@ -128,12 +128,12 @@ export function BeatShell({
           {/* desktop: a finished beat is one line, its summary beside the title */}
           {state === "done" && summary && <div className="hidden min-w-0 flex-1 md:block">{summary}</div>}
           {state === "done" && (
-            <Button variant="ghost" className="shrink-0" aria-label={fmt(r.beat.changeLabel, { title })} onClick={onOpen}>
+            <Button variant="text" className="shrink-0" aria-label={fmt(r.beat.changeLabel, { title })} onClick={onOpen}>
               {r.beat.change}
             </Button>
           )}
           {state === "upcoming" && (
-            <Button variant="ghost" className="shrink-0" aria-label={fmt(r.beat.nextLabel, { title })} onClick={onOpen}>
+            <Button variant="text" className="shrink-0" aria-label={fmt(r.beat.nextLabel, { title })} onClick={onOpen}>
               {r.beat.next}
             </Button>
           )}
@@ -228,7 +228,7 @@ export function IconAction({ label, onClick, children, text, textClass = "hidden
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="btn btn-text min-w-12 gap-2"
+      className="textbtn min-w-12 gap-2"
     >
       {children}
       {text && <span className={textClass}>{text}</span>}

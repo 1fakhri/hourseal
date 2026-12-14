@@ -1,15 +1,16 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle, Phone } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { formatCaseTime } from "@/lib/case/clock";
+import { caseFileRows } from "@/lib/case/caseFile";
 import { caseDeadlines, iascFormCount } from "@/lib/case/due";
+import { STEPS, stepIndex } from "@/lib/case/steps";
 import { caseTitle } from "@/lib/case/title";
 import type { LocalCase } from "@/lib/store/db";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
-import { STEPS, stepIndex } from "@/components/case/ProgressRail";
 import { DueRow } from "@/components/case/DueRow";
-import { EvidenceRail } from "@/components/case/EvidenceRail";
+import { CaseFile } from "@/components/case/CaseFile";
+import { CaseAside } from "@/components/case/CaseChrome";
 import { GoldenHourClock } from "@/components/case/GoldenHourClock";
 import { useNow } from "@/components/case/hooks";
 import { useCaseData } from "@/components/case/step";
@@ -17,6 +18,7 @@ import { IascPanel } from "@/components/case/IascCard";
 import { fmtNodes } from "@/components/review/Beats";
 import { Button } from "@/ui/Button";
 import { ButtonAnchor, ButtonLink } from "@/ui/ButtonLink";
+import { Icon } from "@/ui/Icon";
 
 const h = t.caseHome;
 
@@ -36,7 +38,7 @@ function Home({ c, update }: { c: LocalCase; update: CaseUpdate }) {
     <>
       <div className="flex flex-col">
         <h1>{title ?? h.title}</h1>
-        <p className="lead text-ink-2">
+        <p className="app-lead">
           {h.country[c.country]}. {fmt(h.opened, { time: formatCaseTime(c.openedAt, c.tz, true) })}
         </p>
       </div>
@@ -49,9 +51,9 @@ function Home({ c, update }: { c: LocalCase; update: CaseUpdate }) {
 
       <DueList c={c} forms={forms} />
 
-      <Details c={c} />
-
-      <EvidenceRail c={c} data={d.state === "ready" ? d.data : undefined} />
+      <CaseAside>
+        <CaseFile title={t.shell.caseFile.homeTitle} note={c.isDemo ? t.shell.sampleTag : undefined} rows={caseFileRows(c, d.state === "ready" ? d.data : undefined, "home")} />
+      </CaseAside>
     </>
   );
 }
@@ -89,7 +91,7 @@ function CallPanel({ c, update }: { c: LocalCase; update: CaseUpdate }) {
     delete rest.calledAt;
     return (
       <div ref={doneRef} tabIndex={-1} role="status" className="flex items-start gap-3 border-t border-line pt-6 outline-none">
-        <CheckCircle size={24} weight="fill" aria-hidden="true" className="mt-0.5 shrink-0 text-ok" />
+        <Icon name="check" className="mt-0.5 shrink-0 text-accent" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           {/* the time never breaks inside ("12:26 AM"; UI gate 2, m2) */}
           <p className="font-medium text-ink">{fmtNodes(h.call1930.called, { time: <span className="num">{formatCaseTime(c.calledAt, c.tz)}</span> })}</p>
@@ -100,7 +102,7 @@ function CallPanel({ c, update }: { c: LocalCase; update: CaseUpdate }) {
             </p>
           )}
         </div>
-        <Button variant="ghost" className="-my-2 shrink-0" disabled={busy} onClick={() => save(rest, "call")}>
+        <Button variant="text" className="-my-2 shrink-0" disabled={busy} onClick={() => save(rest, "call")}>
           {h.call1930.undo}
         </Button>
       </div>
@@ -115,11 +117,11 @@ function CallPanel({ c, update }: { c: LocalCase; update: CaseUpdate }) {
       </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <ButtonAnchor ref={callRef} href="tel:1930" size="lg" className="w-full sm:w-auto">
-          <Phone size={20} aria-hidden="true" />
+          <Icon name="phone" />
           {fmt(h.call1930.cta, { number: "1930" })}
         </ButtonAnchor>
         {/* one treatment everywhere (taste-8 ruling 11): a text action beside the primary, as on Report and Seal */}
-        <Button variant="ghost" size="lg" className="self-start sm:self-auto" disabled={busy} onClick={() => save({ ...c, calledAt: new Date().toISOString() }, "done")}>
+        <Button variant="text" size="lg" className="self-start sm:self-auto" disabled={busy} onClick={() => save({ ...c, calledAt: new Date().toISOString() }, "done")}>
           {h.call1930.done}
         </Button>
       </div>
@@ -147,7 +149,7 @@ function NextStep({ c, primary }: { c: LocalCase; primary: boolean }) {
         <h2 id="next-title">{copy.heading}</h2>
         <p className="text-ink-2">{copy.body}</p>
       </div>
-      <ButtonLink href={`/case/${c.id}/${step.path}`} variant={primary ? "primary" : "secondary"} size="lg" className="w-full sm:w-auto sm:self-start">
+      <ButtonLink href={`/case/${c.id}/${step.path}`} variant={primary ? "primary" : "line"} size="lg" className="w-full sm:w-auto sm:self-start">
         {copy.cta}
       </ButtonLink>
     </section>
@@ -166,28 +168,6 @@ function DueList({ c, forms }: { c: LocalCase; forms: number | undefined }) {
           <DueRow key={d.id} text={d.text} left={d.left} note={d.note} overdue={d.overdue} pending={d.pending} />
         ))}
       </ul>
-    </section>
-  );
-}
-
-function Details({ c }: { c: LocalCase }) {
-  const d = h.details;
-  const rows: Array<[string, string]> = [
-    [d.role, c.role === "victim" ? d.roleVictim : d.roleFamily],
-    [d.paid, c.scamAt ? formatCaseTime(c.scamAt, c.tz, true) + (c.scamAtSource === "receipt" ? d.paidFromReceipt : "") : d.paidUnknown],
-    [d.tz, t.start.tz.short[c.tz] ?? c.tz],
-  ];
-  return (
-    <section aria-labelledby="details-title" className="flex flex-col gap-3 border-t border-line pt-6">
-      <h2 id="details-title">{d.title}</h2>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-small">
-        {rows.map(([k, v]) => (
-          <div key={k} className="contents">
-            <dt className="text-ink-2">{k}</dt>
-            <dd className="text-ink">{v}</dd>
-          </div>
-        ))}
-      </dl>
     </section>
   );
 }

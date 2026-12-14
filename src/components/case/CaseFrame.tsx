@@ -1,10 +1,9 @@
 "use client";
 import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { STEPS, type StepPath } from "@/lib/case/steps";
 import type { LocalCase } from "@/lib/store/db";
-import { CaseLayout, CaseLoadError, CaseSkeleton, ClockSkeleton, MissingCase } from "./CaseChrome";
-import { GoldenHourClock } from "./GoldenHourClock";
-import { STEPS, StepBar, type StepPath } from "./ProgressRail";
+import { BareShell, CaseLoadError, CaseShell, CaseSkeleton, MissingCase } from "./CaseChrome";
 import { useLocalCase } from "./hooks";
 
 export type CaseUpdate = (next: LocalCase) => Promise<void>;
@@ -16,45 +15,34 @@ function stepAt(pathname: string | null): StepPath | undefined {
 }
 
 /**
- * Loads the case from this device and renders the case layout around it: the golden-hour clock in the sticky header
- * (the case home shows it as its hero instead), the subbar with the demo line (demo cases) and the steps, and every
- * state (loading, not on this device, storage error).
+ * Loads the case from this device and renders the case shell around it (CaseShell), or the state it is in (loading,
+ * not on this device, storage error). `heroClock` and `flow` are kept for the screens that pass them; the v3 shell has
+ * one layout and the clock always sits in the top bar. Check's open question (CaseShell `sub`) is set by Task 4.
  */
 export function CaseFrame({
   id,
   wide = false,
-  flow = false,
-  heroClock = false,
   children,
 }: {
   id: string;
   wide?: boolean;
-  /** the parts in the page grid themselves (CaseLayout `flow`) */
   flow?: boolean;
-  /** the case home shows the clock as its hero, so the header carries none */
   heroClock?: boolean;
   children: (c: LocalCase, update: CaseUpdate) => ReactNode;
 }) {
   const lc = useLocalCase(id);
   const at = stepAt(usePathname());
 
-  if (lc.state === "ready") {
-    const c = lc.c;
+  if (lc.state === "ready")
     return (
-      <CaseLayout
-        wide={wide}
-        rail
-        flow={flow}
-        clock={heroClock ? <ClockSkeleton empty /> : <GoldenHourClock c={c} variant="compact" />}
-        subbar={<StepBar c={c} at={at} />}
-      >
-        {children(c, lc.update)}
-      </CaseLayout>
+      <CaseShell c={lc.c} at={at} wide={wide}>
+        {/* the screens' parts are siblings, one 32 px gap apart (as in v2) until each screen is rebuilt */}
+        <div className="flex flex-col gap-8">{children(lc.c, lc.update)}</div>
+      </CaseShell>
     );
-  }
   return (
-    <CaseLayout wide={wide} rail flow={flow} clock={lc.state === "loading" && !heroClock ? <ClockSkeleton /> : <ClockSkeleton empty />}>
+    <BareShell wide={wide}>
       {lc.state === "loading" ? <CaseSkeleton /> : lc.state === "missing" ? <MissingCase /> : <CaseLoadError onRetry={lc.retry} />}
-    </CaseLayout>
+    </BareShell>
   );
 }

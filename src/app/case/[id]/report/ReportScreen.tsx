@@ -23,7 +23,6 @@ import { StoryCard } from "@/components/review/StoryCard";
 import { useReviewInputs, useReviewState } from "@/components/review/useReview";
 import type { LocalCase, LocalFile } from "@/lib/store/db";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
-import { EvidenceRail } from "@/components/case/EvidenceRail";
 import { CallCard } from "@/components/case/CallCard";
 import { IascPanel } from "@/components/case/IascCard";
 import { DueList } from "@/components/case/DueRow";
@@ -46,7 +45,6 @@ function Report({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   return (
     <>
       <StepHeader c={c} at="report" title={p.title} lead={p.lead} />
-      <EvidenceRail c={c} data={d.state === "ready" ? d.data : undefined} />
       {d.state === "loading" && <Skeleton label={p.loading} blocks={["h-80", "h-64", "h-48"]} />}
       {d.state === "error" && <DataError onRetry={d.retry} />}
       {d.state === "ready" &&
@@ -222,11 +220,11 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
               {fmt(p.changed.cta, { next: pack!.version + 1 })}
             </ButtonLink>
             {urgent && (
-              <ButtonLink href={`/case/${c.id}/pack?next=1`} size="lg" variant="secondary" className="w-full md:hidden">
+              <ButtonLink href={`/case/${c.id}/pack?next=1`} size="lg" variant="line" className="w-full md:hidden">
                 {fmt(p.changed.cta, { next: pack!.version + 1 })}
                 </ButtonLink>
             )}
-            <ButtonLink href={`/case/${c.id}/pack`} variant="ghost" className="self-start">
+            <ButtonLink href={`/case/${c.id}/pack`} variant="text" className="self-start">
               {t.caseHome.next.sealed.cta}
             </ButtonLink>
           </div>
@@ -237,7 +235,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
               {t.caseHome.next.sealed.cta}
             </ButtonLink>
             {urgent && (
-              <ButtonLink href={`/case/${c.id}/pack`} size="lg" variant="secondary" className="w-full md:hidden">
+              <ButtonLink href={`/case/${c.id}/pack`} size="lg" variant="line" className="w-full md:hidden">
                 {t.caseHome.next.sealed.cta}
                 </ButtonLink>
             )}
@@ -249,11 +247,11 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           <>
             {/* while the call or the IASC report is still to do, that is the one filled action and Seal waits as a
                 secondary (taste-7 ruling 6) */}
-            <Button size="lg" variant={urgent ? "secondary" : "primary"} className="w-full max-md:hidden sm:w-auto sm:self-start" onClick={() => router.push(`/case/${c.id}/pack`)}>
+            <Button size="lg" variant={urgent ? "line" : "primary"} className="w-full max-md:hidden sm:w-auto sm:self-start" onClick={() => router.push(`/case/${c.id}/pack`)}>
               {p.primary}
             </Button>
             {urgent && (
-              <Button size="lg" variant="secondary" className="w-full md:hidden" onClick={() => router.push(`/case/${c.id}/pack`)}>
+              <Button size="lg" variant="line" className="w-full md:hidden" onClick={() => router.push(`/case/${c.id}/pack`)}>
                 {p.primary}
                 </Button>
             )}
@@ -328,7 +326,7 @@ const BAR_BAND = 88;
 
 function External({ href, children }: { href: string; children: string }) {
   return (
-    <ButtonAnchor href={href} target="_blank" rel="noopener noreferrer" variant="secondary" className="w-full sm:w-auto sm:self-start">
+    <ButtonAnchor href={href} target="_blank" rel="noopener noreferrer" variant="line" className="w-full sm:w-auto sm:self-start">
       {children}
       <ArrowSquareOut size={20} aria-hidden="true" />
       <span className="sr-only">({t.step.external})</span>
@@ -409,7 +407,7 @@ function IascForms({
           href="https://iasc.ojk.go.id"
           target="_blank"
           rel="noopener noreferrer"
-          variant={filed ? "ghost" : "primary"}
+          variant={filed ? "text" : "primary"}
           size="lg"
           className={cn("w-full sm:w-auto", phoneBar && "max-md:hidden")}
         >
@@ -513,7 +511,7 @@ function Proof({ f, n, limit, limitText }: { f: LocalFile; n: number; limit: num
         <a
           href={s.url}
           download={`bukti-transfer-${n}.jpg`}
-          className={buttonClass({ variant: "secondary", size: "sm" })}
+          className={buttonClass({ variant: "line", size: "sm" })}
         >
           <DownloadSimple size={20} aria-hidden="true" />
           {p.proof.download}

@@ -28,7 +28,7 @@ export default function StartPage() {
               {t.landing.steps.map((step, i) => (
                 <li key={step.title} className="border-t border-line py-4 first:border-t-0 first:pt-1">
                   <h3 className="flex gap-2">
-                    <span className="tabular-nums text-ink-2">{i + 1}.</span>
+                    <span className="text-ink-2">{i + 1}.</span>
                     {step.title}
                   </h3>
                   <p className="mt-1 text-small text-ink-2">{step.body}</p>

@@ -156,7 +156,7 @@ export function AiSeesPanel({
     <button
       type="button"
       onClick={replay}
-      className={cn(phone ? "btn btn-text min-w-12 gap-1.5" : buttonClass({ variant: "secondary", size: "sm" }), done || replays > 0 ? "" : "invisible")}
+      className={cn(phone ? "textbtn min-w-12 gap-1.5" : buttonClass({ variant: "line", size: "sm" }), done || replays > 0 ? "" : "invisible")}
     >
       <ArrowCounterClockwise size={20} aria-hidden="true" />
       <span>{a.replay}</span>
@@ -275,7 +275,7 @@ export function AiSeesPanel({
             <span
               data-testid={shown > 0 ? "ai-hidden-count" : undefined}
               aria-hidden={shown > 0 ? undefined : true}
-              className={cn("ai-count tabular-nums text-ink", shown > 0 ? "" : "invisible")}
+              className={cn("ai-count text-ink", shown > 0 ? "" : "invisible")}
             >
               {counter}
             </span>

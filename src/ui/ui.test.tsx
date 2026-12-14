@@ -3,7 +3,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StatusBadge } from "./StatusBadge";
 import { Copyable } from "./Copyable";
-import { Button } from "./Button";
+import { Button, buttonClass } from "./Button";
+import { Icon } from "./Icon";
 import { Field } from "./Field";
 
 describe("StatusBadge", () => {
@@ -51,5 +52,32 @@ describe("Field", () => {
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(input.getAttribute("aria-describedby")).toMatch(/\S/);
     expect(screen.getByText("Enter a number")).toBeInTheDocument();
+  });
+});
+
+describe("v3 buttons and icons", () => {
+  it("maps the variants to the mockup classes", () => {
+    expect(buttonClass({ variant: "primary" })).toContain("btn-primary");
+    expect(buttonClass({ variant: "ink" })).toContain("btn-ink");
+    expect(buttonClass({ variant: "quiet" })).toContain("btn-quiet");
+    expect(buttonClass({ variant: "line" })).toContain("btn-line");
+    expect(buttonClass({ variant: "text" })).toContain("textbtn");
+    expect(buttonClass({ variant: "primary", size: "lg" })).toContain("btn-lg");
+    expect(buttonClass({ variant: "primary", size: "sm" })).toContain("btn-sm");
+  });
+
+  it("draws our own icon: decorative, 1.75 stroke", () => {
+    const { container } = render(<Icon name="check" />);
+    const svg = container.querySelector("svg")!;
+    expect(svg).toHaveAttribute("aria-hidden", "true");
+    expect(svg.getAttribute("stroke-width")).toBe("1.75");
+    expect(svg.getAttribute("viewBox")).toBe("0 0 24 24");
+  });
+
+  it("names an icon that carries meaning", () => {
+    render(<Icon name="alert" label="Warning" size={16} />);
+    const svg = screen.getByRole("img", { name: "Warning" });
+    expect(svg).not.toHaveAttribute("aria-hidden");
+    expect(svg).toHaveAttribute("width", "16");
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { RenderedField } from "@/lib/playbooks/types";
-import { FormSteps, Letter, titleParts } from "./FormSteps";
+import { FormSteps, Letter, isIdentifier, titleParts } from "./FormSteps";
 
 const form = (f: RenderedField) => ({ id: "portal", title: "Portal", steps: [{ title: "Suspect details", fields: [f] }] });
 
@@ -75,5 +75,17 @@ describe("titleParts (taste-10 ruling 7: no parenthesised text in a heading)", (
     render(<FormSteps form={{ id: "iasc", title: "IASC", steps: [{ title: "Data Korban (Victim)", fields: [] }] }} />);
     expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent(/Data Korban$/);
     expect(screen.getByText("Victim")).toBeInTheDocument();
+  });
+});
+
+describe("isIdentifier (moved from EvidenceRail.test.tsx)", () => {
+  it("marks numbers grouped by spaces and handles, never a sentence, an amount or a date", () => {
+    expect(isIdentifier("+91 54019 27386")).toBe(true);
+    expect(isIdentifier("7712 0100 9834 105")).toBe(true);
+    expect(isIdentifier("418297365012")).toBe(true);
+    expect(isIdentifier("secure.helpdesk.mh@okaxis")).toBe(true);
+    expect(isIdentifier("12 Des 2026, 19.53 WIB")).toBe(false);
+    expect(isIdentifier("I paid 50000 to them on the call")).toBe(false);
+    expect(isIdentifier("12-12-2026")).toBe(false);
   });
 });

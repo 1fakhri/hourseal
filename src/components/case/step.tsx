@@ -11,7 +11,7 @@ import { Button } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
 import { Panel } from "@/ui/Panel";
 import { cn } from "@/ui/cn";
-import type { StepPath } from "./ProgressRail";
+import type { StepPath } from "@/lib/case/steps";
 
 export type DataState = { state: "loading" } | { state: "error" } | { state: "ready"; data: CaseData; version: number };
 
@@ -101,7 +101,7 @@ export function StepList({ label, steps, current, failed = false, states }: { la
                 ) : st === "failed" ? (
                   <WarningOctagon size={20} className="text-red" />
                 ) : (
-                  <span className={cn("tabular-nums", st === "current" ? "font-semibold text-ink" : "text-ink-2")}>{i + 1}</span>
+                  <span className={cn("num", st === "current" ? "font-semibold text-ink" : "text-ink-2")}>{i + 1}</span>
                 )}
               </span>
               <span className="flex min-w-0 flex-col gap-2">
@@ -166,7 +166,7 @@ export function DataError({ onRetry }: { onRetry: () => void }) {
       tone="mismatch"
       alert
       action={
-        <Button variant="secondary" onClick={onRetry} className="shrink-0">
+        <Button variant="line" onClick={onRetry} className="shrink-0">
           <ArrowClockwise size={20} aria-hidden="true" />
           {t.step.retry}
         </Button>

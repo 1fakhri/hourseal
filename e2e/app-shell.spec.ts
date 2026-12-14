@@ -141,7 +141,8 @@ test.describe("with Supabase", () => {
     expect(Math.abs(Date.parse(local.scamAt as string) - Date.parse(local.openedAt as string))).toBeLessThan(5_000);
     // the golden hour counts down from the full hour
     await expect(page.getByRole("timer")).toHaveText(/^(60:00|59:\d{2})$/);
-    await expect(page.getByText("left in the golden hour", { exact: true })).toBeVisible();
+    // the hero's words (the top bar's pie clock says the same beside its own reading)
+    await expect(page.locator('[data-clock="hero"]').getByText("left in the golden hour", { exact: true })).toBeVisible();
   });
 
   test('case home shows the clock and the India 1930 panel; "I\'ve called 1930" hides it and persists calledAt', async ({ page }) => {

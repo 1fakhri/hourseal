@@ -15,7 +15,6 @@ import { saveJson, type LocalCase } from "@/lib/store/db";
 import { OfflineError, postApi } from "@/lib/supabase/api";
 import { formatUtc } from "@/lib/verify/match";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
-import { EvidenceRail, tsaShort } from "@/components/case/EvidenceRail";
 import { CallScript } from "@/components/case/CallCard";
 import { DueList } from "@/components/case/DueRow";
 import { isIdentifier, titleParts } from "@/components/case/FormSteps";
@@ -34,6 +33,13 @@ import { cn } from "@/ui/cn";
 import { packChanges } from "@/lib/pack/changes";
 
 const k = t.pack;
+
+/** The timestamp authority in one word ("DigiCert", "FreeTSA"). */
+export function tsaShort(tsa: string): string {
+  if (/digicert/i.test(tsa)) return "DigiCert";
+  if (/freetsa/i.test(tsa)) return "FreeTSA";
+  return tsa.split(/[\s,]/)[0] || tsa;
+}
 
 export function PackScreen({ id }: { id: string }) {
   // the full grid: the Sealed page lays the documents out beside their actions (handoff "Sealed")
@@ -59,7 +65,6 @@ function Pack({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   if (d.state === "ready") return <Loaded key={d.version} c={c} update={update} initial={d.data} />;
   return (
     <Column c={c}>
-      <EvidenceRail c={c} data={undefined} />
       {d.state === "loading" && <Skeleton label={k.loading} blocks={["h-72", "h-40"]} />}
       {d.state === "error" && <DataError onRetry={d.retry} />}
     </Column>
@@ -178,7 +183,6 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
   if (!data.fields || (c.status !== "report" && c.status !== "sealed" && !data.packs.length)) {
     return (
       <Column c={c}>
-        <EvidenceRail c={c} data={data} />
         <StepEmpty icon={<FileText size={24} aria-hidden="true" />} title={k.empty.title} body={k.empty.body} href={`/case/${c.id}/report`} cta={k.empty.cta} />
       </Column>
     );
@@ -196,7 +200,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
           tone="check"
           className="mb-8 max-w-[760px]"
           action={
-            <ButtonLink href={`/case/${c.id}/${c.status === "evidence" ? "evidence" : "review"}`} variant="secondary" className="shrink-0">
+            <ButtonLink href={`/case/${c.id}/${c.status === "evidence" ? "evidence" : "review"}`} variant="line" className="shrink-0">
               {fmt(k.resealCta, { next: last.version + 1 })}
             </ButtonLink>
           }
@@ -210,7 +214,6 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
 
   return (
     <Column c={c}>
-    <EvidenceRail c={c} data={data} />
     {/* the sealing as quiet steps on rules: information, no box and no icon */}
     <section aria-labelledby="sealing-title" className="flex flex-col gap-5">
       <h2 id="sealing-title">{k.sealing}</h2>
@@ -220,7 +223,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
           tone="mismatch"
           alert
           action={
-            <Button variant="secondary" className="shrink-0" onClick={() => void run()}>
+            <Button variant="line" className="shrink-0" onClick={() => void run()}>
               <ArrowClockwise size={20} aria-hidden="true" />
               {k.retry}
             </Button>
@@ -516,7 +519,7 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
 
   const done = headline === "done";
   const downloadButton = (primary: boolean) => (
-    <Button variant={primary ? "primary" : "secondary"} onClick={download} loading={pdf.state === "building"} className="w-full sm:w-auto">
+    <Button variant={primary ? "primary" : "line"} onClick={download} loading={pdf.state === "building"} className="w-full sm:w-auto">
       <DownloadSimple size={20} aria-hidden="true" />
       {pdf.state === "building" ? k.building : k.download}
     </Button>
@@ -524,15 +527,12 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
   const external = <span className="sr-only">({t.step.external})</span>;
 
   return (
-    // one element: CaseLayout's gap would otherwise stack on each part's own margin (R3 review, I3 and M1)
+    // one element: the shell's gap would otherwise stack on each part's own margin (R3 review, I3 and M1)
     <div className="sealed">
-      {/* from 1080 the seal is the rail's hero, beside the headline; under 1080 it sits beside the H1 (taste-9 ruling 3) */}
-      <EvidenceRail c={c} data={data} pack={pack} seal="hero" justSealed={justSealed} />
       <div className="sealed-top">
         {/* the seal leads (taste-8 ruling 5): "Your evidence is sealed" and its proof line, then the first thing to do */}
         <section aria-labelledby="cert-title" data-testid="certificate" className="sealed-call">
-          {/* under 1080 the seal sits beside the headline at 96 px, above the fold (taste-9 ruling 3); from 1080 it is
-              the rail's hero */}
+          {/* the seal beside the headline at 96 px, above the fold, at every width (the v3 rail has no seal) */}
           <div className="sealed-head">
             <h1 id="cert-title" ref={heading} tabIndex={-1} className="outline-none">
               {k.done}
@@ -577,7 +577,7 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
                   {k.call.cta}
                 </ButtonAnchor>
                 {update && (
-                  <Button variant="ghost" disabled={calling} onClick={markCalled} className="self-start sm:self-auto">
+                  <Button variant="text" disabled={calling} onClick={markCalled} className="self-start sm:self-auto">
                     {t.report.call.calledCta}
                   </Button>
                 )}
@@ -686,7 +686,7 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
             </ul>
             <p className="mt-2 text-small text-ink-2">{k.neutralNames}</p>
             {originals ? (
-              <Button variant="ghost" onClick={downloadFiles} loading={zip === "building"} className="mt-1">
+              <Button variant="text" onClick={downloadFiles} loading={zip === "building"} className="mt-1">
                 <FileArchive size={20} aria-hidden="true" />
                 {zip === "building" ? k.buildingFiles : k.downloadFiles}
               </Button>
@@ -735,7 +735,7 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
             <p className="mt-1">{k.notProvesBody}</p>
           </div>
           <div>
-            <ButtonLink href={`/case/${c.id}/evidence`} variant="ghost">
+            <ButtonLink href={`/case/${c.id}/evidence`} variant="text">
               <Plus size={20} aria-hidden="true" />
               {k.addMore}
             </ButtonLink>

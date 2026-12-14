@@ -201,7 +201,7 @@ export function StartForm() {
                     setDate(e.target.value);
                     setErrors((x) => ({ ...x, time: undefined }));
                   }}
-                  className={cn(inputClass, "tabular-nums sm:w-52")}
+                  className={cn(inputClass, "sm:w-52")}
                 />
               )}
               <input
@@ -215,7 +215,7 @@ export function StartForm() {
                   setTime(e.target.value);
                   setErrors((x) => ({ ...x, time: undefined }));
                 }}
-                className={cn(inputClass, "tabular-nums sm:w-44")}
+                className={cn(inputClass, "sm:w-44")}
               />
               {resolved && (
                 <p id={dayId} className="text-small font-medium text-ink sm:ml-2">
@@ -305,7 +305,7 @@ export function StartForm() {
             )}
             <span>{leadBold(s.errors[failed])}</span>
           </p>
-          <Button variant="secondary" onClick={() => formRef.current?.requestSubmit()} disabled={busy}>
+          <Button variant="line" onClick={() => formRef.current?.requestSubmit()} disabled={busy}>
             <ArrowClockwise size={20} aria-hidden="true" />
             {s.errors.retry}
           </Button>

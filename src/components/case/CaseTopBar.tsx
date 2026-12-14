@@ -1,0 +1,36 @@
+"use client";
+import Link from "next/link";
+import { t } from "@/i18n";
+import type { LocalCase } from "@/lib/store/db";
+import { Brand } from "@/components/app/AppTopBar";
+import { Icon } from "@/ui/Icon";
+import { PieClock } from "./PieClock";
+
+/**
+ * A case screen's top bar: the brand, the case's name and where it reports ("Meera's case  India, 1930"), the "Sample
+ * case" tag on a sample case, then the pie clock, "My cases" and the close button. On a phone: the mark, the clock and
+ * the close button only.
+ */
+export function CaseTopBar({ c, name }: { c: Pick<LocalCase, "country" | "isDemo" | "scamAt" | "openedAt">; name: string }) {
+  return (
+    <header className="topbar">
+      <div className="topbar-in">
+        <Brand />
+        <span className="divider" aria-hidden="true" />
+        <span className="case-name">
+          {name} <span>{t.shell.country[c.country]}</span>
+        </span>
+        {c.isDemo && <span className="sample-tag hide-m">{t.shell.sampleTag}</span>}
+        <div className="topbar-right">
+          <PieClock c={c} />
+          <Link href="/cases" className="plain hide-m">
+            {t.app.myCases}
+          </Link>
+          <Link href="/cases" className="iconbtn" aria-label={t.shell.close}>
+            <Icon name="close" />
+          </Link>
+        </div>
+      </div>
+    </header>
+  );
+}

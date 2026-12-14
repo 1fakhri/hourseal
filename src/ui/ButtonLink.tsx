@@ -20,7 +20,7 @@ export function ButtonAnchor({ variant = "primary", size, className, ...rest }: 
   return <a data-variant={variant} className={cn(buttonClass({ variant, size }), className)} {...rest} />;
 }
 
-/** A text link (handoff: brand, 1.5 px underline, 4 px offset; thicker on hover), at least 44 px tall when it stands alone. */
+/** A text link (v3 `.link`: ink, a 1 px line-2 underline 4 px down, ink on hover), at least 48 px tall when it stands alone. */
 export function TextLink({ className, standalone = false, ...rest }: LinkProps<string> & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, keyof LinkProps<string>> & { standalone?: boolean }) {
   return <Link className={cn("link", standalone && "inline-flex min-h-12 items-center", className)} {...rest} />;
 }

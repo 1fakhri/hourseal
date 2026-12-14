@@ -26,13 +26,14 @@ describe("VictimPicker landing (U4 item 9)", () => {
     vi.stubGlobal("scrollTo", scrollTo);
     document.body.innerHTML = "";
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.documentElement.style.removeProperty("--case-head");
+  });
 
   function mount(victim?: string, headerHeight = 106) {
-    const header = document.createElement("header");
-    header.style.position = "sticky";
-    header.getBoundingClientRect = () => ({ height: headerHeight, top: 0, bottom: headerHeight, left: 0, right: 0, width: 0, x: 0, y: 0, toJSON() {} });
-    document.body.appendChild(header);
+    // the case shell's sticky chrome height (globals.css --case-head: the top bar, plus the step line on a phone)
+    document.documentElement.style.setProperty("--case-head", `${headerHeight}px`);
     Object.defineProperty(window, "scrollY", { value: 400, configurable: true });
     const spy = vi.spyOn(HTMLFieldSetElement.prototype, "getBoundingClientRect").mockReturnValue({ top: 700, bottom: 900, height: 200, left: 0, right: 0, width: 0, x: 0, y: 700, toJSON() {} });
     const r = render(<VictimPicker chat={chat(victim)} role="victim" onChoose={() => {}} />);
@@ -63,10 +64,7 @@ describe("VictimPicker landing (U4 item 9)", () => {
   it("waits until nothing above it still changes height (a receipt still being read), then lands once", () => {
     reduce(false);
     const spy = vi.spyOn(HTMLFieldSetElement.prototype, "getBoundingClientRect").mockReturnValue({ top: 700, bottom: 900, height: 200, left: 0, right: 0, width: 0, x: 0, y: 700, toJSON() {} });
-    const header = document.createElement("header");
-    header.style.position = "sticky";
-    header.getBoundingClientRect = () => ({ height: 106, top: 0, bottom: 106, left: 0, right: 0, width: 0, x: 0, y: 0, toJSON() {} });
-    document.body.appendChild(header);
+    document.documentElement.style.setProperty("--case-head", "106px");
     Object.defineProperty(window, "scrollY", { value: 400, configurable: true });
     const { rerender } = render(<VictimPicker chat={chat()} role="victim" onChoose={() => {}} settled={false} />);
     expect(scrollTo).not.toHaveBeenCalled();

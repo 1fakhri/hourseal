@@ -78,7 +78,7 @@ export function IascPanel({
             href="https://iasc.ojk.go.id"
             target="_blank"
             rel="noopener noreferrer"
-            variant={all ? "secondary" : "primary"}
+            variant={all ? "line" : "primary"}
             size="lg"
             className={cn("w-full sm:w-auto sm:self-start", phoneBar && !all && "max-md:hidden")}
           >
@@ -96,7 +96,7 @@ export function IascPanel({
                 // a text action (a filed mark is a note, not the step's action): no wall of bordered buttons
                 <Button
                   key={n}
-                  variant="ghost"
+                  variant="text"
                   aria-pressed={on}
                   disabled={busy}
                   onClick={() => void mark(n)}

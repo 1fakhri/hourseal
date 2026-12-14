@@ -67,7 +67,7 @@ export function SourceSheet({
         >
           <div className="flex items-start justify-between gap-3">
             <Dialog.Title className="text-h2">{title}</Dialog.Title>
-            <Dialog.Close className="btn btn-text -mr-2 -mt-2 min-w-12 text-ink" aria-label={r.close}>
+            <Dialog.Close className="textbtn -mr-2 -mt-2 min-w-12 text-ink" aria-label={r.close}>
               <X size={20} aria-hidden="true" />
             </Dialog.Close>
           </div>

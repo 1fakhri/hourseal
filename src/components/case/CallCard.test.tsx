@@ -20,6 +20,6 @@ describe("CallCard on the report", () => {
     const call = screen.getByRole("link", { name: /Call 1930/ });
     expect(call).toHaveAttribute("href", "tel:1930");
     expect(call.className).not.toMatch(/(^|\s)btn-primary(\s|$)/);
-    expect(call.className).toMatch(/(^|\s)btn-secondary(\s|$)/);
+    expect(call.className).toMatch(/(^|\s)btn-line(\s|$)/);
   });
 });

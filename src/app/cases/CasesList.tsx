@@ -81,7 +81,7 @@ export function CasesList() {
           <h2>{t.caseHome.loadError.title}</h2>
           <p className="text-ink-2">{t.caseHome.loadError.body}</p>
           <Button
-            variant="secondary"
+            variant="line"
             onClick={() => {
               setS({ state: "loading" });
               setAttempt((n) => n + 1);
@@ -112,7 +112,7 @@ export function CasesList() {
               </li>
             ))}
           </ul>
-          <ButtonLink href="/start" variant="ghost" className="-mt-2 self-start">
+          <ButtonLink href="/start" variant="text" className="-mt-2 self-start">
             <Plus size={20} aria-hidden="true" />
             {m.newCase}
           </ButtonLink>
@@ -151,7 +151,7 @@ export function CasesList() {
             {/* "Keep it" first: on top on phones, first in the row on wider screens */}
             <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:justify-end">
               <Dialog.Close asChild>
-                <Button variant="secondary" disabled={deleting}>
+                <Button variant="line" disabled={deleting}>
                   {m.dialog.cancel}
                 </Button>
               </Dialog.Close>

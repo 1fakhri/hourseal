@@ -11,7 +11,8 @@ ownSession();
 test.afterAll(cleanupCoreCases);
 test.use({ timezoneId: "Asia/Kolkata" });
 
-const ribbon = (page: Page) => page.getByRole("note", { name: "Demo case with sample files" });
+// the rail's note on a sample case (v3: "sample case" in the copy, ruling R1)
+const ribbon = (page: Page) => page.getByRole("note", { name: "Sample case with sample files. Nothing is filed." });
 
 test("two visitors get different case ids", async ({ browser }) => {
   test.setTimeout(120_000);

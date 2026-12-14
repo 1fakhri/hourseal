@@ -1,0 +1,88 @@
+// The v3 side-by-side captures (plan-v3 "Acceptance procedure" step 5): each task's screens at 1440x900 and 390x844,
+// the viewport and the full page, into pitch/screenshots/v3-check/<task>/. scripts/v3-compare.mjs then sets each beside
+// its mockup. Run: V3SHOTS=1 V3_TASK=t1-shell npx playwright test -c playwright.local.config.ts e2e/v3-shots.spec.ts --workers=1
+import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { cleanupCoreCases, demoFilesReady, startDemo } from "./helpers/coreLoop";
+import { hasSupabaseEnv, ownSession } from "./helpers/cases";
+
+export type V3Task = "t1-shell" | "t2-landing" | "t3-public" | "t4-home-evidence" | "t5-check" | "t6-report" | "t7-seal" | "t8-verify" | "t9-final";
+type Screen = { name: string; go: (page: Page) => Promise<void> };
+
+/** The India sample case, opened once per run (one page) and shared by the screens that need it. */
+let caseId: string | undefined;
+async function indiaCase(page: Page): Promise<string> {
+  if (!caseId) {
+    caseId = await startDemo(page, "India");
+    await demoFilesReady(page, 2);
+  }
+  return caseId;
+}
+
+const SCREENS: Record<V3Task, Screen[]> = {
+  "t1-shell": [
+    {
+      name: "case-home",
+      go: async (page) => {
+        const id = await indiaCase(page);
+        await page.goto(`/case/${id}`);
+        await expect(page.locator('[data-clock="hero"]')).toBeVisible();
+      },
+    },
+    {
+      name: "evidence",
+      go: async (page) => {
+        const id = await indiaCase(page);
+        await page.goto(`/case/${id}/evidence`);
+        await demoFilesReady(page, 2);
+      },
+    },
+  ],
+  "t2-landing": [],
+  "t3-public": [],
+  "t4-home-evidence": [],
+  "t5-check": [],
+  "t6-report": [],
+  "t7-seal": [],
+  "t8-verify": [],
+  "t9-final": [],
+};
+
+const task = process.env.V3_TASK as V3Task | undefined;
+test.skip(process.env.V3SHOTS !== "1" || !task, "set V3SHOTS=1 and V3_TASK");
+test.skip(!hasSupabaseEnv, "needs the dev Supabase env (.env.local)");
+test.describe.configure({ mode: "serial" });
+ownSession();
+test.afterAll(cleanupCoreCases);
+test.use({ timezoneId: "Asia/Kolkata" });
+
+const out = resolve(__dirname, "../../pitch/screenshots/v3-check", task ?? "none");
+
+/** The page at rest: the pointer off it, fonts loaded and every running animation finished (not the clock's tick). */
+async function settle(page: Page) {
+  await page.mouse.move(0, 0);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})));
+  });
+  await page.waitForTimeout(300);
+}
+
+// one page for the whole task: the sample case lives in this browser context's IndexedDB
+test(`${task}: v3 shots`, async ({ page }) => {
+  const screens = task ? (SCREENS[task] ?? []) : [];
+  test.setTimeout(120_000 + screens.length * 90_000);
+  mkdirSync(out, { recursive: true });
+  for (const screen of screens)
+    for (const [w, h] of [
+      [1440, 900],
+      [390, 844],
+    ] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      await screen.go(page);
+      await settle(page);
+      await page.screenshot({ path: resolve(out, `${screen.name}-${w}.png`) });
+      await page.screenshot({ path: resolve(out, `${screen.name}-${w}-full.png`), fullPage: true });
+    }
+});

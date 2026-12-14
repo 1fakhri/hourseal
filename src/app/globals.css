@@ -1,66 +1,189 @@
 @import "tailwindcss";
 
 /*
- * HourSeal design tokens and components: build/mockups/handoff.md (§2 tokens, §3 components) with the taste-6 rulings
- * in build/design-direction.md. Light only. The reference CSS is build/mockups/src/shared.css; class names follow it
- * where they don't collide with Tailwind (`.grid` is `.hs-grid`, `.wrap` is `.hs-wrap`, `.ring` is `.pen-ring`).
+ * HourSeal v3 (petrol): tokens 1:1 with build/mockups-v3/hourseal.css :root plus color/hourseal-c.css (the Petrol
+ * ruling, design-direction-v3 §11). Light only. The mockup's own class names live in src/styles/ (one stylesheet per
+ * screen group), except where they collide with Tailwind: block → hs-block, table → hs-table, ring → pen-ring,
+ * wrap → hs-wrap, hidden → hs-hidden. Never tabular figures (src/styles.test.ts).
  */
+@theme {
+  --color-paper: #ffffff;
+  --color-canvas: #f4f5f7;
+  --color-well: #f7f8fa;
+  --color-ink: #0b0c0f;
+  --color-ink-2: #3e434d;
+  --color-ink-3: #676c78;
+  --color-line: #e4e6eb;
+  --color-line-2: #d3d6dd;
+  --color-accent: #0c5563;
+  --color-accent-hover: #08434e;
+  --color-brand-dark: #073a44;
+  --color-brand-tint: #ecf4f5;
+  --color-pen: #d1291a;
+  --color-night-2: #a9aeb8;
+  --color-chat: #efeae2;
+  --color-bubble-out: #d9fdd3;
+
+  --font-sans: var(--font-sans), system-ui, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, monospace;
+
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 20px;
+
+  --shadow-shot: 0 1px 0 rgb(11 12 15 / 0.04), 0 24px 64px -24px rgb(11 12 15 / 0.22);
+  --shadow-paper: 0 1px 2px rgb(11 12 15 / 0.08), 0 12px 32px -12px rgb(11 12 15 / 0.18);
+
+  /* phone is up to 720 px; the case file pane shows from 1181 px */
+  --breakpoint-md: 45.0625rem;
+  --breakpoint-xl: 73.8125rem;
+}
+
+/* the width axis, for the display voice (Mona Sans wdth 75-125) */
+@utility wdth-104 {
+  font-variation-settings: "wdth" 104;
+}
+@utility wdth-108 {
+  font-variation-settings: "wdth" 108;
+}
+@utility wdth-110 {
+  font-variation-settings: "wdth" 110;
+}
+@utility wdth-112 {
+  font-variation-settings: "wdth" 112;
+}
+@utility wdth-116 {
+  font-variation-settings: "wdth" 116;
+}
+/* the type scale of direction §2 */
+@utility display {
+  font-size: 88px;
+  line-height: 0.98;
+  font-weight: 640;
+  letter-spacing: -0.035em;
+  font-variation-settings: "wdth" 112;
+  text-wrap: balance;
+  @media (max-width: 720px) {
+    font-size: 46px;
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+}
+@utility h2 {
+  font-size: 56px;
+  line-height: 1.02;
+  font-weight: 620;
+  letter-spacing: -0.03em;
+  font-variation-settings: "wdth" 110;
+  text-wrap: balance;
+  @media (max-width: 720px) {
+    font-size: 36px;
+    line-height: 1.05;
+  }
+}
+@utility app-h1 {
+  font-size: 36px;
+  line-height: 1.1;
+  font-weight: 620;
+  letter-spacing: -0.025em;
+  font-variation-settings: "wdth" 108;
+  max-width: 18em;
+  text-wrap: balance;
+  @media (max-width: 720px) {
+    font-size: 29px;
+    line-height: 1.12;
+  }
+}
+@utility app-h2 {
+  font-size: 20px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+@import "../styles/base.css";
+@import "../styles/shell.css";
+
+/* the mockup's own names for the tokens (hourseal.css), used by src/styles/ */
 :root {
-  /* the case screens' sticky header height (clock row + steps subbar), per breakpoint for the first paint; CaseLayout
-     keeps it exact from the header itself. Every sticky offset and scroll margin under the header uses it. */
-  --case-head: 105px;
-  /* colour */
-  --ground: #eef3f0; /* page: cool security tint, never cream */
+  --paper: var(--color-paper);
+  --canvas: var(--color-canvas);
+  --well: var(--color-well);
+  --ink: var(--color-ink);
+  --ink-2: var(--color-ink-2);
+  --ink-3: var(--color-ink-3);
+  --line: var(--color-line);
+  --line-2: var(--color-line-2);
+  --accent: var(--color-accent);
+  --accent-hover: var(--color-accent-hover);
+  --brand-dark: var(--color-brand-dark);
+  --brand-tint: var(--color-brand-tint);
+  --red: var(--color-pen); /* the pen, a mismatch, a broken seal, error text: nothing else */
+  --night-2: var(--color-night-2);
+  --chat: var(--color-chat);
+  --bubble-out: var(--color-bubble-out);
+  --sans: var(--font-sans), system-ui, sans-serif;
+  --mono: var(--font-mono), ui-monospace, monospace;
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+  --s8: 64px;
+  --s9: 96px;
+  --s10: 128px;
+  --s11: 160px;
+  --r-sm: 8px;
+  --r: 12px;
+  --r-lg: 20px;
+  --shot-shadow: var(--shadow-shot);
+  --paper-shadow: var(--shadow-paper);
+  /* the case screens' sticky chrome: the 64 px top bar (56 px plus the 44 px step line on a phone). Every sticky offset
+     and scroll margin under it uses this. */
+  --case-head: 64px;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  color-scheme: light;
+}
+@media (max-width: 720px) {
+  :root {
+    --case-head: 100px;
+  }
+}
+
+/* v2 aliases: delete in Task 9 */
+:root {
+  --ground: var(--paper);
+  --brand: var(--accent);
+  --ok: var(--accent);
+  --needs: var(--ink-2);
+  --display: var(--sans);
+  --serif: var(--sans);
+  --pay: var(--sans);
+  --hand: var(--sans);
+  --guilloche: var(--line-2);
+  --band: var(--line-2);
   --white: #ffffff;
-  --ink: #14232a; /* text and primary fill */
-  --ink-2: #3a4b51; /* secondary text: 8.6:1 on ground, 9.7:1 on white */
-  --line: #c9d6d1; /* rules and dividers */
-  --guilloche: #8fb3aa; /* pattern lines only, never text */
-  --band: #7fa69d; /* the clock band's guilloche */
-  --brand: #0f5c5a; /* links, focus ring, logo mark, seal */
-  --red: #c4321f; /* mismatch pen, mismatch text, the clock in its last 15 min */
-  --ok: #1e7a4c;
-  --needs: #7a4f00; /* a question waiting on the user: text and icon only, never a wash (6.3:1 on ground, 5.9:1 on the chat tint; taste-10 ruling 7) */
-  --disabled: #dce5e1;
-  --disabled-ink: #5d6f74;
-  /* artefacts */
+  --disabled: #e9ebef;
+  --disabled-ink: #5d626d;
   --thermal: #fcfcfa;
   --pay-ink: #202124;
   --pay-ink-2: #5f6368;
   --pay-ok: #188038;
   --pay-rule: #d0d5d2;
-  --chat: #e2ebe6;
-  --chat-head: #d3e0d9;
+  --chat-head: #f6f5f3;
   --bubble-in: #ffffff;
-  --bubble-out: #d7f2dc;
   --chat-meta: #54656f;
   --read-tick: #53bdeb;
-  --sheet-rule: #e6ece9; /* rules inside a paper document */
-  /* one shadow per material: only paper has one */
-  /* one paper shadow, no outline (taste-8 ruling 4): paper reads as paper on the ground, not a bordered panel */
-  --paper-shadow: 0 1px 2px rgba(20, 35, 42, 0.1), 0 6px 18px -8px rgba(20, 35, 42, 0.24);
-  --bubble-shadow: 0 1px 0.5px rgba(11, 20, 26, 0.13); /* WhatsApp's own, bubbles and the day chip only */
-  /* overlays (the delete dialog) only */
-  --overlay-shadow: 0 0 0 1px rgba(20, 35, 42, 0.1), 0 16px 40px -16px rgba(20, 35, 42, 0.35);
-  /* type */
-  --display: var(--font-display), "Mukta", system-ui, sans-serif;
-  --sans: var(--font-sans), system-ui, sans-serif;
-  --serif: var(--font-serif), Georgia, serif;
-  --pay: var(--font-pay), system-ui, sans-serif;
+  --sheet-rule: #e6ece9;
+  --bubble-shadow: 0 1px 0.5px rgba(11, 20, 26, 0.13);
+  --overlay-shadow: 0 0 0 1px rgba(11, 12, 15, 0.1), 0 16px 40px -16px rgba(11, 12, 15, 0.35);
   --chatf: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --mono: var(--font-mono), ui-monospace, monospace;
-  --hand: var(--font-hand), "Segoe Print", cursive;
-  /* motion, layout */
-  --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --pad: 20px;
-  --gut: 16px; /* 1080 px and up: --pad 40px, --gut 24px */
+  --gut: 16px;
   --content-max: 1120px;
-  color-scheme: light;
-}
-@media (min-width: 1080px) {
-  :root {
-    --case-head: 117px;
-  }
 }
 @media (min-width: 1080px) {
   :root {
@@ -68,120 +191,35 @@
     --gut: 24px;
   }
 }
-
-/* one desktop breakpoint: Tailwind's lg is the handoff's 1080 (where the 12-column grid starts), never 1024 */
 @theme {
-  --breakpoint-lg: 1080px;
+  --breakpoint-lg: 67.5rem;
 }
-
 @theme inline {
-  /* the handoff's names */
   --color-ground: var(--ground);
-  --color-ink: var(--ink);
-  --color-ink-2: var(--ink-2);
-  --color-line: var(--line);
-  --color-guilloche: var(--guilloche);
   --color-brand: var(--brand);
   --color-red: var(--red);
   --color-ok: var(--ok);
   --color-needs: var(--needs);
+  --color-guilloche: var(--guilloche);
   --color-disabled: var(--disabled);
   --color-disabled-ink: var(--disabled-ink);
   --color-thermal: var(--thermal);
-  --color-chat: var(--chat);
   --color-sheet-rule: var(--sheet-rule);
-
-
   --font-display: var(--display);
-  --font-sans: var(--sans);
   --font-serif: var(--serif);
   --font-pay: var(--pay);
   --font-chat: var(--chatf);
-  --font-mono: var(--mono);
   --font-hand: var(--hand);
-
-
-  /* type scale (mobile; desktop sizes in the media query below) */
-  --text-small: 15px;
-  --text-small--line-height: 22px;
-  --text-body: 17px;
-  --text-body--line-height: 27px;
-  --text-h2: 22px;
-  --text-h2--line-height: 28px;
-  --text-h1: 32px;
-  --text-h1--line-height: 36px;
+  --text-small: 14px;
+  --text-small--line-height: 20px;
+  --text-body: 16px;
+  --text-body--line-height: 24px;
+  --text-h2: 20px;
+  --text-h2--line-height: 26px;
+  --text-h1: 36px;
+  --text-h1--line-height: 40px;
   --text-display: 46px;
   --text-display--line-height: 48px;
-}
-
-@layer base {
-  html {
-    background: var(--ground);
-    -webkit-text-size-adjust: 100%;
-  }
-  body {
-    background: var(--ground);
-    color: var(--ink);
-    font: 400 17px/27px var(--sans);
-    font-variant-numeric: lining-nums;
-    -webkit-font-smoothing: antialiased;
-  }
-  /* headlines: the condensed display, tracked −0.01em (no tighter: "mm" and "tt" must not touch). H2 and H3 use the
-     display face too, so the voice never changes halfway down a page (taste-6 ruling 1). */
-  h1 {
-    font-family: var(--display);
-    font-weight: 800;
-    font-stretch: 82%;
-    letter-spacing: -0.01em;
-    font-size: 32px;
-    line-height: 36px;
-    text-wrap: balance;
-  }
-  h2 {
-    font-family: var(--display);
-    font-weight: 700;
-    font-stretch: 88%;
-    letter-spacing: -0.005em;
-    font-size: 22px;
-    line-height: 28px;
-    text-wrap: balance;
-  }
-  h3 {
-    font-family: var(--display);
-    font-weight: 700;
-    font-stretch: 92%;
-    font-size: 19px;
-    line-height: 24px;
-  }
-  p {
-    max-width: 68ch;
-  }
-  code,
-  kbd,
-  samp,
-  /* an identifier a user checks (the UTR, an account, a UPI ID): tabular figures in the surrounding face (taste-9
-     ruling 5) */
-  .mono {
-    font-variant-numeric: tabular-nums;
-  }
-  /* icons keep their size when the text beside them wraps */
-  svg {
-    flex-shrink: 0;
-  }
-  :focus-visible {
-    outline: 2px solid var(--brand);
-    outline-offset: 2px;
-  }
-  @media (min-width: 1080px) {
-    h1 {
-      font-size: 44px;
-      line-height: 46px;
-    }
-    h2 {
-      font-size: 26px;
-      line-height: 32px;
-    }
-  }
 }
 
 @layer components {
@@ -202,153 +240,11 @@
       grid-template-columns: repeat(12, minmax(0, 1fr));
     }
   }
-  /* the landing's display h1 */
-  /* one width at every size (taste-7 ruling 10): the phone headline was set at 82% and the desktop one at 78%, so the
-     same words read as two faces */
-  .display {
-    font-family: var(--display);
-    font-weight: 800;
-    font-stretch: 78%;
-    letter-spacing: -0.004em;
-    font-size: 46px;
-    line-height: 48px;
-  }
-  @media (min-width: 1080px) {
-    .display {
-      font-size: 70px;
-      line-height: 70px;
-    }
-  }
-  /* the same gap under every page headline */
-  .lead {
-    margin-top: 12px;
-    max-width: 36em;
-  }
-  /* a standalone identifier (a label/value field or a copy target): the surrounding face and weight with tabular
-     figures, never broken inside (taste-9 ruling 5: the mono is for fingerprints and hashes only) */
+  /* a standalone identifier (a label/value field or a copy target): the surrounding face and weight, never broken
+     inside */
   .id {
     letter-spacing: 0;
     white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* ---- links: brand, underlined ---- */
-  .link {
-    color: var(--brand);
-    font-weight: 500;
-    text-decoration: underline;
-    text-decoration-thickness: 1.5px;
-    text-underline-offset: 4px;
-    border-radius: 3px;
-  }
-  .link:hover {
-    text-decoration-thickness: 2.5px;
-  }
-
-  /* ---- buttons: 52px, radius 10; primary ink fill, secondary a 1.5px ink outline, text a link-like action ---- */
-  .btn {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    min-height: 52px;
-    padding: 2px 24px 0;
-    border-radius: 10px;
-    font: 600 17px/1.15 var(--sans);
-    cursor: pointer;
-    text-decoration: none;
-    text-align: center;
-    border: 1.5px solid var(--ink);
-    background: transparent;
-    color: var(--ink);
-    transition:
-      transform 0.12s var(--ease),
-      background-color 0.15s var(--ease);
-  }
-  .btn:active {
-    transform: scale(0.98);
-  }
-  .btn:hover {
-    background: rgba(20, 35, 42, 0.05);
-  }
-  .btn-primary {
-    background: var(--ink);
-    color: #fff;
-  }
-  .btn-primary:hover {
-    background: #22363f;
-  }
-  .btn-sm {
-    min-height: 48px;
-    padding-inline: 16px;
-    font-size: 16px;
-  }
-  .btn svg {
-    width: 20px;
-    height: 20px;
-    flex: none;
-    margin-top: -2px;
-  }
-  .btn:disabled,
-  .btn[aria-disabled="true"] {
-    background: var(--disabled);
-    border-color: var(--disabled);
-    color: var(--disabled-ink);
-    cursor: not-allowed;
-    transform: none;
-  }
-  /* a primary that is waiting for the user (taste-6 ruling 7): it reads as waiting, not dead. The reason sits under it
-     (.btn-hint). Never the loading state (that keeps its fill). */
-  .btn-primary:disabled:not([aria-busy="true"]) {
-    background: transparent;
-    border-color: var(--ink);
-    color: var(--ink-2);
-  }
-  .btn[aria-busy="true"]:disabled {
-    background: transparent;
-    border-color: var(--ink);
-    color: var(--ink);
-    cursor: progress;
-  }
-  .btn-primary[aria-busy="true"]:disabled {
-    background: var(--ink);
-    border-color: var(--ink);
-    color: #fff;
-    cursor: progress;
-  }
-  .btn-hint {
-    margin-top: 8px;
-    font-size: 15px;
-    line-height: 22px;
-    color: var(--ink-2);
-  }
-  /* the danger confirm (the delete dialog only): white on the signal red, 5.3:1 */
-  .btn-danger {
-    background: var(--red);
-    border-color: var(--red);
-    color: #fff;
-  }
-  .btn-danger:hover {
-    background: #a92a19;
-  }
-  /* text action: no box, brand, underlined on hover; still a 48px target */
-  .btn-text {
-    min-height: 48px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--brand);
-    font-weight: 500;
-  }
-  .btn-text:hover {
-    background: none;
-    text-decoration: underline;
-    text-underline-offset: 4px;
-  }
-  .btn-text:disabled {
-    background: none;
-    color: var(--disabled-ink);
   }
 
   /* ---- the one copy pattern (tertiary): icon + "Copy …", becomes check + "Copied" ---- */
@@ -379,122 +275,6 @@
     color: var(--ok);
   }
 
-  /* ---- text inputs: the only thin outline in the system ---- */
-  .input {
-    min-height: 52px;
-    width: 100%;
-    border: 1.5px solid var(--disabled-ink);
-    border-radius: 10px;
-    background: var(--white);
-    padding: 2px 16px 0;
-    font: 400 17px/1.2 var(--sans);
-    color: var(--ink);
-    font-variant-numeric: tabular-nums;
-  }
-  .input:focus-visible {
-    border-color: var(--brand);
-  }
-  .input:disabled {
-    background: var(--disabled);
-    border-color: var(--disabled);
-    color: var(--disabled-ink);
-    cursor: not-allowed;
-  }
-  .input[aria-invalid="true"] {
-    border-color: var(--red);
-  }
-
-  /* ---- CHOICES: a sentence with a radio, flush to the content edge (taste-6 ruling 6). No box: the ring shows the state,
-     hover gives the ring a halo, focus outlines the row. ---- */
-  .choices {
-    display: grid;
-    gap: 0;
-  }
-  .choice {
-    position: relative;
-    display: grid;
-    grid-template-columns: 24px minmax(0, 1fr);
-    column-gap: 14px;
-    align-items: start;
-    min-height: 56px;
-    padding: 14px 0 12px;
-    cursor: pointer;
-    font-size: 18px;
-    line-height: 26px;
-    font-weight: 500;
-    border-radius: 4px;
-  }
-  .choice input {
-    position: absolute;
-    opacity: 0;
-    width: 1px;
-    height: 1px;
-    margin: 0;
-  }
-  .choice-dot {
-    width: 24px;
-    height: 24px;
-    border: 2px solid var(--ink);
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    background: var(--white);
-    margin-top: 1px;
-    transition: box-shadow 0.15s var(--ease);
-  }
-  .choice-dot::after {
-    content: "";
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    background: transparent;
-  }
-  .choice:hover .choice-dot {
-    box-shadow: 0 0 0 6px rgba(20, 35, 42, 0.08);
-  }
-  .choice:has(input:checked) .choice-dot::after,
-  .choice[aria-pressed="true"] .choice-dot::after {
-    background: var(--ink);
-  }
-  /* the same row as a toggle button (an answer that acts at once: the amount asks in the suspects beat) */
-  button.choice {
-    width: 100%;
-    text-align: left;
-    background: none;
-    border: 0;
-    color: var(--ink);
-    font-family: inherit;
-  }
-  button.choice:focus-visible {
-    outline: 2px solid var(--brand);
-    outline-offset: 2px;
-  }
-  .choice:has(input:focus-visible) {
-    outline: 2px solid var(--brand);
-    outline-offset: 2px;
-  }
-  .choice:has(input:disabled) {
-    cursor: not-allowed;
-    color: var(--disabled-ink);
-  }
-  .choice:has(input:disabled) .choice-dot {
-    border-color: var(--disabled-ink);
-    box-shadow: none;
-  }
-  .choice[data-invalid] .choice-dot {
-    border-color: var(--red);
-  }
-  .choice-hint {
-    display: block;
-    font-size: 15px;
-    line-height: 22px;
-    font-weight: 400;
-    color: var(--ink-2);
-  }
-  .choice .n {
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
   /* a checkbox with its sentence (48 px row) */
   .check {
     display: inline-flex;
@@ -512,23 +292,6 @@
     accent-color: var(--ink);
     cursor: pointer;
   }
-  /* short answers on one line (Today, Yesterday, Earlier) */
-  .choices-inline {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: 32px;
-  }
-  /* a form question (a legend or a field label): the display face at h3 size, so the voice holds down the page */
-  .q {
-    display: block;
-    font-family: var(--display);
-    font-weight: 700;
-    font-stretch: 92%;
-    font-size: 20px;
-    line-height: 26px;
-    color: var(--ink);
-  }
-
   /* ---- ARTEFACTS: each in its own material and its own native type ---- */
   /* 1. the receipt: a payment-app slip in Roboto. Flat (no shadow), square corners, a crisp torn edge top and bottom. */
   .rcp {
@@ -560,7 +323,6 @@
     font-weight: 500;
     font-size: 30px;
     line-height: 36px;
-    font-variant-numeric: tabular-nums;
   }
   .rcp-to {
     font-size: 14px;
@@ -593,7 +355,6 @@
     margin: 0;
     text-align: right;
     font-weight: 500;
-    font-variant-numeric: tabular-nums;
   }
   /* rows only (no head block): the first row has no rule above it */
   .rcp-rows-only {
@@ -837,394 +598,6 @@
   }
   .ros[data-draw="wait"] g path {
     animation-play-state: paused;
-  }
-
-  /* ---- header: one row on the wrap's left edge, 64 px ---- */
-  .site-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 16px;
-    padding-block: 8px;
-  }
-  .case-top {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    align-items: center;
-    column-gap: 16px;
-    padding-block: 8px;
-  }
-  .brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    color: var(--ink);
-    text-decoration: none;
-    min-height: 48px;
-    border-radius: 3px;
-  }
-  .brand-word {
-    font-family: var(--display);
-    font-weight: 700;
-    font-size: 22px;
-    line-height: 28px;
-    letter-spacing: -0.005em;
-    font-stretch: 92%;
-  }
-  .case-top .brand-word {
-    display: none;
-  }
-  .cases-link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 48px;
-    font-size: 16px;
-    line-height: 22px;
-    white-space: nowrap;
-  }
-  @media (min-width: 640px) {
-    .case-top .brand-word {
-      display: inline;
-    }
-  }
-  @media (min-width: 1080px) {
-    .site-top,
-    .case-top {
-      padding-block: 8px;
-    }
-    .case-top {
-      column-gap: 24px;
-    }
-    .case-top .brand {
-      margin-right: 16px;
-    }
-    .cases-link {
-      margin-left: 8px;
-      font-size: 17px;
-    }
-  }
-
-  /* ---- subbar: the demo line and the steps, one quiet line ---- */
-  .subbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    column-gap: 0.28em;
-    min-height: 40px;
-    padding-top: 4px;
-    font-size: 15px;
-    line-height: 22px;
-    color: var(--ink-2);
-  }
-  .subbar p {
-    max-width: none;
-  }
-  .subbar b {
-    color: var(--ink);
-    font-weight: 600;
-  }
-  .subbar-demo-long {
-    display: none;
-  }
-  .steps ol {
-    display: none;
-  }
-  /* under 1080: the step line, then the seal mark on the right (taste-9 ruling 3) */
-  @media (max-width: 1079.98px) {
-    .steps {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-    .steps-seal {
-      display: block;
-      flex-shrink: 0;
-      width: 40px;
-      height: 40px;
-      margin: 2px 0;
-    }
-    .steps-seal > svg {
-      display: block;
-    }
-  }
-  @media (min-width: 1080px) {
-    .steps-seal {
-      display: none;
-    }
-    .subbar {
-      justify-content: space-between;
-      min-height: 48px;
-    }
-    .subbar-demo {
-      order: 2;
-    }
-    .subbar-demo-long {
-      display: inline;
-    }
-    .steps-line {
-      display: none;
-    }
-    .steps ol {
-      display: flex;
-      align-items: center;
-      gap: 0 24px;
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    .steps li {
-      display: flex;
-      font-size: 16px;
-      line-height: 22px;
-    }
-    .steps li > * {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      min-height: 48px;
-      border-bottom: 2px solid transparent;
-      color: var(--ink-2);
-      text-decoration: none;
-    }
-    .steps li a:hover {
-      color: var(--ink);
-    }
-    .steps li svg {
-      width: 14px;
-      height: 14px;
-      fill: var(--ok);
-    }
-    .steps li[aria-current] > * {
-      color: var(--ink);
-      font-weight: 600;
-      border-bottom-color: var(--brand);
-    }
-    /* the case home: no step is current; the step to do next reads in ink, with "next" after it */
-    .steps li[data-next] > * {
-      color: var(--ink);
-    }
-    /* "next": a small brand dot beside the label, not a word (taste-8 ruling 13); the words are for screen readers */
-    .steps-next {
-      display: inline-block;
-      width: 7px;
-      height: 7px;
-      margin-left: 7px;
-      border-radius: 50%;
-      background: var(--brand);
-      vertical-align: 2px;
-    }
-  }
-
-  /* ---- the case columns (taste-7 ruling 1): from 1080 the content on 8 columns, the evidence rail on the right 4,
-     sticky under the header; under 1080 the rail is not shown (its content lives in the pages) ---- */
-  .case-rail {
-    display: none;
-  }
-  @media (min-width: 1080px) {
-    .case-cols {
-      display: grid;
-      grid-template-columns: repeat(12, minmax(0, 1fr));
-      column-gap: var(--gut);
-      align-items: start;
-    }
-    .case-cols > .case-main {
-      grid-column: 1 / span 8;
-      min-width: 0;
-    }
-    .case-cols > .case-rail {
-      display: block;
-      grid-column: 9 / span 4;
-      align-self: stretch;
-      min-width: 0;
-    }
-  }
-  /* the evidence step (CaseLayout flow): the screen's parts in the grid themselves; the rail beside the heading and
-     the task column only, so What the AI sees below takes all 12 columns (taste-10 ruling 4) */
-  @media (min-width: 1080px) {
-    .case-flow {
-      row-gap: 32px;
-    }
-    /* over the layout's flex utility (utilities outrank this layer) */
-    .case-flow > .case-main {
-      display: contents !important;
-    }
-    .case-flow > .case-main > * {
-      grid-column: 1 / span 8;
-      min-width: 0;
-    }
-    .case-flow > .case-main > .case-full {
-      grid-column: 1 / -1;
-    }
-    /* beside the page's heading and its task column (the evidence step's first two parts) */
-    .case-flow > .case-rail {
-      grid-row: 1 / span 2;
-    }
-  }
-  /* the rail is the seal, its line, the four steps and the time (taste-9 ruling 1, taste-10 ruling 1): about 450 px,
-     short enough to stay under the header on any laptop screen (1366×768 included), so it is sticky from 1080 */
-  @media (min-width: 1080px) {
-    .case-rail-in {
-      position: sticky;
-      top: calc(var(--case-head) + 32px);
-    }
-  }
-  .rail {
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-  }
-  .rail-seal {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
-  }
-  .rail-seal-hero {
-    gap: 14px;
-  }
-  /* the seal building (taste-9 ruling 2): the whole rosette faint, a band darkening per finished step; a band darkens
-     in (drawn) once per session (EvidenceRail) */
-  .seal-progress g[data-draw] path {
-    stroke-dasharray: 1 1;
-    stroke-dashoffset: 1;
-    animation: hs-draw 0.95s var(--ease) forwards;
-    animation-delay: calc(var(--d, 0s) + 0.2s);
-  }
-  .rail-seal-line {
-    font-weight: 600;
-    font-size: 17px;
-    line-height: 26px;
-    color: var(--ink);
-  }
-  /* the steps under the seal (taste-10 ruling 1): a quiet checklist on hairlines, then the time left */
-  .rail-steps {
-    display: flex;
-    flex-direction: column;
-    border-top: 1px solid var(--line);
-  }
-  .rail-steps > li {
-    display: grid;
-    grid-template-columns: 20px minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: 10px;
-    min-height: 40px;
-    border-bottom: 1px solid var(--line);
-    font-size: 15px;
-    line-height: 22px;
-  }
-  .rail-step-icon {
-    display: grid;
-    place-items: center;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    border: 1.5px solid var(--ink-2);
-  }
-  .rail-steps > li[data-state="done"] .rail-step-icon {
-    border-color: var(--brand);
-    background: var(--brand);
-    color: #fff;
-  }
-  .rail-steps > li[data-state="now"] .rail-step-icon {
-    border-color: var(--ink);
-    background: radial-gradient(circle, var(--ink) 0 3.5px, transparent 4px);
-  }
-  .rail-step-name {
-    color: var(--ink);
-  }
-  .rail-steps > li[aria-current="step"] .rail-step-name {
-    font-weight: 600;
-  }
-  .rail-step-state {
-    font-size: 14px;
-    color: var(--ink-2);
-  }
-  .rail-steps > li[data-state="now"] .rail-step-state {
-    color: var(--ink);
-    font-weight: 500;
-  }
-  .rail-time {
-    margin-top: 12px;
-    font-size: 15px;
-    line-height: 22px;
-    font-variant-numeric: tabular-nums;
-    color: var(--ink-2);
-  }
-  .rail-time[data-phase="first"] {
-    color: var(--ink);
-  }
-
-  /* ---- the clock (case header): numerals at h2 size in the display face, then "left" ---- */
-  .hclock {
-    display: flex;
-    align-items: baseline;
-    gap: 5px;
-    min-width: 0;
-    font-size: 15px;
-    line-height: 20px;
-    color: var(--ink-2);
-    max-width: none;
-  }
-  .hclock b,
-  .hclock-num {
-    font-family: var(--display);
-    font-weight: 700;
-    font-stretch: 88%;
-    font-variant-numeric: tabular-nums;
-    color: var(--ink);
-  }
-  .hclock b {
-    font-size: 22px;
-    line-height: 28px;
-    white-space: nowrap;
-  }
-  /* "left" stays on the line; a longer label ("since you paid") may wrap on the narrowest phones */
-  .hclock-short {
-    line-height: 17px;
-    max-width: 7.5em;
-  }
-  .hclock[data-late] b {
-    color: var(--red);
-  }
-  .hclock-unit {
-    font-family: var(--sans);
-    font-weight: 600;
-    font-size: 0.55em;
-    color: var(--ink-2);
-  }
-  .hclock-long {
-    display: none;
-  }
-  @media (min-width: 1080px) {
-    .hclock b {
-      font-size: 26px;
-      line-height: 32px;
-    }
-    .hclock-short {
-      display: none;
-    }
-    .hclock-long {
-      display: inline;
-    }
-  }
-
-  /* ---- the clock band (case header) ---- */
-  .gauge {
-    height: 8px;
-    min-width: 0;
-  }
-  .gauge svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-  }
-  @media (min-width: 1080px) {
-    .gauge {
-      height: 14px;
-    }
   }
 
   /* ---- a segmented control for content switches (iPhone / Android, On your phone / Sent to the AI): one ink
@@ -1511,7 +884,6 @@
   .steps-ol > li::before {
     content: counter(step);
     color: var(--ink-2);
-    font-variant-numeric: tabular-nums;
   }
 
   /* ---- "What the AI sees": a label stands for a hidden value, set as plain ink (never a pill) ---- */
@@ -1961,7 +1333,6 @@
     font-size: 17px;
     line-height: 27px;
     overflow-wrap: break-word;
-    font-variant-numeric: tabular-nums;
   }
   .say > li:first-child {
     border-top: 0;
@@ -2072,7 +1443,6 @@
   }
   .fa-step > span:first-child {
     color: var(--ink-2);
-    font-variant-numeric: tabular-nums;
   }
   /* a step title's parenthesised part, on its own line under it (taste-10 ruling 7) */
   .fa-step-sub {
@@ -2089,19 +1459,6 @@
   }
 
   /* ---- the Sealed page (handoff "Sealed", taste-6 ruling 4) ---- */
-  /* one H1 size for every in-case step (taste-9 ruling 4): the size "Your evidence is sealed" set, at every step and on
-     the case home; every section heading is smaller */
-  .case-main h1 {
-    font-size: 46px;
-    line-height: 48px;
-    font-stretch: 78%;
-  }
-  @media (min-width: 1080px) {
-    .case-main h1 {
-      font-size: 76px;
-      line-height: 74px;
-    }
-  }
   .sealed-proof {
     margin-top: 12px;
     display: flex;
@@ -2219,11 +1576,6 @@
     width: 96px;
     height: 96px;
   }
-  @media (min-width: 1080px) {
-    .sealed-seal {
-      display: none;
-    }
-  }
   .side {
     margin-top: 28px;
   }
@@ -2290,7 +1642,6 @@
     font-size: 15px;
     line-height: 24px;
     letter-spacing: 0.02em;
-    font-variant-numeric: tabular-nums;
   }
   .hash > span {
     display: block;
@@ -2313,7 +1664,6 @@
   }
   .files > li > span:last-child {
     color: var(--ink-2);
-    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
   .url {
@@ -2522,17 +1872,18 @@
   word-break: normal;
 }
 
-/* Amounts and times: the sans with tabular figures, never broken inside ("₹49,999", "10 Dec 2026, 12:10 AM").
+/* Amounts and times: proportional figures (Mona Sans's tabular set is a slashed-zero mono: never), never broken inside
+   ("₹49,999", "10 Dec 2026, 12:10 AM").
    Unlayered like .mono, so a layered utility never wins over it: a narrow-phone override uses the important modifier
    ("max-[359px]:whitespace-normal!", U5 item 5). e2e/helpers/cascade.ts checks what the browser computes. */
 .num {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: normal;
   white-space: nowrap;
 }
 
 /* Skeletons: static shapes of what is loading (no spinner, and no loop: the clock is the only perpetual motion). */
 .gh-skeleton {
-  background: #e3ebe7;
+  background: #eceef1;
 }
 
 /* Inline progress indicator for loading buttons (not a spinner). */

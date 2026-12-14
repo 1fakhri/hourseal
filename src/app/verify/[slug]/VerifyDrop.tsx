@@ -194,7 +194,7 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
             <h1>{k.title}</h1>
             {/* the neutral case title (no personal data): the kind of payment, the country and when it was sealed. The
                 time only once the timestamp verified, and the time it proves (U3): never while checking or after it failed */}
-            <p data-testid="pack-title" className="font-medium tabular-nums text-ink">
+            <p data-testid="pack-title" className="font-medium text-ink">
               {stamp.state === "ok" ? packTitle({ manifest: pack.manifest, tsaTime: stamp.tsaTime }) : packTitle(pack, false)}
             </p>
           </div>
@@ -372,7 +372,7 @@ function VerdictBanner({ v, onMore, disabled, ref }: { v: Verdict; onMore: () =>
             {o.text}
           </p>
         ))}
-        <Button variant="secondary" disabled={disabled} onClick={onMore} className="mt-3 w-full sm:w-auto sm:self-start">
+        <Button variant="line" disabled={disabled} onClick={onMore} className="mt-3 w-full sm:w-auto sm:self-start">
           <Plus size={20} aria-hidden="true" className="shrink-0" />
           {k.drop.more}
         </Button>
@@ -407,7 +407,7 @@ function TimestampSection({ pack, stamp }: { pack: PublicPack; stamp: Stamp }) {
           <div className="py-3 max-sm:border-b max-sm:border-line">
             <dt className="text-small text-ink-2">{k.sealedAt}</dt>
             {/* the sealer's local time first (m12), UTC under it */}
-            <dd data-testid="tsa-time" className="font-medium tabular-nums">
+            <dd data-testid="tsa-time" className="font-medium">
               {stamp.state === "ok" ? (
                 <>
                   {sealedLocal({ manifest: pack.manifest, tsaTime: stamp.tsaTime }).time}
@@ -418,7 +418,7 @@ function TimestampSection({ pack, stamp }: { pack: PublicPack; stamp: Stamp }) {
               )}
             </dd>
             {stamp.state === "ok" && (
-              <dd data-testid="tsa-time-utc" className="text-small tabular-nums text-ink-2">
+              <dd data-testid="tsa-time-utc" className="text-small text-ink-2">
                 {fmt(k.utcLine, { time: formatUtc(stamp.tsaTime) })}
               </dd>
             )}
@@ -485,7 +485,7 @@ function ResultRow({ row, stamp }: { row: Row; stamp: Stamp }) {
           {/* a disclosure on a status row: a neutral text button, never a second semantic colour */}
           <button
             type="button"
-            className="btn btn-text self-start text-small text-ink"
+            className="textbtn self-start text-small text-ink"
             aria-expanded={open}
             aria-controls={panelId}
             onClick={() => setOpen((o) => !o)}

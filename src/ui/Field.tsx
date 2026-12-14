@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { WarningOctagon } from "@phosphor-icons/react/dist/ssr";
+import { Icon } from "./Icon";
 
 export type FieldControlProps = {
   id: string;
@@ -8,8 +8,8 @@ export type FieldControlProps = {
 };
 
 /**
- * The text input look: 52 px, a 1.5 px outline (the only thin outline in the system), brand on focus, red when invalid.
- * For `<input>`, `<select>` and `<textarea>`.
+ * The text input look (v3 `.input`): 52 px, radius 10, an inset 1 px line-2 border, the petrol focus ring, red when
+ * invalid. For `<input>`, `<select>` and `<textarea>`.
  */
 export const inputClass = "input";
 
@@ -42,18 +42,18 @@ export function Field({
   };
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className={question ? "q" : "text-[17px] font-semibold leading-[26px] text-ink"}>
+      <label htmlFor={id} className={question ? "q" : "field-label"}>
         {label}
       </label>
       {help && (
-        <p id={helpId} className="-mt-1 text-small text-ink-2">
+        <p id={helpId} className="hint -mt-1">
           {help}
         </p>
       )}
       {typeof children === "function" ? children(props) : children}
       {error && (
-        <p id={errorId} role="alert" className="flex items-center gap-2 text-small font-medium text-red">
-          <WarningOctagon size={20} aria-hidden="true" className="shrink-0" />
+        <p id={errorId} role="alert" className="field-error">
+          <Icon name="alert" />
           {error}
         </p>
       )}

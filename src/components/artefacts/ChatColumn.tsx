@@ -15,7 +15,7 @@ export function ChatColumn({
   ...rest
 }: { name: ReactNode; note?: ReactNode; crop?: boolean; children: ReactNode } & HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn("chatcol", crop && "chat-crop", className)} {...rest}>
+    <div data-artefact="" className={cn("chatcol", crop && "chat-crop", className)} {...rest}>
       <p className="chat-h">
         {name}
         {note && <small>{note}</small>}

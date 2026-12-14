@@ -56,6 +56,14 @@ export function formatShortWhen(value: string, tz: string): string {
   return `${p.day} ${p.month}, ${clockOf(p)}`;
 }
 
+/** "9:41 PM, 20 Nov" in the case's zone (the case file: the time first, then the day). */
+export function formatClockDay(value: string, tz: string): string {
+  const ms = msOf(value, tz);
+  if (ms === null) return value;
+  const p = partsOf(ms, tz);
+  return `${clockOf(p)}, ${p.day} ${p.month}`;
+}
+
 /** "9:41 PM" in the case's zone. */
 export function formatClock(value: string, tz: string): string {
   const ms = msOf(value, tz);

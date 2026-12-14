@@ -28,7 +28,7 @@ export function ReceiptSlip({
   crop?: boolean;
 } & HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn("rcp", crop && "rcp-crop", className)} {...rest}>
+    <div data-artefact="" className={cn("rcp", crop && "rcp-crop", className)} {...rest}>
       {amount !== undefined && (
         <div className="rcp-hd">
           <p className="rcp-ok">{status}</p>

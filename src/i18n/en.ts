@@ -10,10 +10,6 @@ export const en = {
     homeLink: "HourSeal home",
     myCases: "My cases",
     footer: "HourSeal gives guidance, not legal advice. It files nothing for you.",
-    // the demo line in the subbar (handoff "Step tabs and demo line"); demoRibbon names it for assistive tech
-    demoRibbon: "Demo case with sample files",
-    demoShort: "Demo case.",
-    demoLong: "Nothing is filed.",
   },
 
   landing: {
@@ -205,18 +201,6 @@ export const en = {
     },
   },
 
-  // the case's right rail from 1080 px: the seal and its line (taste-9 ruling 1), the steps and the time (taste-10 ruling 1)
-  caseRail: {
-    // the seal builds band by band (taste-9 ruling 2); a plain phrase under it, no "Seal:" label (taste-7 ruling 4)
-    progress: "{n} of {total} steps done",
-    // one line under the sealed rosette; the time is under the page's H1 already (taste-9 verdict)
-    sealed: "Sealed with a {tsa} timestamp",
-    stepsLabel: "Your progress",
-    state: { done: "Done", now: "Now", todo: "To do" },
-    timeLeft: "{time} left in the first hour",
-    timeSincePaid: "{time} since you paid",
-    timeSinceOpened: "{time} since you opened this case",
-  },
   caseHome: {
     title: "Your case",
     country: {
@@ -317,6 +301,64 @@ export const en = {
       retry: "Try again",
     },
     loading: "Loading your case",
+  },
+
+  // v3 case chrome (build/mockups-v3/src/parts.py and build.py): the top bar, the step rail and step line, the case file
+  // and the action bar. Ruling R1: user-facing copy says "sample case" (the routes and code names stay "demo").
+  shell: {
+    sampleTag: "Sample case",
+    railNote: "Sample case with sample files. Nothing is filed.",
+    yourCase: "Your case",
+    caseOf: "{name}'s case",
+    close: "Close and go to My cases",
+    country: { in: "India, 1930", id: "Indonesia, IASC" },
+    stepOf: "{step}, step {n} of {total}",
+    next: "Next",
+    question: "Question {n} of {total}",
+    clockLeft: "left in the golden hour",
+    clockLeftShort: "left",
+    back: "Back",
+    caseFile: {
+      homeTitle: "Case details",
+      title: "Case file",
+      note: "Updates as you confirm",
+      // the phone's disclosure (below 1180 px the pane folds into it, closed)
+      summary: "Case details",
+      label: {
+        for: "For",
+        reportingTo: "Reporting to",
+        paidAt: "Paid at",
+        tz: "Time zone",
+        amount: "Amount",
+        paidTo: "Paid to",
+        files: "Files",
+        utr: "UTR",
+        bank: "Your bank",
+        scamType: "Scam type",
+        suspects: "Scammer's details",
+      },
+      reportingTo: { in: "1930 and cybercrime.gov.in", id: "IASC, the Anti-Scam Centre run by OJK" },
+      source: {
+        told: "You told us",
+        receipt: "From your receipt",
+        chat: "From your chat",
+        confirmed: "Confirmed by you",
+        read: "Read by you",
+        disagree: "Receipt and chat disagree",
+        choseReceipt: "You chose the receipt",
+      },
+      // files: no mockup state for an empty list; one plain phrase
+      pending: { receipt: "Comes from your receipt", extract: "After you extract the details", files: "None added yet" },
+      files: "{n} added",
+      filesChat: "Chat",
+      filesChatAnd: "Chat and {receipts}",
+      oneReceipt: "one receipt",
+      nReceipts: "{n} receipts",
+      either: "{a} or {b}",
+      marked: "{n} marked",
+      markedKinds: "UPI IDs, account, IFSC",
+    },
+    checkSubs: { mismatch: "What doesn't match", numbers: "The numbers", who: "Who you paid" },
   },
 
   step: {

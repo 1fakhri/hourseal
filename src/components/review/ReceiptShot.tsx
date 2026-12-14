@@ -102,7 +102,7 @@ export function ReceiptShot({
   // focus: the picture's width on screen that sets the ringed row's em (its glyph box is about 0.72 em) at FOCUS_EM
   const focusW = mode === "focus" && bh > 0 ? Math.round((FOCUS_EM * 0.72 * regionW) / bh) + 20 : undefined;
   return (
-    <div className={cn("rcp rcp-img", mode === "focus" && "rcp-focus", className)} style={focusW ? { maxWidth: focusW } : undefined}>
+    <div data-artefact="" className={cn("rcp rcp-img", mode === "focus" && "rcp-focus", className)} style={focusW ? { maxWidth: focusW } : undefined}>
       {/* the picture is placed in percent of a box whose aspect ratio is exactly the window's; the ring sits on the same
           box but outside the clip, so the pen may run past the picture's cut edge */}
       <div data-receipt-crop className="relative w-full" style={{ aspectRatio: `${regionW} / ${regionH}` }}>

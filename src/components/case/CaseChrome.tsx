@@ -1,100 +1,74 @@
 "use client";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowClockwise, Plus } from "@phosphor-icons/react/dist/ssr";
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { t } from "@/i18n";
-import { SiteFooter } from "@/components/shell/SiteFooter";
-import { SiteHeader } from "@/components/shell/SiteHeader";
+import { caseName } from "@/lib/case/caseFile";
+import type { CheckSub, StepPath } from "@/lib/case/steps";
+import type { LocalCase } from "@/lib/store/db";
+import { AppShell, AsideModeProvider } from "@/components/app/AppShell";
+import { AppTopBar } from "@/components/app/AppTopBar";
 import { Button } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
-import { cn } from "@/ui/cn";
-import { MarkTarget, RailTarget } from "./EvidenceRail";
+import { Icon } from "@/ui/Icon";
+import { CaseTopBar } from "./CaseTopBar";
+import { MobileStep, StepRail } from "./StepRail";
+import { useCaseData } from "./step";
+
+type Targets = { pane: HTMLElement | null; disclosure: HTMLElement | null; bar: HTMLElement | null };
+const ShellTargets = createContext<Targets>({ pane: null, disclosure: null, bar: null });
 
 /**
- * The layout of every case screen: the sticky header with the clock band and, inside it, the subbar (demo line and
- * steps), so the steps stay on screen while the page scrolls (taste-7 ruling 13). Then the content on the wrap's left
- * edge: a 640 px task column, or (`wide`) the full grid for a screen that lays out its own columns. `rail` (every in-case
- * screen): from 1080 the content takes 8 of the 12 columns and the right 4 hold the seal, sticky under the header
- * (taste-9 ruling 1); under 1080 the seal is a mark beside the step tabs (ruling 3). Screens draw both with
- * `EvidenceRail`. `flow` (the evidence step): from 1080 the screen's top-level parts sit in the 12-column grid themselves,
- * the rail beside the first two (the heading and the task column) only, so a `.case-full` part below them (What the AI
- * sees) takes the full width once the rail has scrolled away with them (taste-10 ruling 4).
+ * Every case screen's frame (design-direction-v3 §4 "App"): the case's top bar with the pie clock, the phone's step
+ * line, the step rail, the content, and the case file and action bar the screen sets with CaseAside and CaseBar.
+ * `at`: the screen's own step (none on the case home); `sub`: Check's open question. Reads the case's files for its
+ * name ("Meera's case" once the victim is chosen).
  */
-export function CaseLayout({
-  clock,
-  subbar,
-  wide = false,
-  rail = false,
-  flow = false,
-  children,
-}: {
-  clock?: ReactNode;
-  subbar?: ReactNode;
-  wide?: boolean;
-  rail?: boolean;
-  flow?: boolean;
-  children: ReactNode;
-}) {
-  const [railEl, setRailEl] = useState<HTMLElement | null>(null);
-  // the step bar's seal mark (under 1080): the bar registers its slot, the screen's rail draws the seal into it
-  const [markEl, setMarkEl] = useState<HTMLElement | null>(null);
-  const mark = useMemo(() => ({ el: markEl, set: setMarkEl }), [markEl]);
-  useCaseHead();
+export function CaseShell({ c, at, sub, wide = false, children }: { c: LocalCase; at?: StepPath; sub?: CheckSub; wide?: boolean; children: ReactNode }) {
+  const d = useCaseData(c.id);
+  const [pane, setPane] = useState<HTMLDivElement | null>(null);
+  const [disclosure, setDisclosure] = useState<HTMLDetailsElement | null>(null);
+  const [bar, setBar] = useState<HTMLDivElement | null>(null);
+  const targets = useMemo(() => ({ pane, disclosure, bar }), [pane, disclosure, bar]);
   return (
-    <MarkTarget.Provider value={mark}>
-      <SiteHeader sticky clock={clock ?? <ClockSkeleton empty />} below={subbar} />
-      <main id="main" tabIndex={-1} className="flex-1 outline-none">
-        <div className={cn("hs-wrap pt-5 lg:pt-8", rail && "case-cols", rail && flow && "case-flow")}>
-          <div className={cn("case-main flex flex-col gap-8", !wide && !rail && "max-w-[640px]", !wide && rail && "max-lg:max-w-[640px]")}>
-            <RailTarget.Provider value={railEl}>{children}</RailTarget.Provider>
-          </div>
-          {rail && (
-            <div className="case-rail" aria-hidden="true">
-              <div ref={setRailEl} className="case-rail-in" />
-            </div>
-          )}
-        </div>
-      </main>
-      <SiteFooter />
-    </MarkTarget.Provider>
+    <ShellTargets.Provider value={targets}>
+      <AppShell
+        top={<CaseTopBar c={c} name={caseName(c, d.state === "ready" ? d.data : undefined)} />}
+        mstep={<MobileStep c={c} at={at} />}
+        rail={<StepRail c={c} at={at} sub={sub} />}
+        wide={wide}
+        paneRef={setPane}
+        disclosureRef={setDisclosure}
+        barRef={setBar}
+      >
+        {children}
+      </AppShell>
+    </ShellTargets.Provider>
   );
 }
 
-/**
- * Keeps `--case-head` (globals.css) at the sticky header's real height, so every sticky offset and scroll margin under
- * it (the rail, a beat brought into view) meets the header's rule exactly (R4 review I3, M1). The CSS holds a value per
- * breakpoint for the first paint; this corrects it whenever the header's height changes (a wrapped line, a font load).
- */
-function useCaseHead() {
-  useEffect(() => {
-    const header = document.querySelector<HTMLElement>("header[data-case-head]");
-    if (!header) return;
-    const root = document.documentElement;
-    const set = () => root.style.setProperty("--case-head", `${Math.round(header.getBoundingClientRect().height)}px`);
-    set();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(set);
-    ro.observe(header);
-    return () => {
-      ro.disconnect();
-      root.style.removeProperty("--case-head");
-    };
-  }, []);
-}
-
-/** The header's two clock cells while the case loads (`empty`: a case with no clock in the header keeps the grid). */
-export function ClockSkeleton({ empty = false }: { empty?: boolean }) {
-  if (empty)
-    return (
-      <>
-        <span aria-hidden="true" />
-        <span aria-hidden="true" />
-      </>
-    );
+/** The screen's case file: drawn in the right pane and in the "Case details" disclosure below 1180 px. */
+export function CaseAside({ children }: { children: ReactNode }) {
+  const { pane, disclosure } = useContext(ShellTargets);
   return (
     <>
-      <span aria-hidden="true" className="gh-skeleton block h-2 rounded-full" />
-      <span aria-hidden="true" className="gh-skeleton block h-7 w-16 rounded-[4px]" />
+      {pane && createPortal(<AsideModeProvider value="pane">{children}</AsideModeProvider>, pane)}
+      {disclosure && createPortal(<AsideModeProvider value="disclosure">{children}</AsideModeProvider>, disclosure)}
     </>
+  );
+}
+
+/** The screen's sticky action bar (ActionBar), at the foot of the app frame. */
+export function CaseBar({ children }: { children: ReactNode }) {
+  const { bar } = useContext(ShellTargets);
+  return bar ? createPortal(children, bar) : null;
+}
+
+/** The frame while there is no case to show (loading, not on this device, storage error): the top bar, no steps. */
+export function BareShell({ wide = false, children }: { wide?: boolean; children: ReactNode }) {
+  return (
+    <AppShell top={<AppTopBar />} wide={wide}>
+      {children}
+    </AppShell>
   );
 }
 
@@ -111,7 +85,7 @@ export function CaseSkeleton() {
       <div className="flex flex-col gap-3 border-t border-line pt-6">
         <span className="gh-skeleton block h-6 w-40 rounded-[4px]" />
         <span className="gh-skeleton block h-4 w-full max-w-[480px] rounded-full" />
-        <span className="gh-skeleton block h-[52px] w-56 rounded-[10px]" />
+        <span className="gh-skeleton block h-[52px] w-56 rounded-full" />
       </div>
     </div>
   );
@@ -123,13 +97,13 @@ export function MissingCase() {
   return (
     <div className="flex flex-col items-start">
       <h1>{m.title}</h1>
-      <p className="lead text-ink-2">{m.body}</p>
+      <p className="app-lead">{m.body}</p>
       <div className="mt-6 flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center sm:gap-7">
         <ButtonLink href="/start" className="w-full sm:w-auto">
-          <Plus aria-hidden="true" />
+          <Icon name="plus" />
           {m.cta}
         </ButtonLink>
-        <ButtonLink href="/cases" variant="ghost" className="self-start sm:self-auto">
+        <ButtonLink href="/cases" variant="text" className="self-start sm:self-auto">
           {m.list}
         </ButtonLink>
       </div>
@@ -143,9 +117,8 @@ export function CaseLoadError({ onRetry }: { onRetry: () => void }) {
   return (
     <div role="alert" className="flex flex-col items-start">
       <h1>{m.title}</h1>
-      <p className="lead text-ink-2">{m.body}</p>
-      <Button variant="secondary" onClick={onRetry} className="mt-6">
-        <ArrowClockwise aria-hidden="true" />
+      <p className="app-lead">{m.body}</p>
+      <Button variant="line" onClick={onRetry} className="mt-6">
         {m.retry}
       </Button>
     </div>

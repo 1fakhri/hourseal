@@ -108,7 +108,7 @@ export function SuspectsBody({
                 <DoneLine>{restNo ? fmt(r.suspects.summary, { yes: rest.length - restNo, no: restNo }) : fmt(r.suspects.summaryAll, { yes: rest.length })}</DoneLine>
               )}
               {!(changing && restOpen > 0) && (
-                <Button variant="ghost" className="self-start sm:self-auto" aria-expanded={changing} onClick={() => setChanging((v) => !v)}>
+                <Button variant="text" className="self-start sm:self-auto" aria-expanded={changing} onClick={() => setChanging((v) => !v)}>
                   {changing ? r.suspects.doneChanging : r.suspects.changeOne}
                 </Button>
               )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HOURGLASS, hexBytes, rosette, rosetteParams } from "./rosette";
+import { HOURGLASS, PREVIEW_SEED, hexBytes, rosette, rosetteParams, rosetteRings } from "./rosette";
 
 const A = "9f2c4e1ab7d03e6f58c1a2b94d7e0f13c6a85b2e4f91d07a3be6c25f8d140e79";
 const B = "1c07d3a95e2f846b0a3e9d71c2b58f06e4a1d9c37b2508f6e13a4c9d82b7f051";
@@ -71,6 +71,20 @@ describe("rosette: the seal drawn from the pack's SHA-256", () => {
       const nums = p.d.match(/-?\d+(\.\d+)?/g)!.map(Number);
       expect(Math.max(...nums.map(Math.abs))).toBeLessThanOrEqual(500);
       expect(p.d.startsWith("M")).toBe(true);
+    }
+  });
+});
+
+describe("rosetteRings (moved from EvidenceRail.test.tsx)", () => {
+  it("splits the generic rosette into three bands at rail and phone-mark sizes, every line in one band", () => {
+    for (const [variant, size] of [
+      ["full", 200],
+      ["stamp", 40],
+    ] as const) {
+      const d = rosette(PREVIEW_SEED, { variant, size });
+      const bands = rosetteRings(d);
+      expect(bands.every((b) => b.length > 0), variant).toBe(true);
+      expect(bands.flat()).toHaveLength(d.paths.length);
     }
   });
 });

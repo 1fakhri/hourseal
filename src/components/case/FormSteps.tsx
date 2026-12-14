@@ -248,7 +248,7 @@ export function Letter({
           aria-describedby={blocked ? `${id}-blocked` : undefined}
           disabled={pdf === "building" || !!blocked}
           aria-label={fmt(p.letter.downloadLabel, { title })}
-          className={buttonClass({ variant: "secondary", size: "sm" })}
+          className={buttonClass({ variant: "line", size: "sm" })}
         >
           <DownloadSimple size={20} aria-hidden="true" />
           {pdf === "building" ? p.letter.building : p.letter.download}

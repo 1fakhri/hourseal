@@ -143,7 +143,7 @@ export function InlineEdit({
           onChange={(ev) => setDraft(ev.target.value)}
           aria-describedby={describedBy}
           aria-invalid={error ? true : undefined}
-          className={cn(inputCls, MONO.has(f.key) && "mono", NUM.has(f.key) && "tabular-nums")}
+          className={cn(inputCls, MONO.has(f.key) && "mono", NUM.has(f.key) && "num")}
         />
       )}
       {error && (
@@ -153,11 +153,11 @@ export function InlineEdit({
         </p>
       )}
       <div className="flex flex-col gap-2 pt-1 sm:flex-row">
-        <Button type="submit" variant="secondary" className="w-full sm:w-auto">
+        <Button type="submit" variant="line" className="w-full sm:w-auto">
           {saveText}
         </Button>
         {onCancel && (
-          <Button variant="ghost" onClick={onCancel} className="w-full sm:w-auto">
+          <Button variant="text" onClick={onCancel} className="w-full sm:w-auto">
             {r.cancel}
           </Button>
         )}

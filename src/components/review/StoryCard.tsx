@@ -83,7 +83,7 @@ export function StoryCard({
       {!needs && !expanded ? (
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <DoneLine>{leftOut ? s.doneLeftOut : s.done}</DoneLine>
-          <Button variant="ghost" onClick={() => setExpanded(true)}>
+          <Button variant="text" onClick={() => setExpanded(true)}>
             <PencilSimple size={20} aria-hidden="true" />
             {s.edit}
           </Button>
@@ -132,7 +132,7 @@ export function StoryCard({
                 <h3>{s.story}</h3>
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                   <p className="text-small text-ink-2">{s.leftOut}</p>
-                  <Button variant="ghost" onClick={() => setWriting(true)}>
+                  <Button variant="text" onClick={() => setWriting(true)}>
                     <PencilSimple size={20} aria-hidden="true" />
                     {s.write}
                   </Button>
@@ -148,7 +148,7 @@ export function StoryCard({
             <Notice
               tone="check"
               action={
-                <Button variant="ghost" className="shrink-0 self-start" onClick={() => setKept((k) => [...k, ...paidNotes.map(flagId)])}>
+                <Button variant="text" className="shrink-0 self-start" onClick={() => setKept((k) => [...k, ...paidNotes.map(flagId)])}>
                   {s.keep}
                 </Button>
               }
@@ -162,18 +162,18 @@ export function StoryCard({
           )}
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             {needs && (!writeStory || timelinePending) && paidNotes.length === 0 && (
-              <Button variant="secondary" size="lg" className="w-full sm:w-auto" onClick={onRead}>
+              <Button variant="line" size="lg" className="w-full sm:w-auto" onClick={onRead}>
                 {pending.every((f) => f.key === "scam.type") ? s.read : writeStory || story?.confirmed ? s.readChronology : s.read}
               </Button>
             )}
             {/* the story is never required: the letters can go without it */}
             {story && !story.confirmed && (
-              <Button variant="ghost" className="self-start sm:self-auto" onClick={onLeaveOut}>
+              <Button variant="text" className="self-start sm:self-auto" onClick={onLeaveOut}>
                 {s.leaveOut}
               </Button>
             )}
             {!needs && (
-              <Button variant="ghost" className="self-start" onClick={() => setExpanded(false)}>
+              <Button variant="text" className="self-start" onClick={() => setExpanded(false)}>
                 {s.showLess}
               </Button>
             )}
@@ -228,7 +228,7 @@ function TextBlock({
       <div className="flex flex-wrap items-center justify-between gap-x-3">
         <h3>{title}</h3>
         {!editing && (
-          <Button variant="ghost" aria-label={fmt(s.editLabel, { title })} onClick={() => setEditing(true)}>
+          <Button variant="text" aria-label={fmt(s.editLabel, { title })} onClick={() => setEditing(true)}>
             <PencilSimple size={20} aria-hidden="true" />
             {s.edit}
           </Button>
@@ -285,7 +285,7 @@ function TextBlock({
         </p>
       )}
       {cut && !editing && (
-        <Button variant="ghost" className="self-start" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <Button variant="text" className="self-start" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           {open ? s.showLess : s.showAll}
         </Button>
       )}

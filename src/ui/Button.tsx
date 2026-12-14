@@ -2,11 +2,12 @@ import type { ComponentProps } from "react";
 import { cn } from "./cn";
 
 /**
- * primary: ink fill (one per screen). secondary: a 1.5 px ink outline. ghost: the text action (brand, no box).
- * danger: the destructive confirm, inside a dialog only.
+ * The v3 buttons (build/mockups-v3/hourseal.css): primary is the petrol fill, the one accent per screen; ink is the
+ * black fill; quiet is the canvas fill (Back, a second action); line is a 1 px line-2 outline; text is a link-like
+ * action with no box; danger is the destructive confirm, inside a dialog only.
  */
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
-/** sm: a 48 px compact row action; md and lg: the 52 px button */
+export type ButtonVariant = "primary" | "ink" | "quiet" | "line" | "text" | "danger";
+/** sm 40 px, md 52 px, lg 60 px; at 720 px and under nothing is shorter than 48 px */
 export type ButtonSize = "sm" | "md" | "lg";
 export type ButtonProps = ComponentProps<"button"> & {
   variant?: ButtonVariant;
@@ -15,23 +16,25 @@ export type ButtonProps = ComponentProps<"button"> & {
 };
 
 const variants = {
-  primary: "btn-primary",
-  secondary: "btn-secondary",
-  ghost: "btn-text",
-  danger: "btn-danger",
+  primary: "btn btn-primary",
+  ink: "btn btn-ink",
+  quiet: "btn btn-quiet",
+  line: "btn btn-line",
+  text: "textbtn",
+  danger: "btn btn-danger",
 } as const;
 
 /**
- * The button look (handoff "Buttons"), also for links that act as buttons (ButtonLink). Height 52, radius 10, Mukta 600
- * 17, a 10 px gap to an optional 20 px Phosphor icon. Labels say the action, never an arrow glyph.
+ * The button look, also for links that act as buttons (ButtonLink). Pill, Mona Sans 600, a 10 px gap to an optional
+ * 20 px icon (ui/Icon). Labels say the action, never an arrow glyph.
  */
 export function buttonClass({ variant = "primary", size = "md" }: { variant?: ButtonVariant; size?: ButtonSize } = {}) {
-  return cn("btn", variants[variant], size === "sm" && "btn-sm");
+  return cn(variants[variant], variant !== "text" && size === "sm" && "btn-sm", variant !== "text" && size === "lg" && "btn-lg");
 }
 
 /**
- * A button. A disabled primary reads as waiting (ink outline): put the reason under it with ButtonHint. `loading` keeps
- * the fill and shows a thin progress line (no spinner).
+ * A button. A disabled primary reads as waiting: put the reason under it with ButtonHint. `loading` keeps the fill
+ * and shows a thin progress line (no spinner).
  */
 export function Button({ variant = "primary", size = "md", loading = false, disabled, className, children, type = "button", ...rest }: ButtonProps) {
   return (

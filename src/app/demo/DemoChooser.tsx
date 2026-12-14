@@ -54,7 +54,7 @@ export function DemoChooser() {
             </div>
             {/* the button's name starts with the case's title ("The demo case in India, …"), then the action */}
             <Button
-              variant="secondary"
+              variant="line"
               disabled={!hydrated || busy !== null}
               onClick={() => start(tile.country)}
               loading={busy === tile.country}
@@ -87,7 +87,7 @@ export function DemoChooser() {
             )}
             <span>{leadBold(d.errors[failed.kind])}</span>
           </p>
-          <Button variant="secondary" onClick={() => start(failed.country)} disabled={busy !== null}>
+          <Button variant="line" onClick={() => start(failed.country)} disabled={busy !== null}>
             <ArrowClockwise size={20} aria-hidden="true" />
             {d.errors.retry}
           </Button>

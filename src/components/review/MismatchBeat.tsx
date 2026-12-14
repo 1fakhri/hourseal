@@ -73,7 +73,7 @@ export function MismatchBody({
               <DoneLine>
                 <Resolved m={m} ctx={ctx} />
               </DoneLine>
-              <Button variant="ghost" className="shrink-0" aria-label={fmt(r.mismatch.changeLabel, { what: r.mismatch.what[m.kind] })} onClick={() => onClear(m)}>
+              <Button variant="text" className="shrink-0" aria-label={fmt(r.mismatch.changeLabel, { what: r.mismatch.what[m.kind] })} onClick={() => onClear(m)}>
                 {r.mismatch.change}
               </Button>
             </li>
@@ -194,7 +194,7 @@ function Question({
             onChange={(ev) => setDraft(ev.target.value)}
             aria-describedby={error ? `${uid}-help ${uid}-err` : `${uid}-help`}
             aria-invalid={error ? true : undefined}
-            className={cn("input", MONO.has(m.field.key) ? "id" : "tabular-nums")}
+            className={cn("input", MONO.has(m.field.key) ? "id" : "num")}
           />
           {error && (
             <p id={`${uid}-err`} role="alert" className="flex items-center gap-2 text-small font-medium text-red">
@@ -203,7 +203,7 @@ function Question({
             </p>
           )}
           <Button
-            variant="ghost"
+            variant="text"
             className="self-start"
             onClick={(ev) => {
               // the button goes with the field: focus returns to the Neither answer, not to the page (R3 review, M10)
@@ -246,7 +246,7 @@ function side(m: MismatchItem, use: Use, ctx: BeatCtx) {
       <figcaption className={cn(seeSm && "ev-cap")}>
         <span>{typed ? r.mismatch.typedSide : receipt ? r.mismatch.receiptSide : r.mismatch.chatSide}</span>
         {seeSm && (
-          <button type="button" onClick={see} className="btn btn-text ev-see-sm text-small">
+          <button type="button" onClick={see} className="textbtn ev-see-sm text-small">
             {r.mismatch.seeReceipt}
           </button>
         )}
@@ -304,7 +304,7 @@ function SourceVisual({ src, value, ctx, time, onSee }: { src: ReviewSource; val
         <div className="ev-lg">
           <ReceiptShot slot={slot} url={url} bbox={src.bbox} mode="focus" />
           {slot && url && (
-            <button type="button" onClick={onSee} className="btn btn-text self-start text-small">
+            <button type="button" onClick={onSee} className="textbtn self-start text-small">
               {r.mismatch.seeReceipt}
             </button>
           )}
