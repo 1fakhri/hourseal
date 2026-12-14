@@ -2,7 +2,7 @@
 import { createContext, useContext, type ReactNode, type Ref } from "react";
 import { t } from "@/i18n";
 import { cn } from "@/ui/cn";
-import { useRootClass } from "@/ui/client";
+import { RootClass } from "@/ui/client";
 
 /** Where a case file is drawn: the right pane (from 1181 px) or the closed "Case details" disclosure below it. */
 export type AsideMode = "pane" | "disclosure";
@@ -55,14 +55,13 @@ export function AppShell({
   footer?: ReactNode;
   children: ReactNode;
 }) {
-  // the sticky head's scroll offset (base.css html.case-shell: the top bar, and the step line on a phone), only while
-  // this shell is the one on screen
-  useRootClass("case-shell");
   return (
     <div className="app">
       <SkipLink />
       {top}
       {mstep}
+      {/* the step line's height joins the top bar's in the scroll offset (base.css html.has-mstep), while it is shown */}
+      {mstep && <RootClass name="has-mstep" />}
       <div className="casefile-m-wrap">
         <details ref={disclosureRef} className="casefile-m">
           {aside && <AsideModeProvider value="disclosure">{aside}</AsideModeProvider>}

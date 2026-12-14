@@ -22,11 +22,15 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
-  /* on the case screens a target brought into view (a link to #story, a beat's scrollIntoView, a focused control) lands
-     right under the sticky chrome (the top bar, and the step line on a phone) and clear of the action bar. The one
-     mechanism for it: no target carries its own scroll-margin. The classes follow the shown case shell and action bar
-     (useRootClass): never :has(), which also matches the hidden screens the router keeps (cacheComponents). */
-  html.case-shell {
+  /* a target brought into view (a link to #story, a beat's scrollIntoView, a focused control) lands right under the
+     sticky chrome the page shows, and clear of the action bar. The one mechanism for it: no target carries its own
+     scroll-margin. Every sticky top bar sets has-topbar (64 px, 56 on a phone); a step line under it (.mstep, shown on a
+     phone) adds has-mstep, and the offset grows to the whole case head (64 px, 100 on a phone). The classes follow what
+     is shown (useRootClass): never :has(), which also matches the hidden screens the router keeps (cacheComponents). */
+  html.has-topbar {
+    scroll-padding-top: var(--top-bar);
+  }
+  html.has-topbar.has-mstep {
     scroll-padding-top: var(--case-head);
   }
   html.case-actionbar {

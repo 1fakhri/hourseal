@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { t } from "@/i18n";
 import type { LocalCase } from "@/lib/store/db";
+import { RootClass } from "@/ui/client";
 import { Brand } from "@/components/app/AppTopBar";
 import { Icon } from "@/ui/Icon";
 import { PieClock } from "./PieClock";
@@ -14,6 +15,8 @@ import { PieClock } from "./PieClock";
 export function CaseTopBar({ c, name }: { c: Pick<LocalCase, "country" | "isDemo" | "scamAt" | "openedAt">; name: string }) {
   return (
     <header className="topbar">
+      {/* the page's scroll offset clears this sticky bar (base.css html.has-topbar) */}
+      <RootClass name="has-topbar" />
       <div className="topbar-in">
         <Brand />
         <span className="divider" aria-hidden="true" />

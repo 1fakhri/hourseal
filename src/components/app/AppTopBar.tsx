@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { t } from "@/i18n";
 import { LogoMark } from "@/components/shell/LogoMark";
+import { RootClass } from "@/ui/client";
 
 /** The mark and the wordmark, home. */
 export function Brand() {
@@ -21,6 +22,8 @@ export function Brand() {
 export function AppTopBar({ title, right }: { title?: ReactNode; right?: ReactNode }) {
   return (
     <header className="topbar">
+      {/* the page's scroll offset clears this sticky bar (base.css html.has-topbar) */}
+      <RootClass name="has-topbar" />
       <div className="topbar-in">
         <Brand />
         {title && (

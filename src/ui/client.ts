@@ -49,3 +49,9 @@ export function useRootClass(name: string) {
     };
   }, [name]);
 }
+
+/** useRootClass as an element, for a server component (a top bar) or a part that is only sometimes rendered. */
+export function RootClass({ name }: { name: string }) {
+  useRootClass(name);
+  return null;
+}

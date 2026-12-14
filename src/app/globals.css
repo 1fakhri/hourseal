@@ -150,6 +150,8 @@
   /* the case screens' sticky chrome: the 64 px top bar (56 px plus the 44 px step line on a phone). Every sticky offset
      and scroll margin under it uses this. */
   --case-head: 64px;
+  /* the sticky top bar alone (64 px, 56 on a phone): the scroll offset of a page with no step line (/demo) */
+  --top-bar: 64px;
   /* the case shell's side gutter (48 px, 16 on a phone): the shell's padding and every bar that bleeds to the screen's
      edges (-mx-[var(--app-gutter)]) read it, so the two never drift apart */
   --app-gutter: 48px;
@@ -159,6 +161,7 @@
 @media (max-width: 720px) {
   :root {
     --case-head: 100px;
+    --top-bar: 56px;
     --app-gutter: 16px;
   }
 }

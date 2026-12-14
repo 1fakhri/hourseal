@@ -99,13 +99,41 @@ for (const [w, h] of [
   });
 }
 
-test("pages without the app shell keep no scroll offset; /start, on the shell, keeps it", async ({ page }) => {
-  for (const path of ["/", "/demo"]) {
-    await page.goto(path);
-    expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop), path).toBe("auto");
-  }
-  await page.goto("/start");
-  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop)).toBe("64px");
+// The scroll offset follows the sticky chrome a page shows (T3 fix round 1): the top bar alone on /demo (64 px, 56 on a
+// phone), the top bar and the step line on /start (64, 100 on a phone), nothing on the landing, whose header scrolls away.
+for (const [w, h, demo, start] of [
+  [1440, 900, "64px", "64px"],
+  [390, 844, "56px", "100px"],
+] as const) {
+  test(`at ${w} the scroll offset is the sticky chrome on screen: none on the landing, the top bar on /demo, and the step line too on /start`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: w, height: h });
+    const padding = () => page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop);
+    await page.goto("/");
+    expect(await padding(), "/").toBe("auto");
+    await page.goto("/demo");
+    await expect.poll(padding, { message: "/demo" }).toBe(demo);
+    await page.goto("/start");
+    await expect.poll(padding, { message: "/start" }).toBe(start);
+  });
+}
+
+// WCAG 2.4.11 on /demo (T3 fix round 1): moving focus back up the page brings the focused button out from under the
+// sticky top bar.
+test("/demo at 390: Shift+Tab back to India's button lands it below the sticky top bar", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/demo");
+  const start = page.getByRole("button", { name: /Start this case/ });
+  await expect(start).toHaveCount(2);
+  await expect(start.first()).toBeEnabled();
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop)).toBe("56px");
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await start.nth(1).focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(start.nth(0)).toBeFocused();
+  const barBottom = await page.locator(".topbar:visible").evaluate((el) => el.getBoundingClientRect().bottom);
+  await expect.poll(() => start.nth(0).evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(barBottom);
 });
 
 // The case head's scroll offset follows the case shell on screen (fix round 2, finding 3): after a client-side
@@ -124,5 +152,5 @@ test("leaving a case for the landing by client navigation drops the case head's 
   expect(await page.locator(".topbar").count()).toBeGreaterThan(0);
   await expect(page.locator(".topbar:visible")).toHaveCount(0);
   await expect.poll(padding).toBe("auto");
-  expect(await page.evaluate(() => document.documentElement.classList.contains("case-shell"))).toBe(false);
+  expect(await page.evaluate(() => ["has-topbar", "has-mstep"].filter((c) => document.documentElement.classList.contains(c)))).toEqual([]);
 });
