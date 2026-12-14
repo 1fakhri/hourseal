@@ -51,7 +51,7 @@ const beat = (page: Page, id: string) => page.locator(`section[data-beat="${id}"
 test("the landing catch (the demo case's receipt and chat, ringed)", async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto("/");
-  const still = page.getByRole("figure", { name: /^The demo case:/ });
+  const still = page.locator('section[data-section="catch"] .catch-shot'); // V3: the catch is a product crop
   await expect(still).toBeVisible();
   await shot(page, "landing-still", still);
 });

@@ -9,30 +9,103 @@ export const en = {
     skipLink: "Skip to main content",
     homeLink: "HourSeal home",
     myCases: "My cases",
-    footer: "HourSeal gives guidance, not legal advice. It files nothing for you.",
   },
 
+  // the landing (build/mockups-v3/src/landing.py, verbatim; the sourced figure as fact-checked, plan-v3 Global
+  // Constraints; "sample case" everywhere, ruling R1)
   landing: {
-    title: "Just been scammed? The next hour matters.",
-    // the display h1 is set as two lines that end on the column-6 line
-    titleLines: ["Just been scammed?", "The next hour matters."],
-    lead: "HourSeal reads your WhatsApp chat and payment receipt, catches what doesn’t match, fills in your report for the 1930 helpline in India or IASC in Indonesia, and seals your evidence so no one can say it was changed.",
     cta: "I just got scammed",
-    demo: "Try a demo case",
-    // the one privacy sentence, next to the action that starts a case (taste-5 ruling 7)
-    privacy: "Your chat and receipt stay on this phone. The AI sees labels, never your numbers.",
-    // the catch: the India demo case's receipt and chat (public/demo), ringed, joined by one pen line
+    sample: "Try the sample case",
+    nav: {
+      label: "Main",
+      how: "How it works",
+      seal: "Check a seal",
+      privacy: "Privacy",
+      faq: "Questions",
+      menu: "Menu",
+    },
+    hero: {
+      soft: "Just been scammed?",
+      title: "The next hour matters.",
+      lead: "HourSeal turns your WhatsApp chat and payment receipt into a filled report for 1930 in India or IASC in Indonesia, a letter to your bank, and evidence sealed with an independent timestamp.",
+      shotAlt: "The case home in the sample case: 46:12 left in the golden hour, a Call 1930 button, and the case details.",
+    },
+    disclaimer: {
+      strong: "HourSeal is not the police or your bank.",
+      rest: "It prepares your report, and you file it yourself.",
+      small: "Shown above and below: the sample case, with staged files.",
+    },
+    problem: {
+      eyebrow: "Why the first hour",
+      stat: "80%",
+      // the source says "80% lapor 12 jam setelah kejadian": no further than that (Global Constraints)
+      caption: "of scam victims who report to IASC in Indonesia do so after 12 hours.",
+      ref: "1",
+      timelineLabel: "A 12-hour line. The money moves on within about the first hour; 80% of reports arrive after 12 hours.",
+      hour: { title: "About 1 hour", body: "The money has already moved on." },
+      late: { title: "After 12 hours", body: "When 80% of reports arrive." },
+      ticks: ["0", "1 h", "3 h", "6 h", "9 h", "12 h"],
+      // set exactly as the source has it (research-w2-evidence-tools.md lines 82 and 115)
+      quote: "“Penipuan itu setengah jam, satu jam sudah ke mana-mana.”",
+      quoteEn: "“A scam takes half an hour. In an hour, the money is everywhere.”",
+      cite: "OJK, Indonesia's financial services authority, quoted by Kontan, 17 Nov 2026",
+      footnote: "1. OJK figures for the 741,545 reports IASC received from Nov 2024 to Oct 2026, reported by Kontan on 17 Nov 2026.",
+    },
+    how: {
+      title: "Four steps.",
+      soft: "About ten minutes.",
+      lead: "You add what you already have. HourSeal does the reading, the form filling and the sealing, and you check every number before it goes anywhere.",
+      steps: [
+        {
+          name: "Evidence",
+          time: "About 2 minutes",
+          title: "Add the chat and the receipt",
+          body: "Export the WhatsApp chat and add a screenshot of each payment. Your files stay on your phone.",
+          alt: "The evidence step on a phone",
+        },
+        {
+          name: "Check",
+          time: "3 questions",
+          title: "Confirm what we found",
+          body: "We pull out the amount, time, UTR and the scammer's account, and ask about anything that doesn't match.",
+          alt: "The check step on a phone, with the two amounts ringed",
+        },
+        {
+          name: "Report",
+          time: "Ready to copy",
+          title: "Get every answer, filled in",
+          body: "The 1930 call script, the cybercrime.gov.in or IASC answers, and a letter to your bank.",
+          alt: "The report step on a phone, with the 1930 call script",
+        },
+        {
+          name: "Seal",
+          time: "Independent timestamp",
+          title: "Seal it so no one can say it changed",
+          body: "A timestamp authority signs your files' fingerprints. Anyone can check them from a link.",
+          alt: "The sealed step on a phone",
+        },
+      ],
+    },
     catch: {
-      caption: "From the demo case",
+      eyebrow: "The catch",
+      title: "One rupee apart.",
+      soft: "Which did you pay?",
+      body: "In the sample case the receipt says ₹49,999.00 and the chat says ₹50,000. HourSeal reads both, flags the difference and asks you before anything goes in your report.",
+      items: [
+        { title: "The amount", body: "Receipt against chat, to the rupee. Your report says which one you chose." },
+        { title: "The time you paid" },
+        { title: "The UTR or reference" },
+        { title: "Who you paid" },
+      ],
+      shotAlt: "The check screen: the receipt's ₹49,999.00 and the chat's ₹50,000 ringed in red and joined by one pen line, with three answers below.",
+      // the India sample case's receipt and chat, word for word (public/demo): the sample case chooser's stubs (Task 3)
       label: "In the demo case the receipt says {receipt} and the chat says {chat}. Both are ringed in red and joined by one pen line, with the note “{note}”",
       note: "One rupee apart. Which did you pay?",
       receiptLabel: "The demo case's payment receipt",
       chatLabel: "The demo case's WhatsApp chat with the scammer",
-      // public/demo/in-chat.zip, word for word
       chatName: "Mumbai Cyber Cell",
       chatNote: "The scammer, posing as police",
       scammer: "To verify your accounts are not involved in money laundering you must transfer your savings to the RBI safe custody account.",
-      // the phone crop quotes the end of the line
       scammerShort: "…transfer your savings to the RBI safe custody account.",
       mineBefore: "I have transferred",
       mineAfter: "just now. UTR {utr}",
@@ -44,14 +117,183 @@ export const en = {
       utr: "UTR",
       date: "Time",
     },
-    leave: {
-      title: "What you leave with",
-      letter: "A letter to your bank, already written, with the amount, the UTR, where the money went and a request to hold it.",
-      form: "Every answer cybercrime.gov.in or IASC asks for, in the form’s order, and a script for your 1930 call.",
-      sealed: "All of it sealed with an independent timestamp, so no one can say your evidence was changed.",
-      walk: "Walk through the demo case",
-      letterLabel: "The first lines of the demo case's letter to the bank",
-      letterNote: "Full letter in the PDF",
+    report: {
+      title: "Every answer the form asks for,",
+      soft: "in its order.",
+      lead: "Copy each answer straight into the official form. Nothing is filed for you: you read it, you send it.",
+      country: "Country",
+      india: "India",
+      indonesia: "Indonesia",
+      inShotAlt: "The cybercrime.gov.in answers in the sample case, each with a Copy button.",
+      idShotAlt: "The IASC answers in the Indonesian sample case, step by step, each with a Copy button.",
+      inList: [
+        { title: "A 1930 call script", body: "Six short lines to read to the operator, with your amount, UTR and the UPI ID you paid." },
+        { title: "The cybercrime.gov.in answers", body: "Transaction, suspect and what happened, in the portal's order, due within 24 hours of your call." },
+        { title: "A letter to your bank", body: "Already written, asking them to block the beneficiary and hold the money. Due within 3 working days." },
+      ],
+      idList: [{ title: "In Indonesia, one IASC form per account", body: "Plus the Kronologi Kejadian for the police, written in Indonesian." }],
+      letter: {
+        label: "The first lines of the sample case's bank letter",
+        head: "Complaint letter to your bank",
+        page: "Page 1 of 2",
+        to: "To,",
+        toWhom: "The Branch Manager, Kotak Mahindra Bank",
+        subject: "Subject: Complaint about an unauthorised UPI transfer of ₹49,999.00. Request to block the beneficiary and hold the funds",
+        body: "I am writing to report a cyber fraud on my account ending 4821.",
+        note: "Full letter in the PDF",
+      },
+    },
+    seal: {
+      title: "Change one byte",
+      soft: "and the seal breaks.",
+      lead: "When you seal your pack, an independent timestamp authority signs its fingerprint. Anyone with the link can drop the files on the verify page and see whether they changed.",
+      holds: "The files match",
+      // a seal that holds is pressed in petrol (Petrol ruling), so the alt does not say green
+      holdsAlt: "The verify page with the seal intact: every sealed file matches.",
+      broken: "The receipt was edited",
+      brokenAlt: "The verify page with the seal cracked in red: one file is different.",
+      specs: [
+        {
+          term: "An RFC 3161 timestamp",
+          body: "An independent authority signs the exact time it saw your files' fingerprints. No one, including us, can change that time later.",
+        },
+        {
+          term: "A SHA-256 fingerprint",
+          body: "A code made from each file's exact bytes. If the file changes, the code changes too. Your seal is pressed from it, one mark per character.",
+        },
+        { term: "What it doesn't prove", body: "That the chat is genuine or who wrote it. Only that the files haven't changed since they were sealed." },
+      ],
+    },
+    privacy: {
+      title: "Your chat",
+      soft: "stays yours.",
+      shotAlt: "What the AI sees: the chat on your phone beside the same chat as sent to the AI, with names and numbers replaced by labels like [UPI-1].",
+      promises: [
+        { title: "Your files stay on your phone", body: "Your chat and screenshots are stored in this browser. We never upload them." },
+        {
+          title: "The AI gets labels, not your numbers",
+          body: "Account and card numbers, UPI IDs, phone numbers, codes and most names become labels like [UPI-1] before anything is sent.",
+        },
+        { title: "Nothing is filed without you", body: "You copy the answers into the official forms yourself." },
+        {
+          title: "Delete a case, and it's gone",
+          body: "It leaves this phone with its files and answers. Our server keeps only the sealed fingerprints, so the link still works.",
+        },
+      ],
+      note: "The AI is Google Gemini on its free plan, so Google may use the text we send to improve its products. That text has labels in place of your numbers; amounts, dates and the wording of messages are sent as they are.",
+    },
+    never: {
+      title: "HourSeal will never ask you for money",
+      soft: "or an OTP.",
+      body: "After a scam, some victims get a second message offering to recover the money for a fee. That is another scam. HourSeal never asks for any of these:",
+      list: ["Money or a fee", "An OTP or a PIN", "Your bank password", "Remote access to your phone"],
+      officialTitle: "Report only through the official channels",
+      official: [
+        { name: "1930", where: "India, cyber-fraud helpline" },
+        { name: "cybercrime.gov.in", where: "India" },
+        { name: "IASC", where: "Indonesia, iasc.ojk.go.id" },
+        { name: "157", where: "Indonesia, Kontak OJK" },
+      ],
+      exampleTag: "An example of a recovery scam. Not a real message.",
+      phone: {
+        avatar: "HR",
+        name: "HourSeal Recovery Desk",
+        status: "online",
+        first: "Madam, your ₹49,999 has been traced. It can be returned to you today.",
+        firstAt: "11:42 PM",
+        // "To release it, pay a processing fee of ₹2,500 and share the OTP you receive.", with the fee and the OTP ringed
+        second: ["To release it, pay a processing fee of ", "₹2,500", " and share the ", "OTP", " you receive."],
+        secondAt: "11:43 PM",
+      },
+      note: "Not us. HourSeal never asks for this.",
+    },
+    who: {
+      title: "For whoever is holding the phone",
+      soft: "right now.",
+      rows: [
+        {
+          title: "In India",
+          body: "Paid by UPI or bank transfer? You get the 1930 call script, the cybercrime.gov.in answers and a letter to your bank.",
+          metaTitle: "Reports to",
+          meta: "1930 and cybercrime.gov.in",
+        },
+        {
+          title: "In Indonesia",
+          body: "One IASC form for each account you paid, the transfer proof ready to upload, and the Kronologi Kejadian in Indonesian for the police.",
+          metaTitle: "Reports to",
+          meta: "IASC, the Anti-Scam Centre run by OJK",
+        },
+        {
+          title: "Helping a parent",
+          body: "Choose “I'm helping someone”. The questions are about them, and the IASC form is filled in as a report on their behalf.",
+          metaTitle: "No account needed",
+          meta: "No name, phone number or email.",
+        },
+      ],
+    },
+    faq: {
+      title: "Questions people ask",
+      soft: "in the first hour.",
+      items: [
+        {
+          q: "Is HourSeal the police, or my bank?",
+          a: "No. HourSeal prepares your report and your letters. You call 1930 or report to IASC yourself, and you send the letter to your bank. It gives guidance, not legal advice.",
+        },
+        {
+          q: "Does HourSeal file the report for me?",
+          a: "No. Nothing is filed for you. You copy each answer into cybercrime.gov.in or the IASC form, in the order the form asks for it.",
+        },
+        {
+          q: "What does the AI see?",
+          a: "Your chat with account and card numbers, UPI IDs, phone numbers, email addresses, ID numbers, codes and most names replaced by labels like [UPI-1]. The wording of the messages, amounts and dates are sent as they are. The evidence step shows you the exact text before anything is sent.",
+        },
+        {
+          q: "What if I paid hours ago?",
+          a: "Start anyway. In India, 1930 can still ask your bank to hold money that hasn't been withdrawn, and the portal report keeps your claim open. In Indonesia, IASC can still ask banks to block the scammer's account.",
+        },
+        {
+          q: "Does it work in Bahasa Indonesia?",
+          a: "The app is in English for now. For an Indonesian case, the story, the IASC chronology and the police chronology are written in Indonesian, because the forms and the police need them.",
+        },
+        {
+          q: "What does the seal prove?",
+          a: "That these exact files, byte for byte, existed at the sealed time. It doesn't prove that the chat is genuine or who wrote it.",
+        },
+        {
+          q: "Where is my data kept?",
+          a: "On your phone, in this browser. Our server stores a case number with the country and, for each sealed pack, the files' fingerprints, the timestamp and a random link. No names, numbers or files.",
+        },
+      ],
+    },
+    closing: {
+      title: "If it just happened,",
+      soft: "start now.",
+      small: "No name, phone number or email needed.",
+    },
+    footer: {
+      tagline: "Help in the first hour after a scam payment, for India and Indonesia.",
+      india: "Report a scam in India",
+      indiaLinks: [
+        { label: "1930", note: "National cyber-fraud helpline" },
+        { label: "cybercrime.gov.in", note: "National Cyber Crime Reporting Portal" },
+      ],
+      indonesia: "Report a scam in Indonesia",
+      indonesiaLinks: [
+        { label: "iasc.ojk.go.id", note: "IASC, the Anti-Scam Centre run by OJK" },
+        { label: "157", note: "Kontak OJK" },
+      ],
+      site: "HourSeal",
+      start: "Start a case",
+      checkSeal: "Check a seal",
+      myCases: "My cases",
+      privacy: "Privacy",
+      legal: [
+        "HourSeal gives guidance, not legal advice. It files nothing for you. It is not affiliated with any police force, bank, OJK, IASC or the Government of India; their names are used only to tell you where to report.",
+        "The sample cases use staged conversations and synthetic receipts. Every name, number and account in them is made up.",
+        "1. OJK figures for IASC reports, Nov 2024 to Oct 2026, reported by Kontan, 17 Nov 2026.",
+      ],
+      url: "hourseal.vercel.app",
+      made: "A hackathon project, 2026.",
     },
     // what happens after /start (its side column)
     steps: [

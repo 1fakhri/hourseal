@@ -22,7 +22,7 @@ export async function cleanupCoreCases() {
 export async function startFromLanding(page: Page, country: "India" | "Indonesia") {
   await shareSession(page);
   await page.goto("/");
-  await page.getByRole("link", { name: "I just got scammed" }).first().click(); // the hero's (the closing section repeats it)
+  await page.getByRole("link", { name: "I just got scammed" }).first().click(); // the nav's (the hero and the closing repeat it)
   await expect(page).toHaveURL(/\/start$/);
   const submit = page.getByRole("button", { name: "Open my case" });
   await expect(submit).toBeEnabled({ timeout: 20_000 });

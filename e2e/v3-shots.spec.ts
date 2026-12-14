@@ -39,7 +39,24 @@ const SCREENS: Record<V3Task, Screen[]> = {
       },
     },
   ],
-  "t2-landing": [],
+  "t2-landing": [
+    {
+      name: "landing",
+      go: async (page) => {
+        await page.goto("/");
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        // every product shot fades in on entering the viewport: scroll it all in once, for the full-page capture
+        await page.evaluate(async () => {
+          for (let y = 0; y < document.documentElement.scrollHeight; y += 400) {
+            window.scrollTo({ top: y, behavior: "instant" });
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          }
+          window.scrollTo({ top: 0, behavior: "instant" });
+        });
+        await page.evaluate(() => Promise.all([...document.images].map((i) => i.decode().catch(() => {}))));
+      },
+    },
+  ],
   "t3-public": [],
   "t4-home-evidence": [],
   "t5-check": [],

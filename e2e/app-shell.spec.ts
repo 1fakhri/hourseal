@@ -1,4 +1,4 @@
-// Task 10a: landing, start, case home (clock + 1930 / IASC panel + progress rail), my cases, a11y and 320 px.
+// Task 10a: start, case home (clock + 1930 / IASC panel + progress rail), my cases, a11y and 320 px.
 // Uses the real dev Supabase (anonymous sessions + cases rows), cleaned up with the service role.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
@@ -12,51 +12,7 @@ test.afterAll(async () => {
   await cleanupCases();
 });
 
-test("landing renders and primary CTA goes to /start", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Just been scammed? The next hour matters." })).toBeVisible();
-  // the one privacy sentence, next to the action that starts a case (taste-5 ruling 7)
-  await expect(page.getByText("Your chat and receipt stay on this phone. The AI sees labels, never your numbers.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Try a demo case" })).toHaveAttribute("href", "/demo");
-  // what you leave with: the demo case's bank letter as the playbook writes it, stamped
-  const letter = page.getByRole("group", { name: "The first lines of the demo case's letter to the bank" });
-  await expect(letter).toContainText("The Branch Manager, Kotak Mahindra Bank");
-  await expect(letter).toContainText("transaction ID / UTR 418297365012");
-  await expect(letter.getByText("Full letter in the PDF")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Walk through the demo case" })).toHaveAttribute("href", "/demo");
-  // one primary action, no second one further down
-  const ctas = page.getByRole("link", { name: "I just got scammed" });
-  await expect(ctas).toHaveCount(1);
-  await expect(ctas).toHaveClass(/(^|\s)btn-primary(\s|$)/);
-  await ctas.click();
-  await expect(page).toHaveURL(/\/start$/);
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-});
-
-for (const [w, h, side] of [
-  [1440, 900, "lg"],
-  [390, 844, "sm"],
-] as const) {
-  test.describe(`landing catch at ${w} (taste-6 ruling 5)`, () => {
-    test.use({ viewport: { width: w, height: h } });
-    test("the demo case's receipt and chat, both amounts ringed and joined by one pen line, on the first screen", async ({ page }) => {
-      await page.goto("/");
-      const figure = page.getByRole("figure", { name: /^In the demo case the receipt says ₹49,999\.00 and the chat says ₹50,000/ });
-      const box = page.locator(`.catch-${side}`);
-      await expect(box.getByRole("group", { name: "The demo case's payment receipt" })).toContainText("₹49,999.00");
-      await expect(box.getByRole("group", { name: "The demo case's WhatsApp chat with the scammer" })).toContainText("₹50,000");
-      await expect(box.getByText("One rupee apart. Which did you pay?")).toBeVisible();
-      // two rings and the line between them (drawn after the fonts load)
-      await expect(box.locator("[data-pen-ring] svg.pen")).toHaveCount(2);
-      await expect(box.locator("svg.pen-link path")).not.toHaveCount(0);
-      // the call to action is above the fold, and the catch starts on the first screen
-      const cta = (await page.getByRole("link", { name: "I just got scammed" }).boundingBox())!;
-      expect(cta.y + cta.height).toBeLessThanOrEqual(h);
-      const fig = (await figure.boundingBox())!;
-      expect(fig.y).toBeLessThan(h);
-    });
-  });
-}
+// the landing's own tests live in landing.spec.ts (V3 Task 2)
 
 test.describe("with Supabase", () => {
   test.use({ timezoneId: "Asia/Kolkata" }); // India cases in India time (a phone elsewhere switches the zone)

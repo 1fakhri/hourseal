@@ -1,0 +1,1362 @@
+/*
+ * HourSeal v3 landing: build/mockups-v3/hourseal.css lines 115-293, its phone (720 px) and critique rules, with the
+ * Petrol overrides of color/hourseal-c.css applied in place. Also the footer (SiteFooter), on every public page.
+ * Unlayered on purpose: these rules set the landing's own sizes over the shared type utilities (display 92/80, h2).
+ * Class names are the mockup's (wrap → hs-wrap, ring → pen-ring).
+ */
+
+/* ---------- the container: 1248 max with 32 px gutters (20 on a phone) ---------- */
+.nav .hs-wrap,
+.landing .hs-wrap,
+.footer .hs-wrap {
+  max-width: 1248px;
+  margin: 0 auto;
+  padding: 0 32px;
+}
+
+/* ---------- nav, on the petrol field ---------- */
+.nav {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--accent);
+}
+.nav .hs-wrap {
+  display: flex;
+  align-items: center;
+  height: 76px;
+  gap: var(--s6);
+}
+.nav .brand {
+  color: #ffffff;
+}
+.nav-links {
+  display: flex;
+  gap: 28px;
+  margin-left: var(--s6);
+}
+.nav-links a {
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 520;
+  color: #c4e2e6;
+}
+.nav-links a:hover {
+  color: #ffffff;
+}
+.nav-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s5);
+}
+.nav-right .textlink {
+  font-size: 15px;
+  font-weight: 560;
+  text-decoration: none;
+  color: #ffffff;
+}
+.nav .nav-menu {
+  display: none;
+  flex: none;
+  color: #ffffff;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.nav .nav-menu:hover {
+  background: rgb(255 255 255 / 0.1);
+}
+.skip-link:focus {
+  position: absolute;
+  left: 16px;
+  top: 12px;
+  z-index: 50;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* on the petrol field: white buttons with petrol text, a white focus ring */
+.nav .btn-primary,
+.hero .btn-primary {
+  background: #ffffff;
+  color: var(--accent);
+}
+.nav .btn-primary:hover,
+.hero .btn-primary:hover {
+  background: var(--brand-tint);
+}
+:is(.nav, .hero, .footer) :focus-visible {
+  outline-color: #ffffff;
+}
+
+/* ---------- sections and their fields ---------- */
+.landing {
+  flex: 1;
+  outline: none;
+}
+.section {
+  padding: 144px 0;
+  background: var(--paper);
+}
+.band {
+  background: var(--brand-tint);
+}
+.night {
+  --night-2: #c4e2e6;
+  --night-line: #11505c;
+  background: var(--brand-dark);
+  color: #f4f5f7;
+}
+.night .lead,
+.night .body-l {
+  color: var(--night-2);
+}
+.night :is(.small, .label, .eyebrow) {
+  color: #9fc9cf;
+}
+.night .h2 .soft {
+  color: #86c3cc;
+}
+.landing .display {
+  font-size: 88px;
+}
+
+/* ---------- hero ---------- */
+.hero {
+  padding: 120px 0 0;
+  overflow: hidden;
+  background: var(--accent);
+  color: #ffffff;
+}
+.hero-text {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 28px;
+}
+.hero .display {
+  font-size: 92px;
+  color: #ffffff;
+}
+.hero .display .soft {
+  color: #86c3cc;
+}
+.hero-side {
+  display: grid;
+  grid-template-columns: minmax(0, 600px) auto;
+  gap: 48px;
+  align-items: end;
+  justify-content: space-between;
+  padding-bottom: 10px;
+}
+.hero .lead {
+  font-size: 20px;
+  color: #c4e2e6;
+}
+.hero-cta {
+  display: flex;
+  align-items: center;
+  gap: var(--s5);
+  margin-top: var(--s6);
+  flex-wrap: wrap;
+}
+.hero-side .hero-cta {
+  margin-top: 0;
+}
+.hero .link {
+  color: #ffffff;
+  text-decoration-color: rgb(255 255 255 / 0.24);
+}
+.hero .link:hover {
+  text-decoration-color: currentColor;
+}
+.hero-shot {
+  margin-top: 88px;
+  position: relative;
+}
+.shot {
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  box-shadow: var(--shot-shadow);
+  background: #ffffff;
+  outline: 1px solid rgb(11 12 15 / 0.08);
+  outline-offset: -1px;
+}
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.hero-shot .shot {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  box-shadow: 0 40px 90px -40px rgb(0 0 0 / 0.45);
+}
+.disclaimer {
+  border-top: 1px solid var(--line);
+}
+.disclaimer .hs-wrap {
+  display: flex;
+  gap: var(--s6);
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 22px;
+  padding-bottom: 22px;
+}
+.disclaimer p {
+  font-size: 15px;
+  color: var(--ink-2);
+}
+.disclaimer strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* a product shot fades in once on entering the viewport (InView); reduced motion shows it as it is */
+.inview {
+  transition:
+    opacity 300ms var(--ease),
+    translate 300ms var(--ease);
+}
+.inview[data-inview="waiting"] {
+  opacity: 0;
+  translate: 0 8px;
+}
+
+/* ---------- problem ---------- */
+.problem-grid {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  gap: var(--s9);
+  align-items: start;
+}
+.bigstat {
+  font-size: 200px;
+  line-height: 0.82;
+  font-weight: 640;
+  letter-spacing: -0.055em;
+  font-variation-settings: "wdth" 112;
+}
+.bigstat-cap {
+  font-size: 26px;
+  line-height: 1.3;
+  font-weight: 560;
+  letter-spacing: -0.015em;
+  margin-top: var(--s6);
+  max-width: 15em;
+  font-variation-settings: "wdth" 106;
+}
+.timeline {
+  margin-top: 8px;
+}
+.tl-axis {
+  position: relative;
+  height: 140px;
+  margin-top: var(--s6);
+}
+.tl-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 92px;
+  height: 2px;
+  background: var(--line-2);
+}
+.tl-hour {
+  position: absolute;
+  left: 0;
+  top: 86px;
+  height: 14px;
+  width: 8.333%;
+  background: var(--ink);
+  border-radius: 3px;
+}
+.tl-late {
+  position: absolute;
+  right: 0;
+  top: 86px;
+  height: 14px;
+  width: 8%;
+  background: repeating-linear-gradient(90deg, var(--ink-3) 0 2px, transparent 2px 6px);
+  border-radius: 3px;
+}
+.tl-tick {
+  position: absolute;
+  top: 108px;
+  font-size: 13px;
+  color: var(--ink-3);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.tl-tick:last-child {
+  transform: translateX(-100%);
+}
+.tl-tick::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -10px;
+  width: 1px;
+  height: 6px;
+  background: var(--line-2);
+}
+.tl-note {
+  position: absolute;
+  top: 0;
+  font-size: 15px;
+  line-height: 1.35;
+  max-width: 46%;
+}
+.tl-note-start {
+  left: 0;
+}
+.tl-note-end {
+  right: 0;
+  text-align: right;
+}
+.tl-note b {
+  display: block;
+  font-weight: 600;
+}
+.quote {
+  margin: var(--s8) 0 0;
+  padding-top: var(--s6);
+  border-top: 1px solid var(--line-2);
+}
+.quote blockquote {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.35;
+  font-weight: 520;
+  letter-spacing: -0.012em;
+  font-variation-settings: "wdth" 104;
+}
+.quote .tr {
+  margin-top: var(--s3);
+  font-size: 17px;
+  color: var(--ink-2);
+}
+.quote cite {
+  display: block;
+  margin-top: var(--s4);
+  font-style: normal;
+}
+.fn {
+  font-size: 13px;
+  color: var(--ink-3);
+  margin-top: var(--s5);
+}
+sup.ref {
+  font-size: 0.55em;
+  vertical-align: super;
+  line-height: 0;
+  margin-left: 2px;
+  color: var(--ink-3);
+  font-weight: 500;
+}
+
+/* ---------- section heads: headline left, lead right, bottom-aligned ---------- */
+.sec-head {
+  display: grid;
+  grid-template-columns: 7fr 5fr;
+  gap: var(--s8);
+  align-items: end;
+  margin-bottom: 72px;
+}
+.sec-head .lead {
+  font-size: 19px;
+}
+.sec-head-flush {
+  margin-bottom: 0;
+}
+
+/* ---------- how it works: a flow strip joined to its screens ---------- */
+.flow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background: #ffffff;
+}
+.flow-step {
+  border-left: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.flow-step:first-child {
+  border-left: 0;
+}
+.flow-head {
+  padding: 28px 28px 0;
+  min-height: 188px;
+}
+.flow-k {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--ink-3);
+  font-weight: 520;
+}
+.flow-k b {
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 15px;
+}
+.flow-head h3 {
+  font-size: 21px;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin-top: var(--s4);
+}
+.flow-head p:not(.flow-k) {
+  font-size: 15px;
+  color: var(--ink-2);
+  margin-top: var(--s2);
+  line-height: 1.5;
+}
+/* the crop fills its column, no inner padding (critique R7), cut 480 px tall from the top */
+.flow-shot {
+  margin-top: 24px;
+  height: 480px;
+  overflow: hidden;
+  border-top: 1px solid var(--line);
+  background: var(--canvas);
+}
+.flow-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* wide screens: the strip bleeds past the text column, up to 1376 px and never closer than 32 px to the screen edge */
+@media (min-width: 1300px) {
+  .flow {
+    --flow-w: min(1376px, 100vw - 64px);
+    margin-inline: calc((100% - var(--flow-w)) / 2);
+  }
+}
+
+/* ---------- the catch (night band) ---------- */
+.catch-grid {
+  display: grid;
+  grid-template-columns: 500px 1fr;
+  gap: 72px;
+  align-items: center;
+}
+[data-section="catch"] {
+  overflow: hidden;
+}
+.catch-body {
+  margin-top: 24px;
+}
+.catch-list {
+  margin-top: var(--s7);
+  border-top: 1px solid var(--night-line);
+}
+.catch-list li {
+  border-bottom: 1px solid var(--night-line);
+  padding: 18px 0;
+}
+.catch-list li .t {
+  font-size: 17px;
+  font-weight: 560;
+  color: #9fc9cf;
+}
+.catch-list li.on .t {
+  color: #ffffff;
+}
+.catch-list li.on {
+  padding-bottom: 22px;
+}
+.catch-list li p + p {
+  margin-top: 8px;
+  font-size: 16px;
+  color: var(--night-2);
+}
+.catch-shot {
+  margin-right: -260px;
+}
+.catch-shot .shot {
+  border-radius: 16px;
+  outline-color: rgb(255 255 255 / 0.1);
+}
+
+/* ---------- report: the country tabs sit on the right column, over the panels ---------- */
+.report-grid {
+  display: grid;
+  grid-template-columns: 7fr 5fr;
+  align-items: start;
+}
+.report-grid > .country-switch {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: start;
+  margin: 24px 0 0 72px;
+  position: relative;
+  z-index: 1;
+}
+.report-panel {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: 7fr 5fr;
+  align-items: start;
+}
+.report-panel[hidden] {
+  display: none;
+}
+.report-panel:focus-visible {
+  outline-offset: 8px;
+}
+.report-stage {
+  position: relative;
+  padding-bottom: 40px;
+}
+.report-stage .shot {
+  width: 88%;
+}
+.a4 {
+  background: #ffffff;
+  box-shadow: var(--paper-shadow);
+  border-radius: 3px;
+  padding: 40px 44px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #22252b;
+}
+.report-stage .a4 {
+  position: absolute;
+  right: -40px;
+  bottom: -10px;
+  width: 380px;
+}
+.a4 .a4-head {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  margin-bottom: 18px;
+}
+.a4 p + p {
+  margin-top: 10px;
+}
+.a4 .subj {
+  font-weight: 600;
+  color: var(--ink);
+}
+.a4 .a4-note {
+  font-size: 11.5px;
+  margin-top: 14px;
+}
+/* room above the checklist for the tab list (24 + 40 + 32) */
+.report-side {
+  padding: 96px 0 0 72px;
+}
+.checklist {
+  border-top: 1px solid var(--line);
+}
+.checklist li {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 8px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 16px;
+  color: var(--ink-2);
+}
+.checklist li b {
+  color: var(--ink);
+  font-weight: 600;
+  display: block;
+}
+.checklist .icon {
+  color: var(--ink);
+  margin-top: 2px;
+}
+.country-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--canvas);
+  border-radius: 999px;
+}
+.country-switch button {
+  min-height: 32px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font-size: 14px;
+  font-weight: 560;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.country-switch button[aria-selected="true"] {
+  background: #ffffff;
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgb(11 12 15 / 0.1);
+}
+
+/* ---------- sealed: two panes and a spec sheet ---------- */
+.seal-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid var(--line-2);
+  border-bottom: 1px solid var(--line-2);
+  margin-top: 72px;
+}
+.seal-pane {
+  padding: 48px 48px 48px 0;
+  min-width: 0;
+}
+.seal-pane + .seal-pane {
+  border-left: 1px solid var(--line-2);
+  padding: 48px 0 48px 48px;
+}
+.seal-pane .shot {
+  border-radius: 14px;
+}
+.seal-pane .cap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: var(--s5);
+  font-size: 16px;
+  font-weight: 560;
+}
+/* a seal that holds is petrol, a broken one red: HourSeal's own UI has no green */
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+.dot.holds {
+  background: var(--accent);
+}
+.dot.broken {
+  background: var(--red);
+}
+.specs {
+  margin-top: 8px;
+}
+.specs > div {
+  display: grid;
+  grid-template-columns: 4fr 8fr;
+  gap: 48px;
+  padding: 26px 0;
+  border-bottom: 1px solid var(--line-2);
+}
+.specs dt {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.specs dd {
+  margin: 0;
+  font-size: 17px;
+  color: var(--ink-2);
+  line-height: 1.6;
+  max-width: 40em;
+}
+.specs dd .link {
+  margin-left: 4px;
+}
+
+/* ---------- privacy ---------- */
+.privacy-grid {
+  display: grid;
+  grid-template-columns: 6fr 6fr;
+  gap: 96px;
+  align-items: center;
+}
+.promises {
+  margin-top: var(--s7);
+  border-top: 1px solid var(--line-2);
+}
+.promises li {
+  padding: 24px 0;
+  border-bottom: 1px solid var(--line-2);
+}
+.promises h3 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.promises p {
+  margin-top: 6px;
+  font-size: 16px;
+  color: var(--ink-2);
+}
+
+/* ---------- never (night band) ---------- */
+.never-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 96px;
+  align-items: center;
+}
+.never-body {
+  margin-top: 24px;
+  max-width: 30em;
+}
+.never-list {
+  margin-top: var(--s7);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid var(--night-line);
+}
+.never-list li {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--night-line);
+  font-size: 17px;
+  font-weight: 520;
+  color: #ffffff;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.never-list li .icon {
+  color: var(--red);
+}
+.official {
+  margin-top: var(--s7);
+}
+.official h3 {
+  font-size: 15px;
+  font-weight: 560;
+  color: #9fc9cf;
+}
+.official ul {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+}
+.official li {
+  font-size: 17px;
+  color: #ffffff;
+}
+.official li span {
+  color: var(--night-2);
+  font-size: 15px;
+}
+.phone-scene {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  margin: 0;
+}
+.example-tag {
+  position: absolute;
+  top: -36px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 13px;
+  color: #9fc9cf;
+  white-space: nowrap;
+}
+.phone {
+  width: 340px;
+  background: var(--chat);
+  border-radius: 44px;
+  padding: 14px;
+  box-shadow:
+    0 0 0 10px #15171c,
+    0 30px 80px -20px rgb(0 0 0 / 0.6);
+}
+.phone-in {
+  background: var(--chat);
+  border-radius: 32px;
+  overflow: hidden;
+}
+.phone-top {
+  background: #f6f6f6;
+  padding: 46px 18px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ink);
+}
+/* the mockup's #8f96a3 avatar holds white letters at 3:1; ink-3 holds them at AA */
+.avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+  flex: none;
+}
+.phone-top b {
+  font-size: 16px;
+  font-weight: 600;
+  display: block;
+  line-height: 1.2;
+}
+.phone-top span:not(.avatar) {
+  font-size: 12.5px;
+  color: #5b606b;
+}
+.phone-chat {
+  padding: 18px 12px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 380px;
+}
+.phone-chat .bub {
+  max-width: 92%;
+  padding: 7px 10px 6px;
+  border-radius: 10px;
+  font-size: 15px;
+  line-height: 1.85;
+  background: #ffffff;
+  box-shadow: 0 1px 0 rgb(11 20 26 / 0.08);
+  color: #111b21;
+}
+.phone-chat .bub time {
+  display: block;
+  text-align: right;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #5b606b;
+  margin-top: 2px;
+}
+/* globals.css gives the claim-pair's span.pen-ring a 9 px side margin; the ring svg shares the class name */
+.ringed > svg.pen-ring {
+  margin: 0;
+}
+.phone-chat .ringed > svg.pen-ring {
+  top: -18%;
+  height: 136%;
+  left: -6%;
+  width: 112%;
+}
+/* on the chat's ground the pen's red reaches AA only as large text: 19 px bold */
+.phone-chat .pen-note {
+  margin: 18px 6px 0;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+/* ---------- who it's for: an index, not cards ---------- */
+.who-title {
+  max-width: 14em;
+}
+.who {
+  border-top: 1px solid var(--line-2);
+  margin-top: 72px;
+}
+.who-row {
+  display: grid;
+  grid-template-columns: 4fr 5fr 3fr;
+  gap: 48px;
+  padding: 40px 0;
+  border-bottom: 1px solid var(--line-2);
+  align-items: baseline;
+}
+.who-row h3 {
+  font-size: 40px;
+  line-height: 1.05;
+  font-weight: 620;
+  letter-spacing: -0.03em;
+  font-variation-settings: "wdth" 110;
+}
+.who-row p {
+  font-size: 18px;
+  color: var(--ink-2);
+  line-height: 1.55;
+}
+.who-row .who-meta {
+  font-size: 15px;
+  color: var(--ink-3);
+  line-height: 1.5;
+}
+.who-row .who-meta b {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 16px;
+}
+
+/* ---------- faq ---------- */
+.faq-grid {
+  display: grid;
+  grid-template-columns: 4fr 8fr;
+  gap: 96px;
+}
+.faq {
+  border-top: 1px solid var(--line-2);
+}
+.faq details {
+  border-bottom: 1px solid var(--line-2);
+}
+.faq summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  padding: 26px 0;
+  font-size: 20px;
+  font-weight: 560;
+  letter-spacing: -0.01em;
+}
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+.faq summary .pm {
+  width: 24px;
+  height: 24px;
+  position: relative;
+  flex: none;
+}
+.faq summary .pm::before,
+.faq summary .pm::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 11px;
+  height: 2px;
+  background: var(--ink);
+  border-radius: 2px;
+}
+.faq summary .pm::after {
+  transform: rotate(90deg);
+}
+.faq details[open] summary .pm::after {
+  transform: rotate(0);
+}
+.faq details p {
+  padding: 0 64px 28px 0;
+  font-size: 17px;
+  color: var(--ink-2);
+  line-height: 1.6;
+  max-width: 40em;
+}
+
+/* ---------- closing ---------- */
+.closing {
+  text-align: center;
+  padding: 176px 0;
+  background: var(--paper);
+}
+.closing .display {
+  font-size: 80px;
+  max-width: 11em;
+  margin: 0 auto;
+}
+.closing .hero-cta {
+  justify-content: center;
+}
+.closing .small {
+  margin-top: var(--s5);
+}
+
+/* ---------- footer, on the petrol field ---------- */
+.footer {
+  --night-line: rgb(255 255 255 / 0.24);
+  margin-top: auto;
+  background: var(--accent);
+  color: #ffffff;
+  padding: 96px 0 48px;
+}
+.foot-top {
+  display: grid;
+  grid-template-columns: 4fr 3fr 3fr 2fr;
+  gap: 48px;
+}
+.foot-top h2 {
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 560;
+  letter-spacing: 0;
+  color: #a9d3d9;
+  margin-bottom: 16px;
+}
+.foot-top li {
+  margin-bottom: 12px;
+  font-size: 15px;
+  color: #ffffff;
+}
+.foot-top li a {
+  text-decoration: none;
+}
+.foot-top li a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.foot-top li span {
+  display: block;
+  font-size: 13.5px;
+  color: #a9d3d9;
+  margin-top: 2px;
+}
+.foot-big {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 64px;
+  font-weight: 640;
+  letter-spacing: -0.04em;
+  font-variation-settings: "wdth" 114;
+  line-height: 1;
+  margin-bottom: 20px;
+}
+.foot-big svg {
+  display: block;
+}
+.foot-tagline {
+  font-size: 15px;
+  color: #c4e2e6;
+  max-width: 22em;
+}
+.foot-legal {
+  margin-top: 72px;
+  padding-top: 28px;
+  border-top: 1px solid var(--night-line);
+  display: grid;
+  grid-template-columns: 8fr 4fr;
+  gap: 48px;
+  font-size: 13.5px;
+  color: #a9d3d9;
+  line-height: 1.6;
+}
+.foot-legal p + p {
+  margin-top: 10px;
+}
+
+/* ======================================================================
+   PHONE (720 px and under)
+   ====================================================================== */
+@media (max-width: 720px) {
+  .nav .hs-wrap,
+  .landing .hs-wrap,
+  .footer .hs-wrap {
+    padding: 0 20px;
+  }
+  .landing .display {
+    font-size: 46px;
+  }
+  .landing .h2 {
+    font-size: 36px;
+    line-height: 1.05;
+  }
+  .landing .lead {
+    font-size: 18px;
+  }
+  .section {
+    padding: 88px 0;
+  }
+
+  /* the nav keeps the brand, the CTA (48 px, R8) and the menu button; the links fold into a panel under the bar */
+  .nav .hs-wrap {
+    height: 64px;
+    gap: 12px;
+  }
+  .nav-right {
+    gap: 8px;
+  }
+  .nav-right .textlink {
+    display: none;
+  }
+  /* as in the mock: the wordmark alone on a phone, so the CTA stays on one line */
+  .nav .brand .mark {
+    display: none;
+  }
+  .nav-right .btn {
+    white-space: nowrap;
+  }
+  .nav .nav-menu {
+    display: grid;
+  }
+  .nav-links {
+    display: none;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    margin: 0;
+    padding: 8px 20px 16px;
+    flex-direction: column;
+    gap: 0;
+    background: var(--accent);
+    border-top: 1px solid rgb(255 255 255 / 0.24);
+    box-shadow: 0 16px 32px -16px rgb(0 0 0 / 0.4);
+  }
+  .nav[data-open] .nav-links {
+    display: flex;
+  }
+  .nav-links a {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    font-size: 17px;
+    color: #ffffff;
+  }
+
+  .hero {
+    padding-top: 40px;
+  }
+  .hero .display {
+    font-size: 46px;
+  }
+  .hero-text {
+    gap: 20px;
+  }
+  .hero-side {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    padding: 0;
+  }
+  .hero .lead {
+    font-size: 18px;
+  }
+  .hero-cta {
+    margin-top: 24px;
+    gap: 18px;
+  }
+  .hero-cta .btn {
+    width: 100%;
+    min-height: 56px;
+  }
+  .hero-shot {
+    margin-top: 40px;
+    margin-right: -20px;
+  }
+  .hero-shot .shot {
+    border-radius: 16px 0 0 0;
+  }
+  .disclaimer .hs-wrap {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding-top: 18px;
+    padding-bottom: 18px;
+  }
+  .disclaimer p {
+    font-size: 14px;
+  }
+
+  .problem-grid,
+  .sec-head,
+  .catch-grid,
+  .privacy-grid,
+  .never-grid,
+  .faq-grid {
+    grid-template-columns: 1fr;
+    gap: 40px;
+  }
+  .bigstat {
+    font-size: 120px;
+  }
+  .bigstat-cap {
+    font-size: 21px;
+    margin-top: 20px;
+  }
+  .tl-axis {
+    height: 170px;
+  }
+  .tl-note {
+    max-width: 150px;
+    font-size: 14px;
+  }
+  .tl-axis .tl-track {
+    top: 122px;
+  }
+  .tl-axis :is(.tl-hour, .tl-late) {
+    top: 116px;
+  }
+  .tl-tick {
+    top: 138px;
+  }
+  .quote blockquote {
+    font-size: 20px;
+  }
+  .sec-head {
+    margin-bottom: 40px;
+  }
+
+  .flow {
+    grid-template-columns: minmax(0, 1fr);
+    border-radius: 16px;
+  }
+  .flow-step {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .flow-step:first-child {
+    border-top: 0;
+  }
+  .flow-head {
+    min-height: 0;
+    padding: 24px 20px 0;
+  }
+
+  .catch-shot {
+    margin-right: -20px;
+  }
+  .catch-shot .shot {
+    border-radius: 14px 0 0 14px;
+  }
+  .catch-list {
+    margin-top: 28px;
+  }
+
+  /* report: the tabs, then the panel in one column */
+  .report-grid,
+  .report-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .report-grid > .country-switch {
+    grid-column: 1;
+    margin: 0 0 24px;
+  }
+  .report-panel {
+    grid-row: 2;
+  }
+  .country-switch button {
+    min-height: 48px;
+  }
+  .report-stage .shot {
+    width: 100%;
+  }
+  .report-stage .a4 {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    width: auto;
+    margin: -60px 16px 0 32px;
+    padding: 24px;
+  }
+  .report-side {
+    padding: 0;
+  }
+
+  .seal-grid {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 40px;
+  }
+  .seal-pane,
+  .seal-pane + .seal-pane {
+    padding: 32px 0;
+    border-left: 0;
+  }
+  .seal-pane + .seal-pane {
+    border-top: 1px solid var(--line-2);
+  }
+  .specs > div {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 22px 0;
+  }
+  .specs dt {
+    font-size: 18px;
+  }
+  .specs dd {
+    font-size: 16px;
+  }
+
+  .never-list {
+    grid-template-columns: 1fr;
+  }
+  /* the example's label sits above the phone in the flow, free to wrap on a narrow screen */
+  .phone-scene {
+    margin-top: 8px;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+  }
+  .example-tag {
+    position: static;
+    transform: none;
+    white-space: normal;
+    text-align: center;
+  }
+  .phone {
+    width: 300px;
+  }
+
+  .who {
+    margin-top: 40px;
+  }
+  .who-row {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 28px 0;
+  }
+  .who-row h3 {
+    font-size: 30px;
+  }
+
+  .faq summary {
+    font-size: 18px;
+    padding: 22px 0;
+  }
+  .faq details p {
+    padding-right: 0;
+    font-size: 16px;
+  }
+
+  .closing {
+    padding: 112px 0;
+  }
+  .closing .display {
+    font-size: 44px;
+  }
+
+  .footer {
+    padding: 64px 0 40px;
+  }
+  .foot-top {
+    grid-template-columns: 1fr 1fr;
+    gap: 36px 24px;
+  }
+  .foot-top > div:first-child {
+    grid-column: 1 / -1;
+  }
+  .foot-big {
+    font-size: 44px;
+  }
+  /* every footer link is a 48 px target on a phone (R8) */
+  .foot-top li {
+    margin-bottom: 4px;
+  }
+  .foot-top li a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    min-width: 48px;
+  }
+  .foot-top li span {
+    margin-top: -8px;
+  }
+  .foot-legal {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    margin-top: 48px;
+  }
+}
+
+/* the smallest phones: the mark alone carries the brand, so the CTA and the menu fit */
+@media (max-width: 360px) {
+  .nav .wordmark {
+    display: none;
+  }
+  .nav .brand .mark {
+    display: block;
+  }
+}
