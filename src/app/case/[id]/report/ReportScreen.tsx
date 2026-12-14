@@ -272,7 +272,29 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           ))}
         </Notice>
       )}
-      {changed && <Notice tone="check">{fmt(p.changed.body, { v: pack!.version, next: pack!.version + 1 })}</Notice>}
+      {/* after sealing: what the seal is now, and the way to the sealed pack (the bar's primary is the next version once
+          the report changed, so the pack keeps its own link here) */}
+      {changed ? (
+        <Notice
+          tone="check"
+          className="seal-state"
+          action={
+            <ButtonLink href={`/case/${c.id}/pack`} variant="text">
+              {t.caseHome.next.sealed.cta}
+            </ButtonLink>
+          }
+        >
+          <p className="font-semibold text-ink">{p.changed.title}</p>
+          <p>{fmt(p.changed.body, { v: pack!.version, next: pack!.version + 1 })}</p>
+        </Notice>
+      ) : (
+        sealedCurrent && (
+          <Notice tone="info" className="seal-state">
+            <p className="font-semibold text-ink">{t.caseHome.next.sealed.heading}</p>
+            <p>{t.caseHome.next.sealed.body}</p>
+          </Notice>
+        )
+      )}
 
       {c.country === "in" ? (
         <>

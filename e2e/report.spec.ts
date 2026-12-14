@@ -145,7 +145,6 @@ test("India report: the 1930 script, the portal answers, the bank letter on A4 a
   await expect(call.locator(".label")).toHaveText("Step 1");
   const script = call.locator("ol.script > li");
   await expect(script.first()).toHaveText(/^I was cheated of ₹49,999/);
-  console.log(`script line 1: ${await script.first().textContent()}`);
   await expect(call.getByRole("button", { name: "Copy the script" })).toBeVisible();
 
   // Step 2: the portal's answers as summary rows, each value with its Copy
@@ -232,6 +231,77 @@ test("India report: the 1930 script, the portal answers, the bank letter on A4 a
 
   await focus3All(page, "India, read");
   await audits(page, "India report, read");
+});
+
+/**
+ * A pack record on the device for this case, as if version 1 were sealed (it never is: nothing is sent anywhere). `changed`:
+ * the sealed details differ from the report's now (the UTR), so the report changed after sealing.
+ */
+async function seedSealedPack(page: Page, id: string, changed: boolean) {
+  await page.evaluate(
+    ([caseId, changedNow]) =>
+      new Promise<void>((res, rej) => {
+        const req = indexedDB.open("goldenhour");
+        req.onerror = () => rej(req.error);
+        req.onsuccess = () => {
+          const tx = req.result.transaction(["cases", "files", "slots"], "readwrite");
+          const slots = tx.objectStore("slots");
+          const cases = tx.objectStore("cases");
+          const fileIds: string[] = [];
+          tx
+            .objectStore("files")
+            .index("caseId")
+            .openCursor(IDBKeyRange.only(caseId)).onsuccess = (e) => {
+            const cur = (e.target as IDBRequest<IDBCursorWithValue | null>).result;
+            if (cur) {
+              fileIds.push((cur.value as { id: string }).id);
+              cur.continue();
+              return;
+            }
+            slots.get([caseId, "fields"]).onsuccess = (g) => {
+              const fields = (((g.target as IDBRequest).result as { value?: { key: string; value: string }[] } | undefined)?.value ?? []).map((f) =>
+                changedNow && f.key === "payment.ref" ? { ...f, value: "000000000000" } : f,
+              );
+              const at = new Date().toISOString();
+              const pack = { version: 1, packId: "e2e-seeded", slug: "e2e-seeded", tsa: "Seeded TSA", tsaTime: at, tsr: "", sha256: "", manifest: {}, fieldsSalt: "", fileIds, fields, rendered: {}, sealedAt: at };
+              slots.put({ caseId, key: "packs", isMap: false, value: [pack] });
+              cases.get(caseId).onsuccess = (c) => cases.put({ ...((c.target as IDBRequest).result as object), status: "sealed" });
+            };
+          };
+          tx.oncomplete = () => res();
+          tx.onerror = () => rej(tx.error);
+        };
+      }),
+    [id, changed] as const,
+  );
+}
+
+// T6 fix round 1: after sealing, the report says what the seal is and keeps the way to the sealed pack; once the report
+// changed, the bar offers the next version and the notice still links the sealed one. Seeded on the device, never sealed.
+test("sealed, then changed: the next version in the bar, the sealed pack one tap away", async ({ page }) => {
+  test.setTimeout(240_000);
+  const id = await toReport(page, "India");
+  await readStory(page, "in");
+
+  await seedSealedPack(page, id, true);
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Your report" })).toBeVisible({ timeout: 20_000 });
+  const state = page.locator("main .seal-state");
+  await expect(state).toContainText("Your report changed after sealing");
+  await expect(state).toContainText("You changed your report after you sealed version 1. Seal again to add the change as version 2. Version 1 stays valid.");
+  await expect(state.getByRole("link", { name: "Open your sealed pack" })).toHaveAttribute("href", `/case/${id}/pack`);
+  const bar = actionBar(page);
+  await expect(bar.getByRole("link", { name: "Seal version 2" })).toHaveAttribute("href", `/case/${id}/pack?next=1`);
+  await expect(bar.getByRole("link", { name: "Seal version 2" })).toHaveClass(/(^|\s)btn-primary(\s|$)/);
+  await audits(page, "India report, changed after sealing");
+
+  // sealed and unchanged: the sealed line and its body; the bar's primary opens the pack
+  await seedSealedPack(page, id, false);
+  await page.reload();
+  await expect(state).toContainText("Your evidence is sealed");
+  await expect(state).toContainText("Download the PDF, or share the link anyone can use to check it.");
+  await expect(bar.getByRole("link", { name: "Open your sealed pack" })).toHaveAttribute("href", `/case/${id}/pack`);
+  await expect(page.getByRole("link", { name: /^Seal version/ })).toHaveCount(0);
 });
 
 test.describe("Indonesia", () => {

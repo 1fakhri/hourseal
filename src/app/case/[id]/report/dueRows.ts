@@ -3,7 +3,7 @@
 // report rendered them. Indonesia (report-id.html), "Case file": each transfer and where it went, the total, the
 // victim's bank, the IASC forms to file and the police. Pure.
 import { fmt, t } from "@/i18n";
-import { formatAmount, formatClock, formatDay, formatLeft, formatRelative } from "@/lib/case/format";
+import { formatAmount, formatClock, formatClockId, formatDay, formatLeft, formatRelative } from "@/lib/case/format";
 import type { ReviewField } from "@/lib/review/buildFields";
 import type { CaseFileRow } from "@/lib/case/caseFile";
 import { indiaPlaybook } from "@/lib/playbooks/in";
@@ -31,7 +31,8 @@ export function iascCaseFileRows(c: LocalCase, fields: ReviewField[], forms: num
     const at = of("payment.time").find((f) => f.payIdx === p.payIdx)?.value;
     const k = accounts.findIndex((a) => p.payIdx !== undefined && a.payIdxs?.includes(p.payIdx));
     const to = k >= 0 ? [banks[k]?.value, last4(accounts[k].value)].filter(Boolean).join(" ") : "";
-    const when = at ? formatClock(at, c.tz) : "";
+    // in the forms' own style beside them ("21.41 WIB", as the form's Waktu Transfer writes it)
+    const when = at ? formatClockId(at, c.tz) : "";
     return { label: fmt(d.transfer, { n: i + 1 }), value: money(p.value), source: to && when ? fmt(d.transferTo, { to, time: when }) : to || when || undefined };
   });
   if (pays.length > 1) {

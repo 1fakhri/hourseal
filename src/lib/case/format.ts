@@ -179,6 +179,14 @@ export function formatWhenIdShort(value: string, tz: string): string {
   return `${Number(p.day)} ${ID_MONTHS_SHORT[Number(p.month) - 1]} ${p.year}, ${p.hour}.${p.minute}${zone ? ` ${zone}` : ""}`;
 }
 
+/** "21.41 WIB" in the case's zone: a transfer's time beside the IASC forms, written as the forms write it. */
+export function formatClockId(value: string, tz: string): string {
+  const ms = msOf(value, tz);
+  if (ms === null) return value;
+  const zone = ID_ZONE[tz];
+  return `${idParts(ms, tz).clock}${zone ? ` ${zone}` : ""}`;
+}
+
 /** "20 Nov 2026 pukul 21.19 WIB" in the case's zone: a line of the Indonesian chronology (UI gate 2, B3). */
 export function formatChronoId(value: string, tz: string): string {
   const ms = msOf(value, tz);

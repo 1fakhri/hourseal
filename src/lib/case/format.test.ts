@@ -1,6 +1,6 @@
 // F3: one date and time format for every screen and document (the case's local time first; UTC only as detail).
 import { describe, expect, it } from "vitest";
-import { formatClock, formatDay, formatDayTime, formatLeft, formatRelative, formatSealed, formatWhen } from "./format";
+import { formatClock, formatClockId, formatDay, formatDayTime, formatLeft, formatRelative, formatSealed, formatWhen } from "./format";
 
 const IST = "Asia/Kolkata";
 const at = "2026-11-29T13:35:00.000Z"; // Sun 29 Nov 2026, 7:05 PM IST
@@ -48,5 +48,12 @@ describe("the sealed moment, local time first (the Sealed page's proof line)", (
     expect(formatSealed("2026-12-11T01:43:04.000Z", "Asia/Kolkata")).toBe("7:13 AM IST, 11 Dec 2026");
     expect(formatSealed("2026-12-11T01:43:04.000Z", "Asia/Jakarta")).toBe("8:43 AM WIB, 11 Dec 2026");
     expect(formatSealed("2026-12-11T01:43:04.000Z", "Asia/Makassar")).toBe("9:43 AM WITA, 11 Dec 2026");
+  });
+});
+
+describe("formatClockId (T6 fix round 1: the IASC case file's transfer times, as the forms write them)", () => {
+  it("is the case zone's 24-hour clock with a dot and the zone's name", () => {
+    expect(formatClockId("2026-11-20T14:41:00.000Z", "Asia/Jakarta")).toBe("21.41 WIB");
+    expect(formatClockId("2026-11-20T14:41:00.000Z", "Asia/Makassar")).toBe("22.41 WITA");
   });
 });

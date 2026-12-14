@@ -6,6 +6,26 @@ import { FormSteps, Letter, isIdentifier, titleParts } from "./FormSteps";
 const form = (f: RenderedField) => ({ id: "portal", title: "Portal", steps: [{ title: "Suspect details", fields: [f] }] });
 
 describe("FormSteps", () => {
+  // T6 fix round 1: a partly filled template can be missing and carry a note (render.ts); the note always shows
+  it("a missing value that carries a note shows the note too, with nothing to copy", () => {
+    const { container } = render(
+      <FormSteps form={form({ label: "Suspect bank", value: "", missing: true, note: "Check the bank matches this account." })} />,
+    );
+    const row = container.querySelector("dl.summary > div")!;
+    expect(row.querySelector("dd")).toHaveTextContent("Check the bank matches this account.");
+    expect(screen.queryByRole("button", { name: /^Copy/ })).toBeNull();
+  });
+  it("an optional value that is not there keeps its help and its note", () => {
+    const { container } = render(
+      <FormSteps
+        form={form({ label: "Suspect bank", value: "", missing: true, optional: true, help: "On the scammer's account details.", note: "Check which payee this payment went to." })}
+      />,
+    );
+    const dd = container.querySelector("dl.summary > div dd")!;
+    expect(dd).toHaveClass("pending");
+    expect(dd).toHaveTextContent("On the scammer's account details.");
+    expect(dd).toHaveTextContent("Check which payee this payment went to.");
+  });
   it("each answer is a summary row: label, the value (an identifier in mono), and Copy naming the label", () => {
     const { container } = render(<FormSteps form={form({ label: "Transaction ID / UTR", value: "418297365012", missing: false })} />);
     const row = container.querySelector("dl.summary > div")!;

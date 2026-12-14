@@ -53,6 +53,15 @@ function Needs({ children }: { children: ReactNode }) {
   );
 }
 
+/** A check the value still needs ("Check the bank matches this account."), whatever the row's state. */
+function Note({ f }: { f: RenderedField }) {
+  return f.note ? (
+    <span className="src">
+      <Needs>{f.note}</Needs>
+    </span>
+  ) : null;
+}
+
 /**
  * One answer the form asks for, as a v3 summary row (`dl.summary`): the label, the value with where it comes from or
  * what to do under it, and Copy at the right. An identifier is mono, an amount keeps its figures together, a long text
@@ -81,7 +90,11 @@ function Row({ f }: { f: RenderedField }) {
     <div data-row data-missing={f.missing ? (f.optional ? "optional" : "required") : undefined}>
       <Label f={f} />
       {f.missing && f.optional ? (
-        <dd className="pending">{p.optionalMissing}</dd>
+        <dd className="pending">
+          {p.optionalMissing}
+          {f.help && <span className="src">{f.help}</span>}
+          <Note f={f} />
+        </dd>
       ) : f.missing ? (
         <dd>
           <Needs>
@@ -104,6 +117,7 @@ function Row({ f }: { f: RenderedField }) {
           </Needs>
           {/* how to find a value: only while there is none to copy (UI gate 2, m8) */}
           {f.help && <span className="src">{f.help}</span>}
+          <Note f={f} />
         </dd>
       ) : (
         <dd>
@@ -116,11 +130,7 @@ function Row({ f }: { f: RenderedField }) {
             </span>
           )}
           {f.help && !f.value.trim() && <span className="src">{f.help}</span>}
-          {f.note && (
-            <span className="src">
-              <Needs>{f.note}</Needs>
-            </span>
-          )}
+          <Note f={f} />
         </dd>
       )}
       {/* Copy in a dd of its own: a dl's group holds only dt and dd (axe definition-list) */}

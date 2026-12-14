@@ -30,17 +30,17 @@
   .report .block-head .app-h2 {
     margin-top: 2px;
   }
-  .block-foot {
+  .report .block-foot {
     margin-top: 12px;
   }
-  .block-acts {
+  .report .block-acts {
     margin-top: 16px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 20px;
   }
-  .block-acts:empty {
+  .report .block-acts:empty {
     display: none;
   }
 
@@ -52,7 +52,7 @@
   .report .tabs::-webkit-scrollbar {
     display: none;
   }
-  .tabs > a {
+  .report .tabs > a {
     position: relative;
     flex: none;
     display: inline-flex;
@@ -66,13 +66,13 @@
     text-decoration: none;
     white-space: nowrap;
   }
-  .tabs > a:hover {
+  .report .tabs > a:hover {
     color: var(--ink);
   }
-  .tabs > a.on {
+  .report .tabs > a.on {
     color: var(--ink);
   }
-  .tabs > a.on::after {
+  .report .tabs > a.on::after {
     content: "";
     position: absolute;
     left: 10px;
@@ -81,33 +81,33 @@
     height: 2px;
     background: var(--ink);
   }
-  .tabs > a:focus-visible {
+  .report .tabs > a:focus-visible {
     outline: 3px solid var(--accent);
     outline-offset: -3px;
   }
-  .tabs > button {
+  .report .tabs > button {
     flex: none;
     white-space: nowrap;
   }
   .report .section-nav {
     margin-top: 32px;
   }
-  .iasc-forms {
+  .report .iasc-forms {
     margin-top: 32px;
   }
-  .iasc-forms .tabs {
+  .report .iasc-forms .tabs {
     margin-top: 0;
   }
-  .iasc-forms .tabs > button[aria-selected="true"]::after {
+  .report .iasc-forms .tabs > button[aria-selected="true"]::after {
     bottom: 0;
   }
 
   /* ---------- the 1930 script: numbered lines on rules, the numbers in ink-3 in a 32 px column ---------- */
-  .script {
+  .report .script {
     counter-reset: ln;
     border-top: 1px solid var(--line);
   }
-  .script > li {
+  .report .script > li {
     counter-increment: ln;
     display: grid;
     grid-template-columns: 32px minmax(0, 1fr);
@@ -117,17 +117,17 @@
     line-height: 1.5;
     overflow-wrap: anywhere;
   }
-  .script > li::before {
+  .report .script > li::before {
     content: counter(ln);
     grid-row: 1 / span 3;
     color: var(--ink-3);
     font-size: 14px;
     padding-top: 2px;
   }
-  .script > li > * {
+  .report .script > li > * {
     grid-column: 2;
   }
-  .script-note {
+  .report .script-note {
     display: flex;
     align-items: flex-start;
     gap: 6px;
@@ -135,75 +135,43 @@
     font-size: 14px;
     color: var(--ink-2);
   }
-  .script-note .icon {
+  .report .script-note .icon {
     margin-top: 2px;
     flex: none;
   }
-  .call-done {
+  .report .call-done {
     margin-top: 16px;
     display: flex;
     align-items: flex-start;
     gap: 8px;
     color: var(--ink);
   }
-  .call-done .icon {
+  .report .call-done .icon {
     margin-top: 2px;
     flex: none;
   }
 
-  /* ---------- the one copy pattern: a text action in ink, the icon then the words ---------- */
-  .copy {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 40px;
-    padding: 0;
-    background: none;
-    border: 0;
-    font-size: 15px;
-    font-weight: 560;
-    line-height: 1.3;
-    color: var(--ink);
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .copy:hover .copy-label {
-    text-decoration: underline;
-    text-underline-offset: 4px;
-    text-decoration-color: var(--line-2);
-  }
-  .copy .icon {
-    flex: none;
-  }
-  .copy:disabled {
-    color: var(--ink-3);
-    cursor: not-allowed;
-  }
-  .copy:disabled .copy-label {
-    text-decoration: none;
-  }
-
   /* ---------- the form's answers: label, value with where it comes from, Copy at the right ---------- */
-  .form-note {
+  .report .form-note {
     font-size: 15px;
     color: var(--ink-3);
   }
-  .form-sec-h {
+  .report .form-sec-h {
     font-size: 16px;
     line-height: 1.35;
     font-weight: 600;
     margin: 28px 0 10px;
     text-wrap: balance;
   }
-  .form-sec-h > span,
-  .formsteps .fs-h h3 > span {
+  .report .form-sec-h > span,
+  .report .formsteps .fs-h h3 > span {
     color: var(--ink-3);
     font-weight: 450;
   }
-  .summary {
+  .report .summary {
     border-top: 1px solid var(--line);
   }
-  .summary > div {
+  .report .summary > div {
     display: grid;
     grid-template-columns: 220px minmax(0, 1fr) auto;
     gap: 16px;
@@ -213,23 +181,23 @@
     font-size: 15px;
     line-height: 1.45;
   }
-  .summary dt {
+  .report .summary dt {
     min-width: 0;
     color: var(--ink-2);
     font-weight: 500;
     overflow-wrap: anywhere;
   }
-  .summary dd {
+  .report .summary dd {
     min-width: 0;
     margin: 0;
     font-weight: 520;
     overflow-wrap: anywhere;
   }
-  .summary dd.pending {
+  .report .summary dd.pending {
     color: var(--ink-3);
     font-weight: 450;
   }
-  .summary dd .src {
+  .report .summary dd .src {
     display: block;
     margin-top: 2px;
     color: var(--ink-3);
@@ -237,89 +205,89 @@
     font-weight: 450;
   }
   /* an identifier breaks only at its own <wbr> points first (Breakable), a long text keeps its lines */
-  .summary dd .mono {
+  .report .summary dd .mono {
     overflow-wrap: anywhere;
   }
-  .summary dd .long {
+  .report .summary dd .long {
     white-space: pre-wrap;
     font-weight: 450;
   }
-  .summary dd.act {
+  .report .summary dd.act {
     display: flex;
   }
-  .summary .act .copy {
+  .report .summary .act .copy {
     min-height: 24px;
     font-size: 14px;
   }
-  .needs {
+  .report .needs {
     display: flex;
     align-items: flex-start;
     gap: 6px;
     color: var(--ink-2);
   }
-  .needs .icon {
+  .report .needs .icon {
     margin-top: 2px;
     flex: none;
   }
 
   /* the IASC wizard's steps (report-id.html): "Step n", then the Indonesian name with the English after it */
-  .formsteps > li {
+  .report .formsteps > li {
     margin-top: 36px;
   }
-  .formsteps .fs-h {
+  .report .formsteps .fs-h {
     display: flex;
     align-items: baseline;
     gap: 12px;
     margin-bottom: 12px;
   }
-  .formsteps .fs-h .k {
+  .report .formsteps .fs-h .k {
     flex: none;
     min-width: 48px;
     font-size: 14px;
     font-weight: 500;
     color: var(--ink-3);
   }
-  .formsteps .fs-h h3 {
+  .report .formsteps .fs-h h3 {
     font-size: 18px;
     line-height: 1.3;
     font-weight: 600;
     text-wrap: balance;
   }
-  .form-steps > .form-note + .formsteps > li:first-child {
+  .report .form-steps > .form-note + .formsteps > li:first-child {
     margin-top: 28px;
   }
-  .iasc-panel {
+  .report .iasc-panel {
     padding-top: 20px;
   }
-  .iasc-site {
+  .report .iasc-site {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 16px;
   }
-  .iasc-filed {
+  .report .iasc-filed {
     margin-top: 24px;
     padding-top: 12px;
     border-top: 1px solid var(--line);
   }
 
   /* the transfer proof under the IASC transaction step */
-  .proofs {
+  .report .proofs {
     margin-top: 16px;
   }
-  .proofs-h {
+  .report .proofs-h {
     font-size: 15px;
     color: var(--ink-2);
   }
-  .proofs-h b {
+  .report .proofs-h b {
     color: var(--ink);
     font-weight: 600;
   }
-  .proof-list {
+  .report .proof-list {
     margin-top: 10px;
     border-top: 1px solid var(--line);
   }
-  .proof-list > li {
+  .report .proof-list > li {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -327,12 +295,12 @@
     padding: 12px 0;
     border-bottom: 1px solid var(--line);
   }
-  .proof-name {
+  .report .proof-name {
     display: block;
     font-weight: 520;
     overflow-wrap: anywhere;
   }
-  .proof-st {
+  .report .proof-st {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -342,16 +310,16 @@
   }
 
   /* ---------- the story: a block to read; once read, an ink notice ---------- */
-  .story {
+  .report .story {
     display: flex;
     flex-direction: column;
     gap: 16px;
   }
-  .story .block-head {
+  .report .story .block-head {
     margin-bottom: 0;
     flex-wrap: wrap;
   }
-  .story-needs {
+  .report .story-needs {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -359,15 +327,15 @@
     font-weight: 560;
     color: var(--ink-2);
   }
-  .story-read > .icon {
+  .report .story-read > .icon {
     color: var(--ink);
   }
 
   /* ---------- the letter: what it needs, the sheet, its own Copy and Download ---------- */
-  .letter-needs {
+  .report .letter-needs {
     margin-bottom: 16px;
   }
-  .letter-blocked {
+  .report .letter-blocked {
     margin-top: 12px;
     display: flex;
     align-items: flex-start;
@@ -376,27 +344,27 @@
     font-weight: 500;
     color: var(--ink-2);
   }
-  .letter-blocked .icon {
+  .report .letter-blocked .icon {
     margin-top: 2px;
     flex: none;
   }
-  .letter-acts {
+  .report .letter-acts {
     margin-top: 12px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px 24px;
   }
-  .phone-seal {
+  .report .phone-seal {
     margin-top: 40px;
   }
-  .phone-seal > * {
+  .report .phone-seal > * {
     width: 100%;
   }
 
   /* 721 to 1100: the content column is narrow, so the label column is too */
   @media (min-width: 721px) and (max-width: 1100px) {
-    .summary > div {
+    .report .summary > div {
       grid-template-columns: 160px minmax(0, 1fr) auto;
     }
   }
@@ -408,37 +376,31 @@
       flex-wrap: wrap;
       row-gap: 4px;
     }
-    .copy,
-    .summary .act .copy {
+    /* the row's Copy is 24 px tall from 721 px; on a phone it is a 48 px target like every copy (R8) */
+    .report .summary .act .copy {
       min-height: 48px;
       min-width: 48px;
     }
-    .summary > div {
+    .report .summary > div {
       grid-template-columns: minmax(0, 1fr) auto;
       gap: 2px 12px;
     }
-    .summary dt {
+    .report .summary dt {
       grid-column: 1 / -1;
       font-size: 13.5px;
       color: var(--ink-3);
     }
-    .summary dd {
+    .report .summary dd {
       grid-column: 1;
     }
-    .summary .act {
+    .report .summary .act {
       grid-column: 2;
       grid-row: 2;
       align-self: start;
       margin-top: -12px;
     }
-    .proof-list > li {
+    .report .proof-list > li {
       grid-template-columns: minmax(0, 1fr);
-    }
-    /* the action bar steps aside while the letter's own row is the sticky action (R5): unstuck and unseen, but it keeps
-       its place at the page's end, so the page never changes height under the reader when it comes back */
-    .actionbar[data-phone-hidden] {
-      position: static;
-      visibility: hidden;
     }
   }
 }
@@ -447,29 +409,29 @@
  * The A4 sheet (report-in.html): unlayered, like the landing's `.a4` it refines, so the page's sheet takes its own
  * margins and type here. The canvas well behind it, then the sheet with the one paper shadow.
  */
-.a4-well {
+.report .a4-well {
   background: var(--canvas);
   border-radius: var(--r);
   padding: 32px;
 }
-.main .a4 {
+.report .a4 {
   padding: 40px 44px;
   font-size: 14px;
   line-height: 1.6;
 }
-.main .a4 .serif {
+.report .a4 .serif {
   font-size: inherit;
   line-height: inherit;
 }
-.main .a4 .serif .subj {
+.report .a4 .serif .subj {
   font-weight: 600;
   color: var(--ink);
 }
 @media (max-width: 720px) {
-  .a4-well {
+  .report .a4-well {
     padding: 16px;
   }
-  .main .a4 {
+  .report .a4 {
     padding: 22px 20px;
   }
 }

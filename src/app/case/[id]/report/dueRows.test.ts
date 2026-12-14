@@ -53,7 +53,7 @@ describe("reportDueRows", () => {
     ];
     const rows = iascCaseFileRows(id, fields, 2);
     expect(rows.map((r) => r.label)).toEqual(["Transfer 1", "Transfer 2", "Total lost", "Your bank", "IASC forms", "Police"]);
-    expect(rows[0]).toMatchObject({ value: "Rp 2.500.000", source: "BRI 4105, 9:41 PM" });
+    expect(rows[0]).toMatchObject({ value: "Rp 2.500.000", source: "BRI 4105, 21.41 WIB" });
     expect(rows[1]).toMatchObject({ value: "Rp 1.500.000", source: "BCA 7562" });
     expect(rows[2].value).toBe("Rp 4.000.000");
     expect(rows[3].value).toBe("BCA, account ending 7764");
