@@ -422,25 +422,10 @@
     min-width: 2.7em;
     display: inline-block;
   }
-  .dial-c span {
+  .dial-c > span {
     font-size: 14px;
     color: var(--ink-3);
     margin-top: 6px;
-  }
-
-  /* the case home's hero clock (GoldenHourClock): the numerals keep a min-width (set inline), never tabular figures */
-  .hclock-num {
-    display: inline-block;
-    font-weight: 640;
-    letter-spacing: -0.03em;
-    font-variation-settings: "wdth" 108;
-    color: var(--ink);
-  }
-  .hclock-unit {
-    font-weight: 560;
-    font-size: 0.55em;
-    letter-spacing: 0;
-    color: var(--ink-2);
   }
 
   /* ---------- below 1180: no case file pane ---------- */

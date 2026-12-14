@@ -1,0 +1,214 @@
+/*
+ * The case home (V3 Task 4): the label line, the golden-hour dial's centre after the hour, the 1930 call block (and the
+ * IASC panel in the same well), the next step and "What's due". Ported from build/mockups-v3/hourseal.css (.block,
+ * .block-head, .call-block, .call-row, .phone-num, .steplist) and the inline styles of case-home.html, with the petrol
+ * rulings: the screen's one petrol fill is its primary; done states are ink. `.block` is `.hs-block` (Tailwind's
+ * `block`). The dial itself lives in shell.css (Task 1).
+ */
+
+@layer components {
+  /* ---------- sections: a 48 px rhythm, a heading row with an action at its right ---------- */
+  .hs-block {
+    margin-top: 48px;
+  }
+  .block-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  /* the label line above the H1 ("India, reporting to 1930 and cybercrime.gov.in. Opened 10:16 PM.") */
+  .home-label {
+    margin-bottom: 10px;
+  }
+
+  /* ---------- the dial: after the hour the centre counts up in a smaller size, its units smaller still ---------- */
+  .home .dial-wrap {
+    margin-top: 40px;
+  }
+  .dial-c b.since {
+    font-size: 36px;
+    min-width: 0;
+  }
+  .dial-unit {
+    font-size: 0.55em;
+    font-weight: 560;
+    letter-spacing: 0;
+    color: var(--ink-2);
+    white-space: pre;
+  }
+  .dial-wrap .body-l + .body-l {
+    max-width: 34em;
+  }
+
+  /* ---------- the call block: a flat well, the number large, the call row under it ---------- */
+  .call-block {
+    margin-top: 40px;
+    padding: 32px;
+    border-radius: var(--r-lg);
+    background: var(--well);
+    border: 1px solid var(--line);
+  }
+  .call-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  .call-top .small {
+    max-width: 250px;
+  }
+  .phone-num {
+    margin-top: 6px;
+    font-size: 72px;
+    line-height: 1;
+    font-weight: 640;
+    letter-spacing: -0.04em;
+    font-variation-settings: "wdth" 112;
+    color: var(--ink);
+  }
+  .call-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-top: 24px;
+    flex-wrap: wrap;
+  }
+  /* the IASC panel in the same well: its title, why, the 60-minute line, then the website and the Filed marks */
+  .call-block .iasc-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .call-block .iasc-body {
+    margin-top: 6px;
+    font-size: 16px;
+    line-height: 1.55;
+    color: var(--ink-2);
+    max-width: 36em;
+  }
+  .call-block .iasc-timer {
+    margin-top: 10px;
+    font-weight: 560;
+    color: var(--ink);
+    max-width: 36em;
+  }
+  .save-error {
+    margin-top: 12px;
+    font-size: 14px;
+    font-weight: 560;
+    color: var(--red);
+  }
+
+  /* the call logged: one line with its time, what comes next, and Undo */
+  .called {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    align-items: start;
+    margin-top: 40px;
+    padding: 20px 0;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    outline: none;
+  }
+  .called > .icon {
+    margin-top: 2px;
+  }
+  .called b {
+    font-weight: 600;
+  }
+
+  /* ---------- the next step: its title and why on the left, the action on the right, between rules ---------- */
+  .next-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 24px;
+    align-items: center;
+    padding: 22px 0;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+  .next-row .next-t {
+    font-size: 17px;
+    font-weight: 600;
+  }
+  .next-row .small {
+    margin-top: 4px;
+    font-size: 15px;
+  }
+
+  /* ---------- a list of things to do: what and why on the left, when on the right (also the report and Seal) ---------- */
+  .steplist {
+    margin-top: 14px;
+  }
+  .steplist > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 16px;
+    align-items: center;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .steplist > li:first-child {
+    border-top: 1px solid var(--line);
+  }
+  .steplist b {
+    font-weight: 560;
+    display: block;
+  }
+  .steplist span.s {
+    display: block;
+    font-size: 14px;
+    color: var(--ink-3);
+  }
+  .steplist .st {
+    font-size: 14px;
+    color: var(--ink-3);
+    text-align: right;
+  }
+  .steplist .st.now {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  /* overdue: said in words, in red (never colour alone) */
+  .steplist > li[data-overdue] b {
+    color: var(--red);
+  }
+
+  @media (max-width: 720px) {
+    .home .dial-wrap {
+      margin-top: 28px;
+    }
+    .dial-c b.since {
+      font-size: 30px;
+    }
+    .call-block {
+      margin-top: 28px;
+      padding: 22px 18px;
+    }
+    .phone-num {
+      font-size: 56px;
+    }
+    .call-row .btn {
+      width: 100%;
+      height: 56px;
+    }
+    .called {
+      margin-top: 28px;
+    }
+    .next-row {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+    }
+    .next-row .btn {
+      width: 100%;
+    }
+    .block-head {
+      flex-wrap: wrap;
+    }
+  }
+}

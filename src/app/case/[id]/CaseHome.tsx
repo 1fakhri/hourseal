@@ -11,7 +11,7 @@ import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { DueRow } from "@/components/case/DueRow";
 import { CaseFile } from "@/components/case/CaseFile";
 import { CaseAside } from "@/components/case/CaseChrome";
-import { GoldenHourClock } from "@/components/case/GoldenHourClock";
+import { GoldenHourDial } from "@/components/case/GoldenHourDial";
 import { useNow } from "@/components/case/hooks";
 import { useCaseData } from "@/components/case/step";
 import { IascPanel } from "@/components/case/IascCard";
@@ -23,9 +23,14 @@ import { Icon } from "@/ui/Icon";
 const h = t.caseHome;
 
 export function CaseHome({ id }: { id: string }) {
-  return <CaseFrame id={id} heroClock>{(c, update) => <Home c={c} update={update} />}</CaseFrame>;
+  return <CaseFrame id={id}>{(c, update) => <Home c={c} update={update} />}</CaseFrame>;
 }
 
+/**
+ * The case home (v3 case-home.html): the label line, the H1, the golden-hour dial, the first-hour action (India: the
+ * 1930 call block; Indonesia: the IASC panel in the same well), the next step and What's due. One petrol fill: the call
+ * while it is still to make, else the next step.
+ */
 function Home({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const needsCall = c.country === "in" && !c.calledAt;
   const d = useCaseData(c.id);
@@ -35,15 +40,13 @@ function Home({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   // data is ready, also when it failed to load (U3: as My cases), never guessed as one form
   const forms = c.country === "id" ? iascFormCount(d.state === "ready" ? d.data.fields : undefined, d.state === "ready") : undefined;
   return (
-    <>
-      <div className="flex flex-col">
-        <h1>{title ?? h.title}</h1>
-        <p className="app-lead">
-          {h.country[c.country]}. {fmt(h.opened, { time: formatCaseTime(c.openedAt, c.tz, true) })}
-        </p>
-      </div>
+    <div className="home">
+      <p className="label home-label">
+        {h.country[c.country]}. {fmt(h.opened, { time: formatCaseTime(c.openedAt, c.tz, true) })}.
+      </p>
+      <h1 className="app-h1">{needsCall ? h.h1Call : (title ?? h.title)}</h1>
 
-      <GoldenHourClock c={c} variant="hero" />
+      <GoldenHourDial c={c} />
 
       {c.country === "in" ? <CallPanel c={c} update={update} /> : <IascPanel c={c} update={update} forms={forms} />}
 
@@ -54,10 +57,11 @@ function Home({ c, update }: { c: LocalCase; update: CaseUpdate }) {
       <CaseAside>
         <CaseFile title={t.shell.caseFile.homeTitle} note={c.isDemo ? t.shell.sampleTag : undefined} rows={caseFileRows(c, d.state === "ready" ? d.data : undefined, "home")} />
       </CaseAside>
-    </>
+    </div>
   );
 }
 
+/** India's 1930 call block (case-home.html `.call-block`): the helpline, its number, the call and "I've called 1930". */
 function CallPanel({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const [saveError, setSaveError] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -86,23 +90,25 @@ function CallPanel({ c, update }: { c: LocalCase; update: CaseUpdate }) {
     }
   }
 
+  const error = saveError && (
+    <p role="alert" className="save-error">
+      {h.saveError}
+    </p>
+  );
+
   if (c.calledAt) {
     const rest = { ...c };
     delete rest.calledAt;
     return (
-      <div ref={doneRef} tabIndex={-1} role="status" className="flex items-start gap-3 border-t border-line pt-6 outline-none">
-        <Icon name="check" className="mt-0.5 shrink-0 text-accent" />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div ref={doneRef} tabIndex={-1} role="status" className="called">
+        <Icon name="check" className="text-ink" />
+        <div className="flex min-w-0 flex-col gap-0.5">
           {/* the time never breaks inside ("12:26 AM"; UI gate 2, m2) */}
-          <p className="font-medium text-ink">{fmtNodes(h.call1930.called, { time: <span className="num">{formatCaseTime(c.calledAt, c.tz)}</span> })}</p>
-          <p className="text-small text-ink-2">{h.call1930.calledNext[c.status]}</p>
-          {saveError && (
-            <p role="alert" className="text-small font-medium text-red">
-              {h.saveError}
-            </p>
-          )}
+          <p className="text-ink">{fmtNodes(h.call1930.called, { time: <b className="num">{formatCaseTime(c.calledAt, c.tz)}</b> })}</p>
+          <p className="small">{h.call1930.calledNext[c.status]}</p>
+          {error}
         </div>
-        <Button variant="text" className="-my-2 shrink-0" disabled={busy} onClick={() => save(rest, "call")}>
+        <Button variant="text" className="-my-2" disabled={busy} onClick={() => save(rest, "call")}>
           {h.call1930.undo}
         </Button>
       </div>
@@ -110,27 +116,26 @@ function CallPanel({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   }
 
   return (
-    <section aria-labelledby="call-title" className="flex flex-col gap-5 border-t border-line pt-6">
-      <div className="flex flex-col gap-1">
-        <h2 id="call-title">{h.call1930.title}</h2>
-        <p className="text-ink-2">{h.call1930.body}</p>
+    <section aria-labelledby="call-title" className="call-block">
+      <div className="call-top">
+        <div>
+          <h2 id="call-title" className="label">
+            {h.call1930.helpline}
+          </h2>
+          <p className="phone-num num">1930</p>
+        </div>
+        <p className="small">{h.call1930.note}</p>
       </div>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <ButtonAnchor ref={callRef} href="tel:1930" size="lg" className="w-full sm:w-auto">
+      <div className="call-row">
+        <ButtonAnchor ref={callRef} href="tel:1930" size="lg">
           <Icon name="phone" />
           {fmt(h.call1930.cta, { number: "1930" })}
         </ButtonAnchor>
-        {/* one treatment everywhere (taste-8 ruling 11): a text action beside the primary, as on Report and Seal */}
-        <Button variant="text" size="lg" className="self-start sm:self-auto" disabled={busy} onClick={() => save({ ...c, calledAt: new Date().toISOString() }, "done")}>
+        <Button variant="quiet" size="lg" disabled={busy} onClick={() => save({ ...c, calledAt: new Date().toISOString() }, "done")}>
           {h.call1930.done}
         </Button>
       </div>
-      <p className="-mt-2 text-small text-ink-2">{h.call1930.doneNote}</p>
-      {saveError && (
-        <p role="alert" className="text-small font-medium text-red">
-          {h.saveError}
-        </p>
-      )}
+      {error}
     </section>
   );
 }
@@ -138,20 +143,27 @@ function CallPanel({ c, update }: { c: LocalCase; update: CaseUpdate }) {
 // the IASC card lives with the report's copy of it (UI gate 2, M14)
 export { IascPanel };
 
+/** "Next step, 1 of 4": the step's title and why, the way there on the right (the petrol primary once no call waits). */
 function NextStep({ c, primary }: { c: LocalCase; primary: boolean }) {
   const i = stepIndex(c.status);
   const step = STEPS[i];
   const copy = h.next[step.status];
   return (
-    <section aria-labelledby="next-title" className="flex flex-col gap-4 border-t border-line pt-6">
-      <div className="flex flex-col gap-1">
-        <p className="text-small text-ink-2">{fmt(h.next.of, { n: i + 1, total: STEPS.length })}</p>
-        <h2 id="next-title">{copy.heading}</h2>
-        <p className="text-ink-2">{copy.body}</p>
+    <section aria-labelledby="next-title" className="hs-block">
+      <div className="block-head">
+        <h2 id="next-title" className="app-h2">
+          {fmt(h.next.of, { n: i + 1, total: STEPS.length })}
+        </h2>
       </div>
-      <ButtonLink href={`/case/${c.id}/${step.path}`} variant={primary ? "primary" : "line"} size="lg" className="w-full sm:w-auto sm:self-start">
-        {copy.cta}
-      </ButtonLink>
+      <div className="next-row">
+        <div>
+          <p className="next-t">{copy.heading}</p>
+          <p className="small">{copy.body}</p>
+        </div>
+        <ButtonLink href={`/case/${c.id}/${step.path}`} variant={primary ? "primary" : "line"}>
+          {copy.cta}
+        </ButtonLink>
+      </div>
     </section>
   );
 }
@@ -161,11 +173,13 @@ function DueList({ c, forms }: { c: LocalCase; forms: number | undefined }) {
   if (!now) return null;
   const items = caseDeadlines(c, new Date(now), forms);
   return (
-    <section aria-labelledby="due-title" className="flex flex-col gap-2 border-t border-line pt-6">
-      <h2 id="due-title">{h.due.title}</h2>
-      <ul className="flex flex-col divide-y divide-line">
+    <section aria-labelledby="due-title" className="hs-block">
+      <h2 id="due-title" className="app-h2">
+        {h.due.title}
+      </h2>
+      <ul className="steplist">
         {items.map((d) => (
-          <DueRow key={d.id} text={d.text} left={d.left} note={d.note} overdue={d.overdue} pending={d.pending} />
+          <DueRow key={d.id} text={d.text} left={d.left} note={d.note ?? (d.pending ? t.due.portalPendingNote : undefined)} overdue={d.overdue} pending={d.pending} />
         ))}
       </ul>
     </section>

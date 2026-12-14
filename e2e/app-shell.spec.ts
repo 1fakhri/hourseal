@@ -130,7 +130,10 @@ test.describe("with Supabase", () => {
     await expect(page.getByRole("heading", { name: "Call 1930 now" })).toHaveCount(0);
     await expect(page.getByText(/You called 1930 at/)).toBeVisible();
     // after the call: an absolute deadline that only counts down, and where it counts from
-    await expect(page.getByText(/^Register on the portal by \d{1,2}:\d{2} (AM|PM) tomorrow\. (24 h|23 h 5\d m) left$/)).toBeVisible();
+    // the v3 step list (T4): the deadline on the left, the time left on the right
+    const portal = page.locator("ul.steplist > li").filter({ has: page.locator("b", { hasText: /^Register on the portal by \d{1,2}:\d{2} (AM|PM) tomorrow$/ }) });
+    await expect(portal).toBeVisible();
+    await expect(portal.locator(".st")).toHaveText(/^(24 h|23 h 5\d m) left$/);
     await expect(page.getByText(/^The 24 hours count from your call at \d{1,2}:\d{2} (AM|PM)\.$/)).toBeVisible();
     const local = await localCase(page, id);
     expect(Number.isNaN(Date.parse(local!.calledAt as string))).toBe(false);

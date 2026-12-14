@@ -3,19 +3,15 @@
 // Open IASC, the 60-minute warning, and a Filed check per form (a done flag each, `iascFiled`). Done only once every
 // form is filed; the home and the report pass the same count (iascFormCount / the rendered forms, fix round 1).
 import { useState } from "react";
-import {
-  ArrowSquareOut,
-  Check,
-  CheckCircle,
-} from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { iascAllFiled, toggleFiled } from "@/lib/case/due";
 import type { LocalCase } from "@/lib/store/db";
 import type { CaseUpdate } from "./CaseFrame";
-import { useGoldenHour } from "./GoldenHourClock";
+import { useGoldenHour } from "./GoldenHourDial";
 import { Button } from "@/ui/Button";
 import { ButtonAnchor } from "@/ui/ButtonLink";
 import { cn } from "@/ui/cn";
+import { Icon } from "@/ui/Icon";
 
 const h = t.caseHome;
 
@@ -57,64 +53,52 @@ export function IascPanel({
   }
 
   return (
+    // the case home's call-block well (v3 case-home.html), the same on the report until its own rebuild
     <section
       aria-labelledby="iasc-title"
       data-filed={all ? "all" : filed.some((n) => !forms || n <= forms) ? "some" : "none"}
-      className="flex flex-col gap-5 border-t border-line pt-6"
+      className="call-block"
     >
-      <div className="flex flex-col gap-1">
-        <h2 id="iasc-title" className="flex items-center gap-2">
-          {all && <CheckCircle size={26} weight="fill" aria-hidden="true" className="shrink-0 text-ok" />}
-          {all ? h.iasc.titleFiled : after ? h.iasc.titleAfter : h.iasc.title}
-        </h2>
-        <p className="text-ink-2">{h.iasc.body}</p>
-        {!all && <p className="mt-1 font-medium text-ink">{after ? h.iasc.timerAfter : h.iasc.timer}</p>}
-      </div>
-      <div className="flex flex-col gap-3">
-        {/* one filled action per phone screen: while the sticky bar holds it, there is no twin here below md (R3 review,
-            M5, superseding the U6 secondary twin) */}
-        {website && (
-          <ButtonAnchor
-            href="https://iasc.ojk.go.id"
-            target="_blank"
-            rel="noopener noreferrer"
-            variant={all ? "line" : "primary"}
-            size="lg"
-            className={cn("w-full sm:w-auto sm:self-start", phoneBar && !all && "max-md:hidden")}
-          >
-            {h.iasc.cta}
-            <ArrowSquareOut size={20} aria-hidden="true" />
-            <span className="sr-only">({h.iasc.external})</span>
-          </ButtonAnchor>
-        )}
-        {/* a Filed check per form, on their own row */}
-        {update && !!forms && (
-          <div className="flex flex-col items-start gap-1 sm:flex-row sm:flex-wrap sm:gap-x-6">
-            {Array.from({ length: forms }, (_, i) => i + 1).map((n) => {
+      <h2 id="iasc-title" className="app-h2 iasc-title">
+        {all && <Icon name="check" className="text-ink" />}
+        {all ? h.iasc.titleFiled : after ? h.iasc.titleAfter : h.iasc.title}
+      </h2>
+      <p className="iasc-body">{h.iasc.body}</p>
+      {!all && <p className="iasc-timer">{after ? h.iasc.timerAfter : h.iasc.timer}</p>}
+      {(website || (update && !!forms)) && (
+        <div className="call-row">
+          {/* a line button: the screen's one petrol fill is the next step (the report's sticky bar holds the site on
+              phones, U6 item 3, so it has no twin here there) */}
+          {website && (
+            <ButtonAnchor
+              href="https://iasc.ojk.go.id"
+              target="_blank"
+              rel="noopener noreferrer"
+              variant="line"
+              size="lg"
+              className={cn(phoneBar && !all && "max-md:hidden")}
+            >
+              {h.iasc.cta}
+              <Icon name="external" size={16} />
+              <span className="sr-only">({h.iasc.external})</span>
+            </ButtonAnchor>
+          )}
+          {/* a Filed check per form: a text action each (a filed mark is a note, not the step's action) */}
+          {update &&
+            !!forms &&
+            Array.from({ length: forms }, (_, i) => i + 1).map((n) => {
               const on = filed.includes(n);
               return (
-                // a text action (a filed mark is a note, not the step's action): no wall of bordered buttons
-                <Button
-                  key={n}
-                  variant="text"
-                  aria-pressed={on}
-                  disabled={busy}
-                  onClick={() => void mark(n)}
-                >
-                  {on && <Check size={20} weight="bold" aria-hidden="true" />}
-                  {forms > 1
-                    ? fmt(on ? h.iasc.filedN : h.iasc.markFiledN, { n })
-                    : on
-                      ? h.iasc.filed
-                      : h.iasc.markFiled}
+                <Button key={n} variant="text" aria-pressed={on} disabled={busy} onClick={() => void mark(n)}>
+                  {on && <Icon name="check" />}
+                  {forms > 1 ? fmt(on ? h.iasc.filedN : h.iasc.markFiledN, { n }) : on ? h.iasc.filed : h.iasc.markFiled}
                 </Button>
               );
             })}
-          </div>
-        )}
-      </div>
+        </div>
+      )}
       {saveError && (
-        <p role="alert" className="text-small font-medium text-red">
+        <p role="alert" className="save-error">
           {h.saveError}
         </p>
       )}

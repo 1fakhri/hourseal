@@ -190,3 +190,36 @@ describe("What the AI sees: the sent column proves the claim in any view (U8)", 
     expect(screen.getByTestId("ai-exact").textContent).toBe(JSON.stringify(req.body, null, 2));
   });
 });
+
+// v3 evidence.html: the panel is `.compare`, two chat panes (each a depicted artefact) under their pane heads; in the
+// sent pane every label is a `.lbl` chip in the mono face (ruling R4: the petrol tint).
+describe("What the AI sees: the v3 compare panes", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("reduce"), media: q, addEventListener() {}, removeEventListener() {} }));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("two panes, 'On your phone' and 'Sent to the AI', each a chat artefact; labels are .lbl chips, real values are not", () => {
+    const { container } = render(<AiSeesPanel body={{ caseId: CASE, country: "in", chat, receipt: {} }} map={map} receiptCount={0} country="in" tz="Asia/Kolkata" victim="Meera Iyer" dateAmbiguous={false} />);
+    // React commits (and starts the morph's interval) at the end of each act: time passes in small steps
+    for (let ms = 0; ms < 20_000; ms += 50) act(() => vi.advanceTimersByTime(50));
+    const compare = container.querySelector(".compare")!;
+    expect(compare).not.toBeNull();
+    const heads = [...compare.querySelectorAll(".pane-h")].map((h) => h.firstChild?.textContent?.trim());
+    expect(heads).toEqual(["On your phone", "Sent to the AI"]);
+    const phone = screen.getByTestId("ai-phone");
+    const sent = screen.getByTestId("ai-sent");
+    expect(phone.querySelector(".chat[data-artefact]")).not.toBeNull();
+    expect(sent.querySelector(".chat[data-artefact]")).not.toBeNull();
+    const chips = [...sent.querySelectorAll(".lbl")];
+    expect(chips.map((x) => x.textContent)).toContain("[UPI-1]");
+    for (const x of chips) expect(x.textContent).toMatch(/^\[[A-Z]+-\d+\]$/);
+    expect(sent.textContent).not.toContain("secure.helpdesk.mh@okaxis");
+    expect(phone.querySelector(".lbl")).toBeNull();
+    expect(phone.textContent).toContain("secure.helpdesk.mh@okaxis");
+  });
+});

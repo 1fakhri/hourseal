@@ -19,6 +19,21 @@ async function indiaCase(page: Page): Promise<string> {
   }
   return caseId;
 }
+/** The Indonesia sample case, the same way (the case home's IASC panel). */
+let idCaseId: string | undefined;
+async function idCase(page: Page): Promise<string> {
+  if (!idCaseId) {
+    idCaseId = await startDemo(page, "Indonesia");
+    await demoFilesReady(page, 3);
+  }
+  return idCaseId;
+}
+/** "What the AI sees" once its labels are all in (the morph runs as it comes into view). */
+async function aiSeesDone(page: Page) {
+  const region = page.getByRole("region", { name: "What the AI sees" });
+  await region.scrollIntoViewIfNeeded();
+  await expect(region).toHaveAttribute("data-state", "done", { timeout: 20_000 });
+}
 
 const SCREENS: Record<V3Task, Screen[]> = {
   "t1-shell": [
@@ -90,7 +105,58 @@ const SCREENS: Record<V3Task, Screen[]> = {
       },
     },
   ],
-  "t4-home-evidence": [],
+  "t4-home-evidence": [
+    {
+      name: "case-home",
+      go: async (page) => {
+        const id = await indiaCase(page);
+        await page.goto(`/case/${id}`);
+        await expect(page.locator(".dial-c b")).toHaveText(/^\d{1,2}:\d{2}$/);
+      },
+    },
+    {
+      name: "case-home-id",
+      go: async (page) => {
+        const id = await idCase(page);
+        await page.goto(`/case/${id}`);
+        await expect(page.locator(".dial-c b")).toHaveText(/^\d{1,2}:\d{2}$/);
+      },
+    },
+    {
+      name: "evidence",
+      go: async (page) => {
+        const id = await indiaCase(page);
+        await page.goto(`/case/${id}/evidence`);
+        await demoFilesReady(page, 2);
+        await aiSeesDone(page);
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      },
+    },
+    {
+      // a new sample case while its files are still on the way: the status line in place of the list
+      name: "evidence-loading",
+      go: async (page) => {
+        // every sample file held back, so the status line stands alone (the receipt alone would list it)
+        await page.route("**/demo/in-*", async (r) => {
+          await new Promise((res) => setTimeout(res, 8_000));
+          await r.continue().catch(() => {});
+        });
+        await startDemo(page, "India");
+        await expect(page.getByRole("status").filter({ hasText: "Adding the sample chat and receipts to this case…" })).toBeVisible();
+        // no unroute here: it waits for the held requests, and the files would be listed before the capture
+      },
+    },
+    {
+      name: "evidence-ai",
+      go: async (page) => {
+        const id = await indiaCase(page);
+        await page.goto(`/case/${id}/evidence`);
+        await demoFilesReady(page, 2);
+        await aiSeesDone(page);
+        await page.getByRole("region", { name: "What the AI sees" }).evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+      },
+    },
+  ],
   "t5-check": [],
   "t6-report": [],
   "t7-seal": [],

@@ -18,7 +18,7 @@ import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { CallScript } from "@/components/case/CallCard";
 import { DueList } from "@/components/case/DueRow";
 import { isIdentifier, titleParts } from "@/components/case/FormSteps";
-import { useGoldenHour } from "@/components/case/GoldenHourClock";
+import { useGoldenHour } from "@/components/case/GoldenHourDial";
 import { SealProgress } from "@/components/case/SealProgress";
 import { useHydrated } from "@/components/case/hooks";
 import { Breakable } from "@/components/case/Breakable";

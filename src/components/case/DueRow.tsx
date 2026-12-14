@@ -21,17 +21,19 @@ export function dueText(text: string, left?: string, leftClass?: string) {
 }
 
 /**
- * One deadline, the same on the case home and the report: what is due and by when, as an absolute time that only
- * counts down ("Register on the portal by 7:05 PM tomorrow. 23 h 59 m left"), with where it counts from below.
- * Information, not a box: a row between rules. Overdue reads in red, in words (never colour alone).
+ * One deadline, the same on the case home, the report and Seal (v3 `.steplist`): what is due and by when on the left,
+ * where it counts from under it, and the time left on the right ("23 h 59 m left"; "After your call" before the 1930
+ * call starts it). Information, not a box: a row between rules. Overdue reads in red, in words (never colour alone).
  */
 export function DueRow({ text, left, note, overdue, pending }: { text: string; left?: string; note?: string; overdue: boolean; pending?: boolean }) {
+  const when = left ?? (pending ? t.due.afterCall : undefined);
   return (
-    <li className="flex flex-col gap-0.5 py-3" data-overdue={overdue || undefined} data-pending={pending || undefined}>
-      <span className={cn(overdue ? "font-medium text-red" : "text-ink")}>
-        {dueText(text, left, "font-semibold text-ink")}
-      </span>
-      {note && <span className="text-small text-ink-2">{note}</span>}
+    <li data-overdue={overdue || undefined} data-pending={pending || undefined}>
+      <div>
+        <b>{text}</b>
+        {note && <span className="s">{note}</span>}
+      </div>
+      {when ? <span className="st num">{when}</span> : <span />}
     </li>
   );
 }
@@ -41,7 +43,7 @@ export function DueList({ deadlines, tz, className }: { deadlines: RenderedPlayb
   const now = useNow(60_000);
   const p = t.report;
   return (
-    <ul className={cn("flex flex-col divide-y divide-line border-y border-line", className)}>
+    <ul className={cn("steplist", className)}>
       {deadlines.map((d) => {
         const left = now ? Date.parse(d.due) - now : 1;
         const over = !d.pending && left <= 0;

@@ -854,7 +854,7 @@ sup.ref {
 .who-title {
   max-width: 14em;
 }
-.who {
+div.who {
   border-top: 1px solid var(--line-2);
   margin-top: 72px;
 }
@@ -1419,7 +1419,7 @@ sup.ref {
     width: 300px;
   }
 
-  .who {
+  div.who {
     margin-top: 40px;
   }
   .who-row {

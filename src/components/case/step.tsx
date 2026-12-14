@@ -10,15 +10,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import Link from "next/link";
-import {
-  ArrowClockwise,
-  ArrowLeft,
-  Check,
-  Info,
-  Question,
-  WarningOctagon,
-} from "@phosphor-icons/react/dist/ssr";
 import { t } from "@/i18n";
 import { loadCaseData, type CaseData } from "@/lib/case/data";
 import type { LocalCase } from "@/lib/store/db";
@@ -26,6 +17,7 @@ import { Button } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
 import { Panel } from "@/ui/Panel";
 import { cn } from "@/ui/cn";
+import { Icon } from "@/ui/Icon";
 import type { StepPath } from "@/lib/case/steps";
 
 export type DataState =
@@ -108,15 +100,13 @@ export function useCaseData(caseId: string): CaseDataHandle {
 
 /**
  * The step title and its one-line lead (`lead` null: none, as on Check, where the beats start right under the title,
- * UI gate 2 B2), under a way back to the case home. The steps themselves are in the subbar under the header (CaseFrame:
- * StepBar), the one location signal; `at` is kept for the screens that pass it.
+ * UI gate 2 B2). The way back to the case home is the rail's "Your case" and the action bar's Back (v3 shell); `at` is
+ * kept for the screens that pass it.
  */
 export function StepHeader({
-  c,
   title,
   lead,
   children,
-  back = true,
   className,
 }: {
   c: LocalCase;
@@ -124,23 +114,12 @@ export function StepHeader({
   title: string;
   lead: string | null;
   children?: ReactNode;
-  /** the "Back to your case" link (Check drops it: the step nav leads back, R3 review I2) */
-  back?: boolean;
   className?: string;
 }) {
   return (
     <div className={cn("flex flex-col", className)}>
-      {back && (
-        <Link
-          href={`/case/${c.id}`}
-          className="link inline-flex min-h-12 items-center gap-1.5 self-start text-small"
-        >
-          <ArrowLeft size={18} aria-hidden="true" />
-          {t.step.back}
-        </Link>
-      )}
-      <h1 className={cn(back && "mt-1")}>{title}</h1>
-      {lead && <p className="lead text-ink-2">{lead}</p>}
+      <h1 className="app-h1">{title}</h1>
+      {lead && <p className="app-lead">{lead}</p>}
       {children && <div className="mt-3 flex flex-col gap-2">{children}</div>}
     </div>
   );
@@ -149,10 +128,9 @@ export function StepHeader({
 export type StepState = "done" | "current" | "upcoming" | "failed";
 
 /**
- * A short list of named steps with the current one marked (extraction, sealing): information, so no circles and no
- * box. Each step on its own rule, its number (or a check once done) in ink-2 in a 24 px column; the current step in
- * ink 600 with a thin indeterminate line under it (no spinner); a failed step in red with its icon. `label` names the
- * list; the live region announces the current step.
+ * A short list of named steps with the current one marked (extraction, sealing; v3 `.progress-steps`): each step on its
+ * own rule with a 22 px mark, ink and a check once done, an ink ring while it runs, a pale ring to come; a failed step in
+ * red with the alert icon and its words. `label` names the list; the live region announces the current step.
  */
 export function StepList({
   label,
@@ -169,68 +147,17 @@ export function StepList({
 }) {
   return (
     <div className="flex flex-col">
-      <ol aria-label={label} className="flex flex-col">
+      <ol aria-label={label} className="progress-steps">
         {steps.map((s, i) => {
-          const st: StepState =
-            i < current
-              ? "done"
-              : i === current
-                ? failed
-                  ? "failed"
-                  : "current"
-                : "upcoming";
+          const st: StepState = i < current ? "done" : i === current ? (failed ? "failed" : "current") : "upcoming";
           return (
-            <li
-              key={s}
-              data-step={st}
-              className="grid grid-cols-[24px_minmax(0,1fr)] gap-x-2 border-t border-line py-2.5 first:border-t-0 first:pt-0"
-            >
-              <span aria-hidden="true" className="flex h-[27px] items-center">
-                {st === "done" ? (
-                  <Check size={18} weight="bold" className="text-ok" />
-                ) : st === "failed" ? (
-                  <WarningOctagon size={20} className="text-red" />
-                ) : (
-                  <span
-                    className={cn(
-                      "num",
-                      st === "current"
-                        ? "font-semibold text-ink"
-                        : "text-ink-2",
-                    )}
-                  >
-                    {i + 1}
-                  </span>
-                )}
+            <li key={s} data-step={st} className={st === "done" ? "done" : st === "upcoming" ? "todo" : st === "failed" ? "failed" : "now"}>
+              <span aria-hidden="true" className="pi">
+                {st === "done" ? <Icon name="check" size={16} /> : st === "failed" ? <Icon name="alert" /> : null}
               </span>
-              <span className="flex min-w-0 flex-col gap-2">
-                <span
-                  className={cn(
-                    st === "upcoming"
-                      ? "text-ink-2"
-                      : st === "failed"
-                        ? "font-semibold text-red"
-                        : st === "current"
-                          ? "font-semibold text-ink"
-                          : "text-ink",
-                  )}
-                >
-                  {s}
-                  <span className="sr-only">
-                    ,{" "}
-                    {st === "done"
-                      ? states.done
-                      : st === "upcoming"
-                        ? states.upcoming
-                        : states.current}
-                  </span>
-                </span>
-                {st === "current" && (
-                  <span
-                    aria-hidden="true"
-                    className="gh-progress relative h-[3px] w-28 overflow-hidden rounded-full text-brand"
-                  />
-                )}
+              <span>
+                {s}
+                <span className="sr-only">, {st === "done" ? states.done : st === "upcoming" ? states.upcoming : states.current}</span>
               </span>
             </li>
           );
@@ -243,10 +170,11 @@ export function StepList({
   );
 }
 
+/** mismatch: an error, red (`.notice.red`); check: something to look at, the alert in ink; info: words only */
 const TONES = {
-  mismatch: { Icon: WarningOctagon, ink: "text-red" },
-  check: { Icon: Question, ink: "text-needs" },
-  info: { Icon: Info, ink: "text-brand" },
+  mismatch: { icon: true, cls: "notice red" },
+  check: { icon: true, cls: "notice" },
+  info: { icon: false, cls: "notice" },
 } as const;
 
 /** A status line's words: its first sentence (the phrase that says what it is) bold in ink, then the rest plain. */
@@ -263,9 +191,8 @@ export function leadBold(children: ReactNode): ReactNode {
 }
 
 /**
- * A status line inside the flow (taste-8 ruling 3): the coloured icon, then the words in ink, their first phrase bold.
- * Never a coloured bar, never colour alone, never a tinted box. role="alert" for errors. `action` sits under the words
- * on a phone, beside them from sm up.
+ * A notice in the flow (v3 `.notice`): a flat well with the alert icon and the words, their first phrase bold in ink;
+ * red (`.notice.red`) for an error. Never colour alone. role="alert" for errors. `action` sits under the words.
  */
 export function Notice({
   tone,
@@ -280,26 +207,14 @@ export function Notice({
   action?: ReactNode;
   className?: string;
 }) {
-  const { Icon, ink } = TONES[tone];
+  const { icon, cls } = TONES[tone];
   return (
-    <div
-      role={alert ? "alert" : undefined}
-      data-tone={tone}
-      className={cn(
-        "flex flex-col gap-2 py-0.5 sm:flex-row sm:items-start sm:gap-4",
-        className,
-      )}
-    >
-      <div className="flex min-w-0 flex-1 items-start gap-3">
-        <Icon
-          size={22}
-          weight="bold"
-          aria-hidden="true"
-          className={cn("mt-0.5 shrink-0", ink)}
-        />
-        <div className="min-w-0 flex-1 text-ink">{leadBold(children)}</div>
+    <div role={alert ? "alert" : undefined} data-tone={tone} className={cn(cls, className)}>
+      {icon && <Icon name="alert" />}
+      <div className="flex min-w-0 flex-col items-start gap-3">
+        <div>{leadBold(children)}</div>
+        {action}
       </div>
-      {action}
     </div>
   );
 }
@@ -311,8 +226,7 @@ export function DataError({ onRetry }: { onRetry: () => void }) {
       tone="mismatch"
       alert
       action={
-        <Button variant="line" onClick={onRetry} className="shrink-0">
-          <ArrowClockwise size={20} aria-hidden="true" />
+        <Button variant="line" size="sm" onClick={onRetry}>
           {t.step.retry}
         </Button>
       }

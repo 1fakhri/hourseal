@@ -109,6 +109,8 @@
 @import "../styles/shell.css";
 @import "../styles/public.css";
 @import "../styles/landing.css";
+@import "../styles/home.css";
+@import "../styles/evidence.css";
 
 /* the mockup's own names for the tokens (hourseal.css), used by src/styles/ */
 :root {
@@ -833,71 +835,6 @@
     }
   }
 
-  /* ---- a disclosure: the summary is a brand text action with a caret (48 px), the content sits on the ground ---- */
-  .disc > summary {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 48px;
-    list-style: none;
-    cursor: pointer;
-    color: var(--brand);
-    font-weight: 500;
-    border-radius: 3px;
-  }
-  .disc > summary::-webkit-details-marker {
-    display: none;
-  }
-  .disc > summary:hover .disc-label {
-    text-decoration: underline;
-    text-underline-offset: 4px;
-  }
-  .disc > summary svg {
-    width: 20px;
-    height: 20px;
-    transition: transform 0.15s var(--ease);
-  }
-  .disc[open] > summary svg {
-    transform: rotate(180deg);
-  }
-
-  /* ---- a numbered list of steps (the WhatsApp export how-to): numbers in ink-2 in a 24 px column, rows on rules ---- */
-  .steps-ol {
-    counter-reset: step;
-  }
-  .steps-ol > li {
-    counter-increment: step;
-    display: grid;
-    grid-template-columns: 24px minmax(0, 1fr);
-    column-gap: 8px;
-    padding: 10px 0;
-    border-top: 1px solid var(--line);
-  }
-  .steps-ol > li:first-child {
-    border-top: 0;
-    padding-top: 0;
-  }
-  .steps-ol > li::before {
-    content: counter(step);
-    color: var(--ink-2);
-  }
-
-  /* ---- "What the AI sees": a label stands for a hidden value, set as plain ink (never a pill) ---- */
-  .tok {
-    font-weight: 600;
-    color: var(--ink);
-    white-space: nowrap;
-  }
-  /* before the morph: the real value, struck through in the red pen (drawn by CSS from data-raw; never text) */
-  .tok-raw {
-    color: var(--ink-2);
-    text-decoration: line-through;
-    text-decoration-color: var(--red);
-    text-decoration-thickness: 1.5px;
-  }
-  .tok-raw > [data-raw]::before {
-    content: attr(data-raw);
-  }
   /* on the phone side: the real value that will be hidden, on a quiet brand tint (taste-10 ruling 4: underlines read
      as links) */
   .tok-real {
@@ -910,38 +847,9 @@
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
   }
-  /* a chat column that scrolls inside the page (its header stays) */
-  .chat-scroll {
-    max-height: 520px;
-    overflow-y: auto;
-    background: var(--chat);
-  }
-  .chat-scroll .chat-h {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-  }
-  .chat-scroll .chatcol {
-    min-height: 100%;
-  }
-  .chat-scroll .chat-b {
-    justify-content: flex-start;
-  }
-  /* a message's own line breaks; a sender name above it in a group chat */
+  /* a message's own line breaks (the Check screen's quoted message) */
   .bub-pre > p:first-child {
     white-space: pre-wrap;
-  }
-  .bub-from {
-    display: block;
-    font-weight: 600;
-    font-size: 13px;
-    line-height: 18px;
-    color: var(--brand);
-  }
-  /* a system line (WhatsApp's own) as the day chip */
-  .chat-sys {
-    max-width: 90%;
-    text-align: center;
   }
 
   /* ---- the receipt as the user's own screenshot: the slip's torn edges, the picture inside, the value pen-ringed ---- */

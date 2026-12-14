@@ -448,6 +448,8 @@ export const en = {
     headerSincePaid: "Since you paid",
     headerSinceOpened: "Since you opened",
     paidAt: "Paid {time}",
+    // the dial's sentence within the hour (case-home.html)
+    paidEnds: "You paid at {time}. The first hour ends at {end}.",
     unsure: "Counted from when you opened this case",
     first: {
       in: "This is when your bank can still hold the money. Call 1930 first.",
@@ -466,12 +468,14 @@ export const en = {
       id: "Indonesia, reporting to IASC",
     },
     opened: "Opened {time}",
+    // India before the 1930 call: the call is the page's headline (case-home.html)
+    h1Call: "Call 1930 now. Your bank can still hold the money.",
     call1930: {
-      title: "Call 1930 now",
+      helpline: "National cyber-fraud helpline",
+      note: "Call from your phone. Tap \"I've called 1930\" after the call so we can count your 24 hours.",
       body: "The 1930 helpline can ask your bank to hold the money while it is still moving. Call first, before anything else. Keep your payment receipt open.",
       cta: "Call {number}",
       done: "I've called 1930",
-      doneNote: "Tap this after the call so we can count your 24 hours.",
       called: "You called 1930 at {time}.",
       calledNext: {
         evidence: "Add your evidence next, so your portal answers are ready.",
@@ -574,6 +578,8 @@ export const en = {
     clockLeft: "left in the golden hour",
     clockLeftShort: "left",
     back: "Back",
+    // the sticky action bar's landmark name (it sits outside <main>, so Back and the time note are in a landmark)
+    actionBar: "Actions",
     caseFile: {
       homeTitle: "Case details",
       title: "Case file",
@@ -618,7 +624,6 @@ export const en = {
   },
 
   step: {
-    back: "Back to your case",
     loading: "Loading this step",
     loadError: "We couldn't read this case's files on this phone. Please try again.",
     retry: "Try again",
@@ -735,13 +740,12 @@ export const en = {
     },
     aiSees: {
       title: "What the AI sees",
-      leadShort: "Real values stay here. The AI gets labels.",
-      whatsHidden: "What's hidden?",
       phonePane: "On your phone",
       sentPane: "Sent to the AI",
+      phoneNote: "Real values stay here",
+      sentNote: "Labels in their place",
       chatPhone: "Your chat on this phone",
       chatSent: "Your chat as sent to the AI",
-      toggle: "Show",
       chooseAbove: "{date} (choose above)",
       notHidden: "The wording of the messages, amounts and dates, and any name we don't recognise as one, are not hidden.",
       hiddenKinds: "We hid the {list}.",
@@ -1432,6 +1436,9 @@ export const en = {
     iascSomeMany: "Forms {list} of {forms} marked filed. File the rest within the hour.",
     iascSomeOver: "Form {list} of {forms} marked filed. File the rest now.",
     iascSomeManyOver: "Forms {list} of {forms} marked filed. File the rest now.",
+    // the case home's step list (case-home.html): the portal's 24 hours before the call
+    afterCall: "After your call",
+    portalPendingNote: "The 24 hours count from your call.",
   },
 } as const;
 

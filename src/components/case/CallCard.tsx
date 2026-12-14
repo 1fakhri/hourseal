@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { CheckCircle, Phone, Question } from "@phosphor-icons/react/dist/ssr";
+import { Question } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { formatCaseTime } from "@/lib/case/clock";
 import type { RenderedPlaybook } from "@/lib/playbooks/types";
@@ -10,6 +10,7 @@ import { Button } from "@/ui/Button";
 import { ButtonAnchor } from "@/ui/ButtonLink";
 import { CopyButton } from "@/ui/CopyButton";
 import { cn } from "@/ui/cn";
+import { Icon } from "@/ui/Icon";
 import type { CaseUpdate } from "./CaseFrame";
 
 const p = t.report.call;
@@ -84,7 +85,7 @@ export function CallCard({ card, c, update }: { card: NonNullable<RenderedPlaybo
             way to call again */}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           <ButtonAnchor href="tel:1930" variant={called ? "line" : "primary"} className={cn(!called && "max-md:hidden")}>
-            <Phone size={20} aria-hidden="true" />
+            <Icon name="phone" />
             {fmt(p.cta, { number: card.number })}
           </ButtonAnchor>
           {!called && calledButton("max-md:hidden")}
@@ -98,7 +99,7 @@ export function CallCard({ card, c, update }: { card: NonNullable<RenderedPlaybo
       )}
       {called && (
         <p role="status" className="flex items-start gap-2 text-ink">
-          <CheckCircle size={22} aria-hidden="true" className="mt-px shrink-0 text-ok" />
+          <Icon name="check" className="mt-0.5 text-ink" />
           {fmt(p.called, { time: formatCaseTime(c.calledAt!, c.tz) })}
         </p>
       )}

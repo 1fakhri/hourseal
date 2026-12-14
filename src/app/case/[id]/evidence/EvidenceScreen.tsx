@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowClockwise, CaretDown, CaretUp, CheckCircle, Question, SealCheck, Trash } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { buildAiRequest } from "@/lib/ai/request";
 import { ExtractionResult } from "@/lib/ai/schema";
@@ -19,10 +18,11 @@ import { addFile, deleteFile, saveJson, type LocalCase, type LocalFile } from "@
 import { OfflineError, postApi } from "@/lib/supabase/api";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { CaseFile } from "@/components/case/CaseFile";
-import { CaseAside } from "@/components/case/CaseChrome";
+import { CaseAside, CaseBar } from "@/components/case/CaseChrome";
+import { ActionBar } from "@/components/case/ActionBar";
 import { caseFileRows } from "@/lib/case/caseFile";
 import { AiSeesPanel } from "@/components/case/AiSeesPanel";
-import { STICKY_BAR, scrollUnderHeader, useHydrated, useTouch } from "@/ui/client";
+import { scrollUnderHeader, useHydrated, useTouch } from "@/ui/client";
 import { DataError, Notice, Skeleton, StepHeader, StepList, useCaseData } from "@/components/case/step";
 import { ExtractTakes } from "@/components/case/ExtractTakes";
 import { fmtNodes } from "@/components/review/Beats";
@@ -30,6 +30,7 @@ import { Button, ButtonHint } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
 import { Choice } from "@/ui/Choice";
 import { cn } from "@/ui/cn";
+import { Icon } from "@/ui/Icon";
 
 const e = t.evidence;
 
@@ -47,25 +48,24 @@ export function EvidenceScreen({ id }: { id: string }) {
   );
 }
 
+/** The Evidence step (v3 evidence.html): the drop zone, the files, who you are, What the AI sees, the action bar. */
 function Evidence({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const d = useCaseData(c.id);
   return (
-    <>
-      <div className="max-w-[640px]">
-        <StepHeader c={c} at="evidence" title={e.title} lead={e.lead} />
-      </div>
+    <div className="evidence">
+      <StepHeader c={c} at="evidence" title={e.title} lead={e.lead} />
       {d.state === "loading" && (
-        <div className="max-w-[640px]">
+        <div className="ev-gap">
           <Skeleton label={t.step.loading} blocks={["h-36", "h-48", "h-24"]} />
         </div>
       )}
       {d.state === "error" && (
-        <div className="max-w-[640px]">
+        <div className="ev-gap">
           <DataError onRetry={d.retry} />
         </div>
       )}
       {d.state === "ready" && <Loaded key={d.version} c={c} update={update} initial={d.data} reload={d.retry} publish={d.set} />}
-    </>
+    </div>
   );
 }
 
@@ -454,167 +454,164 @@ function Loaded({
   const chatFile = data.chat?.fileId;
   const sealedIn = (fid: string) => data.packs.find((p) => p.fileIds.includes(fid))?.version;
 
+  // the action bar's primary: Extract (waiting says why), nothing while it runs (the steps are the progress), then
+  // "Check what we found" once the details match the files
+  const primary =
+    current && !progress ? (
+      <ButtonLink href={`/case/${c.id}/review`}>{e.extract.readyCta}</ButtonLink>
+    ) : progress && !progress.failed ? null : (
+      <Button
+        disabled={!!blocked}
+        aria-describedby={blocked ? "extract-why" : undefined}
+        onClick={() => {
+          setProgress(null);
+          void extract();
+        }}
+      >
+        {e.extract.cta}
+      </Button>
+    );
+
   return (
     <>
       <CaseAside>
         <CaseFile title={t.shell.caseFile.title} note={t.shell.caseFile.note} rows={caseFileRows(c, data, "evidence")} />
       </CaseAside>
-      {/* the task column: 640 under 1080; from 1080 the 8 content columns, so its rules end at the rail's gutter (ruling 1) */}
-      <div className="flex max-w-[640px] flex-col gap-8 lg:max-w-none">
-        <Consent hasFiles={data.files.length > 0} />
+      <CaseBar>
+        <ActionBar back={{ label: t.shell.back, href: `/case/${c.id}` }} count={progress ? undefined : e.extract.takes} primary={primary} />
+      </CaseBar>
 
-        {errors.length > 0 && (
-          <ul className="flex flex-col gap-3" aria-label="Problems with your files">
-            {errors.map((x) => (
-              <li key={x.id}>
-                <Notice
-                  tone="mismatch"
-                  alert
-                  action={
-                    <Button variant="text" className="shrink-0 self-start" onClick={() => setErrors((xs) => xs.filter((y) => y.id !== x.id))}>
-                      {e.errors.dismiss}
-                    </Button>
-                  }
-                >
-                  {x.text}
-                </Notice>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {samples === "loading" && data.files.length === 0 && (
-          <p role="status" className="text-ink-2">
-            {e.samples.adding}
-          </p>
-        )}
-        {samples === "failed" && (
-          <Notice
-            tone="mismatch"
-            alert
-            action={
-              <Button variant="line" onClick={() => void addSamples()} className="shrink-0 self-start">
-                <ArrowClockwise size={20} aria-hidden="true" />
-                {t.step.retry}
-              </Button>
-            }
-          >
-            {e.samples.failed}
-          </Notice>
-        )}
-
-        <DropZone onFiles={addAll} compact={data.files.length > 0} samples={c.isDemo && !samplesIn ? { add: addSamples, loading: samples === "loading" } : null} />
-
-        <p role="status" className="sr-only">
-          {notice}
-        </p>
-
-        {data.files.length > 0 && (
-          <section aria-labelledby="files-title" className="flex flex-col gap-2">
-            <h2 id="files-title">{e.files.title}</h2>
-            <ul aria-label={e.files.title} className="flex flex-col border-b border-line">
-              {data.files.map((f) => (
-                <FileRow
-                  key={f.id}
-                  f={f}
-                  reading={reading.has(f.id)}
-                  chat={f.id === chatFile ? data.chat : undefined}
-                  receipt={data.receipts.find((r) => r.fileId === f.id)}
-                  unused={f.kind === "chat_export" && f.id !== chatFile}
-                  sealed={sealedIn(f.id)}
-                  onRemove={() => remove(f)}
-                />
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {data.chat && needsOrder && <DateOrder chat={data.chat} onChoose={chooseOrder} />}
-        {data.chat && <VictimPicker chat={data.chat} role={c.role} onChoose={chooseVictim} settled={!busy && !needsOrder} />}
-      </div>
-
-      {preview && (
-        <div className="case-full">
-          <AiSeesPanel
-            body={preview.body}
-            map={preview.map}
-            windowed={preview.chat.windowed ? { kept: preview.chat.kept, total: preview.chat.total } : undefined}
-            receiptCount={receipts.length}
-            country={c.country}
-            tz={c.tz}
-            victim={chosenVictim(data.chat)}
-            dateAmbiguous={needsOrder}
-            raws={preview.chat.raws}
-          />
-        </div>
+      {errors.length > 0 && (
+        <ul className="ev-gap flex flex-col gap-3" aria-label="Problems with your files">
+          {errors.map((x) => (
+            <li key={x.id}>
+              <Notice
+                tone="mismatch"
+                alert
+                action={
+                  <Button variant="text" onClick={() => setErrors((xs) => xs.filter((y) => y.id !== x.id))}>
+                    {e.errors.dismiss}
+                  </Button>
+                }
+              >
+                {x.text}
+              </Notice>
+            </li>
+          ))}
+        </ul>
       )}
 
-      {/* on phones the section dissolves into the page column, so its sticky bar can stay on screen while you scroll */}
-      <section aria-labelledby="extract-title" className="flex max-w-[640px] flex-col gap-4 max-md:contents lg:max-w-none">
-        <h2 id="extract-title" className="sr-only">
-          {e.extract.cta}
-        </h2>
-        {progress && (
-          <div className="flex flex-col gap-3 border-t border-line pt-6">
-            {!progress.failed && <ExtractTakes />}
-            <StepList
-              label={e.extract.progressLabel}
-              steps={e.extract.steps}
-              current={progress.step}
-              failed={progress.failed}
-              states={{
-                done: e.extract.done,
-                current: e.extract.current,
-                upcoming: e.extract.upcoming,
-              }}
-            />
-          </div>
-        )}
-        {apiError && (
-          <Notice tone="mismatch" alert>
-            {apiError}
-          </Notice>
-        )}
-        {current && !progress ? (
-          <>
-            <p className="flex items-center gap-2 text-ink">
-              <CheckCircle size={22} aria-hidden="true" className="shrink-0 text-ok" />
+      {samples === "loading" && data.files.length === 0 && (
+        <p role="status" className="ev-gap text-ink-2">
+          {e.samples.adding}
+        </p>
+      )}
+      {samples === "failed" && (
+        <Notice
+          tone="mismatch"
+          alert
+          className="ev-gap"
+          action={
+            <Button variant="line" size="sm" onClick={() => void addSamples()}>
+              {t.step.retry}
+            </Button>
+          }
+        >
+          {e.samples.failed}
+        </Notice>
+      )}
+
+      <DropZone onFiles={addAll} samples={c.isDemo && !samplesIn ? { add: addSamples, loading: samples === "loading" } : null} />
+      <Consent hasFiles={data.files.length > 0} />
+      <HowTo empty={data.files.length === 0} />
+
+      <p role="status" className="sr-only">
+        {notice}
+      </p>
+
+      {data.files.length > 0 && (
+        <section aria-labelledby="files-title" className="hs-block">
+          <h2 id="files-title" className="app-h2 block-title">
+            {e.files.title}
+          </h2>
+          <ul aria-label={e.files.title} className="files">
+            {data.files.map((f) => (
+              <FileRow
+                key={f.id}
+                f={f}
+                reading={reading.has(f.id)}
+                chat={f.id === chatFile ? data.chat : undefined}
+                receipt={data.receipts.find((r) => r.fileId === f.id)}
+                unused={f.kind === "chat_export" && f.id !== chatFile}
+                sealed={sealedIn(f.id)}
+                onRemove={() => remove(f)}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {data.chat && needsOrder && <DateOrder chat={data.chat} onChoose={chooseOrder} />}
+      {data.chat && <VictimPicker chat={data.chat} role={c.role} onChoose={chooseVictim} settled={!busy && !needsOrder} />}
+
+      {preview && (
+        <AiSeesPanel
+          body={preview.body}
+          map={preview.map}
+          windowed={preview.chat.windowed ? { kept: preview.chat.kept, total: preview.chat.total } : undefined}
+          receiptCount={receipts.length}
+          country={c.country}
+          tz={c.tz}
+          victim={chosenVictim(data.chat)}
+          dateAmbiguous={needsOrder}
+          raws={preview.chat.raws}
+        />
+      )}
+
+      {/* extracting: the steps are the progress, with the time it takes; then why it failed, or that it's done. The
+          action bar holds the one primary */}
+      {(progress || apiError || blocked || (current && !progress) || stale) && (
+        <section aria-labelledby="extract-title" className="hs-block flex flex-col gap-4">
+          <h2 id="extract-title" className="sr-only">
+            {e.extract.cta}
+          </h2>
+          {progress && (
+            <div className="flex flex-col gap-3">
+              {!progress.failed && <ExtractTakes />}
+              <StepList
+                label={e.extract.progressLabel}
+                steps={e.extract.steps}
+                current={progress.step}
+                failed={progress.failed}
+                states={{
+                  done: e.extract.done,
+                  current: e.extract.current,
+                  upcoming: e.extract.upcoming,
+                }}
+              />
+            </div>
+          )}
+          {apiError && (
+            <Notice tone="mismatch" alert>
+              {apiError}
+            </Notice>
+          )}
+          {current && !progress && (
+            <p className="flex items-center gap-2 font-medium text-ink">
+              <Icon name="check" />
               {e.extract.ready}
             </p>
-            <div data-sticky-bar className={STICKY_BAR}>
-              <ButtonLink href={`/case/${c.id}/review`} size="lg" className="w-full sm:w-auto">
-                {e.extract.readyCta}
-              </ButtonLink>
-            </div>
-          </>
-        ) : progress && !progress.failed ? null : (
-          // while extracting, the step list above is the progress: no disabled button under it
-          <>
-            {stale && !progress && <Notice tone="check">{e.extract.stale}</Notice>}
-            <div data-sticky-bar className={STICKY_BAR}>
-              <Button
-                size="lg"
-                className="w-full sm:w-auto"
-                disabled={!!blocked}
-                aria-describedby={blocked ? "extract-why" : undefined}
-                onClick={() => {
-                  setProgress(null);
-                  void extract();
-                }}
-              >
-                {e.extract.cta}
-              </Button>
-              {/* a waiting primary says what it waits for (taste-6 ruling 7) */}
-              {blocked && <ButtonHint id="extract-why">{blocked}</ButtonHint>}
-            </div>
-          </>
-        )}
-      </section>
+          )}
+          {stale && !progress && !current && <Notice tone="check">{e.extract.stale}</Notice>}
+          {/* a waiting primary says what it waits for (taste-6 ruling 7), in the page where a phone shows it too */}
+          {blocked && !(progress && !progress.failed) && (
+            <ButtonHint id="extract-why">{blocked}</ButtonHint>
+          )}
+        </section>
+      )}
     </>
   );
 }
-
-/** The one primary action of the screen: in the flow on desktop, a sticky bar at the bottom on phones. */
 
 class ApiFail extends Error {}
 const clock = Object.assign(() => performance.now(), {
@@ -659,7 +656,7 @@ function Consent({ hasFiles }: { hasFiles: boolean }) {
   }, []);
   const full = (
     <>
-      <ul className="flex list-disc flex-col gap-2 pl-5 text-small text-ink marker:text-ink-2">
+      <ul className="consent-list">
         {c.lines.map((l) => (
           <li key={l}>{fmtNodes(l, { device: <DeviceWord /> })}</li>
         ))}
@@ -667,9 +664,9 @@ function Consent({ hasFiles }: { hasFiles: boolean }) {
       <details className="disc">
         <summary>
           <span className="disc-label">{c.more}</span>
-          <CaretDown aria-hidden="true" />
+          <Icon name="down" size={16} />
         </summary>
-        <div className="mt-1 flex flex-col gap-2 text-small text-ink-2">
+        <div className="consent-note">
           {c.note.map((p) => (
             <p key={p}>{p}</p>
           ))}
@@ -678,15 +675,16 @@ function Consent({ hasFiles }: { hasFiles: boolean }) {
     </>
   );
 
+  // once seen: one line under the drop zone, its link opening the full note (evidence.html)
   if (seen || hasFiles)
     return (
-      <details data-consent="short" className="disc border-y border-line py-1">
-        <summary className="w-full justify-between gap-3 text-ink!">
-          <span className="min-w-0 flex-1 text-small">{fmtNodes(c.short, { device: <DeviceWord /> })}</span>
-          <span className="sr-only">{c.shortMore}</span>
-          <CaretDown aria-hidden="true" className="text-brand" />
+      <details data-consent="short" className="consent">
+        <summary>
+          <span>
+            {fmtNodes(c.short, { device: <DeviceWord /> })} <span className="link">{c.shortMore}</span>
+          </span>
         </summary>
-        <div className="flex flex-col gap-3 pb-4 pt-2">
+        <div className="consent-body">
           <h2 className="sr-only">{c.title}</h2>
           {full}
         </div>
@@ -694,8 +692,8 @@ function Consent({ hasFiles }: { hasFiles: boolean }) {
     );
 
   return (
-    <section data-consent="full" aria-labelledby="consent-title" className="flex flex-col gap-3 border-y border-line py-5">
-      <h2 id="consent-title" className="q">
+    <section data-consent="full" aria-labelledby="consent-title" className="consent consent-full">
+      <h2 id="consent-title" className="consent-h">
         {c.title}
       </h2>
       {full}
@@ -705,11 +703,9 @@ function Consent({ hasFiles }: { hasFiles: boolean }) {
 
 function DropZone({
   onFiles,
-  compact,
   samples,
 }: {
   onFiles: (f: FileList | File[], dateOrder?: ChatSlot["dateOrder"]) => Promise<void>;
-  compact: boolean;
   /** a demo case: "Use the sample files" (Loaded's addSamples, which shows its own progress and failure) */
   samples: { add: () => Promise<void>; loading: boolean } | null;
 }) {
@@ -730,58 +726,53 @@ function DropZone({
   }, []);
 
   return (
-    <section aria-labelledby="drop-title" className="flex flex-col gap-4">
-      {/* information, not a box: the heading, what to add, the actions and the privacy sentence beside them. A file
-          dragged over the page outlines the zone in the brand ink (the only time it has an edge) */}
-      <div
-        data-drop-zone
-        data-over={over || undefined}
-        onDragOver={(ev) => {
-          ev.preventDefault();
-          if (hydrated) setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(ev) => {
-          ev.preventDefault();
-          setOver(false);
-          if (hydrated) void onFiles(ev.dataTransfer.files);
-        }}
-        className={cn(
-          "flex flex-col gap-4 rounded-[10px] outline-2 outline-offset-[10px] transition-[outline-color] duration-150 [outline-style:dashed]",
-          over ? "outline-brand" : "outline-transparent",
-        )}
-      >
-        <div className="flex flex-col gap-1">
-          <h2 id="drop-title">{over ? e.drop.over : touch ? e.drop.titleTouch : e.drop.title}</h2>
-          <p className="text-ink-2">{e.drop.body}</p>
-        </div>
-        <input
-          ref={input}
-          type="file"
-          multiple
-          accept=".zip,.txt,text/plain,application/zip,image/png,image/jpeg,image/webp"
-          aria-label={e.drop.chooseLabel}
-          className="sr-only"
-          tabIndex={-1}
-          disabled={!hydrated}
-          onChange={(ev) => {
-            if (ev.target.files) void onFiles(ev.target.files);
-            ev.target.value = "";
-          }}
-        />
-        <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:gap-7">
-          <Button variant={compact ? "line" : "primary"} disabled={!hydrated} onClick={() => input.current?.click()} className="w-full sm:w-auto">
-            {hydrated ? e.drop.choose : e.drop.loading}
-          </Button>
-          {samples && (
-            <Button variant="text" disabled={!hydrated} loading={samples.loading} onClick={() => void samples.add()} className="self-start">
-              {e.drop.demo}
-            </Button>
-          )}
-        </div>
-        {/* the files promise, said once, next to the upload (taste-2 ruling 7) */}
+    // the dashed zone (evidence.html `.drop`): what to add, and Choose files; a file dragged over it turns its edge ink.
+    // Inert in the server HTML: the button waits, disabled, until the page can take files
+    <section
+      aria-labelledby="drop-title"
+      data-drop-zone
+      data-over={over || undefined}
+      onDragOver={(ev) => {
+        ev.preventDefault();
+        if (hydrated) setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(ev) => {
+        ev.preventDefault();
+        setOver(false);
+        if (hydrated) void onFiles(ev.dataTransfer.files);
+      }}
+      className="drop"
+    >
+      <div>
+        <h2 id="drop-title">{over ? e.drop.over : touch ? e.drop.titleTouch : e.drop.title}</h2>
+        <p>{e.drop.body}</p>
       </div>
-      <HowTo empty={!compact} />
+      <input
+        ref={input}
+        type="file"
+        multiple
+        accept=".zip,.txt,text/plain,application/zip,image/png,image/jpeg,image/webp"
+        aria-label={e.drop.chooseLabel}
+        className="sr-only"
+        tabIndex={-1}
+        disabled={!hydrated}
+        onChange={(ev) => {
+          if (ev.target.files) void onFiles(ev.target.files);
+          ev.target.value = "";
+        }}
+      />
+      <div className="drop-acts">
+        <Button variant="line" disabled={!hydrated} onClick={() => input.current?.click()}>
+          <Icon name="upload" />
+          {hydrated ? e.drop.choose : e.drop.loading}
+        </Button>
+        {samples && (
+          <Button variant="text" disabled={!hydrated} loading={samples.loading} onClick={() => void samples.add()}>
+            {e.drop.demo}
+          </Button>
+        )}
+      </div>
     </section>
   );
 }
@@ -813,15 +804,15 @@ function HowTo({ empty }: { empty: boolean }) {
       onToggle={(ev) => {
         if (ev.currentTarget.open !== open) setChosen(ev.currentTarget.open);
       }}
-      className="disc"
+      className="disc howto"
     >
       <summary>
         <span className="disc-label">{h.title}</span>
-        <CaretDown aria-hidden="true" />
+        <Icon name="down" size={16} />
       </summary>
-      <div className="flex flex-col gap-4 pb-2 pt-2">
-        {/* a content switch is a segmented control, never tabs over a rule like the step nav (taste-6 ruling 3) */}
-        <div role="tablist" aria-label={h.tabs} onKeyDown={onKey} className="seg">
+      <div>
+        {/* the phones as tabs over a hairline (v3 `.tabs`), the chosen one underlined in ink */}
+        <div role="tablist" aria-label={h.tabs} onKeyDown={onKey} className="tabs">
           {tabs.map((x) => (
             <button
               key={x.key}
@@ -832,7 +823,6 @@ function HowTo({ empty }: { empty: boolean }) {
               aria-controls={`${uid}-panel`}
               tabIndex={tab === x.key ? 0 : -1}
               onClick={() => setTab(x.key)}
-              className="min-w-28"
             >
               {x.name}
             </button>
@@ -840,7 +830,7 @@ function HowTo({ empty }: { empty: boolean }) {
         </div>
         {/* the panel is a plain wrapper: an <ol> can't take the tabpanel role and keep its list items */}
         <div id={`${uid}-panel`} role="tabpanel" aria-labelledby={`${uid}-${tab}`}>
-          <ol className="steps-ol text-ink">
+          <ol className="steps-ol">
             {active.steps.map((step) => (
               <li key={step}>
                 <span>{step}</span>
@@ -867,6 +857,10 @@ function MiddleName({ name, className }: { name: string; className?: string }) {
   );
 }
 
+/**
+ * One file (evidence.html `.files li`): its type, the name, what it is and what we read from it, then "Fingerprint
+ * saved" (opens the SHA-256) and Remove, or the version it was sealed in.
+ */
 function FileRow({
   f,
   reading,
@@ -890,11 +884,11 @@ function FileRow({
   let status: ReactNode = null;
   const downloading = reading && f.kind !== "chat_export" && !reader.ready && reader.total > 0 && reader.loaded < reader.total;
   const starting = reading && f.kind !== "chat_export" && !reader.ready && reader.total > 0 && !downloading;
-  const bar = <span aria-hidden="true" className="gh-progress relative h-[3px] w-16 shrink-0 overflow-hidden rounded-full text-brand" />;
+  const bar = <span aria-hidden="true" className="gh-progress relative h-[3px] w-16 shrink-0 overflow-hidden rounded-full text-ink" />;
   if (starting) {
     // every byte is in: the reader starts up (a moment, no bytes to count)
     status = (
-      <span className="flex items-center gap-2 text-ink-2">
+      <span className="flex items-center gap-2">
         {bar}
         {e.files.readerStarting}
       </span>
@@ -903,98 +897,87 @@ function FileRow({
     // the first receipt waits on the reader's one-time download: say how far it is
     const pct = Math.min(99, Math.floor((reader.loaded / reader.total) * 100));
     status = (
-      <span className="flex items-center gap-2 text-ink-2">
+      <span className="flex items-center gap-2">
         <span role="progressbar" aria-label={e.files.readerLabel} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="relative h-[3px] w-16 shrink-0 overflow-hidden rounded-full bg-line">
-          <span className="absolute inset-y-0 left-0 rounded-full bg-brand transition-[width] duration-300" style={{ width: `${pct}%` }} />
+          <span className="absolute inset-y-0 left-0 rounded-full bg-ink transition-[width] duration-300" style={{ width: `${pct}%` }} />
         </span>
         {fmt(e.files.readerLoading, { pct, size: humanSize(reader.total) })}
       </span>
     );
   } else if (reading) {
     status = (
-      <span className="flex items-center gap-2 text-ink-2">
+      <span className="flex items-center gap-2">
         {bar}
         {f.kind === "chat_export" ? e.files.reading : e.files.readingReceipt}
       </span>
     );
   } else if (unused) {
-    status = <span className="text-ink-2">{e.files.notUsed}</span>;
+    status = e.files.notUsed;
   } else if (chat) {
     const people = chat.senders.slice(0, 3).join(", ") + (chat.senders.length > 3 ? "…" : "");
     status = (
-      <span className="flex flex-col gap-0.5">
-        <span className="text-ink">
-          {fmt(e.files.chatRead, {
-            n: chat.messages.filter((m) => !m.system).length,
-            senders: people,
-          })}
-        </span>
-        {chat.mediaCount > 0 && <span className="text-ink-2">{fmt(e.files.chatMedia, { n: chat.mediaCount })}</span>}
-      </span>
+      <>
+        {fmt(e.files.chatRead, {
+          n: chat.messages.filter((m) => !m.system).length,
+          senders: people,
+        })}
+        {chat.mediaCount > 0 && <span className="block">{fmt(e.files.chatMedia, { n: chat.mediaCount })}</span>}
+      </>
     );
   } else if (receipt) {
     const keys = foundKeys(receipt);
     status = keys.length ? (
-      <span className="text-ink">
-        {fmt(e.files.receiptRead, {
-          found: keys.map((k) => e.files.receiptFound[k]).join(", "),
-        })}
-      </span>
+      fmt(e.files.receiptRead, {
+        found: keys.map((k) => e.files.receiptFound[k]).join(", "),
+      })
     ) : (
-      <span className="flex items-start gap-2 font-medium text-needs">
-        <Question size={20} aria-hidden="true" className="mt-px shrink-0" />
+      <span className="flex items-start gap-2 font-medium text-ink">
+        <Icon name="alert" size={16} className="mt-0.5" />
         {e.files.receiptNothing}
       </span>
     );
   }
   return (
-    <li className="flex items-start gap-3 border-t border-line py-3">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <MiddleName name={f.name} className="font-medium text-ink" />
-        {/* what it is and its size, as a sentence (no middle-dot meta), then the fingerprint toggle */}
-        <span className="flex flex-wrap items-center gap-x-4 text-small text-ink-2">
-          <span>
-            {e.files.kind[f.kind]}, <span className="num">{humanSize(f.size)}</span>
-          </span>
-          {/* 48 px tall, overlapping the plain text above and below so the line keeps its height */}
-          <button
-            type="button"
-            aria-expanded={print}
-            aria-controls={printId}
-            onClick={() => setPrint((v) => !v)}
-            className="relative z-[1] -my-3.5 inline-flex min-h-12 items-center gap-1 text-small font-medium text-brand hover:underline hover:underline-offset-4"
-          >
-            {e.files.fingerprint}
-            {/* the visible words start the accessible name; the file name tells the rows apart */}
-            <span className="sr-only"> {fmt(e.files.fingerprintFor, { name: f.name })}</span>
-            {print ? <CaretUp size={16} aria-hidden="true" /> : <CaretDown size={16} aria-hidden="true" />}
-          </button>
-        </span>
-        <span id={printId} hidden={!print} className="flex flex-col gap-1 pt-1">
-          {print && (
-            <>
-              {/* the SHA-256 is a standalone identifier: the mono, on the ground; 32 digits a line, so the 64 split evenly and
-                  never leave two digits alone on a second line (R2 review, Minor 13) */}
-              <code className="max-w-[calc(32ch+0.64em)] select-all font-mono text-[14px] leading-[22px] tracking-[0.02em] text-ink" style={{ wordBreak: "break-all" }}>
-                {f.sha256}
-              </code>
-              <span className="text-small text-ink-2">{e.files.fingerprintWhat}</span>
-            </>
-          )}
-        </span>
-        {status && <span className="pt-1 text-small">{status}</span>}
+    <li>
+      <span className="ftype" aria-hidden="true">
+        <Icon name={f.kind === "chat_export" ? "chat" : "image"} />
+      </span>
+      <div className="min-w-0">
+        <MiddleName name={f.name} className="fname" />
+        {/* what it is and its size, as a sentence (no middle-dot meta), then what we read from it */}
+        <p className="meta">
+          {e.files.kind[f.kind]}, <span className="num">{humanSize(f.size)}</span>
+        </p>
+        {status && <div className="meta">{status}</div>}
       </div>
-      {sealed ? (
-        <span className="mt-0.5 inline-flex shrink-0 items-center gap-1.5 text-small font-medium text-ok">
-          <SealCheck size={18} aria-hidden="true" />
-          {fmt(e.files.sealed, { v: sealed })}
-        </span>
-      ) : (
-        <Button variant="text" className="-mt-2.5 shrink-0" disabled={reading} aria-label={fmt(e.files.removeLabel, { name: f.name })} onClick={onRemove}>
-          <Trash size={20} aria-hidden="true" />
-          <span className="max-sm:sr-only">{e.files.remove}</span>
-        </Button>
-      )}
+      <div className="fside">
+        <button type="button" aria-expanded={print} aria-controls={printId} onClick={() => setPrint((v) => !v)} className="state">
+          <Icon name="check" size={16} />
+          {e.files.fingerprint}
+          {/* the visible words start the accessible name; the file name tells the rows apart */}
+          <span className="sr-only"> {fmt(e.files.fingerprintFor, { name: f.name })}</span>
+        </button>
+        {sealed ? (
+          <span className="state sealed">
+            <Icon name="seal" size={16} />
+            {fmt(e.files.sealed, { v: sealed })}
+          </span>
+        ) : (
+          <button type="button" className="iconbtn" disabled={reading} aria-label={fmt(e.files.removeLabel, { name: f.name })} title={e.files.remove} onClick={onRemove}>
+            <Icon name="trash" />
+          </button>
+        )}
+      </div>
+      <div id={printId} hidden={!print} className="fhash">
+        {print && (
+          <>
+            {/* the SHA-256 is a standalone identifier: the mono, on the ground; 32 digits a line, so the 64 split evenly and
+                never leave two digits alone on a second line (R2 review, Minor 13) */}
+            <code className="select-all">{f.sha256}</code>
+            <span className="small">{e.files.fingerprintWhat}</span>
+          </>
+        )}
+      </div>
     </li>
   );
 }
@@ -1018,12 +1001,12 @@ function DateOrder({ chat, onChoose }: { chat: ChatSlot; onChoose: (o: "dmy" | "
     }).format(new Date(Date.UTC(Number(y), Number(mon) - 1, Number(day))));
   const uid = useId();
   return (
-    <section aria-labelledby={`${uid}-t`} data-date-order className="flex flex-col gap-1 border-t border-line pt-6">
-      <h2 id={`${uid}-t`} className="q">
+    <section aria-labelledby={`${uid}-t`} data-date-order className="hs-block">
+      <h2 id={`${uid}-t`} className="app-h2">
         {d.title}
       </h2>
-      <p className="text-small text-ink-2">{fmt(d.body, { example: `${a}/${b}/${y}` })}</p>
-      <div className="choices mt-2">
+      <p className="small block-sub">{fmt(d.body, { example: `${a}/${b}/${y}` })}</p>
+      <div className="choice-row">
         {(
           [
             ["dmy", d.dmy, name(a, b)],
@@ -1031,10 +1014,10 @@ function DateOrder({ chat, onChoose }: { chat: ChatSlot; onChoose: (o: "dmy" | "
           ] as const
         ).map(([order, label, example]) => (
           <button key={order} type="button" onClick={() => onChoose(order)} className="choice">
-            <span className="choice-dot" aria-hidden="true" />
+            <span className="rd" aria-hidden="true" />
             <span className="min-w-0">
-              {label}
-              <span className="choice-hint">
+              <span className="c-main">{label}</span>
+              <span className="c-sub">
                 <span className="num">
                   {a}/{b}
                 </span>{" "}
@@ -1076,30 +1059,32 @@ export function VictimPicker({
     asked.current = true;
     scrollUnderHeader(ref.current);
   }, [none, settled]);
+  // once someone is chosen, each answer says what it is (evidence.html): "This is me" and "This is them"
+  const hint = (checked: boolean) => (role === "victim" ? (checked ? v.me : none ? undefined : v.them) : checked ? v.them : undefined);
   return (
     <fieldset
       ref={ref}
       aria-describedby={none ? `${uid}-help ${uid}-required` : `${uid}-help`}
       data-victim-picker={none ? "required" : "chosen"}
-      className="m-0 min-w-0 border-0 border-t border-line p-0 pt-6"
+      className="hs-block m-0 min-w-0 border-0 p-0"
     >
       <legend className="float-left w-full p-0">
-        <span className="q">{role === "victim" ? v.victim : v.family}</span>
+        <span className="app-h2 block">{role === "victim" ? v.victim : v.family}</span>
       </legend>
-      <p id={`${uid}-help`} className="clear-both pt-1 text-small text-ink-2">
+      <p id={`${uid}-help`} className="small block-sub clear-both">
         {v.help}
       </p>
       {none && (
-        <p id={`${uid}-required`} className="flex items-start gap-2 pt-1 text-small font-medium text-needs">
-          <Question size={20} aria-hidden="true" className="mt-px shrink-0" />
+        <p id={`${uid}-required`} className="mt-1 flex items-start gap-2 text-small font-medium text-ink">
+          <Icon name="alert" className="shrink-0" />
           {role === "victim" ? v.required : v.requiredFamily}
         </p>
       )}
-      <div className="choices mt-2">
+      <div className="choice-row">
         {options.map((o) => {
           const checked = chat.victim === o.value;
           return (
-            <Choice key={o.value} name={`${uid}-victim`} value={o.value} checked={checked} onChange={() => onChoose(o.value)} hint={checked ? (role === "victim" ? v.me : v.them) : undefined}>
+            <Choice key={o.value} name={`${uid}-victim`} value={o.value} checked={checked} onChange={() => onChoose(o.value)} hint={hint(checked)}>
               {o.label}
             </Choice>
           );

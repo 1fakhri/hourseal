@@ -1,6 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { t } from "@/i18n";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
 import { useRootClass } from "@/ui/client";
@@ -22,7 +23,9 @@ export function ActionBar({
   // the bottom scroll offset (base.css html.case-actionbar), only while this bar is on screen
   useRootClass("case-actionbar");
   return (
-    <div className="actionbar">
+    // data-sticky-bar: the specs' and screenshots' hook for "the one primary pinned to the bottom"
+    // a labelled region: the bar is drawn outside <main>, and every piece of content belongs to a landmark (axe "region")
+    <div data-sticky-bar role="region" aria-label={t.shell.actionBar} className="actionbar">
       <div className="actionbar-in">
         <div />
         <div className="actionbar-row">

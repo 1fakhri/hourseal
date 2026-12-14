@@ -55,7 +55,7 @@ function Review({ c, update }: { c: LocalCase; update: CaseUpdate }) {
     <>
       {/* the page's H1 at every width, at the one H1 size; the open question's heading is a section under it (taste-9
           ruling 4: the same step had different headings at different widths) */}
-      <StepHeader c={c} at="review" title={r.title} lead={null} back={false} />
+      <StepHeader c={c} at="review" title={r.title} lead={null} />
       {d.state === "loading" && <ReviewSkeleton />}
       {d.state === "error" && <DataError onRetry={d.retry} />}
       {d.state === "ready" &&

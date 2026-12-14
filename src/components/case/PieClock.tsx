@@ -3,7 +3,7 @@ import { t } from "@/i18n";
 import { minutesLeftOf, piePath } from "@/lib/case/dial";
 import type { LocalCase } from "@/lib/store/db";
 import { cn } from "@/ui/cn";
-import { useGoldenHour } from "./GoldenHourClock";
+import { useGoldenHour } from "./GoldenHourDial";
 
 const k = t.shell;
 

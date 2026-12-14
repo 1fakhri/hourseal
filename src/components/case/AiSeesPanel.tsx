@@ -1,15 +1,12 @@
 "use client";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react";
-import { ArrowCounterClockwise, CaretDown } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { TOKEN_SRC, type ExtractionRequest } from "@/lib/ai/schema";
 import { chatBubbles, hiddenByKind, receiptValue } from "@/lib/case/aiSees";
 import { breakSegments } from "@/lib/case/breaks";
 import type { TokenMap } from "@/lib/privacy/tokenize";
-import { buttonClass } from "@/ui/Button";
 import { cn } from "@/ui/cn";
-import { Bubble, ChatColumn } from "@/components/artefacts/ChatColumn";
-import { ReceiptSlip } from "@/components/artefacts/ReceiptSlip";
+import { Icon } from "@/ui/Icon";
 import { Breakable } from "./Breakable";
 
 const a = t.evidence.aiSees;
@@ -33,9 +30,10 @@ function segments(text: string, counter: { n: number }): Seg[] {
 }
 
 /**
- * "What the AI sees" as a before and after: "On your phone" (the chat and receipt as they are on this device)
- * next to "Sent to the AI" (exactly what /api/extract receives: the tokenized chat and receipt), both as chat
- * bubbles with human times. Side by side on desktop, a toggle on phones. When the panel comes into view (or
+ * "What the AI sees" as a before and after (v3 evidence.html `.compare`): "On your phone" (the chat and receipt as they
+ * are on this device) next to "Sent to the AI" (exactly what /api/extract receives: the tokenized chat and receipt),
+ * both as WhatsApp chats (depicted artefacts) with human times. Side by side from 721 px, one under the other on a
+ * phone. Labels are mono chips in the petrol tint (ruling R4). When the panel comes into view (or
  * FALLBACK_MS after it mounts, seen or not), each identifier in the AI pane turns into its label one by one (180 ms,
  * 60 ms apart) and the counter ticks up with it, so it always equals the labels on screen; Replay reruns it. Reduced
  * motion: no stagger. Presentation only: the AI pane is the sent text, read back; the phone pane puts each label's
@@ -68,7 +66,6 @@ export function AiSeesPanel({
   dateAmbiguous: boolean;
 }) {
   const ref = useRef<HTMLElement>(null);
-  const [view, setView] = useState<Pane>("ai");
   const chat = body.chat;
   const receipt = body.receipt as Record<string, string>;
   const key = chat + "\u0000" + JSON.stringify(receipt);
@@ -150,16 +147,10 @@ export function AiSeesPanel({
   const counter = hiddenNow === 1 ? a.hiddenOne : fmt(a.hidden, { n: hiddenNow });
   const kindList = [...byKind].map(([k, n]) => `${a.kinds[k] ?? k}${n > 1 ? ` (${n})` : ""}`).join(", ");
   const real = (tok: string) => map.get(tok)?.value;
-  // held in place (invisible) until the first morph has run, so nothing moves when it appears. On phones a text button
-  // with its word, never a bare glyph (taste-10 ruling 7)
-  const replayButton = (phone: boolean) => (
-    <button
-      type="button"
-      onClick={replay}
-      className={cn(phone ? "textbtn min-w-12 gap-1.5" : buttonClass({ variant: "line", size: "sm" }), done || replays > 0 ? "" : "invisible")}
-    >
-      <ArrowCounterClockwise size={20} aria-hidden="true" />
-      <span>{a.replay}</span>
+  // held in place (invisible) until the first morph has run, so nothing moves when it appears
+  const replayButton = (
+    <button type="button" onClick={replay} className={cn("textbtn", done || replays > 0 ? "" : "invisible")}>
+      {a.replay}
     </button>
   );
   const isMine = (sender: string) => !!victim && (sender === victim || real(sender) === victim);
@@ -206,16 +197,11 @@ export function AiSeesPanel({
       return <Token key={k} seg={s} raw={own} shown={shown > s.n} />;
     };
     return (
-      <div
-        data-testid={ai ? "ai-sent" : "ai-phone"}
-        className={cn("min-w-0 flex-col gap-2", view === which ? "flex" : "hidden md:flex")}
-        aria-labelledby={`ai-pane-${which}`}
-        role="group"
-      >
-        {/* on phones the switch above says which pane this is; the heading stays for screen readers (heading order) */}
-        <h3 id={`ai-pane-${which}`} className="sr-only text-[17px] leading-6 md:not-sr-only">
-          {ai ? a.sentPane : a.phonePane}
-        </h3>
+      <div data-testid={ai ? "ai-sent" : "ai-phone"} className="min-w-0" aria-labelledby={`ai-pane-${which}`} role="group">
+        <div className="pane-h">
+          <h3 id={`ai-pane-${which}`}>{ai ? a.sentPane : a.phonePane}</h3>
+          <span>{ai ? a.sentNote : a.phoneNote}</span>
+        </div>
         {bubbles.length > 0 && (
           <div
             ref={(el) => {
@@ -228,30 +214,48 @@ export function AiSeesPanel({
             aria-label={ai ? a.chatSent : a.chatPhone}
             className="chat-scroll"
           >
-            {/* the chat as WhatsApp shows it, on this phone and as sent: the same column, labels in place of values */}
-            <ChatColumn name={head ? head.senderSegs.map((x, k) => value(x, k)) : ai ? a.sentPane : a.phonePane}>
-              {bubbles.map((b) =>
-                b.system ? (
-                  <p key={b.id} data-bubble className="chat-day chat-sys">
-                    {b.segs.map((x, k) => value(x, k))}
-                  </p>
-                ) : (
-                  <Bubble key={b.id} dir={isMine(b.sender) ? "out" : "in"} time={b.time} className="bub-pre">
-                    {/* every message carries its sender, as the AI gets it (a name is a hidden detail too: the counter
-                        counts only what the column shows) */}
-                    <span className="bub-from">{b.senderSegs.map((x, k) => value(x, k))}</span>
-                    {b.segs.map((x, k) => value(x, k))}
-                  </Bubble>
-                ),
-              )}
-            </ChatColumn>
+            {/* the chat as WhatsApp shows it, on this phone and as sent: the same chat, labels in place of values */}
+            <div className="chat" data-artefact="">
+              <div className="chat-head">
+                <div>
+                  <b>{head ? head.senderSegs.map((x, k) => value(x, k)) : ai ? a.sentPane : a.phonePane}</b>
+                  <span>{ai ? a.sentPane : a.phonePane}</span>
+                </div>
+              </div>
+              <div className="chat-body">
+                {bubbles.map((b) =>
+                  b.system ? (
+                    <p key={b.id} data-bubble="" className="chat-sys">
+                      {b.segs.map((x, k) => value(x, k))}
+                    </p>
+                  ) : (
+                    <div key={b.id} data-bubble="" className={cn("bub", isMine(b.sender) && "out")}>
+                      {/* every message carries its sender, as the AI gets it (a name is a hidden detail too: the counter
+                          counts only what the chat shows) */}
+                      <span className="who">{b.senderSegs.map((x, k) => value(x, k))}</span>
+                      <span className="bub-text">{b.segs.map((x, k) => value(x, k))}</span>
+                      {b.time && <time>{b.time}</time>}
+                    </div>
+                  ),
+                )}
+              </div>
+            </div>
           </div>
         )}
         {rows.length > 0 && (
-          <div className="mt-3 flex flex-col gap-2">
-            <h4 className="text-small text-ink-2">{a.receipt}</h4>
-            {/* the receipt as the AI gets it: its rows only, on the slip, labels in place of values */}
-            <ReceiptSlip data-testid={ai ? "ai-receipt" : undefined} rows={rows.map((r) => [a.receiptKeys[r.k] ?? r.k, <Fragment key={r.k}>{r.segs.map((x, k) => value(x, k))}</Fragment>] as const)} />
+          <div className="ai-receipt">
+            <h4 className="small">{a.receipt}</h4>
+            {/* the receipt as the AI gets it: its rows only, labels in place of values */}
+            <div className="receipt" data-artefact="" data-testid={ai ? "ai-receipt" : undefined}>
+              <dl className="receipt-rows">
+                {rows.map((r) => (
+                  <div key={r.k}>
+                    <dt>{a.receiptKeys[r.k] ?? r.k}</dt>
+                    <dd>{r.segs.map((x, k) => value(x, k))}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
           </div>
         )}
       </div>
@@ -259,85 +263,54 @@ export function AiSeesPanel({
   };
 
   return (
-    <section ref={ref} aria-labelledby="ai-sees-title" data-state={done ? "done" : "animating"} className="flex flex-col gap-4 border-t border-line pt-8">
-      {/* one sentence, then the count as a figure with Replay beside it and the notes behind "What's hidden?", at every
-          width (taste-8 ruling 6: the side-by-side chats lead on a laptop too, never three paragraphs above them) */}
-      <div className="flex max-w-[640px] flex-col gap-1">
-        <h2 id="ai-sees-title">{a.title}</h2>
-        <p className="text-ink-2">{a.leadShort}</p>
+    <section ref={ref} aria-labelledby="ai-sees-title" data-state={done ? "done" : "animating"} className="hs-block ai-sees">
+      <div className="block-head">
+        <div>
+          <h2 id="ai-sees-title" className="app-h2">
+            {a.title}
+          </h2>
+          {/* the count ticks up as the labels arrive: always the number of details visibly hidden. Its line is held from
+              the first frame, so nothing moves when it appears (M11) */}
+          {!empty && distinct > 0 && (
+            <p aria-hidden={shown > 0 ? undefined : true} className={cn("small ai-sum", shown > 0 ? "" : "invisible")}>
+              <span data-testid={shown > 0 ? "ai-hidden-count" : undefined}>{counter}</span>. {fmt(a.hiddenKinds, { list: kindList })}
+            </p>
+          )}
+        </div>
+        {!empty && distinct > 0 && replayButton}
       </div>
 
       {!empty && (
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-          {/* ticks up as the labels arrive: always the number of details visibly hidden. Its place is held from the
-              first frame, so nothing moves when it appears (M11) */}
-          {distinct > 0 && (
-            <span
-              data-testid={shown > 0 ? "ai-hidden-count" : undefined}
-              aria-hidden={shown > 0 ? undefined : true}
-              className={cn("ai-count text-ink", shown > 0 ? "" : "invisible")}
-            >
-              {counter}
-            </span>
-          )}
-          {distinct > 0 && (
-            <>
-              <span className="md:hidden">{replayButton(true)}</span>
-              <span className="hidden md:inline-flex">{replayButton(false)}</span>
-            </>
-          )}
-          <details className="disc w-full text-small text-ink-2 md:w-auto md:basis-full">
-            <summary>
-              <span className="disc-label">{a.whatsHidden}</span>
-              <CaretDown aria-hidden="true" />
-            </summary>
-            <ul className="flex max-w-[760px] flex-col gap-1 pb-2">
-              {distinct > 0 && <li>{fmt(a.hiddenKinds, { list: kindList })}</li>}
-              <li>{a.notHidden}</li>
-              {windowed && <li>{fmt(a.windowed, windowed)}</li>}
-              <li>{a.provider}</li>
-            </ul>
-          </details>
-        </div>
-      )}
-
-      {!empty && (
-        // phones: which side to look at, a segmented control (a content switch, never a step nav)
-        <div role="group" aria-label={a.toggle} className="seg seg-fill md:hidden">
-          {(["phone", "ai"] as const).map((p) => (
-            <button key={p} type="button" aria-pressed={view === p} onClick={() => setView(p)}>
-              {p === "ai" ? a.sentPane : a.phonePane}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {!empty && (
-        <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
+        <div className="compare">
           {pane("phone")}
           {pane("ai")}
-          {/* under the AI pane: the request body as /api/extract receives it, word for word (U8 item 1) */}
-          <details className={cn("disc min-w-0 flex-col gap-2 text-small md:col-start-2", view === "ai" ? "flex" : "hidden md:flex")}>
-            <summary>
-              <span className="disc-label">{a.exact}</span>
-              <CaretDown aria-hidden="true" />
-            </summary>
-            <p className="text-ink-2">{a.exactNote}</p>
-            {/* the request printed out: a paper sheet, the body in mono (a literal machine text, like a fingerprint) */}
-            <pre
-              data-testid="ai-exact"
-              tabIndex={0}
-              aria-label={a.exactLabel}
-              className="mt-2 max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-[2px] bg-white p-4 font-mono text-[14px] leading-[22px] text-ink shadow-[var(--paper-shadow)]"
-            >
-              <code>{exact}</code>
-            </pre>
-          </details>
         </div>
       )}
 
-      {receiptCount > 1 && <p className="text-small text-ink-2">{a.receiptOnlyFirst}</p>}
-      {empty && <p className="text-small text-ink-2">{a.empty}</p>}
+      {!empty && (
+        // the request body as /api/extract receives it, word for word (U8 item 1)
+        <details className="ai-exact">
+          <summary className="textbtn">
+            <Icon name="eye" size={16} />
+            <span>{a.exact}</span>
+          </summary>
+          <p className="small">{a.exactNote}</p>
+          {/* the request printed out: the body in mono (a literal machine text, like a fingerprint) */}
+          <pre data-testid="ai-exact" tabIndex={0} aria-label={a.exactLabel}>
+            <code>{exact}</code>
+          </pre>
+        </details>
+      )}
+
+      {empty ? (
+        <p className="small ai-note">{a.empty}</p>
+      ) : (
+        <p className="small ai-note">
+          {a.notHidden} {windowed && `${fmt(a.windowed, windowed)} `}
+          {receiptCount > 1 && `${a.receiptOnlyFirst} `}
+          {a.provider}
+        </p>
+      )}
 
       <p role="status" className="sr-only">
         {done && distinct > 0 ? fmt(a.srDone, { hidden: counter }) : ""}
@@ -346,10 +319,10 @@ export function AiSeesPanel({
   );
 }
 
-/** On the phone side: the real value, marked (underlined in the brand ink) as one that will be hidden. */
+/** On the phone side: the real value, marked as one that will be hidden. */
 function Real({ value }: { value: string }) {
   return (
-    <mark className="tok-real">
+    <mark>
       <Breakable value={value} />
     </mark>
   );
@@ -357,9 +330,9 @@ function Real({ value }: { value: string }) {
 
 /**
  * On the AI side: the real value, struck through in the red pen, until its label arrives (the morph); then only the
- * label, in plain ink (never a pill). The struck value is decoration: drawn by CSS from a data attribute (zero-width
- * spaces where <Breakable> would break it), aria-hidden, never text. The label is the text from the first frame, for
- * screen readers and the page's text (U8).
+ * label, a mono chip in the petrol tint (`.lbl`, ruling R4). The struck value is decoration: drawn by CSS from a data
+ * attribute (zero-width spaces where <Breakable> would break it), aria-hidden, never text. The label is the text from
+ * the first frame, for screen readers and the page's text (U8).
  */
 function Token({ seg, raw, shown }: { seg: Seg; raw?: string; shown: boolean }) {
   if (!shown && raw)
@@ -369,5 +342,5 @@ function Token({ seg, raw, shown }: { seg: Seg; raw?: string; shown: boolean }) 
         <span className="sr-only">{seg.text}</span>
       </span>
     );
-  return <span className={cn("tok", raw && "gh-chip-in")}>{seg.text}</span>;
+  return <span className={cn("lbl", raw && "gh-chip-in")}>{seg.text}</span>;
 }

@@ -1,0 +1,524 @@
+/*
+ * The Evidence step (V3 Task 4): the drop zone, the consent line, the export how-to, the files, who you are, "What the
+ * AI sees" and the extraction's progress. Ported from build/mockups-v3/hourseal.css (.drop, .files, .ftype, .tabs,
+ * .compare, .pane-h, .progress-steps) and evidence.html. Ink only: a done state is ink, never green; the labels the AI
+ * gets are mono chips in the petrol tint (ruling R4). The depicted chats keep their own colours (data-artefact).
+ * `.files` is scoped under `.evidence`: the Seal screen's v2 `.files` (globals.css) is a different list.
+ */
+
+@layer components {
+  .evidence .ev-gap {
+    margin-top: 32px;
+  }
+  .block-sub {
+    margin-top: 4px;
+    max-width: 40em;
+  }
+  .block-title {
+    margin-bottom: 16px;
+  }
+
+  /* ---------- the drop zone: a dashed edge, what to add on the left, Choose files on the right ---------- */
+  .drop {
+    margin-top: 32px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 24px;
+    align-items: center;
+    padding: 36px;
+    border: 1.5px dashed var(--line-2);
+    border-radius: var(--r);
+    background: #ffffff;
+    transition: border-color 0.15s var(--ease);
+  }
+  .drop[data-over] {
+    border-color: var(--ink);
+    background: var(--well);
+  }
+  .drop h2 {
+    font-size: 18px;
+    line-height: 1.35;
+    font-weight: 600;
+  }
+  .drop p {
+    margin-top: 4px;
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--ink-3);
+  }
+  .drop-acts {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+
+  /* ---------- the consent: in full the first time, then one line under the drop zone ---------- */
+  .consent {
+    margin-top: 14px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--ink-3);
+  }
+  .consent > summary {
+    list-style: none;
+    cursor: pointer;
+    min-height: 48px;
+    padding: 4px 0;
+    display: flex;
+    align-items: center;
+  }
+  .consent > summary::-webkit-details-marker {
+    display: none;
+  }
+  .consent > summary .link {
+    color: var(--ink-2);
+  }
+  .consent-body {
+    margin-top: 12px;
+  }
+  .consent-full {
+    padding: 18px 20px;
+    border-radius: var(--r);
+    background: var(--well);
+    border: 1px solid var(--line);
+  }
+  .consent-h {
+    font-size: 16px;
+    line-height: 1.4;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .consent-list {
+    margin-top: 8px;
+    display: grid;
+    gap: 4px;
+    color: var(--ink-2);
+    font-size: 15px;
+  }
+  .consent-list > li {
+    position: relative;
+    padding-left: 16px;
+  }
+  .consent-list > li::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 0.65em;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--ink-3);
+  }
+  .consent-note {
+    display: grid;
+    gap: 8px;
+    max-width: 40em;
+    color: var(--ink-2);
+  }
+
+  /* ---------- a disclosure: the summary an ink text action with a caret; the content on the ground ---------- */
+  .disc > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 48px;
+    list-style: none;
+    cursor: pointer;
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 560;
+  }
+  .disc > summary::-webkit-details-marker {
+    display: none;
+  }
+  .disc > summary:hover .disc-label {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    text-decoration-color: var(--line-2);
+  }
+  .disc > summary .icon {
+    transition: transform 0.15s var(--ease);
+  }
+  .disc[open] > summary .icon {
+    transform: rotate(180deg);
+  }
+  .howto {
+    margin-top: 16px;
+  }
+
+  /* the phones as tabs over a hairline (v3 .tabs), the chosen one underlined in ink */
+  .tabs {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid var(--line);
+    margin-top: 8px;
+  }
+  .tabs > button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 12px 14px;
+    background: none;
+    border: 0;
+    font-size: 15px;
+    font-weight: 560;
+    color: var(--ink-3);
+    cursor: pointer;
+  }
+  .tabs > button[aria-selected="true"] {
+    color: var(--ink);
+  }
+  .tabs > button[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: -1px;
+    height: 2px;
+    background: var(--ink);
+  }
+  .tabs > button:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: -3px;
+  }
+
+  /* a numbered list of steps (the export how-to): numbers in ink-3 in a 32 px column, rows on rules (v3 .script) */
+  .steps-ol {
+    counter-reset: step;
+    max-width: 40em;
+  }
+  .steps-ol > li {
+    counter-increment: step;
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    padding: 13px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  .steps-ol > li::before {
+    content: counter(step);
+    color: var(--ink-3);
+    font-size: 14px;
+    padding-top: 2px;
+  }
+
+  /* ---------- the files: type, name, what we read, then Fingerprint saved and Remove ---------- */
+  .evidence .files > li {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    gap: 4px 14px;
+    align-items: center;
+    padding: 14px 0;
+    border-top: 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  .evidence .files > li:first-child {
+    border-top: 1px solid var(--line);
+  }
+  .ftype {
+    width: 40px;
+    height: 48px;
+    border-radius: 6px;
+    background: var(--canvas);
+    display: grid;
+    place-items: center;
+    color: var(--ink-2);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .evidence .files .fname {
+    font-weight: 560;
+    font-size: 15px;
+    color: var(--ink);
+  }
+  .evidence .files .meta {
+    font-size: 13.5px;
+    line-height: 1.45;
+    color: var(--ink-3);
+    margin-top: 1px;
+  }
+  .fside {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .evidence .files .state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 6px;
+    background: none;
+    border: 0;
+    border-radius: 6px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .evidence .files button.state {
+    cursor: pointer;
+  }
+  .evidence .files button.state:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: var(--line-2);
+  }
+  .evidence .files .state.sealed {
+    color: var(--ink);
+  }
+  .evidence .files .iconbtn {
+    background: none;
+    border: 0;
+    cursor: pointer;
+    color: var(--ink-2);
+  }
+  .evidence .files .iconbtn:disabled {
+    color: var(--ink-3);
+    cursor: not-allowed;
+  }
+  .fhash {
+    grid-column: 2 / -1;
+  }
+  .fhash:not([hidden]) {
+    display: grid;
+    gap: 4px;
+    padding-top: 6px;
+  }
+  .fhash code {
+    font-family: var(--mono);
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--ink-2);
+    max-width: 33ch;
+    word-break: break-all;
+    letter-spacing: 0.01em;
+  }
+
+  /* ---------- What the AI sees: two chats side by side, the real values on one, the labels on the other ---------- */
+  .ai-sum {
+    margin-top: 4px;
+    max-width: 40em;
+  }
+  .compare {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+    margin-top: 20px;
+  }
+  .compare .pane-h {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .compare .pane-h h3 {
+    font-size: 14px;
+    line-height: 1.4;
+    font-weight: 600;
+  }
+  .compare .pane-h span {
+    font-weight: 450;
+    color: var(--ink-3);
+    font-size: 13px;
+  }
+  /* each chat scrolls inside the page (its header stays), both kept at the same place */
+  .chat-scroll {
+    max-height: 560px;
+    overflow-y: auto;
+    border-radius: 14px;
+    background: var(--chat);
+  }
+  .chat-scroll:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .chat-scroll .chat {
+    min-height: 100%;
+  }
+  .chat-scroll .chat-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+  .compare .chat-body {
+    padding: 12px 10px;
+  }
+  .chat .bub .bub-text {
+    white-space: pre-wrap;
+  }
+  /* a label in the chat's header (the other side's name): the same chip as in a bubble */
+  .chat .chat-head .lbl,
+  .chat .chat-sys .lbl {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    font-weight: 500;
+    background: var(--brand-tint);
+    color: var(--accent);
+    padding: 0 4px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+  .chat .bub mark,
+  .ai-receipt mark {
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+  /* before the morph: the real value, struck through in the red pen (drawn by CSS from data-raw; never text) */
+  .tok-raw {
+    color: #54595f;
+    text-decoration: line-through;
+    text-decoration-color: var(--red);
+    text-decoration-thickness: 1.5px;
+  }
+  .tok-raw > [data-raw]::before {
+    content: attr(data-raw);
+  }
+  /* the receipt's rows as the AI gets them */
+  .ai-receipt {
+    margin-top: 12px;
+  }
+  .ai-receipt h4 {
+    font-weight: 500;
+    margin-bottom: 6px;
+  }
+  .ai-receipt .receipt {
+    padding: 4px 16px;
+  }
+  .ai-receipt .receipt-rows dd {
+    margin: 0;
+    text-align: right;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .ai-receipt .lbl {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    background: var(--brand-tint);
+    color: var(--accent);
+    padding: 0 4px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+  .ai-receipt mark {
+    background: #fff3a8;
+    color: inherit;
+    padding: 0 2px;
+    border-radius: 3px;
+  }
+  .ai-exact {
+    margin-top: 16px;
+  }
+  .ai-exact > summary {
+    list-style: none;
+  }
+  .ai-exact > summary::-webkit-details-marker {
+    display: none;
+  }
+  .ai-exact pre {
+    margin-top: 8px;
+    max-height: 360px;
+    overflow: auto;
+    padding: 14px 16px;
+    border-radius: var(--r);
+    background: var(--well);
+    border: 1px solid var(--line);
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--ink-2);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .ai-exact pre:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .ai-note {
+    margin-top: 12px;
+    max-width: 44em;
+  }
+
+  /* ---------- the extraction's progress: one rule per step, ink and a check once done ---------- */
+  .progress-steps > li {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 16px;
+    color: var(--ink);
+  }
+  .progress-steps > li:first-child {
+    border-top: 1px solid var(--line);
+  }
+  .progress-steps .pi {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+  }
+  .progress-steps .done .pi {
+    background: var(--ink);
+    color: #ffffff;
+  }
+  .progress-steps .now .pi {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .progress-steps .now {
+    font-weight: 560;
+  }
+  .progress-steps .todo {
+    color: var(--ink-3);
+  }
+  .progress-steps .todo .pi {
+    box-shadow: inset 0 0 0 1.5px var(--line-2);
+  }
+  .progress-steps .failed {
+    color: var(--red);
+    font-weight: 560;
+  }
+  .progress-steps .failed .pi {
+    color: var(--red);
+  }
+
+  @media (max-width: 720px) {
+    .drop {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 24px 20px;
+    }
+    .drop-acts {
+      align-items: stretch;
+    }
+    .drop .btn {
+      width: 100%;
+    }
+    .tabs {
+      overflow-x: auto;
+    }
+    .evidence .files > li {
+      grid-template-columns: 40px minmax(0, 1fr);
+    }
+    .fside {
+      grid-column: 2;
+      justify-content: space-between;
+      margin-left: -6px;
+    }
+    .evidence .files .state {
+      min-height: 48px;
+    }
+    .compare {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .chat-scroll {
+      max-height: 400px;
+    }
+  }
+}
