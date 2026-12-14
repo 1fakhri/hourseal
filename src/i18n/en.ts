@@ -9,6 +9,7 @@ export const en = {
     skipLink: "Skip to main content",
     homeLink: "HourSeal home",
     myCases: "My cases",
+    footer: "HourSeal gives guidance, not legal advice. It files nothing for you.",
   },
 
   // the landing (build/mockups-v3/src/landing.py, verbatim; the sourced figure as fact-checked, plan-v3 Global

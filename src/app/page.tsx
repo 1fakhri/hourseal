@@ -11,7 +11,7 @@ import { Problem } from "@/components/landing/Problem";
 import { ReportSection } from "@/components/landing/ReportSection";
 import { SealSection } from "@/components/landing/SealSection";
 import { Who } from "@/components/landing/Who";
-import { SiteFooter } from "@/components/shell/SiteFooter";
+import { LandingFooter } from "@/components/landing/LandingFooter";
 
 // the browser chrome takes the petrol field the nav and hero sit on
 export const viewport: Viewport = {
@@ -41,7 +41,7 @@ export default function Landing() {
         <Faq />
         <Closing />
       </main>
-      <SiteFooter />
+      <LandingFooter />
     </>
   );
 }

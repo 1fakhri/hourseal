@@ -219,3 +219,79 @@ test.describe("landing at 320", () => {
     }
   });
 });
+
+// Fix round 1: a tablet layout between the phone (720) and the desktop. Below 1100 px the nav links fold into the menu,
+// the catch stacks, how it works is two by two, the footer is two columns; below 900 the two-column sections stack.
+for (const [w, h] of [
+  [768, 1024],
+  [1024, 768],
+] as const) {
+  test.describe(`landing at ${w}`, () => {
+    test.use({ viewport: { width: w, height: h } });
+
+    test("no sideways scroll; the nav is one row with its links in the menu; crops at least 300 px; the catch stacks; the footer is two columns", async ({ page }) => {
+      await page.goto("/");
+      await scrollThrough(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(w);
+
+      const nav = page.locator("header.nav");
+      expect((await nav.boundingBox())!.height).toBeLessThanOrEqual(80);
+      const cta = nav.getByRole("link", { name: CTA });
+      const menu = nav.getByRole("button", { name: "Menu" });
+      await expect(menu).toBeVisible();
+      await expect(nav.getByRole("navigation", { name: "Main" })).toBeHidden();
+      // one row: the brand, the CTA and the menu share a line, and the CTA's label does not wrap
+      const [brand, c, m] = await Promise.all([nav.getByRole("link", { name: "HourSeal home" }), cta, menu].map(async (l) => (await l.boundingBox())!));
+      expect(c.height).toBeLessThanOrEqual(56);
+      for (const b of [c, m]) expect(Math.abs(b.y + b.height / 2 - (brand.y + brand.height / 2))).toBeLessThanOrEqual(2);
+      expect(m.x + m.width).toBeLessThanOrEqual(w);
+      await menu.click();
+      await expect(nav.getByRole("navigation", { name: "Main" }).getByRole("link")).toHaveCount(4);
+      await page.keyboard.press("Escape");
+
+      for (const img of await page.locator(".flow-shot img").all()) expect((await img.boundingBox())!.width).toBeGreaterThanOrEqual(300);
+
+      const catchSec = section(page, "catch");
+      const list = (await catchSec.locator(".catch-list").boundingBox())!;
+      const shot = (await catchSec.locator(".catch-shot").boundingBox())!;
+      expect(shot.y).toBeGreaterThanOrEqual(list.y + list.height);
+
+      const cols = await page.locator("footer .foot-top").evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length);
+      expect(cols).toBe(2);
+      for (const col of await page.locator("footer .foot-top > div").all()) {
+        const b = (await col.boundingBox())!;
+        expect(b.x + b.width).toBeLessThanOrEqual(w);
+      }
+    });
+
+    test(`v3 audit and nothing under a bar at ${w}`, async ({ page }) => {
+      await page.goto("/");
+      await scrollThrough(page);
+      await v3Audit(page, `landing ${w}`);
+      expect(await coveredByBars(page)).toEqual([]);
+    });
+  });
+}
+
+// Fix round 1 (controller ruling): the petrol footer is the landing's alone. The app pages keep the plain legal line,
+// and nothing on them is petrol but the primary button and the logo.
+test.describe("the petrol footer is landing-only", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  for (const path of ["/start", "/demo"]) {
+    test(`${path} ends in the plain legal line, with no petrol band`, async ({ page }) => {
+      await page.goto(path);
+      const footer = page.locator("footer").last();
+      await expect(footer).toContainText("HourSeal gives guidance, not legal advice. It files nothing for you.");
+      expect(await bg(footer)).not.toBe(PETROL);
+      const petrol = await page.evaluate((p) => {
+        const out: string[] = [];
+        for (const el of Array.from(document.querySelectorAll("body *"))) {
+          if (el.closest(".btn, button, svg")) continue;
+          if (getComputedStyle(el).backgroundColor === p) out.push(`${el.tagName}.${el.className}`);
+        }
+        return out;
+      }, PETROL);
+      expect(petrol).toEqual([]);
+    });
+  }
+});

@@ -1042,6 +1042,162 @@ sup.ref {
 /* ======================================================================
    PHONE (720 px and under)
    ====================================================================== */
+/* ---------- tablet: below 1100 px the nav row stops fitting, and the wide grids fold ---------- */
+@media (max-width: 1100px) {
+  /* the four section links fold into the menu panel under the bar (the phone's pattern) */
+  .nav .hs-wrap {
+    gap: 16px;
+  }
+  .nav-right .btn {
+    white-space: nowrap;
+  }
+  .nav .nav-menu {
+    display: grid;
+  }
+  .nav-links {
+    display: none;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    margin: 0;
+    padding: 8px 32px 16px;
+    flex-direction: column;
+    gap: 0;
+    background: var(--accent);
+    border-top: 1px solid rgb(255 255 255 / 0.24);
+    box-shadow: 0 16px 32px -16px rgb(0 0 0 / 0.4);
+  }
+  .nav[data-open] .nav-links {
+    display: flex;
+  }
+  .nav-links a {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    font-size: 17px;
+    color: #ffffff;
+  }
+
+  .hero .display {
+    font-size: 72px;
+  }
+  .landing .display {
+    font-size: 72px;
+  }
+  .closing .display {
+    font-size: 64px;
+  }
+  .bigstat {
+    font-size: 150px;
+  }
+
+  /* the catch stacks: text, then the crop running off the right edge */
+  .catch-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 56px;
+  }
+  .catch-body {
+    max-width: 36em;
+  }
+  .catch-shot {
+    margin-right: -32px;
+  }
+  .catch-shot .shot {
+    border-radius: 16px 0 0 16px;
+  }
+
+  /* how it works: two by two, each crop at least 300 px wide */
+  .flow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .flow-step:nth-child(odd) {
+    border-left: 0;
+  }
+  .flow-step:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+
+  /* the footer: the brand across the top, then the link columns two by two */
+  .foot-top {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 40px 24px;
+  }
+  .foot-top > div:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---------- narrow tablet: the two-column sections stack ---------- */
+@media (max-width: 900px) {
+  .hero .display {
+    font-size: 60px;
+  }
+  .landing .display,
+  .closing .display {
+    font-size: 56px;
+  }
+  .hero-side {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+  .problem-grid,
+  .sec-head,
+  .privacy-grid,
+  .never-grid,
+  .faq-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 56px;
+  }
+
+  /* report: the tabs, then the stage, then the checklist */
+  .report-grid,
+  .report-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .report-grid > .country-switch {
+    grid-column: 1;
+    margin: 0 0 32px;
+  }
+  .report-panel {
+    grid-row: 2;
+  }
+  .report-stage .a4 {
+    right: 0;
+  }
+  .report-side {
+    padding: 56px 0 0;
+  }
+
+  .seal-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .seal-pane,
+  .seal-pane + .seal-pane {
+    padding: 40px 0;
+    border-left: 0;
+  }
+  .seal-pane + .seal-pane {
+    border-top: 1px solid var(--line-2);
+  }
+
+  .phone-scene {
+    margin-top: 32px;
+  }
+
+  .who-row {
+    grid-template-columns: 1fr 2fr;
+  }
+  .who-row .who-meta {
+    grid-column: 2;
+  }
+
+  .foot-legal {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
 @media (max-width: 720px) {
   .nav .hs-wrap,
   .landing .hs-wrap,
@@ -1077,35 +1233,8 @@ sup.ref {
   .nav .brand .mark {
     display: none;
   }
-  .nav-right .btn {
-    white-space: nowrap;
-  }
-  .nav .nav-menu {
-    display: grid;
-  }
   .nav-links {
-    display: none;
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 100%;
-    margin: 0;
     padding: 8px 20px 16px;
-    flex-direction: column;
-    gap: 0;
-    background: var(--accent);
-    border-top: 1px solid rgb(255 255 255 / 0.24);
-    box-shadow: 0 16px 32px -16px rgb(0 0 0 / 0.4);
-  }
-  .nav[data-open] .nav-links {
-    display: flex;
-  }
-  .nav-links a {
-    display: flex;
-    align-items: center;
-    min-height: 48px;
-    font-size: 17px;
-    color: #ffffff;
   }
 
   .hero {
@@ -1297,6 +1426,9 @@ sup.ref {
     grid-template-columns: 1fr;
     gap: 12px;
     padding: 28px 0;
+  }
+  .who-row .who-meta {
+    grid-column: auto;
   }
   .who-row h3 {
     font-size: 30px;
