@@ -15,17 +15,20 @@ export function ActionBar({
   back,
   count,
   primary,
+  phoneHidden = false,
 }: {
   back?: { label: string; href?: string; onClick?: () => void };
   count?: ReactNode;
   primary: ReactNode;
+  /** on a phone, step aside for a row of the page's own that is the sticky action now (the report's letter, R5) */
+  phoneHidden?: boolean;
 }) {
   // the bottom scroll offset (base.css html.case-actionbar), only while this bar is on screen
   useRootClass("case-actionbar");
   return (
     // data-sticky-bar: the specs' and screenshots' hook for "the one primary pinned to the bottom"
     // a labelled region: the bar is drawn outside <main>, and every piece of content belongs to a landmark (axe "region")
-    <div data-sticky-bar role="region" aria-label={t.shell.actionBar} className="actionbar">
+    <div data-sticky-bar data-phone-hidden={phoneHidden || undefined} role="region" aria-label={t.shell.actionBar} className="actionbar">
       <div className="actionbar-in">
         <div />
         <div className="actionbar-row">

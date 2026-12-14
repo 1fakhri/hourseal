@@ -1,11 +1,9 @@
 "use client";
 import { useState } from "react";
-import { Question } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { formatCaseTime } from "@/lib/case/clock";
 import type { RenderedPlaybook } from "@/lib/playbooks/types";
 import type { LocalCase } from "@/lib/store/db";
-import { Paper, PaperFoot } from "@/components/artefacts/Paper";
 import { Button } from "@/ui/Button";
 import { ButtonAnchor } from "@/ui/ButtonLink";
 import { CopyButton } from "@/ui/CopyButton";
@@ -16,105 +14,104 @@ import type { CaseUpdate } from "./CaseFrame";
 const p = t.report.call;
 
 /**
- * The 1930 script as a sheet of paper: "Say this to the 1930 operator" (`head`: false where the section's own heading
- * says it), the numbered lines, a missing line marked.
+ * The 1930 script (v3 `.script`): the numbered lines on rules, a line the script can't fill yet marked with what to do.
+ * Identifiers stay in the sentence's own face: a script is read out loud. `head`: the sheet's own heading, for the Sealed
+ * page's document stack (the report's block head says it there).
  */
 export function CallScript({ card, head = true }: { card: NonNullable<RenderedPlaybook["callCard"]>; head?: boolean }) {
+  const list = (
+    <ol className="script">
+      {card.lines.map((l, i) => (
+        <li key={i} data-missing={l.missing || undefined}>
+          <span>{l.text}</span>
+          {l.missing && (
+            <span className="script-note">
+              <Icon name="alert" size={16} />
+              {p.missing}
+            </span>
+          )}
+          {l.note && <span className="script-note">{l.note}</span>}
+        </li>
+      ))}
+    </ol>
+  );
+  if (!head) return list;
   return (
-    <>
-      <div className="sheet-body">
-        {head && <p className="sheet-h">{p.sheet}</p>}
-        <ol className="say">
-          {card.lines.map((l, i) => (
-            <li key={i} data-missing={l.missing || undefined}>
-              {/* identifiers stay in the sentence's own face: a script is read out loud (handoff "Mono") */}
-              <span>{l.text}</span>
-              {l.missing && (
-                <span className="flex items-center gap-1.5 text-small font-medium text-needs">
-                  <Question size={16} aria-hidden="true" />
-                  {p.missing}
-                </span>
-              )}
-              {l.note && <span className="text-small text-ink-2">{l.note}</span>}
-            </li>
-          ))}
-        </ol>
-      </div>
-    </>
+    <div className="sheet-body">
+      <p className="sheet-h">{p.sheet}</p>
+      {list}
+    </div>
   );
 }
 
 /**
- * India, first on the report: the call script itself (taste-9 ruling 6: the full call block, "Call 1930 now" and why,
- * is on the case home and the Sealed page only). Its heading is the script's ("Say this to the 1930 operator") with the
- * call inline beside it, then the lines on paper with the amount, time, UTR and the scammer's UPI filled in, and Copy.
- * On a phone, before the call is logged, the sticky bar holds "Call 1930" (it appears once, R3 review M5), so the header
- * keeps no buttons there and "I've called 1930" follows the script. Once the call is logged it says when.
+ * India, Step 1 of the report (report-in.html): "Say this to the 1930 operator" with Copy the script in its head, the
+ * lines, then "Write down the acknowledgement number." The call itself is a secondary here: Seal is the action bar's one
+ * primary from 721 px (ruling R5), and on a phone the bar holds "Call 1930" until the call is logged, so the in-page call
+ * button is hidden there. "I've called 1930" follows; once the call is logged it says when, and offers the call again.
  */
-export function CallCard({ card, c, update }: { card: NonNullable<RenderedPlaybook["callCard"]>; c: LocalCase; update: CaseUpdate }) {
+export function CallCard({
+  card,
+  c,
+  update,
+  step,
+}: {
+  card: NonNullable<RenderedPlaybook["callCard"]>;
+  c: LocalCase;
+  update: CaseUpdate;
+  /** the block's number on the report ("Step 1") */
+  step?: number;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const called = !!c.calledAt;
   const script = card.lines.map((l) => l.text).join("\n");
-  const calledButton = (className: string) => (
-    <Button
-      variant="text"
-      size="lg"
-      disabled={busy}
-      className={className}
-      onClick={async () => {
-        setBusy(true);
-        setError(false);
-        try {
-          await update({ ...c, calledAt: new Date().toISOString() });
-        } catch {
-          setError(true);
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      {p.calledCta}
-    </Button>
-  );
   return (
-    <section aria-labelledby="call-card-title" data-called={called || undefined} className="flex flex-col gap-4">
-      <div className="call-head">
-        <h2 id="call-card-title">{p.sheet}</h2>
-        {/* the call has one rank everywhere (taste-7 ruling 6): the filled primary until it is logged, then a secondary
-            way to call again */}
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <ButtonAnchor href="tel:1930" variant={called ? "line" : "primary"} className={cn(!called && "max-md:hidden")}>
-            <Icon name="phone" />
-            {fmt(p.cta, { number: card.number })}
-          </ButtonAnchor>
-          {!called && calledButton("max-md:hidden")}
+    <section id="call" aria-labelledby="call-card-title" data-called={called || undefined} className="hs-block">
+      <div className="block-head">
+        <div>
+          {step !== undefined && <p className="label">{fmt(t.report.stepN, { n: step })}</p>}
+          <h2 id="call-card-title" className="app-h2">
+            {p.sheet}
+          </h2>
         </div>
+        <CopyButton text={script} label={p.copy} what={p.what} />
       </div>
-      {/* a save error under the button that raised it: the header's from 768, the one under the script below (R5 M6) */}
-      {error && (
-        <p role="alert" className="text-small font-medium text-red max-md:hidden">
-          {t.step.saveError}
-        </p>
-      )}
+      <CallScript card={card} head={false} />
+      <p className="small block-foot">{p.sheetFoot}</p>
       {called && (
-        <p role="status" className="flex items-start gap-2 text-ink">
-          <Icon name="check" className="mt-0.5 text-ink" />
+        <p role="status" className="call-done">
+          <Icon name="check" />
           {fmt(p.called, { time: formatCaseTime(c.calledAt!, c.tz) })}
         </p>
       )}
-      <div className="flex flex-col gap-2">
-        <Paper role="document" aria-label={p.sheet}>
-          <CallScript card={card} head={false} />
-          <PaperFoot note={p.sheetFoot} />
-        </Paper>
-        <div className="flex flex-wrap items-center gap-x-5">
-          <CopyButton text={script} label={p.copy} what={p.what} />
-          {!called && calledButton("md:hidden")}
-        </div>
+      <div className="block-acts">
+        <ButtonAnchor href="tel:1930" variant="line" size="sm" className={cn(!called && "max-md:hidden")}>
+          <Icon name="phone" size={16} />
+          {fmt(p.cta, { number: card.number })}
+        </ButtonAnchor>
+        {!called && (
+          <Button
+            variant="text"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setError(false);
+              try {
+                await update({ ...c, calledAt: new Date().toISOString() });
+              } catch {
+                setError(true);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {p.calledCta}
+          </Button>
+        )}
       </div>
       {error && (
-        <p role="alert" className="text-small font-medium text-red md:hidden">
+        <p role="alert" className="field-error">
           {t.step.saveError}
         </p>
       )}

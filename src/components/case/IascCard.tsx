@@ -1,7 +1,8 @@
 "use client";
-// Indonesia's first-hour action, at parity with India's "Say this first" (UI gate 2, M14): the IASC report, a filled
-// Open IASC, the 60-minute warning, and a Filed check per form (a done flag each, `iascFiled`). Done only once every
-// form is filed; the home and the report pass the same count (iascFormCount / the rendered forms, fix round 1).
+// Indonesia's first-hour action, at parity with India's "Say this first" (UI gate 2, M14): on the case home the IASC
+// panel (Open IASC, the 60-minute warning, a Filed check per form: a done flag each, `iascFiled`); on the report the
+// forms part, a Filed check under each form (IascFiledToggle). Done only once every form is filed; the home and the
+// report pass the same count (iascFormCount / the rendered forms, fix round 1).
 import { useState } from "react";
 import { fmt, t } from "@/i18n";
 import { iascAllFiled, toggleFiled } from "@/lib/case/due";
@@ -15,30 +16,10 @@ import { Icon } from "@/ui/Icon";
 
 const h = t.caseHome;
 
-export function IascPanel({
-  c,
-  update,
-  forms,
-  phoneBar = false,
-  website = true,
-}: {
-  c: LocalCase;
-  update?: CaseUpdate;
-  /** the case's IASC form count; undefined while it loads (no Filed checks yet, never "Reported") */
-  forms: number | undefined;
-  /** the page's sticky bar holds "Open the IASC website" on phones (the report, U6 item 3): this one is secondary there */
-  phoneBar?: boolean;
-  /** the website button here; the report sets it off, its forms carry it beside their heading (taste-10 ruling 5) */
-  website?: boolean;
-}) {
-  // the same per-second phase as the clock above it, so the title and the clock never disagree
-  const { now, g } = useGoldenHour(c);
-  const after = now > 0 && g.phase === "after";
+/** Marks form `n` filed or not (a done flag each, `iascFiled`), with its busy and save-error state. */
+function useMarkFiled(c: LocalCase, update: CaseUpdate | undefined) {
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState(false);
-  const filed = c.iascFiled ?? [];
-  const all = iascAllFiled(filed, forms);
-
   async function mark(n: number) {
     if (!update) return;
     setBusy(true);
@@ -51,6 +32,54 @@ export function IascPanel({
       setBusy(false);
     }
   }
+  return { busy, saveError, mark };
+}
+
+/**
+ * The report's IASC forms part (report-id.html): under each form, "I've filed form n" (or "I've filed it" for one form),
+ * a text action that becomes "Filed form n" with the check (ink, never green). Once every form is filed the phone's bar
+ * hands "Open the IASC website" back to Seal (ReportScreen).
+ */
+export function IascFiledToggle({ c, update, n, forms }: { c: LocalCase; update: CaseUpdate; n: number; forms: number }) {
+  const { busy, saveError, mark } = useMarkFiled(c, update);
+  const on = (c.iascFiled ?? []).includes(n);
+  return (
+    <div className="iasc-filed">
+      <Button variant="text" aria-pressed={on} disabled={busy} onClick={() => void mark(n)}>
+        {on && <Icon name="check" />}
+        {forms > 1 ? fmt(on ? h.iasc.filedN : h.iasc.markFiledN, { n }) : on ? h.iasc.filed : h.iasc.markFiled}
+      </Button>
+      {saveError && (
+        <p role="alert" className="save-error">
+          {h.saveError}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function IascPanel({
+  c,
+  update,
+  forms,
+  phoneBar = false,
+  website = true,
+}: {
+  c: LocalCase;
+  update?: CaseUpdate;
+  /** the case's IASC form count; undefined while it loads (no Filed checks yet, never "Reported") */
+  forms: number | undefined;
+  /** the page's sticky bar holds "Open the IASC website" on phones: this one is hidden there */
+  phoneBar?: boolean;
+  /** the website button here (the case home) */
+  website?: boolean;
+}) {
+  // the same per-second phase as the clock above it, so the title and the clock never disagree
+  const { now, g } = useGoldenHour(c);
+  const after = now > 0 && g.phase === "after";
+  const { busy, saveError, mark } = useMarkFiled(c, update);
+  const filed = c.iascFiled ?? [];
+  const all = iascAllFiled(filed, forms);
 
   return (
     // the case home's call-block well (v3 case-home.html), the same on the report until its own rebuild

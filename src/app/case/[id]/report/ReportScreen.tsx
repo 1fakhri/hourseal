@@ -1,11 +1,10 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import * as Tabs from "@radix-ui/react-tabs";
-import { ArrowSquareOut, CheckCircle, DownloadSimple, ListChecks, Phone, WarningOctagon } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { caseMetaOf, currentPack, fieldsChangedSince, orderedReceipts, verifyUrlOf, type CaseData, type PackRecord } from "@/lib/case/data";
-import { formatAmount, formatDayTime, humanSize } from "@/lib/case/format";
+import { formatAmount, formatDay, formatDayTime, humanSize } from "@/lib/case/format";
 import { paidAtFromReceipt } from "@/lib/case/paidAt";
 import { iascAllFiled } from "@/lib/case/due";
 import { compressImage, TOO_LARGE_MESSAGE } from "@/lib/images/compress";
@@ -23,36 +22,53 @@ import { StoryCard } from "@/components/review/StoryCard";
 import { useReviewInputs, useReviewState } from "@/components/review/useReview";
 import type { LocalCase, LocalFile } from "@/lib/store/db";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
+import { CaseAside, CaseBar } from "@/components/case/CaseChrome";
+import { ActionBar } from "@/components/case/ActionBar";
+import { CaseFile } from "@/components/case/CaseFile";
 import { CallCard } from "@/components/case/CallCard";
-import { IascPanel } from "@/components/case/IascCard";
-import { DueList } from "@/components/case/DueRow";
-import { FormSteps, Letter, titleParts } from "@/components/case/FormSteps";
+import { IascFiledToggle } from "@/components/case/IascCard";
+import { FormSteps, Letter } from "@/components/case/FormSteps";
+import { SectionNav } from "@/components/case/SectionNav";
+import { useNow } from "@/components/case/hooks";
 import { DataError, Notice, Skeleton, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
 import { Button, buttonClass } from "@/ui/Button";
 import { ButtonAnchor, ButtonLink } from "@/ui/ButtonLink";
-import { STICKY_BAR } from "@/ui/client";
 import { cn } from "@/ui/cn";
+import { Icon } from "@/ui/Icon";
+import { iascCaseFileRows, reportDueRows } from "./dueRows";
 
 const p = t.report;
+const IASC_URL = "https://iasc.ojk.go.id";
 
 export function ReportScreen({ id }: { id: string }) {
   return <CaseFrame id={id}>{(c, update) => <Report c={c} update={update} />}</CaseFrame>;
 }
 
+/**
+ * The report (report-in.html, report-id.html): India's "Your report" (the 1930 script, the portal's answers, the bank
+ * letter), Indonesia's "Report to IASC" (one form per scammer's account, the Kronologi). The way back to the case home
+ * is the action bar's Back, on every state of the screen.
+ */
 function Report({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const d = useCaseData(c.id);
   const ready = c.status === "report" || c.status === "sealed";
+  const loaded = d.state === "ready" && ready && !!d.data.fields && !!d.data.extraction;
   return (
     <>
-      <StepHeader c={c} at="report" title={p.title} lead={p.lead} back />
+      <StepHeader c={c} at="report" title={c.country === "id" ? p.iascTitle : p.title} lead={c.country === "id" ? p.leadId : p.lead} />
       {d.state === "loading" && <Skeleton label={p.loading} blocks={["h-80", "h-64", "h-48"]} />}
       {d.state === "error" && <DataError onRetry={d.retry} />}
       {d.state === "ready" &&
-        (ready && d.data.fields && d.data.extraction ? (
+        (loaded ? (
           <Loaded key={d.version} c={c} update={update} data={d.data} />
         ) : (
-          <StepEmpty icon={<ListChecks size={24} aria-hidden="true" />} title={p.empty.title} body={p.empty.body} href={`/case/${c.id}/review`} cta={p.empty.cta} />
+          <StepEmpty title={p.empty.title} body={p.empty.body} href={`/case/${c.id}/review`} cta={p.empty.cta} />
         ))}
+      {!loaded && (
+        <CaseBar>
+          <ActionBar back={{ label: t.shell.back, href: `/case/${c.id}` }} primary={null} />
+        </CaseBar>
+      )}
     </>
   );
 }
@@ -87,9 +103,12 @@ export function choiceLines(fields: ReviewField[], c: LocalCase, edited: Readonl
 
 function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: CaseData }) {
   const router = useRouter();
+  const now = useNow(60_000);
   const inputs = useReviewInputs(c, data);
   const review = useReviewState(c.id, data.review, inputs);
   const [fields, setFields] = useState<ReviewField[]>(data.fields!);
+  // the IASC form on screen (its tab), for the action bar's "Form 1 of 2"
+  const [form, setForm] = useState("0");
   // the story card writes the same review answers the Check step does, and the fields the report reads
   const commitStory = (next: typeof review.state) => {
     if (!inputs) return;
@@ -120,11 +139,11 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   const pack = currentPack(data);
   const sealedCurrent = c.status === "sealed" && !!pack;
   // the country's first-hour action, until the user says it is done (U6 item 3): India's 1930 call, Indonesia's IASC
-  // report (every form filed). On a phone it is the sticky bar's one action until then, and Seal waits in the page: the
-  // call or the report can still stop the money, the seal can wait an hour, and two filled buttons would compete.
+  // report (every form filed). On a phone it holds the action bar until then, and Seal waits in the page (ruling R5):
+  // the call or the report can still stop the money, the seal can wait an hour, and two filled buttons would compete.
   const urgent = c.country === "in" ? (c.calledAt ? null : "call") : iascAllFiled(c.iascFiled, rendered.forms.length) ? null : "iasc";
-  // phones: while a letter fills the screen its own Copy and Download are the sticky action, so the page's bar steps
-  // aside (taste-8 ruling 12: the sticky action follows what is on screen, never "Call 1930" over the bank letter)
+  // phones: while a letter fills the screen its own Copy and Download are the sticky action, so the bar steps aside
+  // (taste-8 ruling 12: the sticky action follows what is on screen, never "Call 1930" over the bank letter)
   const letterOnScreen = useLetterOnScreen();
   // the story or a detail changed after sealing: offer the next version (the sealed one stays valid)
   const changed = sealedCurrent && fieldsChangedSince(pack!, fields);
@@ -145,11 +164,80 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
     if (at) void update({ ...c, scamAt: at, scamAtSource: "receipt" }).catch(() => {});
   }, [c, fields, update]);
 
+  // the seal action, the same words in the bar (the primary) and, on a phone while the urgent action holds the bar, in
+  // the page as a secondary
+  const sealCta = (variant: "primary" | "line", className?: string) =>
+    changed ? (
+      <ButtonLink href={`/case/${c.id}/pack?next=1`} variant={variant} className={className}>
+        {fmt(p.changed.cta, { next: pack!.version + 1 })}
+      </ButtonLink>
+    ) : sealedCurrent ? (
+      <ButtonLink href={`/case/${c.id}/pack`} variant={variant} className={className}>
+        {t.caseHome.next.sealed.cta}
+      </ButtonLink>
+    ) : (
+      // sealing never waits on the story: the seal covers the files, not the prose
+      <Button variant={variant} className={className} onClick={() => router.push(`/case/${c.id}/pack`)}>
+        {p.primary}
+      </Button>
+    );
+  const urgentCta =
+    urgent === "call" ? (
+      <ButtonAnchor href="tel:1930" className="md:hidden">
+        <Icon name="phone" />
+        {fmt(p.call.cta, { number: rendered.callCard?.number ?? "1930" })}
+      </ButtonAnchor>
+    ) : urgent === "iasc" ? (
+      <ButtonAnchor href={IASC_URL} target="_blank" rel="noopener noreferrer" className="md:hidden">
+        {t.caseHome.iasc.cta}
+        <Icon name="external" size={16} />
+        <span className="sr-only">({t.caseHome.iasc.external})</span>
+      </ButtonAnchor>
+    ) : null;
+  const many = rendered.forms.length > 1;
+  const count = changed
+    ? p.changed.title
+    : sealedCurrent
+      ? t.caseHome.next.sealed.heading
+      : c.country === "id" && many
+        ? fmt(p.formOf, { n: Number(form) + 1, total: rendered.forms.length })
+        : p.sealCount;
+
+  const bankDue = rendered.deadlines.find((x) => x.id === "bank-3wd");
+  const bank = fields.find((f) => f.key === "victim.bank" && f.value.trim())?.value.trim();
+  const letters = rendered.letters.map((l, i) => (
+    <Letter
+      key={l.id}
+      id={l.id}
+      title={l.title}
+      // the bank letter's block says what to do and by when (report-in.html Step 3)
+      heading={l.id === "bank-letter" && bankDue ? fmt(t.due.bank, { when: formatDay(bankDue.due, c.tz) }) : undefined}
+      step={c.country === "in" ? 3 + i : undefined}
+      anchor={i === 0 ? "letter" : undefined}
+      text={fillSeal(l.text, pack, c.tz)}
+      note={pack ? p.letter.sealed : p.letter.afterSeal}
+      needs={pack ? l.needs : [...l.needs, p.letter.needsSeal]}
+      lang={l.lang}
+      file={l.id}
+      blocked={story.blockedLetters.has(l.id) ? p.story.blocked : undefined}
+    />
+  ));
+
   return (
-    <>
-      {rendered.callCard && <CallCard card={rendered.callCard} c={c} update={update} />}
-      {/* Indonesia's first-hour action, at parity with India's call card (UI gate 2, M14) */}
-      {c.country === "id" && <IascPanel c={c} update={update} forms={rendered.forms.length} phoneBar={urgent === "iasc"} website={false} />}
+    <div className="report">
+      {c.country === "id" && (
+        <div className="iasc-site">
+          {/* a line action: Seal is the bar's one primary; on a phone the bar holds the website until every form is filed */}
+          <ButtonAnchor href={IASC_URL} target="_blank" rel="noopener noreferrer" variant="line" className={cn(urgent === "iasc" && "max-md:hidden")}>
+            {t.caseHome.iasc.cta}
+            <Icon name="external" size={16} />
+            <span className="sr-only">({t.step.external})</span>
+          </ButtonAnchor>
+          <span aria-hidden="true" className={cn("small", urgent === "iasc" && "max-md:hidden")}>
+            {p.opensNewTab}
+          </span>
+        </div>
+      )}
 
       {inputs && (
         <StoryCard
@@ -169,121 +257,67 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           {t.step.saveError}
         </Notice>
       )}
-
       {choices.length > 0 && (
         <Notice tone="info">
-          <p className="font-medium">{p.choices}</p>
+          <p className="font-medium text-ink">{p.choices}</p>
           <ul className="mt-1 flex flex-col gap-0.5">
             {choices.map((l) => (
               <li key={l}>{l}</li>
             ))}
           </ul>
           {gaps.map((g) => (
-            <p key={g} data-receipt-gap className="mt-1.5 font-medium">
+            <p key={g} data-receipt-gap className="mt-1.5 font-medium text-ink">
               {g}
             </p>
           ))}
         </Notice>
       )}
+      {changed && <Notice tone="check">{fmt(p.changed.body, { v: pack!.version, next: pack!.version + 1 })}</Notice>}
 
       {c.country === "in" ? (
-        <IndiaForms rendered={rendered} />
+        <>
+          <SectionNav
+            items={[
+              ...(rendered.callCard ? [{ id: "call", label: p.nav.call }] : []),
+              { id: "portal", label: p.nav.portal },
+              ...(rendered.letters.length ? [{ id: "letter", label: p.nav.letter }] : []),
+            ]}
+          />
+          {rendered.callCard && <CallCard card={rendered.callCard} c={c} update={update} step={1} />}
+          <IndiaForms rendered={rendered} step={2} />
+          {letters}
+        </>
       ) : (
-        <IascForms rendered={rendered} fields={fields} data={data} phoneBar={urgent === "iasc"} filed={urgent === null} />
+        <>
+          <IascForms rendered={rendered} fields={fields} data={data} c={c} update={update} form={form} onForm={setForm} />
+          {letters}
+        </>
       )}
 
-      {rendered.deadlines.length > 0 && <Deadlines rendered={rendered} tz={c.tz} />}
+      {/* a phone, while the urgent action holds the bar: Seal waits here, a secondary (U6 item 3) */}
+      {urgent && <div className="phone-seal md:hidden">{sealCta("line")}</div>}
 
-      {rendered.letters.map((l) => (
-        <Letter
-          key={l.id}
-          id={l.id}
-          title={l.title}
-          text={fillSeal(l.text, pack, c.tz)}
-          note={pack ? p.letter.sealed : p.letter.afterSeal}
-          needs={pack ? l.needs : [...l.needs, p.letter.needsSeal]}
-          lang={l.lang}
-          file={l.id}
-          blocked={story.blockedLetters.has(l.id) ? p.story.blocked : undefined}
-        />
-      ))}
-
-      <section aria-labelledby="seal-title" className="flex flex-col gap-3 border-t border-line pt-6">
-        <h2 id="seal-title">{changed ? p.changed.title : sealedCurrent ? t.caseHome.next.sealed.heading : p.primary}</h2>
-        <p className="text-ink-2">
-          {changed ? fmt(p.changed.body, { v: pack!.version, next: pack!.version + 1 }) : sealedCurrent ? t.caseHome.next.sealed.body : p.primaryNote}
-        </p>
-        {changed ? (
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            {/* while the phone's sticky bar holds the urgent action, this is secondary there (U6 fix round 1, Minor 1) */}
-            <ButtonLink href={`/case/${c.id}/pack?next=1`} size="lg" className={cn("w-full sm:w-auto", urgent && "max-md:hidden")}>
-              {fmt(p.changed.cta, { next: pack!.version + 1 })}
-            </ButtonLink>
-            {urgent && (
-              <ButtonLink href={`/case/${c.id}/pack?next=1`} size="lg" variant="line" className="w-full md:hidden">
-                {fmt(p.changed.cta, { next: pack!.version + 1 })}
-                </ButtonLink>
-            )}
-            <ButtonLink href={`/case/${c.id}/pack`} variant="text" className="self-start">
-              {t.caseHome.next.sealed.cta}
-            </ButtonLink>
-          </div>
-        ) : sealedCurrent ? (
-          <>
-            {/* while the phone's sticky bar holds the urgent action, this is secondary there (U6 fix round 1, Minor 1) */}
-            <ButtonLink href={`/case/${c.id}/pack`} size="lg" className={cn("w-full sm:w-auto sm:self-start", urgent && "max-md:hidden")}>
-              {t.caseHome.next.sealed.cta}
-            </ButtonLink>
-            {urgent && (
-              <ButtonLink href={`/case/${c.id}/pack`} size="lg" variant="line" className="w-full md:hidden">
-                {t.caseHome.next.sealed.cta}
-                </ButtonLink>
-            )}
-          </>
+      <CaseAside>
+        {c.country === "in" ? (
+          <CaseFile title={p.deadlines} note={p.due.note} rows={reportDueRows(c, rendered.deadlines, { now, bank, sealed: sealedCurrent ? pack!.version : undefined })} />
         ) : (
-          // sealing never waits on the story: the seal covers the files, not the prose. Filled for both countries; on
-          // phones it lives in the sticky bar below once the urgent action is done, and until then it waits here as a
-          // secondary button (the urgent action is the phone's one filled action: U6 item 3)
-          <>
-            {/* while the call or the IASC report is still to do, that is the one filled action and Seal waits as a
-                secondary (taste-7 ruling 6) */}
-            <Button size="lg" variant={urgent ? "line" : "primary"} className="w-full max-md:hidden sm:w-auto sm:self-start" onClick={() => router.push(`/case/${c.id}/pack`)}>
-              {p.primary}
-            </Button>
-            {urgent && (
-              <Button size="lg" variant="line" className="w-full md:hidden" onClick={() => router.push(`/case/${c.id}/pack`)}>
-                {p.primary}
-                </Button>
-            )}
-          </>
+          <CaseFile title={t.shell.caseFile.title} note={t.shell.caseFile.source.confirmed} rows={iascCaseFileRows(c, fields, rendered.forms.length)} />
         )}
-      </section>
-
-      {urgent === "call" ? (
-        <div data-sticky-bar data-urgent="call" hidden={letterOnScreen} className={cn(STICKY_BAR, "md:hidden")}>
-          <ButtonAnchor href="tel:1930" size="lg" className="w-full">
-            <Phone size={20} aria-hidden="true" />
-            {fmt(p.call.cta, { number: rendered.callCard?.number ?? "1930" })}
-          </ButtonAnchor>
-        </div>
-      ) : urgent === "iasc" ? (
-        <div data-sticky-bar data-urgent="iasc" hidden={letterOnScreen} className={cn(STICKY_BAR, "md:hidden")}>
-          <ButtonAnchor href="https://iasc.ojk.go.id" target="_blank" rel="noopener noreferrer" size="lg" className="w-full">
-            {t.caseHome.iasc.cta}
-            <ArrowSquareOut size={20} aria-hidden="true" />
-            <span className="sr-only">({t.caseHome.iasc.external})</span>
-          </ButtonAnchor>
-        </div>
-      ) : (
-        !sealedCurrent && (
-          <div data-sticky-bar hidden={letterOnScreen} className={cn(STICKY_BAR, "md:hidden")}>
-            <Button size="lg" className="w-full" onClick={() => router.push(`/case/${c.id}/pack`)}>
-              {p.primary}
-            </Button>
-          </div>
-        )
-      )}
-    </>
+      </CaseAside>
+      <CaseBar>
+        <ActionBar
+          back={{ label: t.shell.back, href: `/case/${c.id}` }}
+          count={count}
+          phoneHidden={letterOnScreen}
+          primary={
+            <>
+              {sealCta("primary", urgent ? "max-md:hidden" : undefined)}
+              {urgentCta}
+            </>
+          }
+        />
+      </CaseBar>
+    </div>
   );
 }
 
@@ -324,31 +358,36 @@ function useLetterOnScreen() {
 }
 const BAR_BAND = 88;
 
-function External({ href, children }: { href: string; children: string }) {
+/** A block's head (report-in.html): "Step n" over the heading, an action at its right. */
+function BlockHead({ id, step, title, children }: { id: string; step?: number; title: string; children?: ReactNode }) {
   return (
-    <ButtonAnchor href={href} target="_blank" rel="noopener noreferrer" variant="line" className="w-full sm:w-auto sm:self-start">
+    <div className="block-head">
+      <div>
+        {step !== undefined && <p className="label">{fmt(p.stepN, { n: step })}</p>}
+        <h2 id={id} className="app-h2">
+          {title}
+        </h2>
+      </div>
       {children}
-      <ArrowSquareOut size={20} aria-hidden="true" />
-      <span className="sr-only">({t.step.external})</span>
-    </ButtonAnchor>
+    </div>
   );
 }
 
 // The amount choice is said once at the top (the notice) and once next to the story it touches: not again in
 // every form and letter (F4 M10).
-function IndiaForms({ rendered }: { rendered: RenderedPlaybook }) {
+function IndiaForms({ rendered, step }: { rendered: RenderedPlaybook; step: number }) {
   return (
     <>
-      {rendered.forms.map((form) => (
-        <section key={form.id} aria-labelledby={`${form.id}-title`} className="flex flex-col gap-4">
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1">
-              <h2 id={`${form.id}-title`}>{titleParts(form.title).main}</h2>
-              {titleParts(form.title).aside && <p className="text-ink-2">{titleParts(form.title).aside}</p>}
-            </div>
-            <External href="https://cybercrime.gov.in">{p.portalOpen}</External>
-          </div>
-          <FormSteps form={form} />
+      {rendered.forms.map((form, i) => (
+        <section key={form.id} id={i === 0 ? "portal" : undefined} aria-labelledby={`${form.id}-title`} className="hs-block">
+          <BlockHead id={`${form.id}-title`} step={step + i} title={p.portalTitle}>
+            <ButtonAnchor href="https://cybercrime.gov.in" target="_blank" rel="noopener noreferrer" variant="line" size="sm">
+              {p.portalOpen}
+              <Icon name="external" size={16} />
+              <span className="sr-only">({t.step.external})</span>
+            </ButtonAnchor>
+          </BlockHead>
+          <FormSteps form={form} numbered={false} />
         </section>
       ))}
     </>
@@ -366,79 +405,70 @@ function proofsFor(i: number, fields: ReviewField[], files: LocalFile[], order: 
   return chosen.map((id) => files.find((f) => f.id === id)).filter((f): f is LocalFile => !!f);
 }
 
+/**
+ * Indonesia (report-id.html): one IASC form per scammer's account, as tabs ("Form 1, BRI account 4105") over the form's
+ * steps; the transfer proof under step 4, and "I've filed form n" under each form. `form`: the tab on screen.
+ */
 function IascForms({
   rendered,
   fields,
   data,
-  phoneBar,
-  filed,
+  c,
+  update,
+  form,
+  onForm,
 }: {
   rendered: RenderedPlaybook;
   fields: ReviewField[];
   data: CaseData;
-  /** the page's sticky bar holds "Open the IASC website" on phones: no twin in the section's header there */
-  phoneBar: boolean;
-  /** every form is marked filed: the website drops to a text action, the work is done (R6 review m6) */
-  filed: boolean;
+  c: LocalCase;
+  update: CaseUpdate;
+  form: string;
+  onForm: (v: string) => void;
 }) {
   const accounts = fields.filter((f) => f.key === "suspect.account");
   const banks = fields.filter((f) => f.key === "suspect.bank");
   const order = orderedReceipts(data).map((r) => r.fileId);
   const limit = humanSize(rendered.uploadLimitBytes);
-  const many = rendered.forms.length > 1;
+  const total = rendered.forms.length;
   const body = (i: number) => (
-    <FormSteps
-      form={rendered.forms[i]}
-      // the proof files go under the transaction step (the form's step 4)
-      extra={(step) =>
-        step === 4 ? (
-          <Proofs files={proofsFor(i, fields, data.files, order)} limit={rendered.uploadLimitBytes} limitText={limit} />
-        ) : null
-      }
-    />
+    <>
+      <FormSteps
+        form={rendered.forms[i]}
+        // the proof files go under the transaction step (the form's step 4)
+        extra={(step) => (step === 4 ? <Proofs files={proofsFor(i, fields, data.files, order)} limit={rendered.uploadLimitBytes} limitText={limit} /> : null)}
+      />
+      <IascFiledToggle c={c} update={update} n={i + 1} forms={total} />
+    </>
   );
   return (
-    <section aria-labelledby="iasc-forms-title" className="flex flex-col gap-4">
-      {/* the website as the filled primary beside the section's heading; the account switcher is the tab row that heads
-          the form, nothing between them (taste-10 ruling 5) */}
-      <div className="call-head">
-        <h2 id="iasc-forms-title">{p.iascTitle}</h2>
-        <ButtonAnchor
-          href="https://iasc.ojk.go.id"
-          target="_blank"
-          rel="noopener noreferrer"
-          variant={filed ? "text" : "primary"}
-          size="lg"
-          className={cn("w-full sm:w-auto", phoneBar && "max-md:hidden")}
-        >
-          {t.caseHome.iasc.cta}
-          <ArrowSquareOut size={20} aria-hidden="true" />
-          <span className="sr-only">({t.step.external})</span>
-        </ButtonAnchor>
-      </div>
-      {many ? (
-        <Tabs.Root defaultValue="0" className="flex flex-col">
-          {/* one tab per scammer's account, each a one-line label (taste-9 ruling 8); the list's name says they are the
-              scammer's accounts, and each tab's hidden "Form n, " which form it is */}
-          <Tabs.List aria-label={p.tabs} className="form-tabs">
+    <section aria-labelledby="iasc-forms-title" className="iasc-forms">
+      {/* the forms part's heading, for the outline only (report-id.html draws none: the tabs say it) */}
+      <h2 id="iasc-forms-title" className="sr-only">
+        {p.tabs}
+      </h2>
+      {total > 1 ? (
+        <Tabs.Root value={form} onValueChange={onForm}>
+          {/* one tab per scammer's account, each a one-line label: which form, and the scammer's account it is for */}
+          <Tabs.List aria-label={p.tabs} className="tabs">
             {rendered.forms.map((f, i) => {
               const acc = accounts[i]?.value.replace(/\D/g, "");
+              const tab = fmt(p.tab, { n: i + 1 });
               return (
                 <Tabs.Trigger key={f.id} value={String(i)}>
-                  <span className="sr-only">{fmt(p.tab, { n: i + 1 })}, </span>
-                  {acc ? fmt(p.tabAccount, { bank: banks[i]?.value ? `${banks[i].value} ` : "", last: acc.slice(-4) }) : fmt(p.tab, { n: i + 1 })}
+                  {acc ? `${tab}, ${fmt(p.tabAccount, { bank: banks[i]?.value ? `${banks[i].value} ` : "", last: acc.slice(-4) })}` : tab}
                 </Tabs.Trigger>
               );
             })}
           </Tabs.List>
           {rendered.forms.map((f, i) => (
-            <Tabs.Content key={f.id} value={String(i)} className="flex flex-col gap-4 pt-5">
+            <Tabs.Content key={f.id} value={String(i)} className="iasc-panel">
               {body(i)}
             </Tabs.Content>
           ))}
         </Tabs.Root>
       ) : (
-        rendered.forms.length === 1 && body(0)
+        total === 1 && <div className="iasc-panel">{body(0)}</div>
       )}
     </section>
   );
@@ -446,22 +476,24 @@ function IascForms({
 
 type Compressed = { state: "working" } | { state: "done"; url: string; size: number; already: boolean } | { state: "error"; message: string };
 
+/** "Bukti Transfer": each receipt behind the form, made smaller than IASC's limit on this phone, to download. */
 function Proofs({ files, limit, limitText }: { files: LocalFile[]; limit: number; limitText: string }) {
   return (
-    <div className="flex flex-col gap-3 pt-2">
-      <div className="flex flex-col gap-1">
-        <h4 className="font-semibold text-ink">{p.proof.title}</h4>
-        <p className="text-small text-ink-2">
-          {p.proof.lead} {fmt(p.proof.body, { limit: limitText })}
-        </p>
-      </div>
+    <div className="proofs">
+      <p className="proofs-h">
+        <b>{p.proof.title}</b> {p.proof.lead} {fmt(p.proof.body, { limit: limitText })}
+      </p>
       {files.length === 0 ? (
-        <p className="flex items-start gap-2 text-small font-medium text-needs">
-          <WarningOctagon size={20} aria-hidden="true" className="mt-px shrink-0" />
-          {p.proof.none}
+        <p className="needs">
+          <Icon name="alert" size={16} />
+          <span>{p.proof.none}</span>
         </p>
       ) : (
-        files.map((f, i) => <Proof key={f.id} f={f} n={i + 1} limit={limit} limitText={limitText} />)
+        <ul className="proof-list">
+          {files.map((f, i) => (
+            <Proof key={f.id} f={f} n={i + 1} limit={limit} limitText={limitText} />
+          ))}
+        </ul>
       )}
     </div>
   );
@@ -485,47 +517,34 @@ function Proof({ f, n, limit, limitText }: { f: LocalFile; n: number; limit: num
     };
   }, [f, limit]);
   return (
-    <div className="flex flex-col gap-3 border-t border-line pt-3 last:border-b last:pb-3 sm:flex-row sm:items-center">
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="break-all text-small font-medium text-ink">{f.name}</span>
+    <li>
+      <div className="min-w-0">
+        <span className="proof-name">{f.name}</span>
         {s.state === "working" && (
-          <span className="flex items-center gap-2 text-small text-ink-2">
-            <span aria-hidden="true" className="gh-progress relative h-[3px] w-16 overflow-hidden rounded-full text-brand" />
+          <span className="proof-st">
+            <span aria-hidden="true" className="gh-progress relative h-[3px] w-16 overflow-hidden rounded-full text-ink" />
             {fmt(p.proof.compressing, { limit: limitText })}
           </span>
         )}
         {s.state === "done" && (
-          <span className="status self-start text-ok">
-            <CheckCircle aria-hidden="true" />
+          <span className="proof-st">
+            <Icon name="check" size={16} />
             {s.already ? fmt(p.proof.alreadySmall, { limit: limitText, size: humanSize(s.size) }) : fmt(p.proof.compressed, { size: humanSize(s.size) })}
           </span>
         )}
         {s.state === "error" && (
-          <p role="alert" className="flex items-start gap-2 text-small font-medium text-red">
-            <WarningOctagon size={20} aria-hidden="true" className="mt-px shrink-0" />
+          <p role="alert" className="field-error">
+            <Icon name="alert" size={16} />
             {s.message}
           </p>
         )}
       </div>
       {s.state === "done" && (
-        <a
-          href={s.url}
-          download={`bukti-transfer-${n}.jpg`}
-          className={buttonClass({ variant: "line", size: "sm" })}
-        >
-          <DownloadSimple size={20} aria-hidden="true" />
+        <a href={s.url} download={`bukti-transfer-${n}.jpg`} className={buttonClass({ variant: "line", size: "sm" })}>
+          <Icon name="download" size={16} />
           {p.proof.download}
         </a>
       )}
-    </div>
-  );
-}
-
-function Deadlines({ rendered, tz }: { rendered: RenderedPlaybook; tz: string }) {
-  return (
-    <section aria-labelledby="deadlines-title" className="flex flex-col gap-3">
-      <h2 id="deadlines-title">{p.deadlines}</h2>
-      <DueList deadlines={rendered.deadlines} tz={tz} />
-    </section>
+    </li>
   );
 }

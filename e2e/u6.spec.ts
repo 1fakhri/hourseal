@@ -66,7 +66,7 @@ async function primaryOnScreen(page: Page, tag: string, name: RegExp) {
 /** The visible filled (primary) actions in the page, by their words. */
 const filledActions = (page: Page) =>
   page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>("main a, main button")]
+    [...document.querySelectorAll<HTMLElement>("main a, main button, .actionbar a, .actionbar button")]
       .filter((el) => el.classList.contains("btn-primary") && el.checkVisibility())
       .map((el) => (el.textContent ?? "").trim()),
   );
@@ -76,10 +76,11 @@ async function urgentFirst(page: Page, tag: string, name: RegExp) {
   await page.setViewportSize(PHONE);
   await scrollTop(page);
   const all = await viewBoxes(page.getByRole("link", { name }));
-  const bar = await viewBox(page.locator("[data-sticky-bar]"));
+  const bar = await viewBox(actionBar(page));
   note(`item3-${tag}`, { action: all, bar: bar.text });
   expect.soft(all.some(inViewport), `${tag}: ${JSON.stringify(all.map((b) => [b.text, b.top, b.bottom]))} on a ${all[0]?.vh} px screen`).toBe(true);
-  expect.soft(bar.text, `${tag}: the sticky bar`).not.toContain("Seal my evidence pack");
+  // the bar keeps its desktop Seal in the page, hidden on a phone until the urgent action is done (V3 T6, ruling R5)
+  expect.soft(await actionBar(page).getByRole("button", { name: "Seal my evidence pack" }).isVisible(), `${tag}: Seal in the sticky bar (${bar.text})`).toBe(false);
 }
 
 test("U6: India demo (items 2, 3, 4, 5, 6, 10, 11)", async ({ page }) => {
@@ -266,7 +267,7 @@ test("U6: Indonesia demo (items 2, 3, 7)", async ({ page }) => {
   await answerCheck(page);
   await actionBar(page).getByRole("button", { name: "Make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
-  await expect(page.getByRole("heading", { level: 1, name: "Your report" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Report to IASC" })).toBeVisible();
   // item 3
   await urgentFirst(page, "id-report-390", /^Open the IASC website/);
   await shot(page, "id-12b-report-top");
@@ -280,7 +281,7 @@ test("U6: Indonesia demo (items 2, 3, 7)", async ({ page }) => {
   // sealed before any IASC form is marked filed: still one filled action on the phone (not the sealed pack's link too)
   await page.setViewportSize(PHONE);
   await page.goto(`/case/${id}/report`);
-  await expect(page.getByRole("heading", { level: 1, name: "Your report" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Report to IASC" })).toBeVisible();
   await page.waitForTimeout(500);
   const filledSealed = await filledActions(page);
   note("minor1-id-report-sealed-390", filledSealed);

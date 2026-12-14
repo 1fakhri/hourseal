@@ -97,11 +97,12 @@ test.describe("Indonesia", () => {
     const second = page.getByRole("tabpanel");
     await expect(second.getByText("0231847562").first()).toBeVisible();
     await expect(second.getByText(/Compressed to|Already under/).first()).toBeVisible({ timeout: 20_000 });
-    // the website is the filled primary beside the forms' heading (taste-10 ruling 5)
-    const forms = page.getByRole("region", { name: "Report to IASC", exact: true });
-    await expect(page.getByRole("link", { name: /^Open the IASC website/ }), "one website button on the report").toHaveCount(1);
-    await expect(forms.getByRole("link", { name: /^Open the IASC website/ })).toHaveAttribute("target", "_blank");
-    await expect(forms.getByRole("link", { name: /^Open the IASC website/ })).toHaveClass(/btn-primary/);
+    // the website is a line action over the forms; Seal is the action bar's one primary at desktop (V3 T6, ruling R5)
+    const site = page.getByRole("main").getByRole("link", { name: /^Open the IASC website/ });
+    await expect(site, "one website button on the report").toHaveCount(1);
+    await expect(site).toHaveAttribute("target", "_blank");
+    await expect(site).toHaveClass(/(^|\s)btn-line(\s|$)/);
+    await expect(actionBar(page).getByRole("button", { name: "Seal my evidence pack" })).toHaveClass(/(^|\s)btn-primary(\s|$)/);
 
     await seal(page, id);
     await expect(page.getByTestId("pack-files").getByRole("listitem")).toHaveCount(3);
@@ -344,7 +345,8 @@ test.describe("mobile", () => {
         await page.waitForTimeout(200);
         const wide = await page.evaluate(() =>
           [...document.querySelectorAll("body *")]
-            .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 0.5)
+            // a tab row scrolls sideways on a phone by design (the report's documents, V3 T6): its tabs may run past the edge
+            .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 0.5 && !el.closest(".tabs"))
             .slice(-4)
             .map((el) => `${el.tagName}.${(el as HTMLElement).className.toString().slice(0, 60)} "${(el.textContent ?? "").slice(0, 40)}" ${Math.round(el.getBoundingClientRect().right)}`),
         );
@@ -376,7 +378,7 @@ test.describe("mobile", () => {
     await page.evaluate(() => window.scrollTo(0, 0));
     const filledNow = () =>
       page.evaluate(() =>
-        [...document.querySelectorAll<HTMLElement>("main a, main button")]
+        [...document.querySelectorAll<HTMLElement>("main a, main button, .actionbar a, .actionbar button")]
           .filter((el) => el.classList.contains("btn-primary") && el.checkVisibility())
           .map((el) => (el.textContent ?? "").trim()),
       );

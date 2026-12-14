@@ -3,12 +3,13 @@ import { Rosette } from "@/components/seal/Rosette";
 import { cn } from "@/ui/cn";
 
 /**
- * A paper document (handoff "Paper document"): white, radius 2, the one paper shadow, padding 24 (32 from 1080 px),
- * the same inset for everything on the sheet. Put the letter body in `<div className="serif">`.
+ * A paper document on the v3 A4 look (`.a4`, report-in.html): white, radius 3, the one paper shadow (--shadow-paper),
+ * the sheet's own margins, its type a little smaller than the page's. On the report it sits on a canvas well
+ * (`.a4-well`). Put the letter body in LetterText; `.a4-head` is the sheet's running head.
  */
 export function Paper({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>) {
   return (
-    <div data-artefact="" className={cn("paper", className)} {...rest}>
+    <div data-artefact="" className={cn("a4", className)} {...rest}>
       {children}
     </div>
   );

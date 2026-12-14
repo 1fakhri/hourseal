@@ -31,10 +31,11 @@ function Line({ line, blankHint }: { line: string; blankHint: string }) {
 }
 
 /**
- * A rendered letter (the bank letter, the police chronology) as a document in its own serif: put it on `Paper`. The
- * date line sits on the right, "Subject:" is set in the letter's bold, a heading in capitals ("KRONOLOGI KEJADIAN")
- * is bold, and a run of underscores is drawn as a blank to fill in by hand (never underscores). `paragraphs` keeps
- * only the first n paragraphs, for a preview that ends at a clean break. The text a user copies is unchanged.
+ * A rendered letter (the bank letter, the police chronology) as a document: put it on `Paper` (the A4 sheet, whose type
+ * it takes). The date line sits on the right, the subject line ("Subject: …") is set in the letter's bold in ink (v3
+ * `.subj`), a heading in capitals ("KRONOLOGI KEJADIAN") is bold, and a run of underscores is drawn as a blank to fill
+ * in by hand (never underscores). `paragraphs` keeps only the first n paragraphs, for a preview that ends at a clean
+ * break. The text a user copies is unchanged.
  */
 export function LetterText({ text, lang, blankHint, paragraphs, className }: { text: string; lang?: string; blankHint: string; paragraphs?: number; className?: string }) {
   const paras = letterParagraphs(text);
@@ -49,7 +50,7 @@ export function LetterText({ text, lang, blankHint, paragraphs, className }: { t
             </p>
           );
         return (
-          <p key={i}>
+          <p key={i} className={/^(Subject|Perihal):/.test(p[0]) ? "subj" : undefined}>
             {p.map((line, j) => {
               const heading = j === 0 && i === 0 && line.length > 3 && line === line.toUpperCase() && /\p{Lu}/u.test(line);
               return (

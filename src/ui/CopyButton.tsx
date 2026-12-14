@@ -1,18 +1,19 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy } from "@phosphor-icons/react/dist/ssr";
+import { fmt, t } from "@/i18n";
 import { cn } from "./cn";
+import { Icon } from "./Icon";
 
 /**
- * The one copy pattern (handoff "Copy button"): a tertiary text button, the Phosphor copy icon, then a label that says
- * what is copied ("Copy the script"). On click it writes `text` to the clipboard; the icon becomes a check and the label
- * "Copied" in green for 2 s, and a polite live region announces "Copied {what}".
- * `label` is the visible label (default "Copy"); `what` names the thing: for screen readers after a bare "Copy"
- * ("Copy" + " UTR" reads "Copy UTR"), and in the "Copied {what}" announcement.
+ * The one copy pattern (v3 `.textbtn` / the summary rows' `.act`): a text action in ink, the copy icon, then a label that
+ * says what is copied ("Copy the script"). On click it writes `text` to the clipboard; the icon becomes a check and the
+ * label "Copied", still in ink (no green in HourSeal's own UI), for 2 s, and a polite live region announces
+ * "Copied {what}". `label` is the visible label (default "Copy"); `what` names the thing: for screen readers after a
+ * bare "Copy" ("Copy" + " UTR" reads "Copy UTR"), and in the announcement. At least 48 px tall on a phone (R8).
  */
 export function CopyButton({
   text,
-  label = "Copy",
+  label = t.app.copy,
   what,
   className,
   disabled,
@@ -46,27 +47,27 @@ export function CopyButton({
 
   return (
     <>
-    <button
-      type="button"
-      onClick={copy}
-      disabled={disabled}
-      aria-describedby={describedBy}
-      data-testid={testId}
-      data-done={copied || undefined}
-      className={cn("copy", className)}
-    >
-      {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-      <span className="copy-label">{copied ? "Copied" : label}</span>
-      {what && !copied && label === "Copy" && (
-        <>
-          {" "}
-          <span className="sr-only">{what}</span>
-        </>
-      )}
-    </button>
+      <button
+        type="button"
+        onClick={copy}
+        disabled={disabled}
+        aria-describedby={describedBy}
+        data-testid={testId}
+        data-done={copied || undefined}
+        className={cn("copy", className)}
+      >
+        <Icon name={copied ? "check" : "copy"} size={16} />
+        <span className="copy-label">{copied ? t.app.copied : label}</span>
+        {what && !copied && label === t.app.copy && (
+          <>
+            {" "}
+            <span className="sr-only">{what}</span>
+          </>
+        )}
+      </button>
       {/* a sibling, so the button's own name never takes the announcement in ("Copied Copied UTR") */}
       <span aria-live="polite" className="sr-only">
-        {copied ? `Copied ${what ?? ""}`.trim() : ""}
+        {copied ? (what ? fmt(t.app.copiedWhat, { what }) : t.app.copied) : ""}
       </span>
     </>
   );

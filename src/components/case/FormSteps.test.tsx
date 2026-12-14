@@ -6,9 +6,19 @@ import { FormSteps, Letter, isIdentifier, titleParts } from "./FormSteps";
 const form = (f: RenderedField) => ({ id: "portal", title: "Portal", steps: [{ title: "Suspect details", fields: [f] }] });
 
 describe("FormSteps", () => {
+  it("each answer is a summary row: label, the value (an identifier in mono), and Copy naming the label", () => {
+    const { container } = render(<FormSteps form={form({ label: "Transaction ID / UTR", value: "418297365012", missing: false })} />);
+    const row = container.querySelector("dl.summary > div")!;
+    expect(row.querySelector("dt")).toHaveTextContent("Transaction ID / UTR");
+    expect(row.querySelector("dd .mono")).toHaveTextContent("418297365012");
+    const copy = screen.getByRole("button", { name: "Copy Transaction ID / UTR" });
+    expect(copy.closest("dd")).toHaveClass("act");
+    expect(row.contains(copy)).toBe(true);
+  });
+
   it("marks a missing required value and says what to do, with nothing to copy", () => {
     render(<FormSteps form={form({ label: "Transaction ID / UTR", value: "", missing: true })} />);
-    const row = screen.getByText("Transaction ID / UTR").closest("li")!;
+    const row = screen.getByText("Transaction ID / UTR").closest("[data-row]")!;
     expect(row).toHaveAttribute("data-missing", "required");
     expect(screen.getByText("We didn't find this. Look for it on your receipt or in your banking app.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Copy/ })).toBeNull();
@@ -17,7 +27,7 @@ describe("FormSteps", () => {
   it("an optional value that is not there says to leave it blank (a UPI-only case has no suspect bank)", () => {
     render(<FormSteps form={form({ label: "Suspect bank", value: "", missing: true, optional: true })} />);
     // the label says it is optional (R3)
-    const row = screen.getByText("Suspect bank (optional)").closest("li")!;
+    const row = screen.getByText("Suspect bank (optional)").closest("[data-row]")!;
     expect(row).toHaveAttribute("data-missing", "optional");
     expect(screen.getByText("Leave blank if you don't know.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Copy/ })).toBeNull();
@@ -25,7 +35,7 @@ describe("FormSteps", () => {
 
   it("a masked account number is still needed: the receipt's last digits as a hint, nothing to copy (U5 item 3)", () => {
     render(<FormSteps form={form({ label: "Nomor Rekening (Account number)", value: "", missing: true, masked: { last: "7764", role: "victim" } })} />);
-    const row = screen.getByText("Nomor Rekening (Account number)").closest("li")!;
+    const row = screen.getByText("Nomor Rekening (Account number)").closest("[data-row]")!;
     expect(row).toHaveAttribute("data-missing", "required");
     expect(row).toHaveTextContent("Your receipt shows only the last digits (…7764). Type your full account number.");
     expect(row).not.toHaveTextContent("XXXX");
@@ -34,12 +44,12 @@ describe("FormSteps", () => {
 
   it("for a family member's case the hint speaks of their account", () => {
     render(<FormSteps form={form({ label: "Debited account number or UPI ID", value: "", missing: true, masked: { last: "4821", role: "family" } })} />);
-    expect(screen.getByText("Debited account number or UPI ID").closest("li")!).toHaveTextContent("The receipt shows only the last digits (…4821). Type their full account number.");
+    expect(screen.getByText("Debited account number or UPI ID").closest("[data-row]")!).toHaveTextContent("The receipt shows only the last digits (…4821). Type their full account number.");
   });
 
   it("an instruction is a Do-this row with no Copy button", () => {
     render(<FormSteps form={form({ label: "Scan KTP / identitas (ID scan)", value: "Upload a scan of your KTP (ID card), under 1 MB.", missing: false, kind: "do" })} />);
-    const row = screen.getByText("Scan KTP / identitas (ID scan)").closest("li")!;
+    const row = screen.getByText("Scan KTP / identitas (ID scan)").closest("[data-row]")!;
     expect(row).toHaveAttribute("data-kind", "do");
     // no visible "Do this:" label (taste-7 ruling 4); the words stay for assistive tech
     expect(row).toHaveTextContent("Do this. Upload a scan");
@@ -71,10 +81,18 @@ describe("titleParts (taste-10 ruling 7: no parenthesised text in a heading)", (
     expect(titleParts("National Cyber Crime Reporting Portal (cybercrime.gov.in)")).toEqual({ main: "National Cyber Crime Reporting Portal", aside: "cybercrime.gov.in" });
     expect(titleParts("Suspect details")).toEqual({ main: "Suspect details" });
   });
-  it("a step title is split on screen: the heading has no brackets", () => {
-    render(<FormSteps form={{ id: "iasc", title: "IASC", steps: [{ title: "Data Korban (Victim)", fields: [] }] }} />);
-    expect(screen.getByRole("heading", { level: 3 })).toHaveTextContent(/Data Korban$/);
-    expect(screen.getByText("Victim")).toBeInTheDocument();
+  it("a step title is split on screen: the heading has no brackets, the English after the name (v3 .formsteps)", () => {
+    const { container } = render(<FormSteps form={{ id: "iasc", title: "IASC", steps: [{ title: "Data Korban (Victim)", fields: [] }] }} />);
+    const h = screen.getByRole("heading", { level: 3 });
+    expect(h).toHaveTextContent(/^Data Korban Victim$/);
+    expect(h).not.toHaveTextContent(/[()]/);
+    expect(h.querySelector("span")).toHaveTextContent("Victim");
+    expect(container.querySelector("ol.formsteps .fs-h .k")).toHaveTextContent("Step 1");
+  });
+  it("the India portal's steps are plain sections (report-in.html): no Step label", () => {
+    const { container } = render(<FormSteps numbered={false} form={{ id: "portal", title: "Portal", steps: [{ title: "Transaction details", fields: [] }] }} />);
+    expect(screen.getByRole("heading", { level: 3, name: "Transaction details" })).toBeInTheDocument();
+    expect(container.querySelector(".formsteps, .k")).toBeNull();
   });
 });
 

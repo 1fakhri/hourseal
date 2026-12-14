@@ -21,6 +21,8 @@ export type CaseFileRow = {
   flag?: boolean;
   /** a standalone identifier (UTR): the mono face */
   mono?: boolean;
+  /** a sentence, not a figure ("Next, then the verify link goes in your letter"): it wraps (the report's What's due) */
+  plain?: boolean;
 };
 
 const k = t.shell.caseFile;

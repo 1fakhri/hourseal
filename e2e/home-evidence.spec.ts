@@ -187,8 +187,8 @@ test("the sample files arriving slowly: the Adding line alone, then both rows at
   expect(Math.min(...ocrAt), "the reader download starts after the rows are listed").toBeGreaterThanOrEqual(t.row1);
 });
 
-// Fix round 1: Report and Seal have no action bar yet; on a phone the rail is hidden and nothing else leads home, so
-// their header keeps "Back to your case" (StepHeader back, opt-in).
+// Fix round 1: on a phone the rail is hidden, so Report and Seal each keep a visible way home: the report's action bar
+// has Back (V3 T6); Seal has no action bar yet, so its header keeps "Back to your case" (StepHeader back, opt-in).
 test("Report and Seal at 390: a visible way back to the case home", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/cases");
@@ -199,7 +199,7 @@ test("Report and Seal at 390: a visible way back to the case home", async ({ pag
     [SEEDED.id, "report"],
   ] as const) {
     await page.goto(`/case/${id}/${step}`);
-    const back = page.getByRole("link", { name: "Back to your case" });
+    const back = step === "report" ? page.locator(".actionbar:visible").getByRole("link", { name: "Back" }) : page.getByRole("link", { name: "Back to your case" });
     await expect(back, `${step}`).toBeVisible({ timeout: 20_000 });
     await expect(back).toHaveAttribute("href", `/case/${id}`);
     const box = (await back.boundingBox())!;

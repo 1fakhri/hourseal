@@ -20,12 +20,25 @@ describe("StoryCard", () => {
   it("a left-out story is said plainly, nothing is pending, and it can be written later", () => {
     const fields = [field("scam.narrative", "", true), field("scam.timeline", "20 Nov 2026, 9:41 PM: paid", true)];
     render(<StoryCard fields={fields} rules pending={[]} amountNote={null} onRead={() => {}} onLeaveOut={() => {}} onEdit={() => null} />);
-    expect(screen.getByText("You left the story out for now. The chronology is in your report.")).toBeVisible();
+    expect(document.querySelector("#story.notice")).toHaveTextContent("You left the story out for now. The chronology is in your report.");
     expect(screen.queryByText("Needs you")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
     fireEvent.click(screen.getByRole("button", { name: "Write it" }));
     expect(screen.getByLabelText("What happened")).toHaveValue("It started when ");
     expect(screen.queryByRole("button", { name: "Leave the story out for now" })).toBeNull();
+  });
+
+  // report-in.html: once read, the card is an ink notice with the check and Edit (no green in HourSeal's own UI)
+  it("read: an ink notice, its first sentence bold, Edit opens the card again", () => {
+    const fields = [field("scam.narrative", "The story.", true), field("scam.timeline", "20 Nov 2026, 9:41 PM: paid", true)];
+    render(<StoryCard fields={fields} rules={false} pending={[]} amountNote={null} onRead={() => {}} onLeaveOut={() => {}} onEdit={() => null} />);
+    const notice = document.querySelector("#story.notice")!;
+    expect(notice).toHaveTextContent("You've read your story and chronology. They're in your report.");
+    expect(notice.querySelector("b")).toHaveTextContent("You've read your story and chronology.");
+    expect(notice.querySelector("svg.icon")).not.toBeNull();
+    expect(screen.queryByRole("heading", { name: "Read this before it goes in your report" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("heading", { name: "Read this before it goes in your report" })).toBeInTheDocument();
   });
 
   // U4 item 4: an Indonesian case's story and chronology are in Indonesian, because the forms need it

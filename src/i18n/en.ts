@@ -10,6 +10,10 @@ export const en = {
     homeLink: "HourSeal home",
     myCases: "My cases",
     footer: "HourSeal gives guidance, not legal advice. It files nothing for you.",
+    // the one copy pattern (CopyButton): the label, then "Copied" for 2 s and its announcement
+    copy: "Copy",
+    copied: "Copied",
+    copiedWhat: "Copied {what}",
   },
 
   // the landing (build/mockups-v3/src/landing.py, verbatim; the sourced figure as fact-checked, plan-v3 Global
@@ -1054,6 +1058,43 @@ export const en = {
   report: {
     title: "Your report",
     lead: "Every answer the official form asks for, in its order. Nothing is filed for you.",
+    // Indonesia's report (report-id.html): its H1 is iascTitle
+    leadId: "IASC, the Anti-Scam Centre run by OJK, works with banks to block the scammer's account. Every answer the form asks for is below, in its order.",
+    // the documents' tab row of in-page anchors (report-in.html)
+    nav: { label: "Your documents", call: "1930 call script", portal: "cybercrime.gov.in", letter: "Bank letter" },
+    portalTitle: "Register on cybercrime.gov.in",
+    opensNewTab: "Opens in a new tab",
+    // the action bar's note beside Seal (report-in.html), and the IASC form on screen (report-id.html)
+    sealCount: "Sealing fixes your files and answers with an independent timestamp.",
+    formOf: "Form {n} of {total}",
+    // the case file on the report: What's due (report-in.html), from the playbook's deadlines
+    due: {
+      note: "From your payment",
+      call: "Call 1930",
+      callNow: "Now",
+      callNote: "The 24 hours start with your call",
+      called: "Called at {time}",
+      portal: "Register on cybercrime.gov.in",
+      portalPending: "Within 24 hours of your call",
+      letterTo: "Letter to {bank}",
+      letterToBank: "Letter to your bank",
+      by: "By {when}",
+      workingDays: "{days} working days",
+      seal: "Seal your evidence",
+      sealNext: "Next, then the verify link goes in your letter",
+      sealed: "Sealed, version {v}",
+      police: "Police",
+      policeNote: "Take the Kronologi Kejadian and the PDF",
+      // Indonesia's pane is the case file (report-id.html): each transfer, the total, the bank, the forms to file
+      transfer: "Transfer {n}",
+      transferTo: "{to}, {time}",
+      total: "Total lost",
+      bank: "Your bank",
+      bankEnding: "{bank}, account ending {last}",
+      forms: "IASC forms",
+      formsToFile: "{n} to file",
+      formsNote: "One per scammer's account",
+    },
     call: {
       cta: "Call {number}",
       called: "You called 1930 at {time}. Keep these lines open for the portal.",

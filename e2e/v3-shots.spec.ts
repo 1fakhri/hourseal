@@ -4,7 +4,7 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { actionBar, checkPage, cleanupCoreCases, demoFilesReady, extract, pickMismatchSide, startDemo } from "./helpers/coreLoop";
+import { actionBar, answerCheck, checkPage, cleanupCoreCases, demoFilesReady, extract, pickMismatchSide, readStory, startDemo } from "./helpers/coreLoop";
 import { hasSupabaseEnv, ownSession, seedCases } from "./helpers/cases";
 
 export type V3Task = "t1-shell" | "t2-landing" | "t3-public" | "t4-home-evidence" | "t5-check" | "t6-report" | "t7-seal" | "t8-verify" | "t9-final";
@@ -50,6 +50,26 @@ async function checkAt(page: Page, q: "mismatch" | "numbers" | "who") {
   }
   await page.goto(`/case/${id}/review?q=${q}`);
   await expect(page.locator("main section[data-beat]:visible")).toHaveCount(1);
+}
+
+/** A sample case's report with its story read (as report-in.html and report-id.html show it), once per run. */
+const reported = new Set<string>();
+async function reportAt(page: Page, country: "in" | "id") {
+  const id = await checked(page, country === "in" ? indiaCase : idCase);
+  if (!reported.has(id)) {
+    await page.goto(`/case/${id}/review`);
+    await answerCheck(page);
+    await actionBar(page).getByRole("button", { name: "Make my report" }).click();
+    await page.waitForURL(new RegExp(`/case/${id}/report$`));
+    await readStory(page, country);
+    reported.add(id);
+  } else await page.goto(`/case/${id}/report`);
+  await expect(page.locator("#story.story-read")).toBeVisible({ timeout: 20_000 });
+  // the IASC transfer proofs are made smaller on the device first
+  if (country === "id") await expect(page.getByRole("link", { name: "Download image for IASC" }).first()).toBeVisible({ timeout: 20_000 });
+  // the mockups show the report from its top (reading the story leaves the page scrolled to it)
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  return id;
 }
 
 /** "What the AI sees" once its labels are all in (the morph runs as it comes into view). */
@@ -194,7 +214,25 @@ const SCREENS: Record<V3Task, Screen[]> = {
       },
     },
   ],
-  "t6-report": [],
+  "t6-report": [
+    { name: "report-in", go: async (page) => void (await reportAt(page, "in")) },
+    { name: "report-id", go: async (page) => void (await reportAt(page, "id")) },
+    {
+      name: "report-in-letter",
+      go: async (page) => {
+        await reportAt(page, "in");
+        await page.locator("#letter").evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+      },
+    },
+    {
+      name: "report-id-form2",
+      go: async (page) => {
+        await reportAt(page, "id");
+        await page.getByRole("tab").nth(1).click();
+        await expect(page.getByRole("tabpanel").getByText("0231847562").first()).toBeVisible();
+      },
+    },
+  ],
   "t7-seal": [],
   "t8-verify": [],
   "t9-final": [],

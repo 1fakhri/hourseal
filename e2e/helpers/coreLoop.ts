@@ -236,7 +236,10 @@ export async function readStory(page: Page, country?: "in" | "id") {
   // only an India report has the 1930 script ("Say this to the 1930 operator", taste-9 ruling 6); guessing from the word "IASC" put the Indonesian story
   // on an India case (the U4 frame u4-in-13-report: U5 fix round 1, Minor 5). Callers that know the country pass it.
   const card = page.getByRole("region", { name: "Read this before it goes in your report" });
-  await expect(card).toBeVisible();
+  // once read, the card is an ink notice ("You've read your story and chronology."): nothing left to do (V3 T6)
+  const done = page.locator("#story.story-read");
+  await expect(card.or(done)).toBeVisible();
+  if (await done.count()) return;
   // guessed only once the report has rendered (a guess before it put the Indonesian story in an India letter: R3 review)
   const c = country ?? ((await page.getByRole("region", { name: "Say this to the 1930 operator" }).count()) ? "in" : "id");
   const seal = page.getByRole("button", { name: "Seal my evidence pack" });
@@ -258,7 +261,8 @@ export async function confirmAll(page: Page, id: string) {
   await answerCheck(page);
   await actionBar(page).getByRole("button", { name: "Make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
-  await expect(page.getByRole("heading", { level: 1, name: "Your report" })).toBeVisible();
+  // India's "Your report", Indonesia's "Report to IASC" (V3 T6, report-id.html)
+  await expect(page.getByRole("heading", { level: 1, name: /^(Your report|Report to IASC)$/ })).toBeVisible();
   // the case's own country, never a guess from the page (R3 review: the India letter got the Indonesian story)
   const country = (await localCase(page, id))?.country as "in" | "id" | undefined;
   await readStory(page, country);

@@ -1,6 +1,5 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import { DownloadSimple, Question } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import type { RenderedField, RenderedForm } from "@/lib/playbooks/types";
 import { Paper } from "@/components/artefacts/Paper";
@@ -9,6 +8,7 @@ import { buttonClass } from "@/ui/Button";
 import { CopyButton } from "@/ui/CopyButton";
 import { cn } from "@/ui/cn";
 import { STICKY_BAR } from "@/ui/client";
+import { Icon } from "@/ui/Icon";
 import { Notice } from "./step";
 import { Breakable } from "./Breakable";
 
@@ -26,8 +26,9 @@ export function downloadBlob(name: string, blob: Blob) {
 }
 
 /**
- * A standalone identifier (a UPI ID, a UTR, an account number, a phone number): Mukta with tabular figures at the weight of the values round it (taste-9 ruling 5), breaking only after
- * @ . / - _ first. A number grouped by spaces ("+91 54019 27386", "7712 0100 9834 105") is one too (taste-7 ruling 3).
+ * A standalone identifier (a UPI ID, a UTR, an account number, a phone number): set in IBM Plex Mono in the summary
+ * rows (v3 `.mono`), breaking only after @ . / - _ first. A number grouped by spaces ("+91 54019 27386", "7712 0100 9834
+ * 105") is one too (taste-7 ruling 3).
  */
 export const isIdentifier = (v: string) =>
   !/^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}$/.test(v.trim()) && // a written date ("12-12-2026") is never one (R4 review M12)
@@ -35,137 +36,166 @@ export const isIdentifier = (v: string) =>
 
 function Label({ f }: { f: RenderedField }) {
   return (
-    <span className="fa-label">
+    <dt>
       {f.label}
       {f.optional && <> {p.optional}</>}
+    </dt>
+  );
+}
+
+/** Why a value is not there, in words with the alert icon (never a bar or a tinted box, taste-8 ruling 3). */
+function Needs({ children }: { children: ReactNode }) {
+  return (
+    <span className="needs">
+      <Icon name="alert" size={16} />
+      <span>{children}</span>
     </span>
   );
 }
 
 /**
- * One answer the form asks for, as a label/value row on a rule (information, not a box): the label in ink-2, the value
- * in ink 500 (a standalone identifier in tabular figures), and the one copy pattern at the right. A required value we couldn't
- * fill has a bar in the needs ink at its edge and says what to do, with nothing to copy.
+ * One answer the form asks for, as a v3 summary row (`dl.summary`): the label, the value with where it comes from or
+ * what to do under it, and Copy at the right. An identifier is mono, an amount keeps its figures together, a long text
+ * keeps its lines. A required value we couldn't fill says what to do, with nothing to copy; an instruction ("Choose …")
+ * has no Copy either, so it never ends up pasted into the form.
  */
-function FieldLine({ f }: { f: RenderedField }) {
-  if (f.kind === "do") {
-    // an instruction for the user: no Copy, so it never ends up pasted into the form
+function Row({ f }: { f: RenderedField }) {
+  if (f.kind === "do")
     return (
-      <li data-kind="do" className="fa-row" data-stack>
-        <span className="flex flex-col">
-          <Label f={f} />
-          {/* the form's question, then what to do as a plain sentence (taste-7 ruling 4: no "Do this:" label); the
-              words "Do this" stay for assistive tech, so a listener knows it is an instruction, not a value */}
-          <span className="font-medium text-ink">
-            <span className="sr-only">{p.doThis}. </span>
-            <span>{f.value}</span>
-          </span>
-          {f.help && <span className="fa-note">{f.help}</span>}
-        </span>
-      </li>
+      <div data-row data-kind="do">
+        <Label f={f} />
+        <dd>
+          {/* the form's question, then what to do as a plain sentence (taste-7 ruling 4: no "Do this:" label); the words
+              "Do this" stay for assistive tech, so a listener knows it is an instruction, not a value */}
+          <span className="sr-only">{p.doThis}. </span>
+          <span>{f.value}</span>
+          {f.help && <span className="src">{f.help}</span>}
+        </dd>
+      </div>
     );
-  }
   const long = f.value.length > 80 || f.value.includes("\n");
   const amount = /^(?:₹|Rp )\d/.test(f.value);
   const mono = !long && !amount && isIdentifier(f.value);
-  const stack = long && !f.sameAs && !f.missing;
   return (
     // an optional answer that is not there (a UPI-only case has no suspect bank) is not something to fix
-    <li data-missing={f.missing ? (f.optional ? "optional" : "required") : undefined} data-stack={stack || undefined} className="fa-row">
-      <span className="flex min-w-0 flex-col">
-        <Label f={f} />
-        {f.missing && f.optional ? (
-          <span className="fa-note">{p.optionalMissing}</span>
-        ) : f.missing ? (
-          <span className="flex items-start gap-2 font-medium text-needs">
-            <Question size={20} aria-hidden="true" className="mt-[3px] shrink-0" />
+    <div data-row data-missing={f.missing ? (f.optional ? "optional" : "required") : undefined}>
+      <Label f={f} />
+      {f.missing && f.optional ? (
+        <dd className="pending">{p.optionalMissing}</dd>
+      ) : f.missing ? (
+        <dd>
+          <Needs>
             {f.value ? (
-              <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{f.value}</span>
+              <span className="whitespace-pre-wrap">{f.value}</span>
             ) : f.masked ? (
-              <span>{fmt(p.maskedValue[f.masked.role], { last: f.masked.last })}</span>
+              fmt(p.maskedValue[f.masked.role], { last: f.masked.last })
             ) : f.leftOut ? (
-              <span>{p.story.leftOutField}</span>
+              p.story.leftOutField
             ) : f.unread ? (
-              <span>
+              <>
                 {p.story.unread}{" "}
-                <a href="#story" className="link -my-3 inline-flex min-h-12 items-center">
+                <a href="#story" className="link -my-3 inline-flex min-h-12 min-w-12 items-center">
                   {p.story.goRead}
                 </a>
-              </span>
+              </>
             ) : (
               p.missingValue
             )}
-          </span>
-        ) : f.sameAs ? (
-          <span className="fa-note">{fmt(p.sameAs, { form: f.sameAs })}</span>
-        ) : (
-          <span className={cn("fa-value select-all", mono ? "id" : amount ? "num" : long && "fa-long")}>
-            {/* an identifier breaks after its @ . / - _ first (U6 item 5); Copy still copies exactly the value */}
-            {mono ? <Breakable value={f.value} /> : f.value}
-          </span>
-        )}
-        {/* how to find a value: only while there is none to copy (UI gate 2, m8) */}
-        {f.help && (f.missing || !f.value.trim()) && <span className="fa-note">{f.help}</span>}
-        {f.note && (
-          <span className="mt-1 flex items-start gap-2 text-small text-needs">
-            <Question size={18} aria-hidden="true" className="mt-[2px] shrink-0" />
-            <span>{f.note}</span>
-          </span>
-        )}
-      </span>
-      {!f.missing && <CopyButton text={f.value} what={f.label} />}
-    </li>
-  );
-}
-
-/**
- * One official form, step by step in the form's own order: each step's answers as rows, each value with its own Copy.
- * A step is set as its number (from its place in the form), then its name: no "Step 1:" colon label (taste-7 ruling 4).
- * `extra(n)`: anything to show under a step (its number on the form).
- */
-export function FormSteps({ form, extra }: { form: RenderedForm; extra?: (step: number) => ReactNode }) {
-  return (
-    <div className="flex flex-col gap-8">
-      {form.notes && form.notes.length > 0 && (
-        <ul className="flex flex-col gap-2 text-small text-ink-2">
-          {form.notes.map((n) => (
-            <li key={n}>{n}</li>
-          ))}
-        </ul>
+          </Needs>
+          {/* how to find a value: only while there is none to copy (UI gate 2, m8) */}
+          {f.help && <span className="src">{f.help}</span>}
+        </dd>
+      ) : (
+        <dd>
+          {f.sameAs ? (
+            <span className="text-ink-2">{fmt(p.sameAs, { form: f.sameAs })}</span>
+          ) : (
+            <span className={cn("select-all", mono ? "mono" : amount ? "num" : long && "long")}>
+              {/* an identifier breaks after its @ . / - _ first (U6 item 5); Copy still copies exactly the value */}
+              {mono ? <Breakable value={f.value} /> : f.value}
+            </span>
+          )}
+          {f.help && !f.value.trim() && <span className="src">{f.help}</span>}
+          {f.note && (
+            <span className="src">
+              <Needs>{f.note}</Needs>
+            </span>
+          )}
+        </dd>
       )}
-      <ol className="flex flex-col gap-8">
-        {form.steps.map((s, i) => {
-          // a record sealed before the number was kept may still title a step "Step 1: …": set it the same way
-          const old = /^Step (\d+):\s*(.*)$/.exec(s.title);
-          const n = s.n ?? (old ? Number(old[1]) : i + 1);
-          return (
-            <li key={s.title + i} className="flex flex-col gap-3">
-              <h3 className="fa-step">
-                <span>
-                  <span className="sr-only">{p.stepWord} </span>
-                  {n}
-                </span>
-                <span>{titleParts(old ? old[2] : s.title).main}</span>
-              </h3>
-              {titleParts(old ? old[2] : s.title).aside && <p className="fa-step-sub">{titleParts(old ? old[2] : s.title).aside}</p>}
-              <ul className="fa">
-                {s.fields.map((f, j) => (
-                  <FieldLine key={f.label + j} f={f} />
-                ))}
-              </ul>
-              {extra?.(n)}
-            </li>
-          );
-        })}
-      </ol>
+      {/* Copy in a dd of its own: a dl's group holds only dt and dd (axe definition-list) */}
+      {!f.missing && (
+        <dd className="act">
+          <CopyButton text={f.value} what={f.label} />
+        </dd>
+      )}
     </div>
   );
 }
 
+/** A title's parts on screen: "Data Korban (Victim)" is "Data Korban" with "Victim" after it in ink-3. */
+function StepTitle({ title }: { title: string }) {
+  const { main, aside } = titleParts(title);
+  return (
+    <>
+      {main}
+      {aside && <span> {aside}</span>}
+    </>
+  );
+}
+
 /**
- * A letter on paper, in its own serif, to copy or download as a print-ready PDF. What it still needs from the user is
- * a note above it; the blanks are drawn as blanks to fill by hand.
+ * One official form in its own order, each step's answers as summary rows. `numbered` (the IASC wizard, report-id.html):
+ * `ol.formsteps`, each step headed "Step n" then its name with the English after it. Otherwise (the India portal,
+ * report-in.html) each step is a plain h3 section ("Transaction details"). The form's notes come first.
+ * `extra(n)`: anything to show under a step (its number on the form).
  */
+export function FormSteps({ form, extra, numbered = true }: { form: RenderedForm; extra?: (step: number) => ReactNode; numbered?: boolean }) {
+  const steps = form.steps.map((s, i) => {
+    // a record sealed before the number was kept may still title a step "Step 1: …": set it the same way
+    const old = /^Step (\d+):\s*(.*)$/.exec(s.title);
+    return { n: s.n ?? (old ? Number(old[1]) : i + 1), title: old ? old[2] : s.title, fields: s.fields };
+  });
+  const rows = (fields: RenderedField[]) => (
+    <dl className="summary">
+      {fields.map((f, j) => (
+        <Row key={f.label + j} f={f} />
+      ))}
+    </dl>
+  );
+  return (
+    <div className="form-steps">
+      {form.notes && form.notes.length > 0 && <p className="small form-note">{form.notes.join(" ")}</p>}
+      {numbered ? (
+        <ol className="formsteps">
+          {steps.map((s, i) => (
+            <li key={s.title + i}>
+              <div className="fs-h">
+                <span className="k">{fmt(p.stepN, { n: s.n })}</span>
+                <h3>
+                  <StepTitle title={s.title} />
+                </h3>
+              </div>
+              {rows(s.fields)}
+              {extra?.(s.n)}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        steps.map((s, i) => (
+          <div key={s.title + i} className="form-sec">
+            <h3 className="form-sec-h">
+              <StepTitle title={s.title} />
+            </h3>
+            {rows(s.fields)}
+            {extra?.(s.n)}
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
 /**
  * A title's parenthesised part said on its own quiet line under the heading, never in it (taste-10 ruling 7):
  * "Data Korban (Victim)" is the heading "Data Korban" over "Victim". The letter PDFs keep
@@ -178,9 +208,18 @@ export function titleParts(title: string): { main: string; aside?: string } {
   return { main: `${m[1]} ${m[3]}`.trim(), aside: aside.includes(".") ? aside : aside.charAt(0).toUpperCase() + aside.slice(1) };
 }
 
+/**
+ * A letter as a report block (report-in.html Step 3): its head ("Step 3", the heading), what it still needs from the
+ * user, then the letter on an A4 sheet on a canvas well, in full (the PDF is the same text), and its own Copy and
+ * Download. On a phone that row is the sticky action while the letter fills the screen (taste-8 ruling 12; the report's
+ * action bar steps aside for it), and settles at the letter's end. `anchor`: the block's id for the documents' tab row.
+ */
 export function Letter({
   id,
   title,
+  heading,
+  step,
+  anchor,
   text,
   note,
   needs,
@@ -190,6 +229,11 @@ export function Letter({
 }: {
   id: string;
   title: string;
+  /** the block's heading (the bank letter's "Send the letter to your bank by Wed 25 Nov"); default the title's main part */
+  heading?: string;
+  /** the block's number on the report ("Step 3") */
+  step?: number;
+  anchor?: string;
   text: string;
   note: string;
   needs: string[];
@@ -209,38 +253,50 @@ export function Letter({
       setPdf("error");
     }
   }
+  const { main, aside } = titleParts(title);
   return (
-    <section aria-labelledby={`${id}-title`} data-letter-section={id} className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <h2 id={`${id}-title`}>{titleParts(title).main}</h2>
-        {titleParts(title).aside && <p className="font-medium text-ink">{titleParts(title).aside}</p>}
-        {note && <p className="text-small text-ink-2">{note}</p>}
+    <section id={anchor} aria-labelledby={`${id}-title`} data-letter-section={id} className="hs-block">
+      <div className="block-head">
+        <div>
+          {step !== undefined && <p className="label">{fmt(p.stepN, { n: step })}</p>}
+          <h2 id={`${id}-title`} className="app-h2">
+            {heading ?? main}
+          </h2>
+          {!heading && aside && <p className="small">{aside}</p>}
+        </div>
       </div>
       {needs.length > 0 && (
-        <Notice tone="check">
+        <Notice tone="check" className="letter-needs">
           <p className="font-semibold">{p.letter.needsTitle}</p>
-          <p className="text-small">{p.letter.needsBody}</p>
-          <ul className="mt-1 flex list-disc flex-col gap-0.5 pl-5 text-small">
+          <p>{p.letter.needsBody}</p>
+          <ul className="mt-1 flex list-disc flex-col gap-0.5 pl-5">
             {needs.map((n) => (
               <li key={n}>{n}</li>
             ))}
           </ul>
         </Notice>
       )}
-      <Paper role="document" aria-label={title} data-letter={id}>
-        <LetterText text={text} lang={lang} blankHint={p.letter.blankHint} />
-      </Paper>
+      <div className="a4-well">
+        <Paper role="document" aria-label={title} data-letter={id}>
+          <div className="a4-head">
+            <span>{main}</span>
+          </div>
+          <LetterText text={text} lang={lang} blankHint={p.letter.blankHint} />
+        </Paper>
+      </div>
+      {note && <p className="small block-foot">{note}</p>}
       {blocked && (
-        <p id={`${id}-blocked`} className="flex flex-wrap items-center gap-x-2 text-small font-medium text-needs">
-          {blocked}
-          <a href="#story" className="link inline-flex min-h-12 items-center">
-            {p.story.goRead}
-          </a>
+        <p id={`${id}-blocked`} className="letter-blocked">
+          <Icon name="alert" size={16} />
+          <span>
+            {blocked}{" "}
+            <a href="#story" className="link -my-3 inline-flex min-h-12 min-w-12 items-center">
+              {p.story.goRead}
+            </a>
+          </span>
         </p>
       )}
-      {/* on a phone this row is the sticky action while the letter is on screen (taste-8 ruling 12): the page's own sticky
-          bar ("Call 1930") steps aside for it (ReportScreen), and it settles here at the letter's end */}
-      <div data-letter-actions className={cn("flex flex-row flex-wrap items-center gap-x-6 gap-y-2", STICKY_BAR)}>
+      <div data-letter-actions className={cn("letter-acts", STICKY_BAR)}>
         <CopyButton text={text} label={p.letter.copy} what={p.letter.what} disabled={!!blocked} describedBy={blocked ? `${id}-blocked` : undefined} />
         <button
           type="button"
@@ -250,12 +306,12 @@ export function Letter({
           aria-label={fmt(p.letter.downloadLabel, { title })}
           className={buttonClass({ variant: "line", size: "sm" })}
         >
-          <DownloadSimple size={20} aria-hidden="true" />
+          <Icon name="download" size={16} />
           {pdf === "building" ? p.letter.building : p.letter.download}
         </button>
       </div>
       {pdf === "error" && (
-        <p role="alert" className="text-small font-medium text-red">
+        <p role="alert" className="field-error">
           {p.letter.pdfError}
         </p>
       )}

@@ -112,6 +112,7 @@
 @import "../styles/home.css";
 @import "../styles/evidence.css";
 @import "../styles/check.css";
+@import "../styles/report.css";
 
 /* the mockup's own names for the tokens (hourseal.css), used by src/styles/ */
 :root {
@@ -263,34 +264,6 @@
     white-space: nowrap;
   }
 
-  /* ---- the one copy pattern (tertiary): icon + "Copy …", becomes check + "Copied" ---- */
-  .copy {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 48px;
-    padding: 0;
-    background: none;
-    border: 0;
-    color: var(--brand);
-    font: 500 16px/1 var(--sans);
-    cursor: pointer;
-    white-space: nowrap;
-  }
-  .copy:hover .copy-label {
-    text-decoration: underline;
-    text-underline-offset: 4px;
-  }
-  .copy svg {
-    width: 18px;
-    height: 18px;
-    flex: none;
-    margin-top: -2px;
-  }
-  .copy[data-done] {
-    color: var(--ok);
-  }
-
   /* ---- ARTEFACTS: each in its own material and its own native type ---- */
   /* 2. paper documents: radius 2, the paper shadow, real margins */
   .paper {
@@ -437,41 +410,6 @@
     width: 20px;
     height: 20px;
   }
-  /* a form's tab row (the IASC forms, taste-10 ruling 5): the tabs head the form on one hairline, the chosen one in ink
-     with an ink rule under it; equal parts on a phone */
-  .form-tabs {
-    display: flex;
-    border-bottom: 1px solid var(--line);
-  }
-  .form-tabs > button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 48px;
-    padding: 2px 20px 0;
-    margin-bottom: -1px;
-    border-bottom: 3px solid transparent;
-    background: transparent;
-    color: var(--ink-2);
-    font: 500 16px/22px var(--sans);
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .form-tabs > button:hover {
-    color: var(--ink);
-  }
-  .form-tabs > [aria-selected="true"] {
-    color: var(--ink);
-    font-weight: 600;
-    border-bottom-color: var(--ink);
-  }
-  @media (max-width: 639.98px) {
-    .form-tabs > button {
-      flex: 1 1 0;
-      min-width: 0;
-      padding-inline: 8px;
-    }
-  }
   /* on the phone side: the real value that will be hidden, on a quiet brand tint (taste-10 ruling 4: underlines read
      as links) */
   .tok-real {
@@ -486,49 +424,10 @@
   }
   /* ==== R3: the report, the sealed page and the verify page ==== */
 
-  /* a disabled copy action (the letter before its story is read): ink-2, no hover */
-  .copy:disabled {
-    color: var(--disabled-ink);
-    cursor: not-allowed;
-  }
-  .copy:disabled .copy-label {
-    text-decoration: none;
-  }
-
   /* a paper document's own heading ("Say this to the 1930 operator") */
   .sheet-h {
     font: 600 17px/26px var(--sans);
   }
-  /* the call script: numbered lines, the numbers in ink-2 in a 24 px column, rows split by the sheet's own rule */
-  .say {
-    counter-reset: l;
-    margin-top: 8px;
-  }
-  .say > li {
-    display: grid;
-    grid-template-columns: 24px minmax(0, 1fr);
-    padding: 5px 0;
-    border-top: 1px solid var(--sheet-rule);
-    font-size: 17px;
-    line-height: 27px;
-    overflow-wrap: break-word;
-  }
-  .say > li:first-child {
-    border-top: 0;
-  }
-  .say > li::before {
-    content: counter(l) ".";
-    counter-increment: l;
-    color: var(--ink-2);
-  }
-  .say > li > * {
-    grid-column: 2;
-  }
-  /* a line the script can't fill yet: a needs bar inside the sheet's margin, and the reason under it */
-  .say > li[data-missing] {
-    grid-template-columns: 24px minmax(0, 1fr);
-  }
-
   /* label/value rows on a sheet (the police form and the IASC answers on the Sealed page) */
   .form-sec + .form-sec {
     margin-top: 16px;
@@ -556,79 +455,6 @@
     overflow-wrap: anywhere;
   }
 
-  /* ---- the report's form answers: label/value rows on rules, flush to the content edge, Copy at the right ---- */
-  .fa {
-    border-top: 1px solid var(--line);
-    border-bottom: 1px solid var(--line);
-  }
-  .fa > li + li {
-    border-top: 1px solid var(--line);
-  }
-  .fa-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: 16px;
-    align-items: center;
-    padding: 6px 0;
-    min-height: 60px;
-  }
-  .fa-row > * {
-    min-width: 0;
-  }
-  .fa-row[data-stack] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .fa-row[data-stack] .copy {
-    justify-self: start;
-  }
-  /* a required value we couldn't fill: its reason says so with the needs icon, never a bar or a tinted box (taste-8
-     ruling 3) */
-  .fa-label {
-    display: block;
-    font-size: 15px;
-    line-height: 22px;
-    color: var(--ink-2);
-  }
-  .fa-value {
-    display: block;
-    font-size: 17px;
-    line-height: 26px;
-    font-weight: 500;
-    color: var(--ink);
-    overflow-wrap: break-word;
-  }
-  .fa-value.id {
-    font-size: 16px;
-    white-space: normal;
-  }
-  .fa-long {
-    font-weight: 400;
-    font-size: 16px;
-    line-height: 25px;
-    white-space: pre-wrap;
-  }
-  .fa-note {
-    font-size: 15px;
-    line-height: 22px;
-    color: var(--ink-2);
-  }
-  /* a form's steps: "1" in ink-2, then the step's name, the display face at h3 size */
-  .fa-step {
-    display: flex;
-    gap: 10px;
-    align-items: baseline;
-    font-size: 22px;
-    line-height: 28px;
-  }
-  .fa-step > span:first-child {
-    color: var(--ink-2);
-  }
-  /* a step title's parenthesised part, on its own line under it (taste-10 ruling 7) */
-  .fa-step-sub {
-    margin-top: -10px;
-    padding-left: 24px;
-    color: var(--ink-2);
-  }
   .sheet-h-sub {
     margin-top: -2px;
     margin-bottom: 6px;
@@ -734,14 +560,6 @@
     font-size: 14px;
     line-height: 20px;
     color: var(--ink-2);
-  }
-  /* the report's call script (taste-9 ruling 6): its heading with the call inline beside it */
-  .call-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px 24px;
   }
   /* the sealed headline and, under 1080, the 96 px seal beside it, above the fold (taste-9 ruling 3) */
   .sealed-head {

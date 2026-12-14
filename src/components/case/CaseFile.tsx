@@ -22,7 +22,7 @@ export function CaseFile({ title, note, rows }: { title: string; note?: string; 
           ) : (
             <dd>
               {/* a value that needs the user is red (check-mismatch.html: the amounts in red, where they came from in ink-3) */}
-              <span className={cn(r.mono ? "mono" : "num", r.flag && "flag")}>{r.value}</span>
+              <span className={cn(r.mono ? "mono" : !r.plain && "num", r.flag && "flag")}>{r.value}</span>
               {r.source && <span className="src">{r.source}</span>}
             </dd>
           )}
