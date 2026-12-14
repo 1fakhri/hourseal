@@ -107,6 +107,7 @@
 
 @import "../styles/base.css";
 @import "../styles/shell.css";
+@import "../styles/public.css";
 @import "../styles/landing.css";
 
 /* the mockup's own names for the tokens (hourseal.css), used by src/styles/ */
@@ -284,23 +285,6 @@
     color: var(--ok);
   }
 
-  /* a checkbox with its sentence (48 px row) */
-  .check {
-    display: inline-flex;
-    align-items: center;
-    gap: 12px;
-    min-height: 48px;
-    align-self: flex-start;
-    cursor: pointer;
-  }
-  .check input {
-    width: 22px;
-    height: 22px;
-    flex: none;
-    margin: 0;
-    accent-color: var(--ink);
-    cursor: pointer;
-  }
   /* ---- ARTEFACTS: each in its own material and its own native type ---- */
   /* 1. the receipt: a payment-app slip in Roboto. Flat (no shadow), square corners, a crisp torn edge top and bottom. */
   .rcp {

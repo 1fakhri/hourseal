@@ -100,10 +100,10 @@ export const en = {
       ],
       shotAlt: "The check screen: the receipt's ₹49,999.00 and the chat's ₹50,000 ringed in red and joined by one pen line, with three answers below.",
       // the India sample case's receipt and chat, word for word (public/demo): the sample case chooser's stubs (Task 3)
-      label: "In the demo case the receipt says {receipt} and the chat says {chat}. Both are ringed in red and joined by one pen line, with the note “{note}”",
+      label: "In the sample case the receipt says {receipt} and the chat says {chat}. Both are ringed in red and joined by one pen line, with the note “{note}”",
       note: "One rupee apart. Which did you pay?",
-      receiptLabel: "The demo case's payment receipt",
-      chatLabel: "The demo case's WhatsApp chat with the scammer",
+      receiptLabel: "The sample case's payment receipt",
+      chatLabel: "The sample case's WhatsApp chat with the scammer",
       chatName: "Mumbai Cyber Cell",
       chatNote: "The scammer, posing as police",
       scammer: "To verify your accounts are not involved in money laundering you must transfer your savings to the RBI safe custody account.",
@@ -313,8 +313,9 @@ export const en = {
     ],
   },
 
+  // the sample case chooser (/demo; build/mockups-v3 demo.html). Ruling R1: it says "sample case", the route stays /demo
   demo: {
-    title: "Try the demo case",
+    title: "Try the sample case",
     lead: "Pick a scam. You get your own fresh case with sample files, and you press every button yourself.",
     // what you walk away with (U9: the page did not say)
     outcome:
@@ -329,13 +330,24 @@ export const en = {
     starting: "Opening your case…",
     note: "Sample files and staged conversations, not real people. Everything else runs for real. The AI sees labels instead of numbers and most names, and the timestamp is real.",
     slow: "Still loading. On a slow connection this can take a moment.",
-    noscript: "The demo needs JavaScript, because your files stay in your browser and never leave it. Turn it on and reload this page.",
+    noscript: "The sample case needs JavaScript, because your files stay in your browser and never leave it. Turn it on and reload this page.",
     errors: {
       offline: "You seem to be offline. Check your connection and try again.",
-      server: "We could not open the demo case. Try again in a moment.",
-      slow: "Too many demo cases from this connection just now. Wait a few minutes and try again.",
+      server: "We could not open the sample case. Try again in a moment.",
+      slow: "Too many sample cases from this connection just now. Wait a few minutes and try again.",
       storage: "This browser would not let us save the case on your device. Allow site data, or try another browser.",
       retry: "Try again",
+    },
+    // the stubs above each case: its own receipts (and the India chat's reply), as the sample files have them
+    // (lib/demo/timeline.ts); the chat's words are the landing's (t.landing.catch)
+    art: {
+      in: { ok: "Payment successful", amount: "₹49,999.00", to: "Paid to Rohan Verma", sub: "secure.helpdesk.mh@okaxis", label: "The India sample case's receipt and chat" },
+      id: [
+        { ok: "Transfer Berhasil", amount: "Rp 2.500.000", to: "Ke PT Layanan Nasabah", sub: "BRI 7712 0100 9834 105" },
+        { ok: "Transfer Berhasil", amount: "Rp 1.500.000", to: "Ke PT Verifikasi Aman", sub: "BCA 0231847562" },
+      ],
+      idLabel: "The Indonesia sample case's two receipts",
+      utr: "418297365012",
     },
   },
 
@@ -411,6 +423,9 @@ export const en = {
     },
     submit: "Open my case",
     after: "What happens next",
+    // the top bar's title and the phone's step line ("New case, 3 questions", the title in bold)
+    newCase: "New case",
+    mstep: "{title}, 3 questions",
     privacy: "No name, phone number or email needed. Your case is stored on this phone.",
     errors: {
       offline: "You seem to be offline. Check your internet connection and try again. Your answers are kept.",
@@ -645,7 +660,7 @@ export const en = {
       over: "Drop the files here",
       loading: "Loading…",
       demo: "Use the sample files",
-      demoNote: "This is a demo case. Add the staged chat and receipts in one tap.",
+      demoNote: "This is a sample case. Add the staged chat and receipts in one tap.",
     },
     // the demo case's sample files, added on arrival from /demo (fix-demo-flake)
     samples: {
@@ -1374,15 +1389,21 @@ export const en = {
       report: "Report ready",
       sealed: "Sealed",
     },
-    demo: "Demo case",
+    demo: "Sample case",
+    // the table's columns (from 1181 px; a stacked list below), its last one for screen readers only
+    columns: { case: "Case", opened: "Opened", status: "Status", amount: "Amount", actions: "Actions" },
+    amountUnknown: "Not known yet",
+    nav: { label: "Sections", mine: "My cases", seal: "Check a seal", demo: "Sample cases" },
+    // the phone's step line ("My cases, on this phone", the title in bold)
+    mstep: "{title}, on this phone",
+    note: "Deleting a case removes it, its files and its answers from this device. A pack you already sealed can still be checked from its link.",
     summary: { both: "{amount} to {payee}", payee: "To {payee}", account: "account ending {last4}", phone: "phone ending {last4}" },
     open: "Open case",
-    delete: "Delete",
-    deleteLabel: "Delete the {label} case opened {time}",
+    deleteLabel: "Delete this case: {label}, opened {time}",
     empty: {
       title: "No cases yet.",
       body: "If you were just scammed, start here. It takes about ten minutes.",
-      cta: "I just got scammed",
+      cta: "Open a new case",
     },
     dialog: {
       title: "Delete this case from this phone?",

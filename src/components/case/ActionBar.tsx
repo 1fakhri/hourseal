@@ -37,7 +37,8 @@ export function ActionBar({
               </Button>
             ))}
           {count && <span className="count">{count}</span>}
-          <div className={cn("flex shrink-0 max-[720px]:flex-1 max-[720px]:[&>*]:flex-1", !count && "ml-auto")}>{primary}</div>
+          {/* with Back, the primary sits at the right end; alone (start.html), at the start of the content column */}
+          <div className={cn("flex shrink-0 max-[720px]:flex-1 max-[720px]:[&>*]:flex-1", !count && back && "ml-auto")}>{primary}</div>
         </div>
         <div />
       </div>

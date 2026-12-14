@@ -1,0 +1,547 @@
+/*
+ * The public app pages on the v3 shell (V3 Task 3): the sample case chooser (/demo), the start page and My cases.
+ * Ported from build/mockups-v3/hourseal.css (.notice, .demo-*, .seg, .checkline, .aside-plain, .caselist, .status,
+ * .side-nav) with the petrol rulings: the one petrol fill on each screen is its primary, a sealed case's dot is petrol
+ * (a seal that holds), and the only green is the depicted receipts' own.
+ */
+
+@layer components {
+  /* ---------- a notice: a flat well with an icon and words; red for an error ---------- */
+  .notice {
+    display: grid;
+    grid-template-columns: 24px 1fr;
+    gap: 12px;
+    padding: 16px 18px;
+    border-radius: var(--r);
+    background: var(--well);
+    border: 1px solid var(--line);
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--ink-2);
+  }
+  .notice:not(:has(> .icon)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .notice > .icon {
+    margin-top: 1px;
+  }
+  .notice b {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .notice.red {
+    background: #ffffff;
+    border-color: #f0c4bf;
+  }
+  .notice.red > .icon {
+    color: var(--red);
+  }
+
+  /* ---------- /demo: the sample case chooser ---------- */
+  .demo-main {
+    flex: 1;
+    width: 100%;
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 64px 32px 40px;
+  }
+  .demo-main:focus {
+    outline: none;
+  }
+  .demo-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin-top: 40px;
+  }
+  .demo-card {
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    background: #ffffff;
+  }
+  .demo-card .dc-art {
+    background: var(--canvas);
+    padding: 28px 28px 0;
+    height: 260px;
+    overflow: hidden;
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    justify-content: center;
+    border-bottom: 1px solid var(--line);
+  }
+  .demo-card .dc-body {
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+  }
+  .demo-card h2 {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+  /* the card's own words (not the receipts' lines above, which keep their own type) */
+  .demo-card .dc-body p {
+    color: var(--ink-2);
+    font-size: 16px;
+  }
+  .demo-card .dc-body .chan {
+    font-size: 14px;
+    color: var(--ink-3);
+    margin-top: auto;
+    padding-top: 8px;
+  }
+  .demo-card .btn {
+    margin-top: 12px;
+    align-self: flex-start;
+  }
+  .demo-card .notice {
+    margin-top: 8px;
+  }
+  .demo-card .dc-body .notice p {
+    font-size: 15px;
+  }
+  .demo-card .notice .btn {
+    margin-top: 0;
+  }
+  /* the cropped receipts and chat line (artefacts: their green is the depicted app's) */
+  .dc-art .stub {
+    width: 224px;
+    flex: none;
+    padding: 22px 18px 18px;
+  }
+  .dc-art .stub .receipt-top {
+    border: 0;
+    padding: 0;
+  }
+  .dc-art .stub .receipt-amt {
+    display: block;
+    font-size: 27px;
+    white-space: nowrap;
+  }
+  .dc-art .stub.lower {
+    transform: translateY(40px);
+  }
+  .dc-art .stub-chat {
+    width: 220px;
+    flex: none;
+    transform: translateY(46px);
+  }
+  .dc-art .stub-chat .bub {
+    max-width: 100%;
+  }
+  /* the plain legal line (SiteFooter) on the column: the shell's gutter, or the chooser's centred column */
+  .app > footer.hs-wrap {
+    max-width: none;
+    padding-inline: var(--app-gutter);
+  }
+  .app > .demo-main + footer.hs-wrap {
+    max-width: 1120px;
+    padding-inline: 32px;
+  }
+  .demo-after {
+    margin-top: 24px;
+    max-width: 46em;
+  }
+
+  /* ---------- /start ---------- */
+  .start-form {
+    display: flex;
+    flex-direction: column;
+    gap: 36px;
+    margin-top: 40px;
+  }
+  /* Today / Yesterday / Earlier: three equal parts in one 3:1 boundary, the chosen one ink (a radio group) */
+  .seg[role="radiogroup"] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-self: stretch;
+    margin-top: 6px;
+    border-radius: 10px;
+    box-shadow: inset 0 0 0 1px var(--control);
+  }
+  .seg[role="radiogroup"] label {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-height: 48px;
+    padding: 0 8px;
+    font-size: 15px;
+    font-weight: 560;
+    color: var(--ink-2);
+    border-left: 1px solid var(--control);
+    cursor: pointer;
+    transition: background-color 0.15s var(--ease);
+  }
+  .seg[role="radiogroup"] label:first-child {
+    border-left: 0;
+    border-radius: 10px 0 0 10px;
+  }
+  .seg[role="radiogroup"] label:last-child {
+    border-radius: 0 10px 10px 0;
+  }
+  /* the radio itself: hidden in the corner, so a tap on the words reaches the label (it is focused, not clicked) */
+  .seg[role="radiogroup"] input {
+    position: absolute;
+    top: 0;
+    left: 0;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    pointer-events: none;
+  }
+  .seg[role="radiogroup"] label:hover {
+    background: var(--canvas);
+  }
+  .seg[role="radiogroup"] label:has(input:checked) {
+    background: var(--ink);
+    color: #ffffff;
+  }
+  .seg[role="radiogroup"] label:has(input:focus-visible) {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
+    z-index: 1;
+  }
+  .seg[role="radiogroup"] label:has(input:disabled) {
+    background: var(--canvas);
+    color: var(--ink-3);
+    cursor: not-allowed;
+  }
+  .seg[role="radiogroup"] label:has(input:checked:disabled) {
+    background: var(--line-2);
+    color: var(--ink-2);
+  }
+  .checkline {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    align-self: flex-start;
+    min-height: 48px;
+    font-size: 15px;
+    cursor: pointer;
+  }
+  .checkline input {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    margin: 0;
+    accent-color: var(--ink);
+    cursor: pointer;
+  }
+  .start-privacy {
+    margin-top: 40px;
+    max-width: 40em;
+  }
+  /* "What happens next": the case file's well with a plain numbered list */
+  .aside-plain h2 {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .aside-plain ol {
+    margin-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+  .aside-plain li {
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 14.5px;
+    line-height: 1.5;
+    color: var(--ink-2);
+  }
+  .aside-plain li b {
+    display: block;
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 15px;
+    margin-bottom: 2px;
+  }
+  details.casefile-m .aside-plain ol {
+    margin-top: 0;
+  }
+  details.casefile-m .aside-plain li:last-child {
+    border-bottom: 0;
+  }
+
+  /* ---------- /cases: My cases ---------- */
+  .side-nav a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 520;
+    color: var(--ink-2);
+  }
+  .side-nav a:hover {
+    color: var(--ink);
+  }
+  .side-nav a.on {
+    background: var(--canvas);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .cases {
+    max-width: 1000px;
+  }
+  .cases-block {
+    margin-top: 36px;
+  }
+  .cases-done {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 12px;
+    font-size: 14px;
+    font-weight: 560;
+    color: var(--ink-2);
+  }
+  .cases-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding-top: 28px;
+    border-top: 1px solid var(--line);
+  }
+  .cases-empty p {
+    color: var(--ink-2);
+  }
+  .cases-empty .btn {
+    margin-top: 12px;
+  }
+  .cases-note {
+    margin-top: 20px;
+  }
+  .caselist {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .caselist th {
+    text-align: left;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-3);
+    padding: 0 16px 12px 0;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  .caselist td {
+    padding: 14px 16px 14px 0;
+    height: 72px;
+    border-bottom: 1px solid var(--line);
+    font-size: 15px;
+    vertical-align: middle;
+  }
+  .caselist td:nth-child(2) {
+    white-space: nowrap;
+  }
+  .caselist :is(td, th):last-child {
+    padding-right: 0;
+  }
+  .caselist .r {
+    text-align: right;
+  }
+  .case-t {
+    display: block;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  :is(.caselist, .caselist-m) .sub {
+    display: block;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--ink-3);
+    overflow-wrap: anywhere;
+  }
+  /* scoped: the v2 .status (globals.css, the report until Task 6) comes later in the same layer */
+  :is(.caselist, .caselist-m) .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    line-height: 1.4;
+    font-weight: 520;
+    white-space: nowrap;
+  }
+  .status i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ink-3);
+    flex: none;
+  }
+  /* a seal that holds: petrol, never green */
+  .status.sealed i {
+    background: var(--accent);
+  }
+  .status.ready i {
+    background: var(--ink);
+  }
+  .amt {
+    font-weight: 560;
+    white-space: nowrap;
+  }
+  .amt.unknown {
+    font-size: 14px;
+    font-weight: 450;
+    color: var(--ink-3);
+  }
+  .due {
+    margin-top: 6px;
+    display: grid;
+    gap: 2px;
+  }
+  .due p {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    font-size: 13.5px;
+    line-height: 1.45;
+    color: var(--ink-2);
+  }
+  .due p.over {
+    color: var(--red);
+    font-weight: 560;
+  }
+  .due p .icon {
+    margin-top: 2px;
+  }
+  .acts {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  /* the same facts as a stacked list, below the case file width */
+  .caselist-m li {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .cl-line {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+  }
+  .cl-opened {
+    font-size: 14px;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+  .caselist-m .acts {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 10px;
+  }
+  @media (max-width: 1180px) {
+    .caselist {
+      display: none;
+    }
+  }
+  @media (min-width: 1181px) {
+    .caselist-m {
+      display: none;
+    }
+  }
+
+  /* the delete dialog: flat, a hairline, the danger confirm */
+  .dialog-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgb(11 12 15 / 0.45);
+  }
+  .dialog {
+    position: fixed;
+    z-index: 50;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(480px, calc(100% - 48px));
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 24px;
+    border-radius: var(--r);
+    border: 1px solid var(--line);
+    background: #ffffff;
+    outline: none;
+  }
+  .dialog-body {
+    color: var(--ink-2);
+  }
+  .dialog-acts {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 8px;
+  }
+
+  /* ---------- tablet ---------- */
+  @media (max-width: 1100px) {
+    .demo-card .dc-art {
+      padding: 24px 20px 0;
+      gap: 10px;
+    }
+    .dc-art .stub,
+    .dc-art .stub-chat {
+      width: 200px;
+    }
+  }
+  @media (max-width: 900px) {
+    .demo-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* ---------- phone (720 and under) ---------- */
+  @media (max-width: 720px) {
+    .demo-main {
+      padding: 28px 16px 24px;
+    }
+    .app > .demo-main + footer.hs-wrap {
+      padding-inline: 16px;
+    }
+    .demo-card .dc-art {
+      height: 200px;
+    }
+    .demo-card .dc-art > :nth-child(2) {
+      display: none;
+    }
+    .demo-card .dc-body {
+      padding: 24px 20px;
+    }
+    .demo-card .btn {
+      width: 100%;
+    }
+    .demo-card .notice .btn {
+      width: auto;
+    }
+    .seg[role="radiogroup"] label {
+      font-size: 14px;
+    }
+    .dialog {
+      top: auto;
+      bottom: 16px;
+      transform: translateX(-50%);
+      width: calc(100% - 32px);
+    }
+    .dialog-acts {
+      flex-direction: column;
+    }
+  }
+}

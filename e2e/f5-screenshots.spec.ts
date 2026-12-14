@@ -186,10 +186,10 @@ test("landing, demo chooser and my cases", async ({ page }) => {
   await startDemo(page, "India");
   await demoFilesReady(page, 2);
   await page.goto("/cases");
-  await expect(page.getByTestId("case-summary").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Delete this case/ }).first()).toBeVisible();
   await both(page, "cases");
   // the delete sheet: "Keep it" first (a bottom sheet at 390, a dialog at 1440)
-  await page.getByRole("article").first().getByRole("button", { name: /Delete/ }).click();
+  await page.getByRole("button", { name: /^Delete this case/ }).first().click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.waitForTimeout(400);
   await both(page, "cases-delete");

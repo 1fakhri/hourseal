@@ -5,7 +5,7 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { cleanupCoreCases, demoFilesReady, startDemo } from "./helpers/coreLoop";
-import { hasSupabaseEnv, ownSession } from "./helpers/cases";
+import { hasSupabaseEnv, ownSession, seedCases } from "./helpers/cases";
 
 export type V3Task = "t1-shell" | "t2-landing" | "t3-public" | "t4-home-evidence" | "t5-check" | "t6-report" | "t7-seal" | "t8-verify" | "t9-final";
 type Screen = { name: string; go: (page: Page) => Promise<void> };
@@ -57,7 +57,39 @@ const SCREENS: Record<V3Task, Screen[]> = {
       },
     },
   ],
-  "t3-public": [],
+  // the empty list first: "cases" seeds two sample cases into this page's IndexedDB
+  "t3-public": [
+    {
+      name: "demo",
+      go: async (page) => {
+        await page.goto("/demo");
+        await expect(page.getByRole("button", { name: /Start this case$/ }).first()).toBeEnabled({ timeout: 20_000 });
+      },
+    },
+    {
+      name: "start",
+      go: async (page) => {
+        await page.goto("/start");
+        await expect(page.getByRole("button", { name: "Open my case" })).toBeEnabled({ timeout: 20_000 });
+      },
+    },
+    {
+      name: "cases-empty",
+      go: async (page) => {
+        await page.goto("/cases");
+        await expect(page.getByText("No cases yet.")).toBeVisible();
+      },
+    },
+    {
+      name: "cases",
+      go: async (page) => {
+        await page.goto("/cases");
+        await seedCases(page);
+        await page.reload();
+        await expect(page.getByRole("button", { name: /^Delete this case/ }).first()).toBeVisible();
+      },
+    },
+  ],
   "t4-home-evidence": [],
   "t5-check": [],
   "t6-report": [],

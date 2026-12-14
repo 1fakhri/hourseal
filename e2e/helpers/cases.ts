@@ -152,3 +152,42 @@ export async function cleanupCases() {
     if (owner !== shared?.userId && !own.some((o) => o.userId === owner)) await a.auth.admin.deleteUser(owner);
   opened.clear();
 }
+
+/**
+ * Two sample cases written straight into this page's IndexedDB (no server row, no seal): the India sample case,
+ * sealed, with its receipt read (₹49,999 to secure.helpdesk.mh@okaxis), and the Indonesia sample case with its report
+ * ready (Rp 2.500.000 to the BRI account ending 4105). Run on a page of the app's origin; reload to list them.
+ */
+export const SEEDED = {
+  in: "a0000000-0000-4000-8000-000000000001",
+  id: "a0000000-0000-4000-8000-000000000002",
+} as const;
+export async function seedCases(page: Page) {
+  await page.evaluate(
+    (ids) =>
+      new Promise<void>((res, rej) => {
+        const req = indexedDB.open("goldenhour", 1);
+        // the app's own schema (src/lib/store/db.ts), when this origin has none yet
+        req.onupgradeneeded = () => {
+          const d = req.result;
+          d.createObjectStore("cases", { keyPath: "id" });
+          d.createObjectStore("files", { keyPath: "id" }).createIndex("caseId", "caseId");
+          d.createObjectStore("slots", { keyPath: ["caseId", "key"] });
+        };
+        req.onerror = () => rej(req.error);
+        req.onsuccess = () => {
+          const tx = req.result.transaction(["cases", "slots"], "readwrite");
+          const cases = tx.objectStore("cases");
+          const slots = tx.objectStore("slots");
+          cases.put({ id: ids.in, country: "in", role: "victim", tz: "Asia/Kolkata", openedAt: "2026-11-20T16:46:00.000Z", scamAt: "2026-11-20T16:34:00.000Z", scamAtSource: "demo", isDemo: true, status: "sealed" });
+          cases.put({ id: ids.id, country: "id", role: "victim", tz: "Asia/Jakarta", openedAt: "2026-11-20T14:53:00.000Z", scamAt: "2026-11-20T14:41:00.000Z", scamAtSource: "demo", isDemo: true, status: "report" });
+          const receipt = (amount: string, payee: string) => ({ fileId: "r1", fields: { amount: { value: amount }, payee: { value: payee } } });
+          slots.put({ caseId: ids.in, key: "receipts", isMap: false, value: [receipt("49999.00", "secure.helpdesk.mh@okaxis")] });
+          slots.put({ caseId: ids.id, key: "receipts", isMap: false, value: [receipt("2500000", "7712 0100 9834 105")] });
+          tx.oncomplete = () => res();
+          tx.onerror = () => rej(tx.error);
+        };
+      }),
+    SEEDED,
+  );
+}

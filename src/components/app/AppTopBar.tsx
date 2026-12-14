@@ -14,15 +14,21 @@ export function Brand() {
 }
 
 /**
- * The app's 64 px top bar (56 on a phone) without a case: the brand, then "My cases" on the right. A case screen's
- * own bar (CaseTopBar) adds the case's name, the clock and the close button. `children`: anything between.
+ * The app's 64 px top bar (56 on a phone) without a case: the brand, then an optional divider and `title` ("New case";
+ * hidden on a phone, where the step line says it), then `right` (default "My cases"). A case screen's own bar
+ * (CaseTopBar) adds the case's name, the clock and the close button.
  */
-export function AppTopBar({ children, right }: { children?: ReactNode; right?: ReactNode }) {
+export function AppTopBar({ title, right }: { title?: ReactNode; right?: ReactNode }) {
   return (
     <header className="topbar">
       <div className="topbar-in">
         <Brand />
-        {children}
+        {title && (
+          <>
+            <span className="divider" aria-hidden="true" />
+            <span className="case-name">{title}</span>
+          </>
+        )}
         <div className="topbar-right">
           {right ?? (
             <Link href="/cases" className="plain">

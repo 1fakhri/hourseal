@@ -12,6 +12,17 @@ test.afterAll(async () => {
   await cleanupCases();
 });
 
+/**
+ * My cases' entries (V3 Task 3): the table's rows from 1181 px (row), the stacked list's items below (listitem). Only
+ * one of the two is shown, so only one of them is in the accessibility tree.
+ */
+const caseEntries = (page: Page) =>
+  page
+    .getByRole("table")
+    .getByRole("row")
+    .filter({ has: page.getByRole("cell") })
+    .or(page.getByRole("main").getByRole("list", { name: "My cases" }).getByRole("listitem"));
+
 // the landing's own tests live in landing.spec.ts (V3 Task 2)
 
 test.describe("with Supabase", () => {
@@ -140,19 +151,20 @@ test.describe("with Supabase", () => {
     const local = (await localCase(page, id))!;
     await page.goto("/cases");
     await expect(page.getByText("Your files and answers are only on this phone.")).toBeVisible();
-    const item = page.getByRole("article", { name: /India, 1930/ });
+    const item = page.getByRole("row").filter({ hasText: "India, 1930" });
     await expect(item).toBeVisible();
     // before the 1930 call the portal's 24 hours have not started: no countdown, only the rule
     await expect(item.getByText("Register on the portal within 24 hours of your 1930 call", { exact: true })).toBeVisible();
     const due = deadline(local.scamAt as string, { workingDays: 3 }, local.tz as string);
     await expect(item.getByText(new RegExp(`^Send the letter to your bank by ${formatDayTime(due.toISOString(), local.tz as string)}\\. \\d+ days( \\d+ h)? left$`))).toBeVisible();
 
-    // Open is the one filled action; Delete is a quiet text link
-    await expect(item.getByRole("link", { name: "Open case" })).toHaveClass(/(^|\s)btn-primary(\s|$)/);
-    await expect(item.getByRole("button", { name: /Delete/ })).not.toHaveClass(/bg-|border-line/);
-    await expect(item.getByRole("button", { name: /Delete/ })).toHaveText("Delete");
+    // Open case is quiet (the screen's primary is "Open a new case"); Delete is an icon button named for its case
+    await expect(item.getByRole("link", { name: "Open case" })).toHaveClass(/(^|\s)btn-quiet(\s|$)/);
+    const del = item.getByRole("button", { name: /^Delete this case: India, 1930, opened / });
+    await expect(del).toHaveClass(/(^|\s)iconbtn(\s|$)/);
+    await expect(del).toHaveText("");
 
-    await item.getByRole("button", { name: /Delete/ }).click();
+    await del.click();
     const dialog = page.getByRole("dialog", { name: "Delete this case from this phone?" });
     await expect(dialog).toBeVisible();
     // "Keep it" comes first, the destructive action second
@@ -160,7 +172,7 @@ test.describe("with Supabase", () => {
     await dialog.getByRole("button", { name: "Keep it" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(item).toBeVisible();
-    await item.getByRole("button", { name: /Delete/ }).click();
+    await del.click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete case" }).click();
     await expect(item).toHaveCount(0);
     await expect(page.getByText("No cases yet.")).toBeVisible();
@@ -186,8 +198,9 @@ test("my cases tells cases apart: the amount and the masked UPI ID from this dev
     id,
   );
   await page.goto("/cases");
-  const item = page.getByRole("article").filter({ has: page.locator(`a[href="/case/${id}"]`) });
-  await expect(item.getByTestId("case-summary")).toHaveText("₹49,999 to rb•••@oksbi");
+  const item = page.getByRole("row").filter({ has: page.locator(`a[href="/case/${id}"]`) });
+  await expect(item.getByRole("cell").nth(0)).toContainText("To rb•••@oksbi.");
+  await expect(item.getByRole("cell").nth(3)).toHaveText("₹49,999");
   await expect(item).not.toContainText("rbi.safecustody");
 });
 
@@ -219,7 +232,7 @@ test("unknown case id shows the not-on-this-device state", async ({ page }) => {
 test("my cases empty state", async ({ page }) => {
   await page.goto("/cases");
   await expect(page.getByText("No cases yet.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "I just got scammed" })).toHaveAttribute("href", "/start");
+  await expect(page.getByRole("link", { name: "Open a new case" })).toHaveAttribute("href", "/start");
 });
 
 async function audit(page: Page, label: string) {
@@ -262,9 +275,9 @@ for (const [w, h] of [
       await page.getByRole("button", { name: "I've called 1930" }).click();
       await audit(page, "case-in-called");
       await page.goto("/cases");
-      await expect(page.getByRole("article").first()).toBeVisible();
+      await expect(caseEntries(page).first()).toBeVisible();
       await audit(page, "cases");
-      await page.getByRole("article").first().getByRole("button", { name: /Delete/ }).click();
+      await caseEntries(page).first().getByRole("button", { name: /^Delete this case/ }).click();
       await expect(page.getByRole("dialog")).toBeVisible();
       await audit(page, "cases-dialog");
       await page.keyboard.press("Escape");
@@ -309,7 +322,7 @@ test.describe("320 px", () => {
       await expect(page.getByRole("heading", { name: "Call 1930 now" })).toBeVisible();
       expect(await noScroll(), "case home").toBe(true);
       await page.goto("/cases");
-      await expect(page.getByRole("article").first()).toBeVisible();
+      await expect(caseEntries(page).first()).toBeVisible();
       expect(await noScroll(), "cases").toBe(true);
     }
   });

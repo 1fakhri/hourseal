@@ -1,17 +1,23 @@
 "use client";
 import { leadBold } from "@/components/case/step";
 import { useId, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowClockwise, CaretDown, WarningOctagon, WifiSlash } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { isValidTimeZone, resolvePaidAt, wallTimeNow, zoneForCountry, type PaidDay } from "@/lib/case/clock";
 import { zoneOffsetMs } from "@/lib/checks/crossChecks";
 import { saveCase, type LocalCase } from "@/lib/store/db";
 import { OpenCaseError, openServerCase } from "@/lib/supabase/openCase";
+import { AppShell, PageLine, useAsideMode } from "@/components/app/AppShell";
+import { AppTopBar } from "@/components/app/AppTopBar";
+import { SiteFooter } from "@/components/shell/SiteFooter";
+import { ActionBar } from "@/components/case/ActionBar";
 import { useHydrated, useNow } from "@/components/case/hooks";
+import { fmtNodes } from "@/components/review/Beats";
 import { Button } from "@/ui/Button";
 import { Choice, ChoiceGroup } from "@/ui/Choice";
 import { Field, inputClass } from "@/ui/Field";
+import { Icon } from "@/ui/Icon";
 import { cn } from "@/ui/cn";
 
 const s = t.start;
@@ -35,7 +41,47 @@ const countryFromZone = (tz: string): LocalCase["country"] | null =>
 
 type Errors = { country?: string; time?: string; tz?: string };
 type Fail = "offline" | "server" | "storage";
+const FORM_ID = "start-form";
 
+/**
+ * What happens after this screen (the landing's three steps), set as a case file: the right pane from 1181 px, the
+ * closed "What happens next" disclosure under the step line below that (never just hidden).
+ */
+function NextSteps() {
+  const mode = useAsideMode();
+  const list = (
+    <ol>
+      {t.landing.steps.map((step) => (
+        <li key={step.title}>
+          <b>{step.title}</b>
+          {step.body}
+        </li>
+      ))}
+    </ol>
+  );
+  if (mode === "disclosure")
+    return (
+      <>
+        <summary>
+          {s.after}
+          <Icon name="down" />
+        </summary>
+        <div className="aside-plain">{list}</div>
+      </>
+    );
+  return (
+    <aside className="casefile aside-plain" aria-label={s.after}>
+      <h2>{s.after}</h2>
+      {list}
+    </aside>
+  );
+}
+
+/**
+ * Open a case (build/mockups-v3 start.html) on the app shell: "New case" in the top bar, "HourSeal home" in the rail,
+ * three questions, "What happens next" beside them, and "Open my case" in the action bar (the form's submit, by its
+ * `form` attribute). The time zone, the "Earlier" date, the checks and the stored scam time are as before.
+ */
 export function StartForm() {
   const router = useRouter();
   const hydrated = useHydrated();
@@ -138,186 +184,203 @@ export function StartForm() {
   const zoneLabel = (z: string) => s.tz.zones[z] ?? z;
 
   return (
-    <form ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-10">
-      <ChoiceGroup legend={s.country.legend} error={errors.country} errorId="country-error">
-        {(["in", "id"] as const).map((c) => (
-          <Choice
-            key={c}
-            id={`country-${c}`}
-            name="country"
-            value={c}
-            checked={country === c}
-            onChange={() => {
-              setCountry(c);
-              setErrors((x) => ({ ...x, country: undefined }));
-            }}
-            hint={s.country[c].channel}
-            invalid={Boolean(errors.country)}
-            aria-describedby={errors.country ? "country-error" : undefined}
-          >
-            {s.country[c].name}
-          </Choice>
-        ))}
-      </ChoiceGroup>
+    <AppShell
+      top={<AppTopBar title={s.newCase} />}
+      mstep={<PageLine id="start-line">{fmtNodes(s.mstep, { title: <b>{s.newCase}</b> })}</PageLine>}
+      footer={<SiteFooter />}
+      rail={
+        <nav className="rail" aria-label={t.shell.back}>
+          <Link className="rail-home" href="/">
+            <Icon name="left" size={16} />
+            {t.app.homeLink}
+          </Link>
+        </nav>
+      }
+      aside={<NextSteps />}
+      bar={
+        <ActionBar
+          primary={
+            <Button type="submit" form={FORM_ID} loading={busy} disabled={!hydrated}>
+              {s.submit}
+            </Button>
+          }
+        />
+      }
+    >
+      <h1 className="app-h1">{s.title}</h1>
+      <p className="app-lead">{s.lead}</p>
+      <form id={FORM_ID} ref={formRef} noValidate onSubmit={submit} className="start-form">
+        <ChoiceGroup legend={s.country.legend} error={errors.country} errorId="country-error">
+          {(["in", "id"] as const).map((c) => (
+            <Choice
+              key={c}
+              id={`country-${c}`}
+              name="country"
+              value={c}
+              checked={country === c}
+              onChange={() => {
+                setCountry(c);
+                setErrors((x) => ({ ...x, country: undefined }));
+              }}
+              hint={s.country[c].channel}
+              invalid={Boolean(errors.country)}
+              aria-describedby={errors.country ? "country-error" : undefined}
+            >
+              {s.country[c].name}
+            </Choice>
+          ))}
+        </ChoiceGroup>
 
-      <ChoiceGroup legend={s.role.legend}>
-        {(["victim", "family"] as const).map((r) => (
-          <Choice key={r} id={`role-${r}`} name="role" value={r} checked={role === r} onChange={() => setRole(r)} hint={s.role[r].hint}>
-            {s.role[r].name}
-          </Choice>
-        ))}
-      </ChoiceGroup>
+        <ChoiceGroup legend={s.role.legend}>
+          {(["victim", "family"] as const).map((r) => (
+            <Choice key={r} id={`role-${r}`} name="role" value={r} checked={role === r} onChange={() => setRole(r)} hint={s.role[r].hint}>
+              {s.role[r].name}
+            </Choice>
+          ))}
+        </ChoiceGroup>
 
-      <Field label={s.when.label} help={s.when.help} error={errors.time} question>
-        {(p) => (
-          <div className="flex flex-col gap-3">
-            <div role="radiogroup" aria-label={s.when.dayLabel} className="choices choices-inline">
-              {(["today", "yesterday", "earlier"] as const).map((d) => (
-                <Choice
-                  key={d}
-                  name="paid-day"
-                  value={d}
-                  checked={day === d}
-                  disabled={unsure || !hydrated}
-                  onChange={() => {
-                    setDay(d);
-                    setErrors((x) => ({ ...x, time: undefined }));
-                  }}
-                >
-                  {s.when.days[d]}
-                </Choice>
-              ))}
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-              {day === "earlier" && (
-                <input
-                  type="date"
-                  aria-label={s.when.dateLabel}
-                  value={unsure ? "" : date}
-                  max={tick && tzOk ? new Date(tick + zoneOffsetMs(tick, tz)).toISOString().slice(0, 10) : undefined}
-                  disabled={unsure || !hydrated}
-                  aria-invalid={errors.time ? true : undefined}
-                  onChange={(e) => {
-                    setDate(e.target.value);
-                    setErrors((x) => ({ ...x, time: undefined }));
-                  }}
-                  className={cn(inputClass, "sm:w-52")}
-                />
-              )}
-              <input
-                {...p}
-                aria-describedby={[p["aria-describedby"], resolved ? dayId : ""].filter(Boolean).join(" ") || undefined}
-                ref={timeRef}
-                type="time"
-                value={unsure ? "" : timeValue}
-                disabled={unsure || !hydrated}
-                onChange={(e) => {
-                  setTime(e.target.value);
-                  setErrors((x) => ({ ...x, time: undefined }));
-                }}
-                className={cn(inputClass, "sm:w-44")}
-              />
-              {resolved && (
-                <p id={dayId} className="text-small font-medium text-ink sm:ml-2">
-                  {resolved.label}
-                </p>
-              )}
-            </div>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={unsure}
-                onChange={(e) => {
-                  setUnsure(e.target.checked);
-                  setErrors((x) => ({ ...x, time: undefined }));
-                }}
-              />
-              {s.when.unsure}
-            </label>
-          </div>
-        )}
-      </Field>
-
-      <div className="-mt-6 flex flex-col gap-2">
-        <p className="text-small text-ink-2">
-          {fmt(s.tz.collapsed, { zone: s.tz.short[tz] ?? tz })}.{" "}
-          <button type="button" aria-expanded={tzOpen} aria-controls="tz-fields" onClick={() => setTzOpen((o) => !o)} className="link inline-flex min-h-12 items-center font-medium">
-            {tzOpen ? s.tz.done : s.tz.change}
-            <span className="sr-only"> {s.tz.changeLabel}</span>
-          </button>
-        </p>
-        {zoneSwitched && country && <p className="text-small text-ink-2">{s.tz.countryZone[country]}</p>}
-        <div id="tz-fields" hidden={!tzOpen} className="flex flex-col gap-4">
-          <Field label={s.tz.label} help={s.tz.help}>
+        <div className="flex flex-col gap-1">
+          <Field label={s.when.label} help={s.when.help} error={errors.time} question>
             {(p) => (
-              <div className="relative">
-                <select
-                  {...p}
-                  value={selectValue}
-                  disabled={!hydrated}
-                  onChange={(e) => {
-                    setTzSelect(e.target.value);
-                    setErrors((x) => ({ ...x, tz: undefined }));
-                  }}
-                  className={cn(inputClass, "appearance-none pr-12")}
-                >
-                  {detected && !ZONES.includes(detected) && <option value={detected}>{fmt(s.tz.detected, { zone: detected })}</option>}
-                  {ZONES.map((z) => (
-                    <option key={z} value={z}>
-                      {z === detected ? fmt(s.tz.detected, { zone: zoneLabel(z) }) : zoneLabel(z)}
-                    </option>
+              <div className="flex flex-col gap-3">
+                {/* Today / Yesterday / Earlier: one segmented radio group (ink when chosen) */}
+                <div role="radiogroup" aria-label={s.when.dayLabel} className="seg">
+                  {(["today", "yesterday", "earlier"] as const).map((d) => (
+                    <label key={d}>
+                      <input
+                        type="radio"
+                        name="paid-day"
+                        value={d}
+                        checked={day === d}
+                        disabled={unsure || !hydrated}
+                        onChange={() => {
+                          setDay(d);
+                          setErrors((x) => ({ ...x, time: undefined }));
+                        }}
+                      />
+                      <span>{s.when.days[d]}</span>
+                    </label>
                   ))}
-                  <option value={OTHER}>{s.tz.other}</option>
-                </select>
-                <CaretDown size={20} aria-hidden="true" className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-ink-2" />
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                  {day === "earlier" && (
+                    <input
+                      type="date"
+                      aria-label={s.when.dateLabel}
+                      value={unsure ? "" : date}
+                      max={tick && tzOk ? new Date(tick + zoneOffsetMs(tick, tz)).toISOString().slice(0, 10) : undefined}
+                      disabled={unsure || !hydrated}
+                      aria-invalid={errors.time ? true : undefined}
+                      onChange={(e) => {
+                        setDate(e.target.value);
+                        setErrors((x) => ({ ...x, time: undefined }));
+                      }}
+                      className={cn(inputClass, "sm:max-w-60")}
+                    />
+                  )}
+                  <input
+                    {...p}
+                    aria-describedby={[p["aria-describedby"], resolved ? dayId : ""].filter(Boolean).join(" ") || undefined}
+                    ref={timeRef}
+                    type="time"
+                    value={unsure ? "" : timeValue}
+                    disabled={unsure || !hydrated}
+                    onChange={(e) => {
+                      setTime(e.target.value);
+                      setErrors((x) => ({ ...x, time: undefined }));
+                    }}
+                    className={cn(inputClass, "sm:max-w-60")}
+                  />
+                  {resolved && (
+                    <p id={dayId} className="shrink-0 text-small font-medium text-ink sm:ml-2">
+                      {resolved.label}
+                    </p>
+                  )}
+                </div>
+                <label className="checkline">
+                  <input
+                    type="checkbox"
+                    checked={unsure}
+                    onChange={(e) => {
+                      setUnsure(e.target.checked);
+                      setErrors((x) => ({ ...x, time: undefined }));
+                    }}
+                  />
+                  {s.when.unsure}
+                </label>
               </div>
             )}
           </Field>
-          {selectValue === OTHER && (
-            <Field label={s.tz.otherLabel} help={s.tz.otherHelp} error={errors.tz}>
+
+          <p className="small">
+            {fmt(s.tz.collapsed, { zone: s.tz.short[tz] ?? tz })}.{" "}
+            <button type="button" aria-expanded={tzOpen} aria-controls="tz-fields" onClick={() => setTzOpen((o) => !o)} className="link inline-flex min-h-12 min-w-12 items-center">
+              {tzOpen ? s.tz.done : s.tz.change}
+              <span className="sr-only"> {s.tz.changeLabel}</span>
+            </button>
+          </p>
+          {zoneSwitched && country && <p className="small">{s.tz.countryZone[country]}</p>}
+          <div id="tz-fields" hidden={!tzOpen} className="mt-3 flex flex-col gap-4">
+            <Field label={s.tz.label} help={s.tz.help}>
               {(p) => (
-                <input
-                  {...p}
-                  ref={otherRef}
-                  value={tzOther}
-                  onChange={(e) => {
-                    setTzOther(e.target.value);
-                    setErrors((x) => ({ ...x, tz: undefined }));
-                  }}
-                  autoComplete="off"
-                  spellCheck={false}
-                  autoCapitalize="none"
-                  className={inputClass}
-                />
+                <div className="relative">
+                  <select
+                    {...p}
+                    value={selectValue}
+                    disabled={!hydrated}
+                    onChange={(e) => {
+                      setTzSelect(e.target.value);
+                      setErrors((x) => ({ ...x, tz: undefined }));
+                    }}
+                    className={cn(inputClass, "appearance-none pr-12")}
+                  >
+                    {detected && !ZONES.includes(detected) && <option value={detected}>{fmt(s.tz.detected, { zone: detected })}</option>}
+                    {ZONES.map((z) => (
+                      <option key={z} value={z}>
+                        {z === detected ? fmt(s.tz.detected, { zone: zoneLabel(z) }) : zoneLabel(z)}
+                      </option>
+                    ))}
+                    <option value={OTHER}>{s.tz.other}</option>
+                  </select>
+                  <Icon name="down" className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-ink-2" />
+                </div>
               )}
             </Field>
-          )}
-        </div>
-      </div>
-
-      {failed && (
-        <div role="alert" className="flex flex-col items-start gap-3">
-          <p className="flex items-start gap-2 text-ink">
-            {failed === "offline" ? (
-              <WifiSlash size={22} aria-hidden="true" className="mt-0.5 shrink-0 text-red" />
-            ) : (
-              <WarningOctagon size={22} aria-hidden="true" className="mt-0.5 shrink-0 text-red" />
+            {selectValue === OTHER && (
+              <Field label={s.tz.otherLabel} help={s.tz.otherHelp} error={errors.tz}>
+                {(p) => (
+                  <input
+                    {...p}
+                    ref={otherRef}
+                    value={tzOther}
+                    onChange={(e) => {
+                      setTzOther(e.target.value);
+                      setErrors((x) => ({ ...x, tz: undefined }));
+                    }}
+                    autoComplete="off"
+                    spellCheck={false}
+                    autoCapitalize="none"
+                    className={inputClass}
+                  />
+                )}
+              </Field>
             )}
-            <span>{leadBold(s.errors[failed])}</span>
-          </p>
-          <Button variant="line" onClick={() => formRef.current?.requestSubmit()} disabled={busy}>
-            <ArrowClockwise size={20} aria-hidden="true" />
-            {s.errors.retry}
-          </Button>
+          </div>
         </div>
-      )}
 
-      <div className="flex flex-col gap-3 border-t border-line pt-6">
-        <Button type="submit" size="lg" loading={busy} disabled={!hydrated} className="w-full sm:w-auto sm:self-start">
-          {s.submit}
-        </Button>
-        <p className="text-small text-ink-2">{s.privacy}</p>
-      </div>
-    </form>
+        {failed && (
+          <div role="alert" className="notice red">
+            <Icon name="alert" />
+            <div className="flex flex-col items-start gap-3">
+              <p>{leadBold(s.errors[failed])}</p>
+              <Button variant="quiet" size="sm" onClick={() => formRef.current?.requestSubmit()} disabled={busy}>
+                {s.errors.retry}
+              </Button>
+            </div>
+          </div>
+        )}
+      </form>
+      <p className="small start-privacy">{s.privacy}</p>
+    </AppShell>
   );
 }

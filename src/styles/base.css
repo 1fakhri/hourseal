@@ -408,11 +408,6 @@
     gap: 10px;
     margin-top: 16px;
   }
-  /* short answers side by side (Today, Yesterday, Earlier) */
-  .choices-inline {
-    display: flex;
-    flex-wrap: wrap;
-  }
   .choice-row {
     display: grid;
     grid-template-columns: 1fr 1fr;

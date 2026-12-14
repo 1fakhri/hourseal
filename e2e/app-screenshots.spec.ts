@@ -57,9 +57,10 @@ for (const [tag, w, h] of [
       await page.getByRole("button", { name: "I've called 1930" }).click();
       await shot(page, `case-in-called-${tag}`);
       await page.goto("/cases");
-      await expect(page.getByRole("article").first()).toBeVisible();
+      const entry = page.getByRole("table").getByRole("row").filter({ has: page.getByRole("cell") }).or(page.getByRole("main").getByRole("list", { name: "My cases" }).getByRole("listitem")).first();
+      await expect(entry).toBeVisible();
       await shot(page, `cases-one-${tag}`);
-      await page.getByRole("article").first().getByRole("button", { name: /Delete/ }).click();
+      await entry.getByRole("button", { name: /^Delete this case/ }).click();
       await expect(page.getByRole("dialog")).toBeVisible();
       await shot(page, `cases-dialog-${tag}`);
       await page.keyboard.press("Escape");

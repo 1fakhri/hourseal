@@ -56,7 +56,8 @@ test("phone: the 56 px top bar, the step line and its bars, the disclosure, the 
   await page.setViewportSize({ width: 390, height: 844 });
   await startDemo(page, "India");
   await demoFilesReady(page, 2);
-  expect((await page.locator(".topbar").boundingBox())!.height).toBe(56);
+  // the router keeps the /demo screen it came from, hidden: only the shown top bar counts
+  expect((await page.locator(".topbar:visible").boundingBox())!.height).toBe(56);
   const mstep = page.locator(".mstep");
   await expect(mstep).toBeVisible();
   await expect(mstep.locator("> span").first()).toHaveText("Evidence, step 1 of 4");
@@ -98,14 +99,18 @@ for (const [w, h] of [
   });
 }
 
-test("pages without the case shell keep no scroll offset", async ({ page }) => {
+test("pages without the app shell keep no scroll offset; /start, on the shell, keeps it", async ({ page }) => {
+  for (const path of ["/", "/demo"]) {
+    await page.goto(path);
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop), path).toBe("auto");
+  }
   await page.goto("/start");
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop)).toBe("auto");
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop)).toBe("64px");
 });
 
 // The case head's scroll offset follows the case shell on screen (fix round 2, finding 3): after a client-side
 // navigation away, the router keeps the case screen in the DOM, hidden (cacheComponents), and the offset must not stay.
-test("leaving a case for /start by client navigation drops the case head's scroll offset", async ({ page }) => {
+test("leaving a case for the landing by client navigation drops the case head's scroll offset", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await startDemo(page, "India");
@@ -114,12 +119,10 @@ test("leaving a case for /start by client navigation drops the case head's scrol
   expect(await padding()).toBe("100px");
   await page.getByRole("link", { name: "HourSeal home" }).first().click();
   await page.waitForURL((u) => u.pathname === "/");
-  await page.getByRole("link", { name: "I just got scammed" }).first().click();
-  await page.waitForURL((u) => u.pathname === "/start");
-  await expect(page.getByRole("button", { name: "Open my case" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 20_000 });
   // the case screen is still in the document, hidden (else this would not test the leak)
   expect(await page.locator(".topbar").count()).toBeGreaterThan(0);
-  await expect(page.locator(".topbar")).toBeHidden();
+  await expect(page.locator(".topbar:visible")).toHaveCount(0);
   await expect.poll(padding).toBe("auto");
   expect(await page.evaluate(() => document.documentElement.classList.contains("case-shell"))).toBe(false);
 });
