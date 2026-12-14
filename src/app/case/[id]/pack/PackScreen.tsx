@@ -54,7 +54,7 @@ export function PackScreen({ id }: { id: string }) {
 function Column({ c, children }: { c: LocalCase; children: ReactNode }) {
   return (
     <div className="flex max-w-[640px] flex-col gap-8">
-      <StepHeader c={c} at="pack" title={k.title} lead={k.lead} />
+      <StepHeader c={c} at="pack" title={k.title} lead={k.lead} back />
       {children}
     </div>
   );

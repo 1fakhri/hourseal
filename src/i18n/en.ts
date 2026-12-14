@@ -624,6 +624,7 @@ export const en = {
   },
 
   step: {
+    back: "Back to your case",
     loading: "Loading this step",
     loadError: "We couldn't read this case's files on this phone. Please try again.",
     retry: "Try again",

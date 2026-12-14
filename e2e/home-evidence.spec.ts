@@ -2,7 +2,7 @@
 // screen (the drop zone, the files, who you are, What the AI sees, the action bar) on the sample cases, against the
 // local production build. No seal is made here. Run with --workers=1.
 import { expect, test, type Page } from "@playwright/test";
-import { hasSupabaseEnv, ownSession } from "./helpers/cases";
+import { SEEDED, hasSupabaseEnv, ownSession, seedCases } from "./helpers/cases";
 import { cleanupCoreCases, demoFilesReady, startDemo } from "./helpers/coreLoop";
 import { coveredByBars, v3Audit } from "./helpers/v3";
 
@@ -128,18 +128,85 @@ test("Indonesia sample case home: the IASC panel replaces the call block", async
   expect(await coveredByBars(page), "case-home-id 390").toEqual([]);
 });
 
-test("the sample files arriving slowly: the status line, then the two file rows (Review Focus 8)", async ({ page }) => {
+// Review Focus 8 ("files listed first, then a status line"), read against the loader (lib/demo/files.ts loadSamples and
+// EvidenceScreen addSamples): every sample is built first (the chat zip's download, the receipts drawn), only then are
+// they added, and the receipt reader starts only once a receipt row is listed. So, with the chat held 3 s: the
+// "Adding…" line covers the wait alone; the two rows arrive together as it goes (never on screen with it); and only after
+// the rows does any row's status line ("Reading…", the receipt reader) or a reader download start. The "Adding…" line
+// itself can never follow the rows: it shows only while the list is empty (see the task-4 report, Fix round 1).
+test("the sample files arriving slowly: the Adding line alone, then both rows at once, then their status lines (Review Focus 8)", async ({ page }) => {
   test.setTimeout(120_000);
+  await page.addInitScript(() => {
+    type W = { __t: Record<string, number>; __overlap: boolean; __ocrAt: number[] };
+    const w = window as unknown as W;
+    w.__t = {};
+    w.__overlap = false;
+    w.__ocrAt = [];
+    new PerformanceObserver((l) => {
+      for (const en of l.getEntries()) if (/\/(tesseract|tessdata)\//.test(en.name)) w.__ocrAt.push(en.startTime);
+    }).observe({ type: "resource", buffered: true });
+    const once = (k: string) => (w.__t[k] ??= performance.now());
+    const check = () => {
+      if (!location.pathname.endsWith("/evidence")) return;
+      const adding = [...document.querySelectorAll("[role=status]")].some((el) => el.textContent?.includes("Adding the sample chat"));
+      const rows = document.querySelectorAll('ul[aria-label="Your files"] > li').length;
+      const rowStatus = [...document.querySelectorAll('ul[aria-label="Your files"] > li')].some((li) =>
+        /Reading|receipt reader/.test(li.textContent ?? ""),
+      );
+      if (adding) once("adding");
+      if (rows >= 1) once("row1");
+      if (rows >= 2) once("row2");
+      if (w.__t.adding !== undefined && !adding) once("addingGone");
+      if (rowStatus) once("rowStatus");
+      if (adding && rows > 0) w.__overlap = true;
+    };
+    new MutationObserver(check).observe(document, { childList: true, subtree: true, characterData: true });
+  });
   await page.route("**/demo/in-chat.zip", async (r) => {
     await new Promise((res) => setTimeout(res, 3_000));
     await r.continue();
   });
   await startDemo(page, "India");
-  const status = page.getByRole("status").filter({ hasText: "Adding the sample chat and receipts to this case…" });
-  await expect(status).toBeVisible();
-  await expect(page.getByRole("list", { name: "Your files" })).toHaveCount(0);
   await demoFilesReady(page, 2);
-  await expect(status).toHaveCount(0);
+  const { t, overlap, ocrAt } = await page.evaluate(() => {
+    const w = window as unknown as { __t: Record<string, number>; __overlap: boolean; __ocrAt: number[] };
+    return { t: w.__t, overlap: w.__overlap, ocrAt: w.__ocrAt };
+  });
+  test.info().annotations.push({ type: "focus8-timeline", description: JSON.stringify({ ...t, ocr: ocrAt[0] }) });
+  // the wait: the Adding line alone, for (about) the whole held download
+  expect(t.adding, "the Adding line showed").toBeGreaterThan(0);
+  expect(t.row1 - t.adding, "no row during the held chat download").toBeGreaterThan(2_500);
+  // then both rows together, the Adding line gone with them and never beside them
+  expect(overlap, "the Adding line and a row on screen together").toBe(false);
+  expect(t.addingGone, "the Adding line went").toBeLessThanOrEqual(t.row1 + 50);
+  expect(t.row2 - t.row1, "the two rows arrive together (built first, then added)").toBeLessThan(1_500);
+  // then the rows' own status lines and the reader download, never before the rows
+  expect(t.rowStatus, "a row's status line showed").toBeGreaterThan(0);
+  expect(t.rowStatus, "a row's status line before the rows were listed").toBeGreaterThanOrEqual(t.row1);
+  expect(ocrAt.length, "the receipt was read on the device").toBeGreaterThan(0);
+  expect(Math.min(...ocrAt), "the reader download starts after the rows are listed").toBeGreaterThanOrEqual(t.row1);
+});
+
+// Fix round 1: Report and Seal have no action bar yet; on a phone the rail is hidden and nothing else leads home, so
+// their header keeps "Back to your case" (StepHeader back, opt-in).
+test("Report and Seal at 390: a visible way back to the case home", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/cases");
+  await seedCases(page);
+  for (const [id, step] of [
+    [SEEDED.in, "report"],
+    [SEEDED.in, "pack"],
+    [SEEDED.id, "report"],
+  ] as const) {
+    await page.goto(`/case/${id}/${step}`);
+    const back = page.getByRole("link", { name: "Back to your case" });
+    await expect(back, `${step}`).toBeVisible({ timeout: 20_000 });
+    await expect(back).toHaveAttribute("href", `/case/${id}`);
+    const box = (await back.boundingBox())!;
+    expect(box.height, `${step}: a 48 px target`).toBeGreaterThanOrEqual(47.5);
+    await back.click();
+    await expect(page).toHaveURL(new RegExp(`/case/${id}$`));
+  }
 });
 
 test("tablet widths: home and evidence keep their proportions and the case file stays reachable", async ({ page }) => {

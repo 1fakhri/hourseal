@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import Link from "next/link";
 import { t } from "@/i18n";
 import { loadCaseData, type CaseData } from "@/lib/case/data";
 import type { LocalCase } from "@/lib/store/db";
@@ -100,13 +101,16 @@ export function useCaseData(caseId: string): CaseDataHandle {
 
 /**
  * The step title and its one-line lead (`lead` null: none, as on Check, where the beats start right under the title,
- * UI gate 2 B2). The way back to the case home is the rail's "Your case" and the action bar's Back (v3 shell); `at` is
- * kept for the screens that pass it.
+ * UI gate 2 B2). On the rebuilt v3 screens the way back to the case home is the rail's "Your case" and the action bar's
+ * Back; `back` keeps the "Back to your case" link over the title for the screens that have no action bar yet (Report,
+ * Seal: below 720 px the rail is hidden and nothing else leads home). `at` is kept for the screens that pass it.
  */
 export function StepHeader({
+  c,
   title,
   lead,
   children,
+  back = false,
   className,
 }: {
   c: LocalCase;
@@ -114,10 +118,18 @@ export function StepHeader({
   title: string;
   lead: string | null;
   children?: ReactNode;
+  /** the "Back to your case" link over the title (opt-in: Report and Seal, until their v3 action bars) */
+  back?: boolean;
   className?: string;
 }) {
   return (
     <div className={cn("flex flex-col", className)}>
+      {back && (
+        <Link href={`/case/${c.id}`} className="link mb-1 inline-flex min-h-12 items-center gap-1.5 self-start text-small">
+          <Icon name="left" size={16} />
+          {t.step.back}
+        </Link>
+      )}
       <h1 className="app-h1">{title}</h1>
       {lead && <p className="app-lead">{lead}</p>}
       {children && <div className="mt-3 flex flex-col gap-2">{children}</div>}
