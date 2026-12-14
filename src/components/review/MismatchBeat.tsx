@@ -5,7 +5,7 @@
 // theirs: it settles the mismatch and is never called the receipt's. Several differences are asked one after another.
 import { useId, useRef, useState, type ReactNode } from "react";
 import { fmt, t } from "@/i18n";
-import { formatMoney } from "@/lib/checks/crossChecks";
+import { formatMoney, formatMoneyPrinted } from "@/lib/checks/crossChecks";
 import { formatClock, formatDay, formatDayTime } from "@/lib/case/format";
 import type { ChatMessage } from "@/lib/chat/parse";
 import type { ReceiptSlot } from "@/lib/case/data";
@@ -350,7 +350,11 @@ function ReceiptPart({ m, ctx, slot, ring, draw }: { m: MismatchItem; ctx: BeatC
     ) : (
       node
     );
-  const amount = m.kind === "amount" ? ringed(value) : f?.amount?.value ? formatMoney(f.amount.value, ctx.country) : undefined;
+  // the slip prints the amount as the receipt does ("₹49,999.00", the decimals as read), not as HourSeal writes it
+  const read = f?.amount?.value;
+  const printed = (v: string) => formatMoneyPrinted(v, ctx.country);
+  const receiptAmount = read && Number(read) === Number(m.receipt.value) ? printed(read) : printed(m.receipt.value);
+  const amount = m.kind === "amount" ? (m.receipt.value ? ringed(receiptAmount) : undefined) : read ? printed(read) : undefined;
   const payer = f?.payerName?.value || f?.payer?.value;
   const bank = [f?.payerBank?.value, f?.payerAccount?.value && `a/c ${f.payerAccount.value}`].filter(Boolean).join(" ");
   const time = f?.time?.value;
@@ -368,7 +372,7 @@ function ReceiptPart({ m, ctx, slot, ring, draw }: { m: MismatchItem; ctx: BeatC
     <ReceiptSlip
       aria-label={r.mismatch.receiptLabel}
       role="group"
-      amount={amount ?? (m.kind === "amount" ? value : undefined)}
+      amount={amount}
       paidTo={f?.payeeName?.value ? fmt(r.mismatch.paidTo, { name: f.payeeName.value }) : undefined}
       upi={payee}
       rows={rows}

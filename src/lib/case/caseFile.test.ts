@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { CaseData } from "./data";
 import type { LocalCase, LocalFile } from "@/lib/store/db";
-import { caseFileRows, caseName } from "./caseFile";
-import { buildBeats, chooseMismatch } from "@/lib/review/beats";
+import { answeredOnCheck, caseFileRows, caseName } from "./caseFile";
+import { buildBeats, chooseMismatch, confirmNumbers } from "@/lib/review/beats";
 import { applyReview, emptyReviewState } from "@/lib/review/model";
 import { india } from "@/lib/review/testkit";
 
@@ -78,6 +78,29 @@ describe("the case file (the right pane, Case details below 1180)", () => {
     expect(after[0].flag).toBeFalsy();
     const chat = caseFileRows(inCase, data({ fields: applyReview(inputs, chooseMismatch(emptyReviewState(), beats.mismatches[0], "chat")).fields }), "check");
     expect(chat[0]).toMatchObject({ value: "₹50,000", source: "Confirmed by you" });
+  });
+
+  // fix round 1 (review I-1): a field that needs no confirming is not one the user confirmed. The check rows say where
+  // a value came from until the user answers it on Check (the group confirm, an edit, a chosen side)
+  it("check rows say where each value came from until the user answers, then 'Confirmed by you'", () => {
+    const inputs = india("rules");
+    const fresh = emptyReviewState();
+    const b0 = buildBeats(inputs, fresh);
+    const rows0 = caseFileRows(inCase, data({ fields: b0.view.fields }), "check", answeredOnCheck(b0));
+    expect(rows0.find((r) => r.label === "Your bank")).toMatchObject({ value: "Kotak Mahindra Bank", source: "From your receipt" });
+    expect(rows0.find((r) => r.label === "Scam type")).toMatchObject({ value: "Digital arrest", source: "From your chat" });
+    expect(rows0.find((r) => r.label === "UTR")?.source).toBe("From your receipt");
+    expect(rows0.map((r) => r.source)).not.toContain("Confirmed by you");
+    // every difference answered with the receipt, then "Yes, these match my receipt"
+    let s = fresh;
+    for (const m of b0.mismatches) s = chooseMismatch(s, m, "receipt");
+    s = confirmNumbers(s, buildBeats(inputs, s));
+    const b1 = buildBeats(inputs, s);
+    const rows1 = caseFileRows(inCase, data({ fields: b1.view.fields }), "check", answeredOnCheck(b1));
+    expect(rows1.find((r) => r.label === "Amount")?.source).toBe("You chose the receipt");
+    for (const label of ["UTR", "Paid to", "Your bank"]) expect(rows1.find((r) => r.label === label)?.source, label).toBe("Confirmed by you");
+    // the scam type is read at the report, not on Check: still where it came from
+    expect(rows1.find((r) => r.label === "Scam type")?.source).toBe("From your chat");
   });
 
   it("names the case after the victim's first name once the picker has one", () => {

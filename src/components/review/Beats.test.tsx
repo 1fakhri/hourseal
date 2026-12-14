@@ -276,7 +276,11 @@ describe("the evidence pair and the pen (V3 T5)", () => {
     expect([...pair.querySelectorAll(".pair-cap")].map((x) => x.textContent)).toEqual(["Your receipt", "Your chat"]);
     const a = pair.querySelector("#rA")!;
     const b = pair.querySelector("#rB")!;
-    expect(a.textContent).toBe("₹49,999");
+    // fix round 1 (money ruling): the depicted receipt prints the amount as the receipt does; HourSeal's own sentence
+    // keeps formatMoney's
+    expect(a.textContent).toBe("₹49,999.00");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Your receipt says ₹49,999. In the chat, you said you sent ₹50,000.");
+    expect(screen.getByRole("radio", { name: "₹49,999, as on the receipt" })).toBeTruthy();
     expect(b.textContent).toMatch(/50,000/);
     for (const x of [a, b]) expect(x.querySelector("svg.pen-ring")).toHaveAttribute("aria-hidden", "true");
     expect(pair.querySelector("#rB-b")!.contains(b)).toBe(true);

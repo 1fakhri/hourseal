@@ -3,7 +3,7 @@ import { checkUtr } from "./utr";
 import { checkIfsc } from "./ifsc";
 import { checkUpi } from "./upi";
 import { checkIdAccount, checkIdBank } from "./idBank";
-import { crossCheckAmount, crossCheckTime, formatMoney, parseTime } from "./crossChecks";
+import { crossCheckAmount, crossCheckTime, formatMoney, formatMoneyPrinted, parseTime } from "./crossChecks";
 
 describe("validators", () => {
   it("UTR must be 12 digits", () => {
@@ -55,6 +55,12 @@ describe("amount cross-check", () => {
     expect(formatMoney("2500000", "id")).toBe("Rp 2.500.000");
     expect(formatMoney("499.5", "in")).toBe("₹499.50");
     expect(formatMoney("999", "in")).toBe("₹999");
+  });
+  it("formats as the receipt prints it, the decimals as read (a depicted receipt, V3 T5 fix round 1)", () => {
+    expect(formatMoneyPrinted("49999.00", "in")).toBe("₹49,999.00");
+    expect(formatMoneyPrinted("49999", "in")).toBe("₹49,999");
+    expect(formatMoneyPrinted("2500000", "id")).toBe("Rp 2.500.000");
+    expect(formatMoneyPrinted("2500000.00", "id")).toBe("Rp 2.500.000,00");
   });
   it("Indonesian mismatch reason uses Rp format", () => {
     expect(crossCheckAmount("2500000", ["2000000"], "id").reason).toBe(

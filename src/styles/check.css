@@ -324,6 +324,13 @@
     .pair {
       gap: 40px;
     }
+    /* the amount as printed ("₹49,999.00") and its ring fit the narrow column */
+    .pair .receipt {
+      padding-inline: 14px;
+    }
+    .pair .receipt-amt {
+      font-size: 24px;
+    }
     .pair .receipt-rows div {
       flex-direction: column;
       gap: 0;

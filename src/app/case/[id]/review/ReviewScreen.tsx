@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { fmt, t } from "@/i18n";
 import type { ScamType } from "@/lib/ai/schema";
-import { caseFileRows } from "@/lib/case/caseFile";
+import { answeredOnCheck, caseFileRows } from "@/lib/case/caseFile";
 import { extractionCurrent, orderedReceipts, type CaseData } from "@/lib/case/data";
 import type { CheckSub } from "@/lib/case/steps";
 import type { ReviewField } from "@/lib/review/buildFields";
@@ -92,6 +92,14 @@ function pageOf(q: string | null, pages: CheckSub[], b: Beats): CheckSub {
   return open && pages.includes(open) ? open : pages[pages.length - 1];
 }
 
+/** Our key in `history.state` (Next keeps its own keys beside it). */
+const ENTRY = "hsCheck";
+type Entry = { q: CheckSub; from: CheckSub | null };
+function entryOf(state: unknown): Entry | null {
+  const e = state && typeof state === "object" ? (state as Record<string, unknown>)[ENTRY] : null;
+  return e && typeof e === "object" && "q" in e ? (e as Entry) : null;
+}
+
 function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: CaseData }) {
   const router = useRouter();
   const params = useSearchParams();
@@ -113,24 +121,34 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   const x = data.extraction!.result;
 
   /** Another page: a history entry, so the browser's Back returns (the native History API: Next keeps this screen
-   *  mounted and useSearchParams follows). `replace`: the action bar's Back with no entry of ours to return to. */
-  const pushed = useRef(0);
+   *  mounted and useSearchParams follows). Each entry of ours carries its page and the page it was opened from
+   *  (`history.state`, beside Next's own keys), so the action bar's Back reads the real current entry, whatever the
+   *  browser's Back and Forward did. `replace`: in place of the current entry. */
   const go = (to: CheckSub, replace = false) => {
     const q = new URLSearchParams(window.location.search);
     q.set("q", to);
-    if (replace) window.history.replaceState(null, "", `?${q.toString()}`);
-    else {
-      pushed.current++;
-      window.history.pushState(null, "", `?${q.toString()}`);
-    }
+    const from: CheckSub | null = replace ? (entryOf(window.history.state)?.from ?? null) : page;
+    const entry = { [ENTRY]: { q: to, from } };
+    if (replace) window.history.replaceState(entry, "", `?${q.toString()}`);
+    else window.history.pushState(entry, "", `?${q.toString()}`);
   };
-  /** Back: the previous question, as the browser's Back would (an entry of ours), else in place of this one. */
+  /** Back: the previous question. When the entry behind this one is that question (we opened this page from it), the
+   *  browser's Back, so history stays one line; else the previous question in place of this entry. */
   const goBack = (to: CheckSub) => {
-    if (pushed.current > 0) {
-      pushed.current--;
-      window.history.back();
-    } else go(to, true);
+    const e = entryOf(window.history.state);
+    if (e?.q === page && e.from === to) window.history.back();
+    else go(to, true);
   };
+  // the entry the screen opened on names its page (a bare /review, or a stale ?q=), so a Back to it lands on that
+  // page and not on whatever the gate opens later
+  const named = useRef(false);
+  useEffect(() => {
+    if (named.current) return;
+    named.current = true;
+    if (params.get("q") !== page || entryOf(window.history.state)?.q !== page) go(page, true);
+    // once, for the entry the screen opened on
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // after a page change (never on the first render): the top of the page, focus on its heading
   const first = useRef(true);
   useEffect(() => {
@@ -300,7 +318,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
         )}
 
       <CaseAside>
-        <CaseFile title={t.shell.caseFile.title} note={t.shell.caseFile.note} rows={caseFileRows(c, live, "check")} />
+        <CaseFile title={t.shell.caseFile.title} note={t.shell.caseFile.note} rows={caseFileRows(c, live, "check", answeredOnCheck(beats))} />
       </CaseAside>
 
       <SourceSheet open={!!sheet} onOpenChange={(v) => !v && setSheet(null)} title={sheet?.label ?? ""} sref={sheet} messages={messages} receipts={receipts} urls={urls} tz={c.tz} />

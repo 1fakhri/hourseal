@@ -13,18 +13,36 @@ const PASSES = [
 /** A path's length as drawn on screen: the ring is stretched (preserveAspectRatio none) and its stroke does not scale,
  *  so its dashes are in screen pixels, not in the path's own units. */
 function screenLength(path: SVGPathElement): number {
-  const m = path.getScreenCTM?.();
-  if (!m || !path.getTotalLength) return 0;
-  const total = path.getTotalLength();
-  let len = 0;
-  let last: DOMPoint | null = null;
-  for (let i = 0; i <= 64; i++) {
-    const p = path.getPointAtLength((total * i) / 64).matrixTransform(m);
-    if (last) len += Math.hypot(p.x - last.x, p.y - last.y);
-    last = p;
+  try {
+    const m = path.getScreenCTM?.();
+    if (!m || !path.getTotalLength) return 0;
+    const total = path.getTotalLength();
+    if (!(total > 0)) return 0;
+    let len = 0;
+    let last: DOMPoint | null = null;
+    for (let i = 0; i <= 64; i++) {
+      const p = path.getPointAtLength((total * i) / 64).matrixTransform(m);
+      if (last) len += Math.hypot(p.x - last.x, p.y - last.y);
+      last = p;
+    }
+    return Number.isFinite(len) ? Math.ceil(len) : 0;
+  } catch {
+    // not laid out (a hidden screen), or no SVG geometry at all: no length
+    return 0;
   }
-  return Math.ceil(len);
 }
+
+/** The next frame, or a timer where there are no frames. */
+const nextFrame = (fn: () => void): (() => void) => {
+  if (typeof requestAnimationFrame === "function") {
+    const id = requestAnimationFrame(fn);
+    return () => cancelAnimationFrame(id);
+  }
+  const id = setTimeout(fn, 16);
+  return () => clearTimeout(id);
+};
+/** Once the fonts are in (at once where the page has no font set). */
+const fontsReady = (): Promise<unknown> => (typeof document !== "undefined" && document.fonts?.ready) || Promise.resolve();
 
 /**
  * The pen's hand-drawn ring around a few words (build/mockups-v3/src/parts.py `ring()`, verbatim): two passes with an
@@ -42,13 +60,32 @@ export function PenRing({ children, id, draw = false, className }: { children: R
     if (!draw || done) return;
     const el = svg.current;
     if (!el) return;
+    let live = true;
+    let cancel = () => {};
+    let ok = false;
     const measure = () => {
       const ls = [...el.querySelectorAll("path")].map(screenLength);
-      if (ls.every((l) => l > 0)) setLens(ls);
+      if (ls.length && ls.every((l) => l > 0)) {
+        ok = true;
+        setLens(ls);
+      }
     };
     measure();
-    // the face may still be loading: the word, and so the ring, is then a little wider
-    document.fonts?.ready.then(measure);
+    // the face may still be loading (the word, and so the ring, is then a little wider): measured again once it is in
+    // and laid out. Never measured at all: the ring shows drawn in full, with no animation; it never stays hidden
+    const settle = () => {
+      if (!live) return;
+      cancel = nextFrame(() => {
+        if (!live) return;
+        measure();
+        if (!ok) setDone(true);
+      });
+    };
+    fontsReady().then(settle, settle);
+    return () => {
+      live = false;
+      cancel();
+    };
   }, [draw, done]);
 
   const drawing = draw && !done;
@@ -113,12 +150,29 @@ export function PenConnector({ a, b, c, draw = false }: { a: string; b: string; 
       const f = (n: number) => Math.round(n * 10) / 10;
       setD(`M${f(x1)} ${f(y1)} C ${f(gx + 6)} ${f(y1 + 4)}, ${f(gx - 10)} ${f(y2 - 6)}, ${f(x2)} ${f(y2)}`);
     };
+    let live = true;
+    const pending = new Set<() => void>();
+    // a frame after a resize, cancelled with the line (and so never measuring an unmounted parent)
+    const later = () => {
+      const cancel = nextFrame(() => {
+        pending.delete(cancel);
+        if (live) measure();
+      });
+      pending.add(cancel);
+    };
     measure();
-    document.fonts?.ready.then(measure);
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => requestAnimationFrame(measure));
-    ro.observe(box);
-    return () => ro.disconnect();
+    fontsReady().then(
+      () => live && measure(),
+      () => {},
+    );
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(later);
+    ro?.observe(box);
+    return () => {
+      live = false;
+      pending.forEach((cancel) => cancel());
+      pending.clear();
+      ro?.disconnect();
+    };
   }, [a, b, c]);
 
   return (

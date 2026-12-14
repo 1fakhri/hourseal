@@ -59,6 +59,17 @@ async function mismatchBoxes(page: Page) {
         id: x.id,
         bottom: Math.round(r(x)!.bottom),
         svg: !!x.querySelector("svg.pen-ring"),
+        text: (x.textContent ?? "").trim(),
+        // the ring holds its words and stays inside its side of the pair (the receipt's "₹49,999.00" is the widest)
+        fits: (() => {
+          const ring = x.querySelector("svg.pen-ring")!.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(x.firstChild ?? x);
+          const words = range.getBoundingClientRect();
+          const side = x.closest("[data-side]")!.getBoundingClientRect();
+          return ring.left <= words.left && ring.right >= words.right && ring.left >= side.left - 1 && ring.right <= side.right + 1;
+        })(),
+        visible: [...x.querySelectorAll("svg.pen-ring path")].every((p) => getComputedStyle(p).visibility !== "hidden"),
       })),
       connectors: sec.querySelectorAll(".pair svg.connector").length,
       connectorD: sec.querySelector(".pair svg.connector path")?.getAttribute("d") ?? "",
@@ -101,6 +112,9 @@ test("Check, India: the mismatch page, the numbers, Back, who you paid (1440, 39
     ["rB", true],
   ]);
   expect(d.connectors, "one pen line between the two values").toBe(1);
+  // fix round 1: the receipt prints its amount as the receipt does, and both rings hold their words
+  expect(d.rings.map((x) => x.text)).toEqual(["₹49,999.00", expect.stringMatching(/50,000/)]);
+  for (const x of d.rings) expect([x.id, x.fits, x.visible], "1440: ring fits and shows").toEqual([x.id, true, true]);
   expect(d.connectorD).toMatch(/^M[\d.]+ [\d.]+ C /);
   expect(d.note).toBe("One rupee apart. Which did you pay?");
   expect(d.noteColor).toBe(RED);
@@ -113,6 +127,7 @@ test("Check, India: the mismatch page, the numbers, Back, who you paid (1440, 39
   test.info().annotations.push({ type: "mismatch-390", description: JSON.stringify(p) });
   expect(p.hidden, "390: the scammer's bubble and the receipt's From, Bank and Date rows hidden").toEqual({ them: 0, from: 0, bank: 0, date: 0 });
   for (const x of p.rings) expect(x.bottom, `390: ring ${x.id} on the first screen`).toBeLessThanOrEqual(p.vh);
+  for (const x of p.rings) expect([x.id, x.fits, x.visible], "390: ring fits and shows").toEqual([x.id, true, true]);
   expect(p.question, "390: the question heading on the first screen").toBeLessThanOrEqual(p.vh);
   expect(p.answers[0], "390: the first answer above the action bar").toBeLessThanOrEqual(p.barTop);
   expect(p.scrollW).toBeLessThanOrEqual(p.vw);
@@ -131,6 +146,7 @@ test("Check, India: the mismatch page, the numbers, Back, who you paid (1440, 39
     expect(t.pair, `${w}: the receipt and the chat side by side`).toHaveLength(2);
     for (const col of t.pair) expect(col, `${w}: each side readable`).toBeGreaterThanOrEqual(180);
     expect(t.connectors, `${w}: the pen's line`).toBe(1);
+    for (const x of t.rings) expect([x.id, x.fits, x.visible], `${w}: ring fits and shows`).toEqual([x.id, true, true]);
     for (const b of t.answers) expect(b, `${w}: answers above the bar`).toBeLessThanOrEqual(t.barTop);
   }
   await page.setViewportSize({ width: 768, height: 1024 });
@@ -169,10 +185,11 @@ test("Check, India: the mismatch page, the numbers, Back, who you paid (1440, 39
   await actionBar(page).getByRole("button", { name: "Back" }).click();
   await expect(page).toHaveURL(/\?q=mismatch$/);
   await expect(mismatch(page).getByRole("radio", { name: /, as on the receipt$/ })).toBeChecked();
-  // and the browser's Back and Forward follow the pages
-  await page.goBack();
-  await expect(page).not.toHaveURL(/\?q=mismatch$/);
+  // and the browser's Forward and Back follow the pages (the bar's Back went back in history: numbers is ahead)
   await page.goForward();
+  await expect(page).toHaveURL(/\?q=numbers$/);
+  await expect(page.locator('section[data-beat="numbers"]:visible')).toHaveCount(1);
+  await page.goBack();
   await expect(page).toHaveURL(/\?q=mismatch$/);
   for (let i = 0; i < 4 && (await checkPage(page)) === "mismatch"; i++) await pickMismatchSide(page, "receipt");
   await expect(page).toHaveURL(/\?q=numbers$/);
@@ -201,6 +218,20 @@ test("Check, India: the mismatch page, the numbers, Back, who you paid (1440, 39
   for (const b of pairBoxes) expect(b.h).toBeGreaterThanOrEqual(48);
   await audit(page, "check-who 390");
   await page.setViewportSize({ width: 1440, height: 900 });
+  // fix round 1: the bar's Back follows the real history entry. The browser's Back to the numbers, then the bar's
+  // Back: the mismatch page (not the evidence step, not a stale entry)
+  await page.goBack();
+  await expect(page).toHaveURL(/\?q=numbers$/);
+  await expect(page.locator('section[data-beat="numbers"]:visible')).toHaveCount(1);
+  await actionBar(page).getByRole("button", { name: "Back" }).click();
+  await expect(page).toHaveURL(/\?q=mismatch$/);
+  await expect(mismatch(page)).toHaveCount(1);
+  // forward again, by the browser, to who you paid
+  await page.goForward();
+  await expect(page).toHaveURL(/\?q=numbers$/);
+  await page.goForward();
+  await expect(page).toHaveURL(/\?q=who$/);
+  await expect(page.locator('section[data-beat="suspects"]:visible')).toHaveCount(1);
   await answerCheck(page);
   await actionBar(page).getByRole("button", { name: "Make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));

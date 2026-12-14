@@ -25,6 +25,18 @@ export function formatMoney(normalized: string, country: CountryCode): string {
   return country === "id" ? `Rp ${int}${frac ? "," + frac : ""}` : `₹${int}${frac ? "." + frac : ""}`;
 }
 
+/**
+ * An amount as a receipt prints it, for a depicted receipt (the slip on Check): the decimals that were read are kept
+ * ("₹49,999.00"), where HourSeal's own text drops zero paise (formatMoney, "₹49,999").
+ */
+export function formatMoneyPrinted(normalized: string, country: CountryCode): string {
+  const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(normalized.trim());
+  if (!m) return normalized;
+  const frac = m[2] ? m[2].padEnd(2, "0") : "";
+  const int = group(String(Number(m[1])), country);
+  return country === "id" ? `Rp ${int}${frac ? "," + frac : ""}` : `₹${int}${frac ? "." + frac : ""}`;
+}
+
 export function crossCheckAmount(receipt: string | null, chat: string[], country: CountryCode = "in"): CheckResult {
   const r = receipt ? toCents(receipt) : null;
   if (r === null) return { status: "needs-check", reason: "There is no receipt amount to compare with the chat." };
