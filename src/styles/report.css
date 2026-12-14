@@ -156,6 +156,10 @@
     font-size: 15px;
     color: var(--ink-3);
   }
+  /* a form's sections, one under the other (moved here from the v2 sheet CSS in globals.css, V3 Task 7) */
+  .report .form-sec + .form-sec {
+    margin-top: 16px;
+  }
   .report .form-sec-h {
     font-size: 16px;
     line-height: 1.35;

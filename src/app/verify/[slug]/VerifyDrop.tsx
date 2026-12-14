@@ -15,7 +15,8 @@ import { fmt, t } from "@/i18n";
 import { Button } from "@/ui/Button";
 import { StatusBadge } from "@/ui/StatusBadge";
 import { cn } from "@/ui/cn";
-import { Rosette } from "@/components/seal/Rosette";
+import { CaseSeal } from "@/components/seal/CaseSeal";
+import type { SealMode } from "@/lib/seal/shape";
 import { useHydrated, useTouch } from "@/ui/client";
 import { sha256Hex } from "@/lib/evidence/hash";
 import { manifestSha256 } from "@/lib/pack/manifest";
@@ -305,26 +306,27 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
 
 type SealState = "waiting" | "whole" | "broken" | "failed";
 
-/** The seal's inks per state: the brand's, green (whole), signal red (broken), the disabled grey (not confirmed). */
-const SEAL_INK: Record<SealState, [string, string]> = {
-  waiting: ["#0F5C5A", "#8FB3AA"],
-  whole: ["#1E7A4C", "#8CC3A5"],
-  broken: ["#C4321F", "#E5A99F"],
-  failed: ["#5D6F74", "#B9C5C2"],
+/** How the case seal is pressed per state: ink while waiting or not confirmed, petrol once every file matches (it
+ *  holds, never green), red and split when one does not; and the motion that brings it there (direction §7). */
+const SEAL_OF: Record<SealState, { mode: SealMode; animate?: "hold" | "split" }> = {
+  waiting: { mode: "ink" },
+  whole: { mode: "holds", animate: "hold" },
+  broken: { mode: "broken", animate: "split" },
+  failed: { mode: "ink" },
 };
 
 /**
- * The large rosette drawn from the sealed manifest's SHA-256, the same seal the sealer's documents carry. It turns
- * green once every checked file matches (drawn in again, once), and breaks along a visible crack in red when one does
- * not. A picture of the state the words already say: its caption says it too.
+ * The case seal pressed from the sealed manifest's SHA-256, the same seal the sealer's documents carry. It turns petrol
+ * once every checked file matches (ink to petrol, once), and splits along its crack in red when one does not. A picture
+ * of the state the words already say: its caption says it too.
  */
 function SealFigure({ hash, state, size, caption = false, className }: { hash: string; state: SealState; size: number; caption?: boolean; className?: string }) {
-  const [ink, ink2] = SEAL_INK[state];
+  const { mode, animate } = SEAL_OF[state];
   const words = k.seal[state];
   return (
     <figure className={cn("m-0 flex flex-col items-center gap-2", className)}>
       <span role="img" aria-label={words} className="vfy-seal block" style={{ width: size, height: size }}>
-        <Rosette key={state} hash={hash} variant={size < 120 ? "stamp" : "full"} size={size} ink={ink} ink2={ink2} broken={state === "broken"} animate={state === "whole"} />
+        <CaseSeal key={state} hash={hash} mode={mode} size={size} animate={animate} />
       </span>
       {caption && (
         <figcaption aria-hidden="true" className={cn("vfy-seal-cap", state === "broken" ? "text-red" : state === "whole" ? "text-ok" : undefined)}>

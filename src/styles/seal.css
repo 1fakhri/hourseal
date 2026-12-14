@@ -1,0 +1,482 @@
+/*
+ * Seal (V3 Task 7): the case seal's motion (CaseSeal), the sealing page, and the sealed page with "Your seal" and the
+ * stamped documents. Ported from build/mockups-v3/hourseal.css (.progress-steps, .spin, .sealring, .hash, .doc-tabs,
+ * .call-row, .steplist, .a4) and the inline styles of sealing.html and sealed.html, with the petrol ruling: a seal that
+ * holds is petrol (#0c5563), a broken one red (#d1291a), one not yet sealed ink; on these screens petrol is otherwise only
+ * the primary. Every target is 48 px on a phone (R8).
+ */
+
+@layer components {
+  /* ---------- the case seal and its motion (design-direction-v3 §7) ---------- */
+  .case-seal {
+    display: block;
+    flex: none;
+  }
+  /* press: each mark turns on as it is reached; the pressed outline comes in over the plain circle in the last 200 ms,
+     and the circle goes once it is covered (hidden outright when nothing animates) */
+  .case-seal[data-animate="press"] line {
+    transition: opacity 120ms linear;
+  }
+  .case-seal .seal-circle {
+    opacity: 0;
+    animation: seal-circle-out 200ms steps(1, end) both;
+  }
+  .case-seal[data-animate="press"] .seal-circle + .seal-edge {
+    animation: seal-edge-in 200ms var(--ease) both;
+  }
+  /* hold: ink to petrol */
+  .case-seal[data-animate="hold"] .seal-edge {
+    animation: seal-hold 300ms var(--ease) both;
+  }
+  /* split: the halves move apart along the crack (their end place is also the SVG's own transform) */
+  .case-seal[data-animate="split"] .seal-l {
+    animation: seal-split-l 400ms ease-out both;
+  }
+  .case-seal[data-animate="split"] .seal-r {
+    animation: seal-split-r 400ms ease-out both;
+  }
+
+  /* ---------- sealing (sealing.html): the steps beside the seal as it is pressed ---------- */
+  .sealing {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 280px;
+    gap: 56px;
+    align-items: center;
+  }
+  .sealing .progress-steps {
+    margin-top: 36px;
+  }
+  .sealing .progress-steps > li {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+  }
+  .sealing .progress-steps > li > .small {
+    text-align: right;
+  }
+  /* the step that runs: a turning ring (the mockup's .spin) */
+  .sealing .progress-steps .now .pi {
+    box-shadow: none;
+    border: 2px solid var(--line);
+    border-top-color: var(--ink);
+    animation: seal-spin 0.9s linear infinite;
+  }
+  .sealing .notice {
+    margin-top: 24px;
+  }
+  .sealing-note {
+    margin-top: 24px;
+    font-size: 15px;
+    max-width: 34em;
+  }
+  .sealing-seal {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .sealing-seal .case-seal {
+    width: 260px;
+    height: 260px;
+    max-width: 100%;
+  }
+  .sealing-seal figcaption {
+    margin-top: 12px;
+    text-align: center;
+  }
+  /* sealing takes the case file's column too (sealing.html: main-wide) */
+  .app-body:has(> main .sealing) > main {
+    grid-column: 2 / 4;
+    max-width: none;
+  }
+  .app-body:has(> main .sealing) > .app-aside {
+    display: none;
+  }
+
+  /* ---------- sealed (sealed.html): when, the call, the documents, what next ---------- */
+  .sealed-label {
+    margin-bottom: 10px;
+  }
+  .sealed .call-row {
+    margin-top: 28px;
+  }
+  .sealed-version {
+    margin-top: 16px;
+  }
+
+  /* "Your seal": the case file's well, the 200 px seal, the fingerprint, the timestamp and the verify link */
+  .seal-panel {
+    padding: 24px;
+  }
+  /* below 1181 px it sits in the page under the call row, where it scrolls with the page */
+  .seal-panel[data-in="page"] {
+    position: static;
+    margin-top: 40px;
+  }
+  .seal-fig {
+    display: grid;
+    place-items: center;
+    padding: 20px 0 8px;
+  }
+  .seal-fig .case-seal {
+    width: 200px;
+    height: 200px;
+    max-width: 100%;
+  }
+  .seal-cap {
+    margin-bottom: 16px;
+    text-align: center;
+    text-wrap: balance;
+  }
+  .seal-panel .kv dd.hash {
+    font-family: var(--mono);
+    font-size: 13.5px;
+    line-height: 1.6;
+    font-weight: 400;
+    color: var(--ink-2);
+    letter-spacing: 0.01em;
+    word-break: break-all;
+  }
+  .seal-panel .kv dd.url {
+    font-weight: 400;
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+  .seal-panel .kv dd.url a {
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .seal-panel .kv dd.url a:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--line-2);
+  }
+  /* its certificate's own name, on request: small, in ink (petrol is not a link colour in the app) */
+  .seal-panel .tsa-cert {
+    margin-top: 4px;
+  }
+  .seal-panel .tsa-cert summary {
+    color: var(--ink-2);
+    text-decoration-color: var(--line-2);
+  }
+  .seal-acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 14px 0 8px;
+  }
+  /* Copy the link as the mockup's quiet small button (CopyButton draws a text action by default) */
+  .seal-acts .btn {
+    padding: 0 14px;
+  }
+  .seal-acts .btn.copy {
+    padding: 0 14px;
+    background: var(--canvas);
+  }
+  .seal-acts .btn.copy:hover {
+    background: #eceef1;
+  }
+
+  /* the documents: pill tabs, the A4 sheet on a canvas well, its stamp in the foot */
+  .sealed .doc-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+  .sealed .doc-tabs > button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 8px 14px;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--ink-3);
+    font-size: 14px;
+    font-weight: 560;
+    line-height: 1.2;
+    cursor: pointer;
+  }
+  .sealed .doc-tabs > button:hover {
+    color: var(--ink);
+  }
+  .sealed .doc-tabs > [aria-selected="true"],
+  .sealed .doc-tabs > [aria-selected="true"]:hover {
+    background: var(--ink);
+    color: #ffffff;
+  }
+  .doc-acts {
+    margin-top: 8px;
+  }
+
+  /* a sheet's foot: its note, and the stamp turned -8° (PaperFoot) */
+  .paper-foot {
+    margin-top: 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+  }
+  .paper-foot p {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--ink-3);
+  }
+  .paper-foot .stamp {
+    transform: rotate(-8deg);
+    opacity: 0.92;
+  }
+
+  /* what is on a sheet: the call script's lines, a form's answers */
+  .sealed .sheet-h {
+    font-size: 15px;
+    line-height: 1.4;
+    font-weight: 600;
+    color: var(--ink);
+    margin-bottom: 10px;
+  }
+  .sealed .form-sec + .form-sec {
+    margin-top: 16px;
+  }
+  .sealed .sheet-h-sub {
+    margin: -8px 0 6px;
+    color: var(--ink-3);
+  }
+  .sealed .form-r {
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+  }
+  .sealed .form-r dt {
+    color: var(--ink-3);
+    font-size: 12.5px;
+  }
+  .sealed .form-r dd {
+    color: var(--ink);
+    font-weight: 520;
+    overflow-wrap: anywhere;
+  }
+  .sealed .form-r dd .id {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .sealed .script {
+    counter-reset: ln;
+    border-top: 1px solid var(--line);
+  }
+  .sealed .script > li {
+    counter-increment: ln;
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+    overflow-wrap: anywhere;
+  }
+  .sealed .script > li::before {
+    content: counter(ln);
+    grid-row: 1 / span 3;
+    color: var(--ink-3);
+  }
+  .sealed .script > li > * {
+    grid-column: 2;
+  }
+  .sealed .script-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin-top: 2px;
+    color: var(--ink-3);
+  }
+
+  /* the sealed evidence: the files as sealed, what the seal proves and doesn't, earlier versions */
+  .sealed-ev .ev-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 32px;
+    margin-top: 16px;
+  }
+  .sealed-ev h3 {
+    font-size: 16px;
+    line-height: 1.4;
+    font-weight: 600;
+  }
+  .sealed-ev h3 + p {
+    margin-top: 4px;
+    color: var(--ink-2);
+  }
+  .sealed-ev p + h3 {
+    margin-top: 20px;
+  }
+  .seal-files {
+    margin: 8px 0;
+  }
+  .seal-files > li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+    font-size: 15px;
+  }
+  .seal-files > li:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+  .seal-files > li > span:last-child {
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+  .sealed-ev .ev-more {
+    margin-top: 28px;
+  }
+  .sealed-ev .earlier {
+    margin-top: 32px;
+  }
+  .sealed-ev .earlier ul {
+    margin-top: 8px;
+  }
+  .sealed-ev .earlier li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 16px;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+  }
+  .sealed-ev .earlier li:last-child {
+    border-bottom: 1px solid var(--line);
+  }
+
+  /* ---------- tablets: the sealing seal beside the steps while there is room, above them after ---------- */
+  @media (max-width: 1180px) {
+    .app-body:has(> main .sealing) > main {
+      grid-column: 2 / 3;
+    }
+    .sealing {
+      grid-template-columns: minmax(0, 1fr) 200px;
+      gap: 40px;
+    }
+    .sealing-seal .case-seal {
+      width: 200px;
+      height: 200px;
+    }
+  }
+  @media (max-width: 880px) {
+    .sealing {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+    }
+    .sealing-seal {
+      order: -1;
+    }
+    .sealing-seal .case-seal {
+      width: 180px;
+      height: 180px;
+    }
+  }
+
+  /* ---------- phone (720 and under) ---------- */
+  @media (max-width: 720px) {
+    .sealing .progress-steps {
+      margin-top: 28px;
+    }
+    /* on a phone the whole panel fits one screen under the case head (R5): a tighter well, the two actions in a row,
+       and the verify link a 48 px target (R8) */
+    .seal-panel[data-in="page"] {
+      margin-top: 32px;
+      padding: 18px 18px 10px;
+    }
+    .seal-panel[data-in="page"] .seal-fig {
+      padding: 10px 0 4px;
+    }
+    .seal-panel[data-in="page"] .seal-cap {
+      margin-bottom: 8px;
+    }
+    .seal-panel .kv dd.url a {
+      display: inline-block;
+      padding: 6px 0;
+    }
+    .seal-panel[data-in="page"] .seal-acts {
+      margin-top: 6px;
+    }
+    .sealed .doc-tabs > button {
+      min-height: 48px;
+    }
+    .sealed-ev .ev-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+    }
+  }
+}
+
+/*
+ * The documents' A4 sheet: unlayered, like the landing's `.a4` it refines, so the sealed page's sheet takes its own well
+ * and type here (as the report's does in report.css).
+ */
+.sealed .a4-well {
+  background: var(--canvas);
+  border-radius: var(--r);
+  padding: 36px 36px 40px;
+}
+.sealed .a4[hidden] {
+  display: none;
+}
+.sealed .a4 .serif {
+  font-size: inherit;
+  line-height: inherit;
+}
+@media (max-width: 720px) {
+  .sealed .a4-well {
+    padding: 16px;
+  }
+  .sealed .a4 {
+    padding: 22px 20px;
+  }
+}
+
+@keyframes seal-circle-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes seal-edge-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes seal-hold {
+  from {
+    fill: #0b0c0f;
+  }
+}
+@keyframes seal-split-l {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translate(-3.2px, 1.2px) rotate(-4deg);
+  }
+}
+@keyframes seal-split-r {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translate(3.2px, -1px) rotate(3deg);
+  }
+}
+@keyframes seal-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* reduced motion: the end state at once (the seal's marks, edge, colour and halves; the spinner stands still) */
+@media (prefers-reduced-motion: reduce) {
+  .case-seal,
+  .case-seal *,
+  .sealing .progress-steps .pi {
+    animation: none !important;
+    transition: none !important;
+  }
+}

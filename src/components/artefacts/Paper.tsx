@@ -1,5 +1,5 @@
 import type { HTMLAttributes, ReactNode } from "react";
-import { Rosette } from "@/components/seal/Rosette";
+import { CaseSeal } from "@/components/seal/CaseSeal";
 import { cn } from "@/ui/cn";
 
 /**
@@ -16,14 +16,15 @@ export function Paper({ className, children, ...rest }: HTMLAttributes<HTMLDivEl
 }
 
 /**
- * The sheet's foot: a 14/20 note ("Full letter in the PDF") and, optionally, the 72 px stamp drawn from the pack's
- * hash, set in the bottom-right corner. The foot reserves the stamp's width, so it never covers text.
+ * The sheet's foot (sealed.html's stamped letter): a small note ("Full letter in the PDF") and, when the sheet is
+ * sealed, the stamp in the bottom-right corner: the case seal pressed from the pack's hash at 104 px, in petrol (it
+ * holds), turned -8°. The foot reserves the stamp's room, so it never covers the letter's text.
  */
 export function PaperFoot({ note, stampHash }: { note: ReactNode; stampHash?: string }) {
   return (
     <div className="paper-foot">
       <p>{note}</p>
-      {stampHash && <Rosette hash={stampHash} variant="stamp" size={72} className="stamp" />}
+      {stampHash && <CaseSeal hash={stampHash} size={104} mode="holds" className="stamp" />}
     </div>
   );
 }

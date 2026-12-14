@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { PDFDocument, PDFName, PDFDict, PDFArray, PDFString, PDFHexString, PDFRawStream, decodePDFRawStream } from "pdf-lib";
-import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { getDocument, OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { LocalFile } from "@/lib/store/db";
 import { sha256Hex } from "@/lib/evidence/hash";
 import type { FieldKey, ReviewField } from "@/lib/review/buildFields";
@@ -77,7 +77,34 @@ async function pagesText(bytes: Uint8Array): Promise<string[]> {
   return out;
 }
 
+/** Page n's colours as pdf.js reads them from the operator list: every fill and stroke RGB, as "#rrggbb". */
+async function pageColours(bytes: Uint8Array, n = 1): Promise<{ fill: string[]; stroke: string[] }> {
+  const doc = await getDocument({ data: bytes.slice(), useSystemFonts: false }).promise;
+  const ops = await (await doc.getPage(n)).getOperatorList();
+  const fill: string[] = [];
+  const stroke: string[] = [];
+  ops.fnArray.forEach((fn, i) => {
+    if (fn === OPS.setFillRGBColor) fill.push(String(ops.argsArray[i][0]).toLowerCase());
+    if (fn === OPS.setStrokeRGBColor) stroke.push(String(ops.argsArray[i][0]).toLowerCase());
+  });
+  return { fill, stroke };
+}
+
 describe("buildPdf", () => {
+  // Review Focus 5 (V3 Task 7): page 1's stamp is the case seal pressed from the pack hash, in petrol, its marks and
+  // hourglass white; the v2 rosette's teal and its tint are gone (the petrol ruling: no green in HourSeal's own output)
+  it("page 1's stamp is the hash seal in petrol, white marks and hourglass, none of the old teal", async () => {
+    const { bytes } = await make();
+    const { fill, stroke } = await pageColours(bytes);
+    expect(fill).toContain("#0c5563");
+    expect(fill).toContain("#ffffff");
+    expect(stroke).toContain("#ffffff");
+    for (const old of ["#0f5c5a", "#8fb3aa"]) {
+      expect(fill).not.toContain(old);
+      expect(stroke).not.toContain(old);
+    }
+  });
+
   it("buildPdf output contains the sealed hash and the ₹ amount", async () => {
     const { bytes, sha256, blob } = await make();
     expect(blob.type).toBe("application/pdf");

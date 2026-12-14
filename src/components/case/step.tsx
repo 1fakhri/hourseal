@@ -100,10 +100,23 @@ export function useCaseData(caseId: string): CaseDataHandle {
 }
 
 /**
+ * "Back to your case" over a step's title, on a phone only: from 721 px the rail's "Your case" leads home, and below it
+ * a screen with no action bar Back (Seal) has nothing else that does.
+ */
+export function BackToCase({ c }: { c: Pick<LocalCase, "id"> }) {
+  return (
+    <Link href={`/case/${c.id}`} className="link mb-1 inline-flex min-h-12 items-center gap-1.5 self-start text-small md:hidden">
+      <Icon name="left" size={16} />
+      {t.step.back}
+    </Link>
+  );
+}
+
+/**
  * The step title and its one-line lead (`lead` null: none, as on Check, where the beats start right under the title,
  * UI gate 2 B2). On the rebuilt v3 screens the way back to the case home is the rail's "Your case" and the action bar's
- * Back; `back` keeps the "Back to your case" link over the title for the screens that have no action bar yet (Report,
- * Seal: below 720 px the rail is hidden and nothing else leads home). `at` is kept for the screens that pass it.
+ * Back; `back` keeps a phone-only "Back to your case" over the title (BackToCase) for Seal, which has no action bar.
+ * `at` is kept for the screens that pass it.
  */
 export function StepHeader({
   c,
@@ -118,18 +131,13 @@ export function StepHeader({
   title: string;
   lead: string | null;
   children?: ReactNode;
-  /** the "Back to your case" link over the title (opt-in: Report and Seal, until their v3 action bars) */
+  /** the phone's "Back to your case" over the title (Seal: no action bar) */
   back?: boolean;
   className?: string;
 }) {
   return (
     <div className={cn("flex flex-col", className)}>
-      {back && (
-        <Link href={`/case/${c.id}`} className="link mb-1 inline-flex min-h-12 items-center gap-1.5 self-start text-small">
-          <Icon name="left" size={16} />
-          {t.step.back}
-        </Link>
-      )}
+      {back && <BackToCase c={c} />}
       <h1 className="app-h1">{title}</h1>
       {lead && <p className="app-lead">{lead}</p>}
       {children && <div className="mt-3 flex flex-col gap-2">{children}</div>}
@@ -150,12 +158,15 @@ export function StepList({
   current,
   failed = false,
   states,
+  meta,
 }: {
   label: string;
   steps: readonly string[];
   current: number;
   failed?: boolean;
   states: { done: string; current: string; upcoming: string };
+  /** a small note at the end of each step's row ("2 files, 1 report"), when the screen's list has that column */
+  meta?: readonly (string | undefined)[];
 }) {
   return (
     <div className="flex flex-col">
@@ -171,6 +182,7 @@ export function StepList({
                 {s}
                 <span className="sr-only">, {st === "done" ? states.done : st === "upcoming" ? states.upcoming : states.current}</span>
               </span>
+              {meta && <span className="small">{meta[i]}</span>}
             </li>
           );
         })}

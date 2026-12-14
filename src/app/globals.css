@@ -113,6 +113,7 @@
 @import "../styles/evidence.css";
 @import "../styles/check.css";
 @import "../styles/report.css";
+@import "../styles/seal.css";
 
 /* the mockup's own names for the tokens (hourseal.css), used by src/styles/ */
 :root {
@@ -264,42 +265,6 @@
     white-space: nowrap;
   }
 
-  /* ---- ARTEFACTS: each in its own material and its own native type ---- */
-  /* 2. paper documents: radius 2, the paper shadow, real margins */
-  .paper {
-    --pi: 24px;
-    background: var(--white);
-    box-shadow: var(--paper-shadow);
-    border-radius: 2px;
-    padding: var(--pi);
-    display: flex;
-    flex-direction: column;
-  }
-  @media (min-width: 1080px) {
-    .paper {
-      --pi: 32px;
-    }
-  }
-  .paper-foot {
-    margin-top: auto;
-    padding-top: 16px;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    gap: 16px;
-  }
-  .paper-foot p {
-    font-size: 14px;
-    line-height: 20px;
-    color: var(--ink-2);
-    padding-bottom: 4px;
-  }
-  .stamp {
-    flex: none;
-    width: 72px;
-    height: 72px;
-    opacity: 0.85;
-  }
   /* the bank letter and the chronology: a document serif */
   .serif {
     font-family: var(--serif);
@@ -348,21 +313,6 @@
   .bub p {
     max-width: none;
   }
-  /* ---- rosette draw (the Sealed page only) ---- */
-  .ros g path {
-    fill: none;
-    stroke-linecap: round;
-  }
-  .ros[data-draw] g path {
-    stroke-dasharray: 1 1;
-    stroke-dashoffset: 1;
-    animation: hs-draw var(--dur, 0.95s) var(--ease) forwards;
-    animation-delay: var(--d, 0s);
-  }
-  .ros[data-draw="wait"] g path {
-    animation-play-state: paused;
-  }
-
   /* ---- a segmented control for content switches (iPhone / Android, On your phone / Sent to the AI): one ink
      outline, the chosen part filled with ink (taste-6 ruling 3: content switches never look like the step nav) ---- */
   .seg {
@@ -422,227 +372,14 @@
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
   }
-  /* ==== R3: the report, the sealed page and the verify page ==== */
+  /* ==== the verify page (V3 Task 8 restyles it) ==== */
 
-  /* a paper document's own heading ("Say this to the 1930 operator") */
-  .sheet-h {
-    font: 600 17px/26px var(--sans);
-  }
-  /* label/value rows on a sheet (the police form and the IASC answers on the Sealed page) */
-  .form-sec + .form-sec {
-    margin-top: 16px;
-  }
-  .form-r {
-    padding: 8px 0;
-    font-size: 16px;
-    line-height: 24px;
-  }
-  .form-r + .form-r {
-    border-top: 1px solid var(--sheet-rule);
-  }
-  .form-r dt {
-    font-size: 14px;
-    line-height: 20px;
-    color: var(--ink-2);
-  }
-  .form-r dd {
-    font-weight: 500;
-    overflow-wrap: break-word;
-  }
-  .form-r dd .id {
-    font-size: 15px;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  .sheet-h-sub {
-    margin-top: -2px;
-    margin-bottom: 6px;
-    font-size: 14px;
-    line-height: 20px;
-    color: var(--ink-2);
-  }
-
-  /* ---- the Sealed page (handoff "Sealed", taste-6 ruling 4) ---- */
-  .sealed-proof {
-    margin-top: 12px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    column-gap: 20px;
-  }
-  .sealed-proof > p {
-    font-weight: 600;
-    font-size: 17px;
-    line-height: 26px;
-  }
-  /* the first thing to do after sealing, under the proof (taste-8 ruling 5) */
-  .sealed-next {
-    margin-top: 32px;
-    padding-top: 24px;
-    border-top: 1px solid var(--line);
-  }
-  .sealed-next .lead {
-    margin-top: 4px;
-  }
-  .sealed-next .sealed-act {
-    margin-top: 20px;
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-  }
-  .docs {
-    margin-top: 40px;
-  }
-  /* the document tabs: a segmented control attached to the top of the paper (taste-6 ruling 3) */
-  .doc-tabs {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    position: relative;
-    z-index: 2;
-  }
-  .doc-tabs > button {
-    min-height: 48px;
-    padding: 2px 12px 0;
-    border: 1.5px solid var(--ink);
-    border-bottom-width: 0;
-    background: transparent;
-    color: var(--ink);
-    font: 500 16px/20px var(--sans);
-    cursor: pointer;
-    transition: background-color 0.15s var(--ease);
-  }
-  .doc-tabs > button + button {
-    margin-left: -1.5px;
-  }
-  .doc-tabs > button:first-child {
-    border-top-left-radius: 10px;
-  }
-  .doc-tabs > button:last-child {
-    border-top-right-radius: 10px;
-  }
-  .doc-tabs > button:hover {
-    background: rgba(20, 35, 42, 0.05);
-  }
-  .doc-tabs > [aria-selected="true"],
-  .doc-tabs > [aria-selected="true"]:hover {
-    background: var(--ink);
-    color: #fff;
-    font-weight: 600;
-  }
-  .doc-tabs > button:focus-visible {
-    position: relative;
-    z-index: 1;
-  }
-  /* the document stack: the front sheet only, no stack-edge lines and no seal (taste-8 ruling 4; the seal sits beside the
-     H1 under 1080 and in the rail from 1080, taste-9 ruling 3) */
-  .stack {
-    position: relative;
-  }
-  .stack .paper {
-    position: relative;
-    z-index: 1;
-    border-top-left-radius: 0;
-    border-top-right-radius: 0;
-  }
-  .sheet[hidden] {
-    display: none;
-  }
-  .sheet-body {
-    flex: 1;
-  }
-  .sfoot {
-    padding-top: 16px;
-  }
-  .sfoot p {
-    font-size: 14px;
-    line-height: 20px;
-    color: var(--ink-2);
-  }
-  /* the sealed headline and, under 1080, the 96 px seal beside it, above the fold (taste-9 ruling 3) */
-  .sealed-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 16px;
-  }
-  .sealed-seal {
-    flex-shrink: 0;
-    width: 96px;
-    height: 96px;
-  }
-  .side {
-    margin-top: 28px;
-  }
-  .side-act {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-  }
-  .side-act > .copy,
-  .side-act > .btn-text {
-    align-self: flex-start;
-  }
-  .dues {
-    margin-top: 20px;
-    padding-top: 16px;
-    border-top: 1px solid var(--line);
-  }
-  .dues li {
-    margin-top: 6px;
-    font-size: 16px;
-    line-height: 24px;
-  }
-  /* the Sealed evidence block: its own section, information without containers */
-  .ev-s {
-    margin-top: 48px;
-    padding-top: 32px;
-    border-top: 1px solid var(--line);
-  }
-  .ev-s .when {
-    margin-top: 12px;
-    font-size: 18px;
-    line-height: 27px;
-    font-weight: 600;
-  }
-  .ev-s .tsa {
-    font-size: 16px;
-    line-height: 24px;
-    color: var(--ink-2);
-  }
-  .ev-s .sub {
-    margin-top: 8px;
-    max-width: 34em;
-    font-size: 16px;
-    line-height: 25px;
-  }
-  .pg {
-    display: grid;
-    gap: 28px;
-    margin-top: 28px;
-  }
-  .pg > * {
-    min-width: 0;
-  }
+  /* v2 rules the Evidence screen's own `.files` list and the "What the AI sees" chips still match (evidence.css scopes
+     its look under .evidence; these go with the last v2 CSS in Task 9) */
   .lbl {
     font-size: 15px;
     line-height: 22px;
     color: var(--ink-2);
-  }
-  .hash {
-    display: block;
-    margin-top: 4px;
-    font-family: var(--mono);
-    font-size: 15px;
-    line-height: 24px;
-    letter-spacing: 0.02em;
-  }
-  .hash > span {
-    display: block;
-    white-space: nowrap;
   }
   .files {
     margin-top: 6px;
@@ -663,90 +400,8 @@
     color: var(--ink-2);
     white-space: nowrap;
   }
-  .url {
-    margin-top: 4px;
-    font-family: var(--mono);
-    font-size: 14px;
-    line-height: 22px;
-  }
-  .ev-more {
-    margin-top: 40px;
-    display: grid;
-    gap: 28px;
-  }
-  .ev-more > * {
-    min-width: 0;
-  }
-  @media (min-width: 600px) {
-    .sealed-next .sealed-act {
-      flex-direction: row;
-      align-items: center;
-      gap: 24px;
-    }
-    .side-act {
-      flex-direction: row;
-      align-items: center;
-      gap: 24px;
-    }
-    .side-act > .copy,
-    .side-act > .btn-text {
-      align-self: center;
-    }
-    .doc-tabs {
-      display: inline-grid;
-    }
-    .doc-tabs > button {
-      padding-inline: 20px;
-    }
-  }
-  @media (min-width: 1080px) {
-    /* the page's 8 columns (the rail holds the seal, taste-7 ruling 2): the headline block, then the stack full width,
-       its actions in one row under it */
-    .sealed-next .lead {
-      font-size: 19px;
-      line-height: 29px;
-    }
-    .docs {
-      margin-top: 48px;
-    }
-    .side {
-      margin-top: 24px;
-      display: grid;
-      grid-template-columns: repeat(8, minmax(0, 1fr));
-      column-gap: 24px;
-    }
-    .side-act,
-    .side > [role="alert"] {
-      grid-column: 1 / -1;
-    }
-    .side .dues {
-      grid-column: 1 / span 5;
-    }
-    .ev-s {
-      margin-top: 40px;
-      padding-top: 40px;
-    }
-    .pg,
-    .ev-more {
-      grid-template-columns: repeat(12, minmax(0, 1fr));
-      column-gap: 24px;
-      margin-top: 32px;
-    }
-    .pg > :nth-child(1),
-    .ev-more > :nth-child(1) {
-      grid-column: 1 / span 4;
-    }
-    .pg > :nth-child(2),
-    .ev-more > :nth-child(2) {
-      grid-column: 5 / span 4;
-    }
-    .pg > :nth-child(3),
-    .ev-more > :nth-child(3) {
-      grid-column: 9 / span 4;
-    }
-  }
 
-  /* ---- the verify page: the large rosette beside the check, the results as information ---- */
+  /* ---- the verify page: the large seal beside the check, the results as information ---- */
   .vfy-top {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -846,12 +501,6 @@
       font-size: 15px;
       line-height: 22px;
     }
-  }
-}
-
-@keyframes hs-draw {
-  to {
-    stroke-dashoffset: 0;
   }
 }
 
@@ -970,9 +619,5 @@
     transition-duration: 0.15s !important;
     animation: none !important;
     scroll-behavior: auto !important;
-  }
-  .ros[data-draw] g path,
-  .seal-progress g[data-draw] path {
-    stroke-dashoffset: 0;
   }
 }

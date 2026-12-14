@@ -15,6 +15,26 @@ export const useTouch = () =>
     () => false,
   );
 
+/** A media query's answer, kept current (false on the server, or where the browser has no matchMedia). */
+function useMedia(query: string): boolean {
+  return useSyncExternalStore(
+    (on) => {
+      if (typeof window.matchMedia !== "function") return () => {};
+      const m = window.matchMedia(query);
+      m.addEventListener("change", on);
+      return () => m.removeEventListener("change", on);
+    },
+    () => typeof window.matchMedia === "function" && window.matchMedia(query).matches,
+    () => false,
+  );
+}
+
+/** The user asked for reduced motion: show the end state at once (design-direction-v3 §7). */
+export const useReducedMotion = () => useMedia("(prefers-reduced-motion: reduce)");
+
+/** The case file's pane is on screen (from 1181 px, design-direction-v3 §4); below it the screen draws its own. */
+export const usePaneShown = () => useMedia("(min-width: 1181px)");
+
 /**
  * Scrolls so `el`'s top sits `gap` px under the case shell's sticky chrome (the top bar, and the step line on a phone),
  * never past the top. Instant when the user asked for reduced motion, else smooth.

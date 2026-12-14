@@ -1,10 +1,9 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowClockwise, ArrowSquareOut, DownloadSimple, FileArchive, FileText, Phone, Plus, ShareNetwork } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import { caseMetaOf, currentPack, fieldsChangedSince, verifyUrlOf, type CaseData, type PackRecord } from "@/lib/case/data";
 import { iascAllFiled } from "@/lib/case/due";
-import { formatSealed, formatWhen, humanSize } from "@/lib/case/format";
+import { formatClock, formatSealed, formatWhen, humanSize, zoneAbbr } from "@/lib/case/format";
 import { buildManifest, ManifestError, type Manifest } from "@/lib/pack/manifest";
 import { buildSealedZip, SealedFilesError, sealedOriginals, sealedZipName } from "@/lib/pack/sealedFiles";
 import { indiaPlaybook } from "@/lib/playbooks/in";
@@ -15,21 +14,22 @@ import { saveJson, type LocalCase } from "@/lib/store/db";
 import { OfflineError, postApi } from "@/lib/supabase/api";
 import { formatUtc } from "@/lib/verify/match";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
+import { CasePane } from "@/components/case/CaseChrome";
 import { CallScript } from "@/components/case/CallCard";
 import { DueList } from "@/components/case/DueRow";
 import { isIdentifier, titleParts } from "@/components/case/FormSteps";
 import { useGoldenHour } from "@/components/case/GoldenHourDial";
 import { SealProgress } from "@/components/case/SealProgress";
-import { useHydrated } from "@/components/case/hooks";
 import { Breakable } from "@/components/case/Breakable";
-import { DataError, Notice, Skeleton, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
+import { BackToCase, DataError, Notice, Skeleton, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
 import { LetterText } from "@/components/artefacts/LetterText";
-import { Rosette } from "@/components/seal/Rosette";
-import { fmtNodes } from "@/components/review/Beats";
+import { Paper, PaperFoot } from "@/components/artefacts/Paper";
+import { CaseSeal } from "@/components/seal/CaseSeal";
 import { Button } from "@/ui/Button";
 import { ButtonAnchor, ButtonLink } from "@/ui/ButtonLink";
 import { CopyButton } from "@/ui/CopyButton";
-import { cn } from "@/ui/cn";
+import { Icon } from "@/ui/Icon";
+import { usePaneShown, useReducedMotion } from "@/ui/client";
 import { packChanges } from "@/lib/pack/changes";
 
 const k = t.pack;
@@ -42,12 +42,8 @@ export function tsaShort(tsa: string): string {
 }
 
 export function PackScreen({ id }: { id: string }) {
-  // the full grid: the Sealed page lays the documents out beside their actions (handoff "Sealed")
-  return (
-    <CaseFrame id={id} wide>
-      {(c, update) => <Pack c={c} update={update} />}
-    </CaseFrame>
-  );
+  // the case file's column stays: "Your seal" sits in it from 1181 px (sealed.html); sealing takes it over (seal.css)
+  return <CaseFrame id={id}>{(c, update) => <Pack c={c} update={update} />}</CaseFrame>;
 }
 
 /** A step of the flow that is not the sealed page itself: the task column, with the step's own header. */
@@ -75,7 +71,8 @@ class SealFail extends Error {}
 /** One seal per case at a time, even when React mounts the screen twice. */
 const inFlight = new Map<string, Promise<PackRecord>>();
 
-async function sealCase(c: LocalCase, data: CaseData, onStep: (n: number) => void): Promise<PackRecord> {
+/** `onStep`: the step reached (0 hashing, 1 the timestamp authority, 2 sealed), with the fingerprint once it is made. */
+async function sealCase(c: LocalCase, data: CaseData, onStep: (n: number, sha256?: string) => void): Promise<PackRecord> {
   const fields = data.fields ?? [];
   const last = data.packs.at(-1);
   onStep(0);
@@ -96,7 +93,7 @@ async function sealCase(c: LocalCase, data: CaseData, onStep: (n: number) => voi
     }
   };
   let built = await build((last?.version ?? 0) + 1, last?.packId ?? null);
-  onStep(1);
+  onStep(1, built.sha256);
   const send = async (m: { manifest: Manifest; sha256: string }) => {
     try {
       return await postApi("/api/seal", { caseId: c.id, manifest: m.manifest, sha256: m.sha256 });
@@ -110,6 +107,7 @@ async function sealCase(c: LocalCase, data: CaseData, onStep: (n: number) => voi
     const body = (await res.json().catch(() => ({}))) as { version?: number; prevPackId?: string | null };
     if (typeof body.version === "number") {
       built = await build(body.version, body.prevPackId ?? null, built.fieldsSalt);
+      onStep(1, built.sha256);
       res = await send(built);
     }
   }
@@ -135,14 +133,19 @@ async function sealCase(c: LocalCase, data: CaseData, onStep: (n: number) => voi
     sealedAt: new Date().toISOString(),
   };
   await saveJson(c.id, "packs", [...data.packs, record]);
-  onStep(2);
+  onStep(2, built.sha256);
   return record;
 }
+
+/** Long enough for the seal's last marks and its edge to press (direction §7), before the sealed page replaces it. */
+const PRESSED_MS = 700;
 
 function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; initial: CaseData }) {
   const [data, setData] = useState(initial);
   const [step, setStep] = useState<number | null>(null);
+  const [hash, setHash] = useState<string | undefined>();
   const [error, setError] = useState<string | null>(null);
+  const reduce = useReducedMotion();
   const caseRef = useRef(c);
   useEffect(() => {
     caseRef.current = c;
@@ -153,23 +156,29 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
   const outdated = !!pack && askedNext && fieldsChangedSince(pack, data.fields);
   const canSeal = (c.status === "report" || c.status === "sealed") && !!data.fields && (!pack || outdated);
 
+  const onStep = useCallback((n: number, sha?: string) => {
+    setStep(n);
+    if (sha) setHash(sha);
+  }, []);
   const run = useCallback(async () => {
     setError(null);
     let p = inFlight.get(c.id);
     if (!p) {
-      p = sealCase(caseRef.current, data, setStep);
+      p = sealCase(caseRef.current, data, onStep);
       inFlight.set(c.id, p);
       p.finally(() => inFlight.delete(c.id)).catch(() => {});
     } else setStep(1);
     try {
       const record = await p;
+      // the seal finishes pressing on the sealing page, then the sealed page takes over
+      if (!reduce) await new Promise((r) => window.setTimeout(r, PRESSED_MS));
       setData((d) => ({ ...d, packs: d.packs.some((x) => x.packId === record.packId) ? d.packs : [...d.packs, record] }));
       setStep(3);
       await update({ ...caseRef.current, status: "sealed" }).catch(() => {});
     } catch (e) {
       setError(e instanceof SealFail ? e.message : k.errors.generic);
     }
-  }, [c.id, data, update]);
+  }, [c.id, data, update, onStep, reduce]);
 
   // arriving from the report: seal straight away (once)
   const started = useRef(false);
@@ -183,7 +192,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
   if (!data.fields || (c.status !== "report" && c.status !== "sealed" && !data.packs.length)) {
     return (
       <Column c={c}>
-        <StepEmpty icon={<FileText size={24} aria-hidden="true" />} title={k.empty.title} body={k.empty.body} href={`/case/${c.id}/report`} cta={k.empty.cta} />
+        <StepEmpty icon={<Icon name="doc" />} title={k.empty.title} body={k.empty.body} href={`/case/${c.id}/report`} cta={k.empty.cta} />
       </Column>
     );
   }
@@ -198,7 +207,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
       <>
         <Notice
           tone="check"
-          className="mb-8 max-w-[760px]"
+          className="max-w-[760px]"
           action={
             <ButtonLink href={`/case/${c.id}/${c.status === "evidence" ? "evidence" : "review"}`} variant="line" className="shrink-0">
               {fmt(k.resealCta, { next: last.version + 1 })}
@@ -213,32 +222,30 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
   }
 
   return (
-    <Column c={c}>
-    {/* the sealing as quiet steps on rules: information, no box and no icon */}
-    <section aria-labelledby="sealing-title" className="flex flex-col gap-5">
-      <h2 id="sealing-title">{k.sealing}</h2>
-      <SealProgress step={step ?? 0} failed={!!error} />
-      {error && (
-        <Notice
-          tone="mismatch"
-          alert
-          action={
-            <Button variant="line" className="shrink-0" onClick={() => void run()}>
-              <ArrowClockwise size={20} aria-hidden="true" />
-              {k.retry}
-            </Button>
-          }
-        >
-          {error}
-        </Notice>
-      )}
-    </section>
-    </Column>
+    <>
+      <BackToCase c={c} />
+      <SealProgress step={step ?? 0} failed={!!error} hash={hash} files={data.files.length}>
+        {error && (
+          <Notice
+            tone="mismatch"
+            alert
+            className="sealing-error"
+            action={
+              <Button variant="line" className="shrink-0" onClick={() => void run()}>
+                {k.retry}
+              </Button>
+            }
+          >
+            {error}
+          </Notice>
+        )}
+      </SealProgress>
+    </>
   );
 }
 
-/** A sheet in the stack: its tab, its preview on paper, its foot, and what its Copy copies. */
-type Doc = { id: string; tab: string; body: ReactNode; foot: string; copy: string; copyLabel: string; what: string };
+/** A sheet in the stack: its tab, its running head (as the report's sheets), its preview on paper, its foot, and what its Copy copies. */
+type Doc = { id: string; tab: string; head: string; body: ReactNode; foot: string; copy: string; copyLabel: string; what: string };
 
 /** The answers worth copying from a form: every value the form asks for (no instructions, nothing missing). */
 const answered = (fs: RenderedField[]) => fs.filter((f) => f.kind !== "do" && !f.missing && !f.sameAs && f.value.trim());
@@ -297,60 +304,58 @@ function formFoot(total: number) {
 }
 
 /**
- * The documents as sealed, in the order the person needs them: India the call script on top, then the police form and
- * the bank letter; Indonesia the IASC answers on top, then the police chronology (in Indonesian, as it goes in).
+ * The documents as sealed (sealed.html "Your documents, filled in"): the bank letter on top, then India's call script
+ * and police form, or Indonesia's IASC answers and the police chronology (in Indonesian, as it goes in).
  */
 function docsOf(rendered: RenderedPlaybook, seal: { verifyUrl: string; tsaTime: string; tsa: string }, tz: string): Doc[] {
-  const docs: Doc[] = [];
-  const letter = (l: RenderedPlaybook["letters"][number], tab: string, label: string, what: string, foot: string) => {
+  const letter = (l: RenderedPlaybook["letters"][number] | undefined, tab: string, label: string, what: string, foot: string): Doc | null => {
+    if (!l) return null;
     const text = fillSeal(l.text, seal, tz);
-    docs.push({
+    return {
       id: l.id,
       tab,
+      head: titleParts(l.title).main,
       body: <LetterText className="sheet-body" text={text} lang={l.lang} blankHint={t.report.letter.blankHint} paragraphs={6} />,
       foot,
       copy: text,
       copyLabel: label,
       what,
-    });
+    };
   };
-  if (rendered.callCard) {
-    docs.push({
-      id: "script",
-      tab: k.docs.script,
-      body: <CallScript card={rendered.callCard} />,
-      foot: t.report.call.sheetFoot,
-      copy: rendered.callCard.lines.map((l) => l.text).join("\n"),
-      copyLabel: k.docs.copyScript,
-      what: k.docs.whatScript,
-    });
-  }
+  const card = rendered.callCard;
+  const script: Doc | null = card
+    ? {
+        id: "script",
+        tab: k.docs.script,
+        head: t.report.call.sheet,
+        body: <CallScript card={card} />,
+        foot: t.report.call.sheetFoot,
+        copy: card.lines.map((l) => l.text).join("\n"),
+        copyLabel: k.docs.copyScript,
+        what: k.docs.whatScript,
+      }
+    : null;
   const forms = rendered.forms.filter((f) => fieldsOf(f).length);
-  if (forms.length) {
-    const india = rendered.id === "in";
-    const shown = india ? [forms[0]] : forms;
-    const all = shown.flatMap(fieldsOf);
-    docs.push({
-      id: "form",
-      tab: india ? k.docs.policeForm : k.docs.iasc,
-      body: <FormPreview sections={previewOf(shown)} />,
-      foot: formFoot(all.length),
-      copy: answersText(shown),
-      copyLabel: k.docs.copyAnswers,
-      what: india ? k.docs.whatForm : k.docs.whatIasc,
-    });
-  }
-  const bank = rendered.letters.find((l) => l.id === "bank-letter");
-  if (bank) letter(bank, k.docs.letter, k.docs.copyLetter, k.docs.whatLetter, k.docs.letterFoot);
-  const chron = rendered.letters.find((l) => l.id === "kronologi");
-  if (chron) letter(chron, k.docs.chronology, k.docs.copyChronology, k.docs.whatChronology, k.docs.chronologyFoot);
-  return docs;
+  const india = rendered.id === "in";
+  const shown = india ? forms.slice(0, 1) : forms;
+  const form: Doc | null = shown.length
+    ? {
+        id: "form",
+        tab: india ? k.docs.policeForm : k.docs.iasc,
+        head: titleParts(shown[0].title).main,
+        body: <FormPreview sections={previewOf(shown)} />,
+        foot: formFoot(shown.flatMap(fieldsOf).length),
+        copy: answersText(shown),
+        copyLabel: k.docs.copyAnswers,
+        what: india ? k.docs.whatForm : k.docs.whatIasc,
+      }
+    : null;
+  const bank = letter(rendered.letters.find((l) => l.id === "bank-letter"), k.docs.letter, k.docs.copyLetter, k.docs.whatLetter, k.docs.letterFoot);
+  const chron = letter(rendered.letters.find((l) => l.id === "kronologi"), k.docs.chronology, k.docs.copyChronology, k.docs.whatChronology, k.docs.chronologyFoot);
+  return [bank, script, form, chron].filter((d): d is Doc => !!d);
 }
 
-/**
- * The document tabs: a segmented control attached to the top of the paper (taste-6 ruling 3), the WAI-ARIA tabs
- * pattern (roving tabindex, arrows, Home, End). Only the selected sheet is shown.
- */
+/** The document tabs (sealed.html `.doc-tabs`): the WAI-ARIA tabs pattern (roving tabindex, arrows, Home, End). */
 function DocTabs({ docs, at, onPick }: { docs: Doc[]; at: number; onPick: (i: number) => void }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   function key(e: KeyboardEvent, i: number) {
@@ -385,29 +390,69 @@ function DocTabs({ docs, at, onPick }: { docs: Doc[]; at: number; onPick: (i: nu
   );
 }
 
-/** The fingerprint as 4 lines of 2 groups of 8, read out whole. */
-function Hash({ value }: { value: string }) {
-  const groups = value.match(/.{1,8}/g) ?? [value];
-  const lines: string[] = [];
-  for (let i = 0; i < groups.length; i += 2) lines.push(groups.slice(i, i + 2).join(" "));
-  return (
-    <code className="hash select-all">
-      {lines.map((l) => (
-        <span key={l} aria-hidden="true">
-          {l}
-        </span>
-      ))}
-      <span className="sr-only">{value}</span>
-    </code>
-  );
-}
-
 /** "Call 1930 now", or IASC within the hour, until it is done; then "Your evidence is sealed" and the PDF. */
 function useHeadline(c: LocalCase, forms: number) {
   const { now, g } = useGoldenHour(c);
   if (c.country === "in") return c.calledAt ? ("done" as const) : ("call" as const);
   if (iascAllFiled(c.iascFiled ?? [], forms)) return "done" as const;
   return now > 0 && g.phase === "after" ? ("iascAfter" as const) : ("iasc" as const);
+}
+
+/**
+ * "Your seal" (sealed.html's case file): the 200 px seal pressed from the fingerprint in petrol (it holds), what its marks
+ * are, the fingerprint, the timestamp in the case's time and in UTC, and the verify link with Copy and WhatsApp. In the
+ * case file's pane from 1181 px (an `aside`); below that a region in the page, under the call row, never folded away.
+ */
+function SealPanel({ c, pack, authority, url, justSealed, pane }: { c: LocalCase; pack: PackRecord; authority: string | null; url: string; justSealed: boolean; pane: boolean }) {
+  const Tag = pane ? "aside" : "section";
+  const external = <span className="sr-only">({t.step.external})</span>;
+  return (
+    <Tag className="casefile seal-panel" data-testid="seal-aside" data-in={pane ? "pane" : "page"} aria-label={k.yourSeal}>
+      <h2>
+        {k.yourSeal} <span>{fmt(k.version, { v: pack.version })}</span>
+      </h2>
+      <div className="seal-fig">
+        <CaseSeal hash={pack.sha256} mode="holds" size={200} animate={justSealed ? "hold" : undefined} />
+      </div>
+      <p className="small seal-cap">{k.eachMark}</p>
+      <dl className="kv">
+        <div>
+          <dt>{k.fingerprint}</dt>
+          <dd className="hash">{pack.sha256}</dd>
+        </div>
+        <div>
+          <dt>{k.timestamp}</dt>
+          <dd>
+            <span className="block">{fmt(k.signedBy, { name: tsaShort(authority ?? pack.tsa), time: `${formatClock(pack.tsaTime, c.tz)} ${zoneAbbr(pack.tsaTime, c.tz)}` })}</span>
+            <span data-testid="pack-tsa-time" className="src">
+              {formatUtc(pack.tsaTime)}
+            </span>
+            {/* the authority's certificate name only on request (taste-8 ruling 15) */}
+            <details className="tsa-cert">
+              <summary className="small">{t.verify.certificate}</summary>
+              <span className="src [overflow-wrap:anywhere]">{pack.tsa}</span>
+            </details>
+          </dd>
+        </div>
+        <div>
+          <dt>{k.linkLabel}</dt>
+          <dd className="url">
+            {/* the whole link, as it will be pasted, breaking after a / . - or _ (U4 item 10, U6 item 5) */}
+            <a href={url} target="_blank" rel="noopener noreferrer" data-testid="pack-verify-link" className="mono wrap-any">
+              <Breakable value={url} />
+            </a>
+          </dd>
+        </div>
+      </dl>
+      <div className="seal-acts">
+        <CopyButton text={url} label={k.copyLink} what={k.whatLink} className="btn btn-quiet btn-sm" />
+        <a href={`https://wa.me/?text=${encodeURIComponent(`${k.shareText} ${url}`)}`} target="_blank" rel="noopener noreferrer" className="btn btn-quiet btn-sm">
+          {k.shareWhatsApp}
+          {external}
+        </a>
+      </div>
+    </Tag>
+  );
 }
 
 export function Certificate({ c, data, pack, update, justSealed = false }: { c: LocalCase; data: CaseData; pack: PackRecord; update?: CaseUpdate; justSealed?: boolean }) {
@@ -417,8 +462,7 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
   const [calling, setCalling] = useState(false);
   const [callError, setCallError] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const hydrated = useHydrated();
-  const canShare = hydrated && typeof navigator.share === "function";
+  const pane = usePaneShown();
   const url = verifyUrlOf(pack.slug);
   const files = pack.fileIds.map((id) => data.files.find((f) => f.id === id)).filter((f) => !!f);
   const earlier = data.packs.filter((p) => p.version < pack.version).reverse();
@@ -443,6 +487,8 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
   }, [c, data, pack.fields, rendered.deadlines]);
   const headline = useHeadline(c, rendered.forms?.length ?? 0);
   const sealedLine = fmt(k.sealedLine, { time: formatSealed(pack.tsaTime, c.tz) });
+  const h1 = headline === "call" ? k.headCall : headline === "done" ? k.done : k.headIasc;
+  const lead = headline === "call" ? k.call.lead : headline === "done" ? k.next[c.country] : k.iasc.lead;
 
   useEffect(() => {
     if (justSealed) heading.current?.focus();
@@ -517,166 +563,122 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
     }
   }
 
-  const done = headline === "done";
-  const downloadButton = (primary: boolean) => (
-    <Button variant={primary ? "primary" : "line"} onClick={download} loading={pdf.state === "building"} className="w-full sm:w-auto">
-      <DownloadSimple size={20} aria-hidden="true" />
+  const external = <span className="sr-only">({t.step.external})</span>;
+  const downloadButton = (
+    <Button variant="ink" size="sm" onClick={download} loading={pdf.state === "building"}>
+      <Icon name="download" size={16} />
       {pdf.state === "building" ? k.building : k.download}
     </Button>
   );
-  const external = <span className="sr-only">({t.step.external})</span>;
+  const pdfError = pdf.state === "error" && (
+    <p role="alert" className="field-error">
+      {k.errors.pdf}
+    </p>
+  );
+  const panel = <SealPanel c={c} pack={pack} authority={authority} url={url} justSealed={justSealed} pane={pane} />;
 
   return (
-    // one element: the shell's gap would otherwise stack on each part's own margin (R3 review, I3 and M1)
     <div className="sealed">
-      <div className="sealed-top">
-        {/* the seal leads (taste-8 ruling 5): "Your evidence is sealed" and its proof line, then the first thing to do */}
-        <section aria-labelledby="cert-title" data-testid="certificate" className="sealed-call">
-          {/* the seal beside the headline at 96 px, above the fold, at every width (the v3 rail has no seal) */}
-          <div className="sealed-head">
-            <h1 id="cert-title" ref={heading} tabIndex={-1} className="outline-none">
-              {k.done}
-            </h1>
-            <span role="img" aria-label={k.sealLabel} className="sealed-seal">
-              <Rosette hash={pack.sha256} variant="stamp" size={96} animate={justSealed} />
-            </span>
-          </div>
-          {/* one line of proof directly under the headline (taste-6 ruling 4): local time first, then the verify page */}
-          <div className="sealed-proof">
-            <p>{sealedLine}</p>
-            <a href={url} target="_blank" rel="noopener noreferrer" className="link inline-flex min-h-12 items-center gap-1.5">
-              {k.openVerify}
-              <ArrowSquareOut size={18} aria-hidden="true" className="shrink-0" />
-              {external}
-            </a>
-          </div>
-          {pack.version > 1 && (
-            <p className="text-small text-ink-2">
-              {fmt(k.version, { v: pack.version })}. {pack.manifest.prevPackId && fmt(k.replaces, { v: pack.version - 1 })}
-              {added && (
-                <>
-                  {" "}
-                  <span data-testid="pack-adds" className="text-ink">
-                    {added}
-                  </span>
-                </>
-              )}
-            </p>
-          )}
-        </section>
-        <section aria-labelledby="sealed-next-title" className="sealed-next">
-          <h2 id="sealed-next-title">
-            {headline === "call" ? k.call.title : headline === "iasc" ? t.caseHome.iasc.title : headline === "iascAfter" ? t.caseHome.iasc.titleAfter : k.nextTitle}
-          </h2>
-          <p className="lead text-ink-2">{headline === "call" ? k.call.lead : headline === "done" ? k.next[c.country] : k.iasc.lead}</p>
-          <div className="sealed-act">
-            {headline === "call" ? (
-              <>
-                <ButtonAnchor href="tel:1930" className="w-full sm:w-auto">
-                  <Phone size={20} aria-hidden="true" />
-                  {k.call.cta}
-                </ButtonAnchor>
-                {update && (
-                  <Button variant="text" disabled={calling} onClick={markCalled} className="self-start sm:self-auto">
-                    {t.report.call.calledCta}
-                  </Button>
-                )}
-              </>
-            ) : headline === "done" ? (
-              <span className="flex flex-col">{downloadButton(true)}</span>
-            ) : (
-              <ButtonAnchor href="https://iasc.ojk.go.id" target="_blank" rel="noopener noreferrer" className="w-full sm:w-auto">
-                {t.caseHome.iasc.cta}
-                <ArrowSquareOut size={20} aria-hidden="true" />
-                {external}
+      <BackToCase c={c} />
+      <p data-testid="pack-local-time" className="label sealed-label">
+        {sealedLine}
+      </p>
+      <h1 id="cert-title" ref={heading} tabIndex={-1} className="app-h1 outline-none">
+        {h1}
+      </h1>
+      <p className="app-lead">{lead}</p>
+      {headline !== "done" && (
+        <div className="call-row">
+          {headline === "call" ? (
+            <>
+              <ButtonAnchor href="tel:1930" size="lg">
+                <Icon name="phone" />
+                {k.call.cta}
               </ButtonAnchor>
-            )}
-          </div>
-          {headline === "call" && callError && (
-            <p role="alert" className="mt-2 text-small font-medium text-red">
-              {t.step.saveError}
-            </p>
-          )}
-        </section>
-      </div>
-
-      {doc && (
-        <section aria-label={k.docs.label} className="docs">
-          <div className="docs-main">
-            <DocTabs docs={docs} at={docs.indexOf(doc)} onPick={setTab} />
-            <div className="stack">
-              {docs.map((d) => (
-                <div key={d.id} id={`doc-${d.id}`} role="tabpanel" aria-labelledby={`tab-${d.id}`} hidden={d !== doc} tabIndex={0} className="paper sheet">
-                  {d.body}
-                  <div className="sfoot">
-                    <p>{d.foot}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="side">
-            <div className="side-act">
-              {!done && downloadButton(false)}
-              <CopyButton text={doc.copy} label={doc.copyLabel} what={doc.what} />
-            </div>
-            {pdf.state === "error" && (
-              <p role="alert" className="mt-2 text-small font-medium text-red">
-                {k.errors.pdf}
-              </p>
-            )}
-            {dues.length > 0 && (
-              <div className="dues">
-                {/* an h2 in the outline (the page has no other heading above it), set at the side column's h3 size */}
-                <h2 className="text-[19px] leading-6 [font-stretch:92%]">{k.dues}</h2>
-                <DueList deadlines={dues} tz={c.tz} className="mt-2" />
-              </div>
-            )}
-          </div>
-        </section>
-      )}
-      {!doc && (
-        <div className="mt-8 flex flex-col items-start gap-2">
-          {!done && downloadButton(false)}
-          {pdf.state === "error" && (
-            <p role="alert" className="text-small font-medium text-red">
-              {k.errors.pdf}
-            </p>
+              {update && (
+                <Button variant="quiet" size="lg" disabled={calling} onClick={markCalled}>
+                  {t.report.call.calledCta}
+                </Button>
+              )}
+            </>
+          ) : (
+            <ButtonAnchor href="https://iasc.ojk.go.id" target="_blank" rel="noopener noreferrer" size="lg">
+              {t.caseHome.iasc.cta}
+              <Icon name="external" />
+              {external}
+            </ButtonAnchor>
           )}
         </div>
       )}
-
-      <section aria-labelledby="ev-title" className="ev-s">
-        <h2 id="ev-title">{k.evidence}</h2>
-        <p data-testid="pack-local-time" className="when">
-          {sealedLine}
+      {headline === "call" && callError && (
+        <p role="alert" className="field-error">
+          {t.step.saveError}
         </p>
-        {/* the authority by its plain name ("DigiCert"); its certificate's own name only on request (taste-8 ruling 15) */}
-        <p className="tsa">
-          {fmtNodes(k.tsaLine, {
-            name: tsaShort(authority ?? pack.tsa),
-            time: (
-              <span data-testid="pack-tsa-time" className="num">
-                {formatUtc(pack.tsaTime)}
+      )}
+      {pack.version > 1 && (
+        <p className="small sealed-version">
+          {fmt(k.version, { v: pack.version })}. {pack.manifest.prevPackId && fmt(k.replaces, { v: pack.version - 1 })}
+          {added && (
+            <>
+              {" "}
+              <span data-testid="pack-adds" className="text-ink">
+                {added}
               </span>
-            ),
-          })}
+            </>
+          )}
         </p>
-        <details className="tsa-cert text-small text-ink-2">
-          <summary>{t.verify.certificate}</summary>
-          <span className="block [overflow-wrap:anywhere]">{pack.tsa}</span>
-        </details>
-        <p className="sub">{k.sub}</p>
-        <div className="pg">
+      )}
+
+      {/* Your seal: the case file's pane from 1181 px, else here, under the call row */}
+      {pane ? <CasePane>{panel}</CasePane> : panel}
+
+      <section aria-labelledby="docs-title" className="hs-block">
+        <div className="block-head">
+          <h2 id="docs-title" className="app-h2">
+            {k.docs.label}
+          </h2>
+          {downloadButton}
+        </div>
+        {pdfError}
+        {doc && (
+          <>
+            <DocTabs docs={docs} at={docs.indexOf(doc)} onPick={setTab} />
+            <div className="a4-well">
+              {docs.map((d) => (
+                <Paper key={d.id} id={`doc-${d.id}`} role="tabpanel" aria-labelledby={`tab-${d.id}`} hidden={d !== doc} tabIndex={0} className="sheet">
+                  <div className="a4-head">
+                    <span>{d.head}</span>
+                  </div>
+                  {d.body}
+                  <PaperFoot note={d.foot} stampHash={pack.sha256} />
+                </Paper>
+              ))}
+            </div>
+            <div className="doc-acts">
+              <CopyButton text={doc.copy} label={doc.copyLabel} what={doc.what} />
+            </div>
+          </>
+        )}
+      </section>
+
+      {dues.length > 0 && (
+        <section aria-labelledby="next-title" className="hs-block">
+          <h2 id="next-title" className="app-h2">
+            {k.nextTitle}
+          </h2>
+          <DueList deadlines={dues} tz={c.tz} />
+        </section>
+      )}
+
+      <section aria-labelledby="ev-title" className="hs-block sealed-ev">
+        <h2 id="ev-title" className="app-h2">
+          {k.evidence}
+        </h2>
+        <div className="ev-grid">
           <div>
-            <p className="lbl">{k.fingerprint}</p>
-            <Hash value={pack.sha256} />
-            <CopyButton text={pack.sha256} label={k.copyFingerprint} what={k.whatFingerprint} />
-          </div>
-          <div>
-            <p className="lbl">{k.files}</p>
+            <h3>{k.files}</h3>
             {/* the neutral names the record keeps, with their true sizes (never a chat's title or a file's own name) */}
-            <ul className="files" data-testid="pack-files">
+            <ul className="seal-files" data-testid="pack-files">
               {pack.manifest.files.map((m) => (
                 <li key={m.sha256 + m.name}>
                   <span className="min-w-0 [overflow-wrap:anywhere]">{m.name}</span>
@@ -684,79 +686,50 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
                 </li>
               ))}
             </ul>
-            <p className="mt-2 text-small text-ink-2">{k.neutralNames}</p>
+            <p className="small">{k.neutralNames}</p>
             {originals ? (
-              <Button variant="text" onClick={downloadFiles} loading={zip === "building"} className="mt-1">
-                <FileArchive size={20} aria-hidden="true" />
+              <Button variant="text" onClick={downloadFiles} loading={zip === "building"}>
+                <Icon name="download" />
                 {zip === "building" ? k.buildingFiles : k.downloadFiles}
               </Button>
             ) : (
-              <p className="mt-2 text-small text-ink-2">{k.filesGone}</p>
+              <p className="small">{k.filesGone}</p>
             )}
             {(zip === "error" || zip === "changed") && (
-              <p role="alert" className="mt-1 text-small font-medium text-red">
+              <p role="alert" className="field-error">
                 {zip === "changed" ? k.errors.filesChanged : k.errors.files}
               </p>
             )}
           </div>
           <div>
-            <p className="lbl">{k.linkLabel}</p>
-            <p className="url">
-              {/* the whole link, as it will be pasted, breaking after a / . - or _ (U4 item 10, U6 item 5) */}
-              <a href={url} target="_blank" rel="noopener noreferrer" data-testid="pack-verify-link" className="mono wrap-any link">
-                <Breakable value={url} />
-              </a>
-            </p>
-            <div className="flex flex-wrap items-center gap-x-6">
-              <CopyButton text={url} label={k.copyLink} what={k.whatLink} />
-              {canShare ? (
-                <button type="button" className="copy" onClick={() => navigator.share({ title: k.shareTitle, text: k.shareText, url }).catch(() => {})}>
-                  <ShareNetwork aria-hidden="true" />
-                  <span className="copy-label">{k.share}</span>
-                </button>
-              ) : (
-                <a href={`https://wa.me/?text=${encodeURIComponent(`${k.shareText} ${url}`)}`} target="_blank" rel="noopener noreferrer" className="copy">
-                  <ShareNetwork aria-hidden="true" />
-                  <span className="copy-label">{k.shareWhatsApp}</span>
-                  {external}
-                </a>
-              )}
-            </div>
+            <h3>{k.proves}</h3>
+            <p>{k.provesBody}</p>
+            <h3>{k.notProves}</h3>
+            <p>{k.notProvesBody}</p>
           </div>
         </div>
-
         <div className="ev-more">
-          <div>
-            <h3>{k.proves}</h3>
-            <p className="mt-1">{k.provesBody}</p>
-          </div>
-          <div>
-            <h3>{k.notProves}</h3>
-            <p className="mt-1">{k.notProvesBody}</p>
-          </div>
-          <div>
-            <ButtonLink href={`/case/${c.id}/evidence`} variant="text">
-              <Plus size={20} aria-hidden="true" />
-              {k.addMore}
-            </ButtonLink>
-            <p className="text-small text-ink-2">{fmt(k.addMoreNote, { v: pack.version + 1 })}</p>
-          </div>
+          <ButtonLink href={`/case/${c.id}/evidence`} variant="text">
+            <Icon name="plus" />
+            {k.addMore}
+          </ButtonLink>
+          <p className="small">{fmt(k.addMoreNote, { v: pack.version + 1 })}</p>
         </div>
 
         {earlier.length > 0 && (
-          <section aria-labelledby="earlier-title" className="mt-10 flex max-w-[760px] flex-col gap-2">
+          <section aria-labelledby="earlier-title" className="earlier">
             <h3 id="earlier-title">{k.earlier}</h3>
-            <ul className="flex flex-col divide-y divide-line border-y border-line">
+            <ul>
               {earlier.map((p) => (
-                <li key={p.packId} className="flex flex-wrap items-center justify-between gap-x-4 py-2">
+                <li key={p.packId}>
                   {/* local time first, UTC after it (UI gate 2, m10) */}
-                  <span className="flex flex-col">
-                    <span className="text-ink">{fmt(k.earlierRow, { v: p.version, time: formatWhen(p.tsaTime, c.tz) })}</span>
-                    <span className="text-small text-ink-2">{formatUtc(p.tsaTime)}</span>
+                  <span>
+                    <span className="block">{fmt(k.earlierRow, { v: p.version, time: formatWhen(p.tsaTime, c.tz) })}</span>
+                    <span className="small block">{formatUtc(p.tsaTime)}</span>
                   </span>
                   <a href={verifyUrlOf(p.slug)} target="_blank" rel="noopener noreferrer" className="link inline-flex min-h-12 items-center gap-1.5">
                     {k.openVerify}
-                    <ArrowSquareOut size={16} aria-hidden="true" />
+                    <Icon name="external" size={16} />
                     {external}
                   </a>
                 </li>
@@ -766,7 +739,7 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
         )}
       </section>
 
-      <p role="status" className={cn("sr-only")}>
+      <p role="status" className="sr-only">
         {justSealed ? `${k.done}. ${sealedLine}` : ""}
       </p>
     </div>

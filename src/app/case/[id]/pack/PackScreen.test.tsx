@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { CaseData, PackRecord } from "@/lib/case/data";
 import { sha256Hex } from "@/lib/evidence/hash";
@@ -32,6 +32,44 @@ function packOf(files: LocalFile[]): PackRecord {
 }
 
 const dataOf = (files: LocalFile[], packs: PackRecord[]): CaseData => ({ files, receipts: [], packs }) as unknown as CaseData;
+
+// V3 Task 7 (sealed.html, color/c/sealed-1440.png): the sealed page leads with when it was sealed and the call, and the
+// "Your seal" panel holds the seal pressed from the hash in petrol (a seal that holds), the fingerprint, the timestamp
+// and the verify link with its two actions
+describe("Certificate: the v3 sealed page", () => {
+  it("India: the sealed label, the H1 and the call row", async () => {
+    const a = await file("f1", "chat");
+    render(<Certificate c={c} data={dataOf([a], [packOf([a])])} pack={packOf([a])} />);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your evidence is sealed. Now call 1930.");
+    // 08:05 UTC is 1:35 PM in India (the case's zone)
+    expect(screen.getByTestId("pack-local-time")).toHaveTextContent(/^Sealed \d{1,2}:\d{2} (AM|PM) IST, \d{1,2} [A-Z][a-z]{2} \d{4}$/);
+    expect(screen.getByTestId("pack-local-time")).toHaveTextContent("Sealed 1:35 PM IST, 7 Dec 2026");
+    expect(screen.getByRole("link", { name: "Call 1930" })).toHaveAttribute("href", "tel:1930");
+  });
+
+  it("Indonesia: the H1 names IASC", async () => {
+    const a = await file("f1", "chat");
+    const id: LocalCase = { ...c, country: "id", tz: "Asia/Jakarta" };
+    render(<Certificate c={id} data={dataOf([a], [packOf([a])])} pack={packOf([a])} />);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your evidence is sealed. Now report to IASC.");
+  });
+
+  it("Your seal: the case seal in petrol, the fingerprint, the timestamp and the verify link's two actions", async () => {
+    const a = await file("f1", "chat");
+    render(<Certificate c={c} data={dataOf([a], [packOf([a])])} pack={packOf([a])} />);
+    const aside = screen.getByTestId("seal-aside");
+    expect(within(aside).getByRole("heading", { level: 2 })).toHaveTextContent(/^Your seal\s*Version 1$/);
+    const seal = aside.querySelector('svg[viewBox="-52 -52 104 104"]');
+    expect(seal).not.toBeNull();
+    expect(seal!.querySelector(".seal-edge")).toHaveAttribute("fill", "#0c5563");
+    expect(within(aside).getByText("Each mark is one character of the fingerprint below.")).toBeInTheDocument();
+    expect(within(aside).getByText("a".repeat(64))).toHaveClass("hash");
+    expect(within(aside).getByText(/^Signed by DigiCert at 1:35 PM IST$/)).toBeInTheDocument();
+    expect(within(aside).getByTestId("pack-tsa-time")).toHaveTextContent("7 Dec 2026, 08:05:00 UTC");
+    expect(within(aside).getByRole("button", { name: "Copy the link" })).toBeInTheDocument();
+    expect(within(aside).getByRole("link", { name: /^Send on WhatsApp/ })).toHaveAttribute("href", expect.stringMatching(/^https:\/\/wa\.me\/\?text=/));
+  });
+});
 
 describe("Certificate: the verify link (U4 item 10)", () => {
   it("shows the whole verify URL in mono, wrapping, with a copy button under it that copies exactly it", async () => {

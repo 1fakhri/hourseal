@@ -72,6 +72,35 @@ async function reportAt(page: Page, country: "in" | "id") {
   return id;
 }
 
+/**
+ * The one local seal of the t7 shots: the India sample case's report sealed with its /api/seal request held, so the
+ * sealing page stays on screen for both widths; `sealedNow` lets the request go on and waits for the sealed page.
+ */
+let sealHeld: { release: () => void; id: string } | undefined;
+async function sealingNow(page: Page) {
+  if (!sealHeld) {
+    const id = await reportAt(page, "in");
+    let release = () => {};
+    const go = new Promise<void>((r) => (release = r));
+    await page.route("**/api/seal", async (route) => {
+      await go;
+      await route.continue().catch(() => {});
+    });
+    sealHeld = { release, id };
+    await actionBar(page).getByRole("button", { name: "Seal my evidence pack" }).click();
+    await page.waitForURL(new RegExp(`/case/${id}/pack$`));
+  }
+  await expect(page.getByRole("list", { name: "Sealing progress" }).locator("li").nth(1)).toHaveClass(/(^|\s)now(\s|$)/, { timeout: 20_000 });
+  // about two thirds of the marks pressed, as sealing.html draws it (41 of 64)
+  await expect.poll(() => page.locator('main svg[viewBox="-52 -52 104 104"] line[opacity="1"]').count(), { timeout: 10_000 }).toBeGreaterThanOrEqual(41);
+}
+async function sealedNow(page: Page) {
+  if (!sealHeld) throw new Error("the sealing shot comes first");
+  sealHeld.release();
+  await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. Now call 1930." })).toBeVisible({ timeout: 60_000 });
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+}
+
 /** "What the AI sees" once its labels are all in (the morph runs as it comes into view). */
 async function aiSeesDone(page: Page) {
   const region = page.getByRole("region", { name: "What the AI sees" });
@@ -233,7 +262,11 @@ const SCREENS: Record<V3Task, Screen[]> = {
       },
     },
   ],
-  "t7-seal": [],
+  // one local seal: held for both sealing shots, then let go for the sealed ones
+  "t7-seal": [
+    { name: "sealing", go: sealingNow },
+    { name: "sealed", go: sealedNow },
+  ],
   "t8-verify": [],
   "t9-final": [],
 };

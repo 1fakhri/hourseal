@@ -67,7 +67,8 @@ test("core loop India", async ({ page }) => {
   await expect(page.getByRole("link", { name: /Open cybercrime\.gov\.in/ })).toHaveAttribute("rel", "noopener noreferrer");
 
   const pack = await seal(page, id);
-  const open = page.getByRole("link", { name: /Open verify page/ }).first();
+  // the verify link in "Your seal" (V3 T7: the whole link is the way to the verify page)
+  const open = page.getByTestId("pack-verify-link");
   await expect(open).toHaveAttribute("href", new RegExp(`/verify/${pack.public_slug}$`));
 
   // the verify link opens, and the original receipt checks as unchanged

@@ -109,6 +109,15 @@ export function CaseAside({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * Content for the right pane alone (from 1181 px), never the "Case details" disclosure: for a screen that draws the same
+ * part in its own flow below 1181 px (Seal's "Your seal", which must never hide in a closed disclosure).
+ */
+export function CasePane({ children }: { children: ReactNode }) {
+  const { pane } = useContext(ShellTargets);
+  return pane ? createPortal(children, pane) : null;
+}
+
 /** Check's questions in the rail: the case's own pages (two when nothing disagrees) and the one on screen. */
 export function CaseCheckRail({ sub, subs }: CheckRail) {
   const { setCheck } = useContext(ShellTargets);

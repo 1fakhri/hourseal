@@ -16,7 +16,7 @@ import { base64ToBytes } from "@/lib/tsa/bytes";
 import { verifyTimestamp } from "@/lib/tsa/verify";
 import { fillSeal } from "@/lib/playbooks/render";
 import { humanSize, zoneAbbr } from "@/lib/case/format";
-import { rosette } from "@/lib/seal/rosette";
+import { sealShape } from "@/lib/seal/shape";
 import { canonicalBytes, fieldsDigest, manifestSha256, type Manifest } from "./manifest";
 
 export type SealInfo = {
@@ -51,9 +51,9 @@ const FOOT = 36;
 const INK = rgb(0.1, 0.1, 0.12);
 const MUTED = rgb(0.36, 0.36, 0.4);
 const LINE = rgb(0.78, 0.78, 0.8);
-// the seal's two inks (the brand teal and its guilloche tint, as on screen)
-const SEAL_INK = rgb(15 / 255, 92 / 255, 90 / 255);
-const SEAL_INK2 = rgb(143 / 255, 179 / 255, 170 / 255);
+// the stamp: the case seal that holds, pressed in petrol (#0c5563, the petrol ruling: never green), its marks white
+const PETROL = rgb(12 / 255, 85 / 255, 99 / 255);
+const WHITE = rgb(1, 1, 1);
 
 async function defaultFonts(): Promise<PdfFonts> {
   const get = async (p: string) => new Uint8Array(await (await fetch(p)).arrayBuffer());
@@ -275,20 +275,25 @@ export async function buildPdf(input: PdfInput, deps: PdfDeps = {}): Promise<Blo
   const w = new Writer(doc, sans, bold, mono);
 
   // ---- page 1: summary ----
-  // the pack's seal, the same stamp the Sealed page draws from this manifest's SHA-256, as vector strokes at the top
-  // right; the lines beside it keep clear of it
+  // the pack's seal, the same case seal the Sealed page presses from this manifest's SHA-256 (sealShape, a 104-unit box
+  // around its centre), as vectors at the top right; the lines beside it keep clear of it
   const STAMP = 76;
-  const sealDrawing = rosette(hash, { variant: "stamp", size: STAMP });
-  for (const p of sealDrawing.paths)
-    w.page.drawSvgPath(p.d, {
-      x: A4[0] - M - STAMP / 2,
-      y: A4[1] - M - STAMP / 2,
-      scale: STAMP / 1000,
-      borderColor: p.ink === "ink" ? SEAL_INK : SEAL_INK2,
-      borderWidth: p.width,
-      borderLineCap: LineCapStyle.Round,
-      borderOpacity: 0.92,
+  const stamp = sealShape(hash);
+  const unit = STAMP / 104;
+  const cx = A4[0] - M - STAMP / 2;
+  const cy = A4[1] - M - STAMP / 2;
+  // drawSvgPath reads SVG coordinates (y down) from the given origin
+  w.page.drawSvgPath(stamp.edge, { x: cx, y: cy, scale: unit, color: PETROL, borderWidth: 0 });
+  w.page.drawCircle({ x: cx, y: cy, size: stamp.ring.r * unit, borderColor: WHITE, borderWidth: 0.7 * unit, borderOpacity: 0.55 });
+  for (const m of stamp.ticks)
+    w.page.drawLine({
+      start: { x: cx + m.x1 * unit, y: cy - m.y1 * unit },
+      end: { x: cx + m.x2 * unit, y: cy - m.y2 * unit },
+      thickness: 1.1 * unit,
+      color: WHITE,
+      lineCap: LineCapStyle.Round,
     });
+  w.page.drawSvgPath(stamp.hourglass.d, { x: cx, y: cy, scale: unit * stamp.hourglass.scale, color: WHITE, borderWidth: 0 });
   w.pad = STAMP + 12;
   w.text("Evidence pack", { font: bold, size: 22, gap: 2 });
   w.text(`Sealed summary for police and the bank, version ${manifest.version}`, { color: MUTED, gap: 10 });
