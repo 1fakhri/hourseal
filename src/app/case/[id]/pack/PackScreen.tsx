@@ -137,10 +137,9 @@ async function sealCase(c: LocalCase, data: CaseData, onStep: (n: number, sha256
   return record;
 }
 
-/** Long enough for the seal's last marks and its edge to press (direction §7), before the sealed page replaces it. */
-const PRESSED_MS = 700;
 
-function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; initial: CaseData }) {
+/** The sealing flow, then the sealed page (exported for its tests). */
+export function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; initial: CaseData }) {
   const [data, setData] = useState(initial);
   const [step, setStep] = useState<number | null>(null);
   const [hash, setHash] = useState<string | undefined>();
@@ -156,12 +155,18 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
   const outdated = !!pack && askedNext && fieldsChangedSince(pack, data.fields);
   const canSeal = (c.status === "report" || c.status === "sealed") && !!data.fields && (!pack || outdated);
 
+  // the sealing page says when its seal is whole (every mark, the pressed edge, a moment held): only then the sealed page
+  const pressed = useRef<{ done: Promise<void>; resolve: () => void } | null>(null);
+  const onPressed = useCallback(() => pressed.current?.resolve(), []);
   const onStep = useCallback((n: number, sha?: string) => {
     setStep(n);
     if (sha) setHash(sha);
   }, []);
   const run = useCallback(async () => {
     setError(null);
+    let resolve = () => {};
+    const done = new Promise<void>((r) => (resolve = r));
+    pressed.current = { done, resolve };
     let p = inFlight.get(c.id);
     if (!p) {
       p = sealCase(caseRef.current, data, onStep);
@@ -170,8 +175,9 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
     } else setStep(1);
     try {
       const record = await p;
-      // the seal finishes pressing on the sealing page, then the sealed page takes over
-      if (!reduce) await new Promise((r) => window.setTimeout(r, PRESSED_MS));
+      // the seal finishes pressing on the sealing page, however fast the timestamp came, then the sealed page takes over
+      setStep(2);
+      if (!reduce) await done;
       setData((d) => ({ ...d, packs: d.packs.some((x) => x.packId === record.packId) ? d.packs : [...d.packs, record] }));
       setStep(3);
       await update({ ...caseRef.current, status: "sealed" }).catch(() => {});
@@ -224,7 +230,7 @@ function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; init
   return (
     <>
       <BackToCase c={c} />
-      <SealProgress step={step ?? 0} failed={!!error} hash={hash} files={data.files.length}>
+      <SealProgress step={step ?? 0} failed={!!error} hash={hash} files={data.files.length} onPressed={onPressed}>
         {error && (
           <Notice
             tone="mismatch"
@@ -328,7 +334,12 @@ function docsOf(rendered: RenderedPlaybook, seal: { verifyUrl: string; tsaTime: 
         id: "script",
         tab: k.docs.script,
         head: t.report.call.sheet,
-        body: <CallScript card={card} />,
+        // the running head says "Say this to the 1930 operator": the script without its own heading
+        body: (
+          <div className="sheet-body">
+            <CallScript card={card} head={false} />
+          </div>
+        ),
         foot: t.report.call.sheetFoot,
         copy: card.lines.map((l) => l.text).join("\n"),
         copyLabel: k.docs.copyScript,

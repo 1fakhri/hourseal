@@ -14,6 +14,10 @@ const PRESS = [
   { upto: 64, ms: 19 },
 ] as const;
 
+/** The pressed edge comes in over the circle (seal.css `seal-edge-in`), then the whole seal holds a moment. */
+const EDGE_MS = 200;
+const HOLD_MS = 450;
+
 /**
  * How many of the seal's 64 marks are pressed while sealing (direction §7): one at a time in hash order, quickly while
  * the files are hashed, then slowly while the timestamp authority answers, never past what the real step has reached;
@@ -37,8 +41,31 @@ function usePress(step: number, failed: boolean): number {
  * from the fingerprint as it is made, in ink (it holds, in petrol, only once sealed). `hash`: the fingerprint once the
  * files are hashed (until then the marks are even). `children`: what went wrong, with Try again.
  */
-export function SealProgress({ step, failed, hash, files, children }: { step: number; failed?: boolean; hash?: string; files: number; children?: ReactNode }) {
+export function SealProgress({
+  step,
+  failed,
+  hash,
+  files,
+  onPressed,
+  children,
+}: {
+  step: number;
+  failed?: boolean;
+  hash?: string;
+  files: number;
+  /** once sealed and the seal is whole: all 64 marks, the edge pressed, held a moment (at once under reduced motion) */
+  onPressed?: () => void;
+  children?: ReactNode;
+}) {
   const upto = usePress(step, !!failed);
+  const reduce = useReducedMotion();
+  const whole = step >= 2 && upto >= 64 && !failed;
+  useEffect(() => {
+    if (!whole || !onPressed) return;
+    if (reduce) return onPressed();
+    const id = window.setTimeout(onPressed, EDGE_MS + HOLD_MS);
+    return () => window.clearTimeout(id);
+  }, [whole, reduce, onPressed]);
   return (
     <div className="sealing">
       <div className="sealing-main">

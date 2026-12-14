@@ -18,7 +18,8 @@ function position(c: Pick<LocalCase, "status">, at?: StepPath) {
 
 /**
  * The step rail (design-direction-v3 §4): "Your case" back to the case home, then the four steps on one hairline. The
- * screen's own step carries `aria-current="step"` and a 2 px petrol bar; a done step has a check. The case home is not a
+ * screen's own step carries `aria-current="step"` and a 2 px petrol bar; a done step has a check, and so does the
+ * screen's own step once the case is past it (Seal on a sealed case, as sealed.html). The case home is not a
  * step: no step is current there, and the step to do next says "Next". On Check its three questions show under it
  * (`subs`, `sub`: the open one). A sample case ends with the note that nothing is filed.
  */
@@ -47,6 +48,8 @@ export function StepRail({
         {STEPS.map((step, i) => {
           const isHere = i === here;
           const done = states[i] === "done";
+          // the screen's own step once the case is past it (the Seal screen of a sealed case): current, and checked
+          const checked = done || (isHere && (i < reached || c.status === "sealed"));
           const open = isHere || done || i <= reached;
           const body = (
             <>
@@ -54,7 +57,7 @@ export function StepRail({
                 {name(i)}
                 {i === next && <span className="sub">{t.shell.next}</span>}
               </span>
-              {done && <Icon name="check" size={16} label={labels.done} />}
+              {checked && <Icon name="check" size={16} label={labels.done} />}
             </>
           );
           return (

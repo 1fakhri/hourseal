@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
-import { MobileStep } from "./StepRail";
+import { MobileStep, StepRail } from "./StepRail";
 
 // The phone's step line reads from t.shell.stepOf / nextOf (Task 1 fix round 1, finding 4).
 describe("MobileStep", () => {
@@ -14,5 +14,25 @@ describe("MobileStep", () => {
   it("on the case home: the step to do next, or every step done", () => {
     expect(line("report")).toBe("Report is next, step 3 of 4");
     expect(line("sealed")).toBe("All 4 steps done");
+  });
+});
+
+// V3 Task 7 fix round 1 (sealed.html): on the Seal screen of a sealed case the Seal row is the current step and done,
+// with its check, as Evidence, Check and Report are
+describe("StepRail: a sealed case", () => {
+  const rows = (status: "report" | "sealed", at: "report" | "pack") =>
+    [...render(<StepRail c={{ id: "c1", status, isDemo: false }} at={at} />).container.querySelectorAll(".rail-steps > li")];
+
+  it("on the Seal screen: Seal is current and checked, and every step before it is checked", () => {
+    const li = rows("sealed", "pack");
+    expect(li.map((l) => l.querySelector("svg[aria-label]") !== null)).toEqual([true, true, true, true]);
+    expect(li[3].querySelector('[aria-current="step"]')).not.toBeNull();
+    expect(li[3]).toHaveClass("now");
+  });
+
+  it("sealing (not sealed yet): Seal is current, with no check", () => {
+    const li = rows("report", "pack");
+    expect(li[3].querySelector('[aria-current="step"]')).not.toBeNull();
+    expect(li[3].querySelector("svg[aria-label]")).toBeNull();
   });
 });
