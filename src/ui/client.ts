@@ -1,6 +1,6 @@
 "use client";
 // Small client-side facts shared by screens: hydration, touch, and the phone's sticky action bar.
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 const noop = () => () => {};
 
@@ -29,4 +29,23 @@ export function scrollUnderHeader(el: Element, gap = 16) {
 
 /** The one primary action pinned to the bottom of the screen on phones (in the page's flow from md up). */
 export const STICKY_BAR =
-  "max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-4 max-md:border-t max-md:border-line max-md:bg-paper/95 max-md:px-4 max-md:py-3 max-md:backdrop-blur";
+  "max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-[var(--app-gutter)] max-md:border-t max-md:border-line max-md:bg-paper/95 max-md:px-[var(--app-gutter)] max-md:py-3 max-md:backdrop-blur";
+
+const rootClasses = new Map<string, number>();
+/**
+ * Puts `name` on <html> while the calling component is shown, counted, so two screens that overlap during a navigation
+ * never take it off each other. React runs an effect's cleanup when the router hides a kept screen (cacheComponents
+ * Activity), so the class follows what is on screen, where a CSS :has() would also match the hidden copies.
+ */
+export function useRootClass(name: string) {
+  useEffect(() => {
+    const root = document.documentElement;
+    rootClasses.set(name, (rootClasses.get(name) ?? 0) + 1);
+    root.classList.add(name);
+    return () => {
+      const n = (rootClasses.get(name) ?? 1) - 1;
+      rootClasses.set(name, n);
+      if (n <= 0) root.classList.remove(name);
+    };
+  }, [name]);
+}

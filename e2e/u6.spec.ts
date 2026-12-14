@@ -293,10 +293,15 @@ test("U6: Indonesia demo (items 2, 3, 7)", async ({ page }) => {
   await expect(first).toHaveAttribute("aria-pressed", "true");
   await page.mouse.move(0, 0);
   await page.waitForTimeout(400); // past the 150 ms colour transition
-  // the chosen row's ring fills with ink (never colour alone: the dot is a shape)
-  const picked = await first.evaluate((b) => getComputedStyle(b.querySelector(".choice-dot")!, "::after").backgroundColor);
-  note("item7-picked-dot", { picked });
-  expect.soft(picked, "the chosen option looks chosen").not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+  // the chosen row's dot fills with ink (never colour alone: the dot is a shape). v3 draws it as an inset ring on the dot
+  // itself (base.css: 7 px ink against the unchosen 1.5 px ink-3), so the chosen and an unchosen dot must differ there
+  const ring = (b: HTMLElement) => getComputedStyle(b.querySelector(".choice-dot")!).boxShadow;
+  const picked = await first.evaluate(ring);
+  const other = await ask.getByRole("button").nth(1).evaluate(ring);
+  note("item7-picked-dot", { picked, other });
+  expect.soft(picked, "the chosen option looks chosen").toMatch(/inset/);
+  expect.soft(picked, "the chosen option looks chosen").toMatch(/\b7px\b/);
+  expect.soft(picked, "the chosen and an unchosen option look different").not.toBe(other);
   await page.mouse.move(0, 0);
   await shot(page, "id-09c-check-amount-answered");
   await page.setViewportSize(DESKTOP);

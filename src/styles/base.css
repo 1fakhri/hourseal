@@ -24,11 +24,12 @@
   }
   /* on the case screens a target brought into view (a link to #story, a beat's scrollIntoView, a focused control) lands
      right under the sticky chrome (the top bar, and the step line on a phone) and clear of the action bar. The one
-     mechanism for it: no target carries its own scroll-margin. Pages without the case shell keep no offset. */
-  html:has(.topbar) {
+     mechanism for it: no target carries its own scroll-margin. The classes follow the shown case shell and action bar
+     (useRootClass): never :has(), which also matches the hidden screens the router keeps (cacheComponents). */
+  html.case-shell {
     scroll-padding-top: var(--case-head);
   }
-  html:has(.actionbar) {
+  html.case-actionbar {
     scroll-padding-bottom: 96px;
   }
   a {

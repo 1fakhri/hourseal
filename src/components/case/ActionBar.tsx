@@ -1,7 +1,9 @@
+"use client";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
+import { useRootClass } from "@/ui/client";
 
 /**
  * The sticky action bar (design-direction-v3 §4): on the content column, Back (quiet) on the left, a short count or
@@ -17,6 +19,8 @@ export function ActionBar({
   count?: ReactNode;
   primary: ReactNode;
 }) {
+  // the bottom scroll offset (base.css html.case-actionbar), only while this bar is on screen
+  useRootClass("case-actionbar");
   return (
     <div className="actionbar">
       <div className="actionbar-in">

@@ -102,3 +102,24 @@ test("pages without the case shell keep no scroll offset", async ({ page }) => {
   await page.goto("/start");
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop)).toBe("auto");
 });
+
+// The case head's scroll offset follows the case shell on screen (fix round 2, finding 3): after a client-side
+// navigation away, the router keeps the case screen in the DOM, hidden (cacheComponents), and the offset must not stay.
+test("leaving a case for /start by client navigation drops the case head's scroll offset", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await startDemo(page, "India");
+  await demoFilesReady(page, 2);
+  const padding = () => page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop);
+  expect(await padding()).toBe("100px");
+  await page.getByRole("link", { name: "HourSeal home" }).first().click();
+  await page.waitForURL((u) => u.pathname === "/");
+  await page.getByRole("link", { name: "I just got scammed" }).first().click();
+  await page.waitForURL((u) => u.pathname === "/start");
+  await expect(page.getByRole("button", { name: "Open my case" })).toBeVisible({ timeout: 20_000 });
+  // the case screen is still in the document, hidden (else this would not test the leak)
+  expect(await page.locator(".topbar").count()).toBeGreaterThan(0);
+  await expect(page.locator(".topbar")).toBeHidden();
+  await expect.poll(padding).toBe("auto");
+  expect(await page.evaluate(() => document.documentElement.classList.contains("case-shell"))).toBe(false);
+});

@@ -302,7 +302,7 @@ function Primary({ beats, going, onNext }: { beats: Beats; going: boolean; onNex
       hidden={!beats.ready && beats.gate.kind !== null}
       className={cn(
         "mt-2 flex flex-col gap-1 lg:items-start",
-        beats.ready && "sticky bottom-0 z-10 -mx-5 border-t border-line bg-ground/95 px-5 py-3 backdrop-blur lg:mx-0 lg:px-0",
+        beats.ready && "sticky bottom-0 z-10 -mx-[var(--app-gutter)] border-t border-line bg-ground/95 px-[var(--app-gutter)] py-3 backdrop-blur lg:mx-0 lg:px-0",
       )}
     >
       <Button size="lg" disabled={!beats.ready} loading={going} aria-describedby={why ? "gate-why" : undefined} onClick={onNext} className="w-full lg:w-auto">

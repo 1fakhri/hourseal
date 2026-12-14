@@ -154,7 +154,7 @@ export function BeatShell({
  */
 export function StickyAnswer({ children }: { children: ReactNode }) {
   return (
-    <div data-beat-primary className="sticky bottom-0 z-10 -mx-5 border-t border-line bg-ground/95 px-5 py-3 backdrop-blur md:hidden">
+    <div data-beat-primary className="sticky bottom-0 z-10 -mx-[var(--app-gutter)] border-t border-line bg-ground/95 px-[var(--app-gutter)] py-3 backdrop-blur md:hidden">
       {children}
     </div>
   );

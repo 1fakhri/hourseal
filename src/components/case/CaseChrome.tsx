@@ -16,6 +16,7 @@ import { AppTopBar } from "@/components/app/AppTopBar";
 import { Button } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
 import { Icon } from "@/ui/Icon";
+import { useRootClass } from "@/ui/client";
 import { CaseTopBar } from "./CaseTopBar";
 import { MobileStep, StepRail } from "./StepRail";
 import { CaseDataProvider, useCaseDataLoad } from "./step";
@@ -53,6 +54,8 @@ export function CaseShell({
 }) {
   // the one load of the case's data on this screen, shared with the screen (useCaseData), so a save there renames the case here
   const d = useCaseDataLoad(c.id);
+  // the case head's scroll offset (base.css html.case-shell), only while this shell is the one on screen
+  useRootClass("case-shell");
   const [pane, setPane] = useState<HTMLDivElement | null>(null);
   const [disclosure, setDisclosure] = useState<HTMLDetailsElement | null>(null);
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
