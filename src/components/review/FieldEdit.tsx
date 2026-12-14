@@ -1,7 +1,7 @@
 "use client";
 // How a field's value reads, and the inline editor behind "Fix this" (the checks re-run on the new value).
 import { useEffect, useId, useRef, useState } from "react";
-import { WarningOctagon } from "@phosphor-icons/react/dist/ssr";
+import { Icon } from "@/ui/Icon";
 import { fmt, t } from "@/i18n";
 import { SCAM_TYPES } from "@/lib/ai/schema";
 import { parseTime, type CountryCode } from "@/lib/checks/crossChecks";
@@ -148,7 +148,7 @@ export function InlineEdit({
       )}
       {error && (
         <p id={`${uid}-err`} role="alert" className="flex items-center gap-2 text-small font-medium text-red">
-          <WarningOctagon size={20} aria-hidden="true" className="shrink-0" />
+          <Icon name="alert" className="shrink-0" />
           {error}
         </p>
       )}

@@ -2,6 +2,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -20,15 +21,19 @@ import { CaseTopBar } from "./CaseTopBar";
 import { MobileStep, StepRail } from "./StepRail";
 import { CaseDataProvider, useCaseDataLoad } from "./step";
 
+/** Check's questions as the rail lists them: the case's own pages (checkPages) and the open one. */
+type CheckRail = { sub: CheckSub; subs: readonly CheckSub[] };
 type Targets = {
   pane: HTMLElement | null;
   disclosure: HTMLElement | null;
   bar: HTMLElement | null;
+  setCheck: (v: CheckRail | null) => void;
 };
 const ShellTargets = createContext<Targets>({
   pane: null,
   disclosure: null,
   bar: null,
+  setCheck: () => {},
 });
 
 /**
@@ -56,8 +61,9 @@ export function CaseShell({
   const [pane, setPane] = useState<HTMLDivElement | null>(null);
   const [disclosure, setDisclosure] = useState<HTMLDetailsElement | null>(null);
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
+  const [check, setCheck] = useState<CheckRail | null>(null);
   const targets = useMemo(
-    () => ({ pane, disclosure, bar }),
+    () => ({ pane, disclosure, bar, setCheck }),
     [pane, disclosure, bar],
   );
   return (
@@ -71,7 +77,7 @@ export function CaseShell({
             />
           }
           mstep={<MobileStep c={c} at={at} />}
-          rail={<StepRail c={c} at={at} sub={sub} />}
+          rail={<StepRail c={c} at={at} sub={check?.sub ?? sub} subs={check?.subs} />}
           wide={wide}
           paneRef={setPane}
           disclosureRef={setDisclosure}
@@ -101,6 +107,17 @@ export function CaseAside({ children }: { children: ReactNode }) {
         )}
     </>
   );
+}
+
+/** Check's questions in the rail: the case's own pages (two when nothing disagrees) and the one on screen. */
+export function CaseCheckRail({ sub, subs }: CheckRail) {
+  const { setCheck } = useContext(ShellTargets);
+  const key = subs.join(",");
+  useEffect(() => {
+    setCheck({ sub, subs: key.split(",") as CheckSub[] });
+    return () => setCheck(null);
+  }, [setCheck, sub, key]);
+  return null;
 }
 
 /** The screen's sticky action bar (ActionBar), at the foot of the app frame. */

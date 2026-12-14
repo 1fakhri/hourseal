@@ -59,9 +59,40 @@ function filesSource(files: CaseData["files"]): string | undefined {
   return receipts ? receipts.charAt(0).toUpperCase() + receipts.slice(1) : undefined;
 }
 
-/** The case file's rows on the case home (what the case is) or the evidence step (what has been added). */
-export function caseFileRows(c: LocalCase, data: CaseData | undefined, at: "home" | "evidence"): CaseFileRow[] {
+/**
+ * The amount on the Check step (build.py CF_CHECK): while the receipt and the chat disagree, both amounts in red ("₹49,999
+ * or ₹50,000", "Receipt and chat disagree"); once the user answers, the amount they chose ("You chose the receipt", or
+ * "Confirmed by you" for the chat's or a typed amount).
+ */
+function checkAmount(data: CaseData | undefined, money: (v: string) => string, pending: string): CaseFileRow {
+  const fs = fieldsOf(data, "payment.amount");
+  const open = fs.find((f) => f.sides && !f.chose);
+  if (open?.sides)
+    return { label: L.amount, value: fmt(k.either, { a: money(open.sides.receipt.value), b: money(open.sides.chat.value) }), source: k.source.disagree, flag: true };
+  const row = fromFields(L.amount, data, "payment.amount", pending, money);
+  const chose = fs.find((f) => f.chose);
+  if (chose) return { ...row, source: chose.chose === "receipt" && chose.value === chose.sides?.receipt.value ? k.source.choseReceipt : k.source.confirmed };
+  return row;
+}
+
+/** The case file's rows on the case home (what the case is), the evidence step (what has been added) or the Check step
+ *  (what the user is confirming, with the live answers). */
+export function caseFileRows(c: LocalCase, data: CaseData | undefined, at: "home" | "evidence" | "check"): CaseFileRow[] {
   const money = (v: string) => formatMoney(v, c.country);
+  if (at === "check") {
+    const pending = k.pending.extract;
+    const rows = [
+      checkAmount(data, money, pending),
+      paidAt(c),
+      fromFields(L.utr, data, "payment.ref", pending, (v) => v, true),
+      paidTo(data, pending, true),
+      fromFields(L.bank, data, "victim.bank", pending),
+      fromFields(L.scamType, data, "scam.type", pending),
+    ];
+    // a row with nothing to show on this case (no UTR on an Indonesian receipt, no bank read) is left out, not pending:
+    // the details are extracted by now
+    return rows.filter((r, i) => i < 2 || r.value !== null);
+  }
   if (at === "home") {
     const pending = k.pending.receipt;
     return [
@@ -84,10 +115,13 @@ export function caseFileRows(c: LocalCase, data: CaseData | undefined, at: "home
   ];
 }
 
-/** Who the money went to: the UPI ID, else the account. */
-function paidTo(data: CaseData | undefined, pending: string): CaseFileRow {
-  const key = fieldsOf(data, "suspect.upi").length ? "suspect.upi" : "suspect.account";
-  return fromFields(L.paidTo, data, key, pending);
+/** Who the money went to: the UPI ID, else the account. `receipt`: only what a receipt shows (on Check the chat's
+ *  identifiers are still questions, so the payee is the receipt's), else any. */
+function paidTo(data: CaseData | undefined, pending: string, receipt = false): CaseFileRow {
+  const own = receipt && data ? { ...data, fields: data.fields?.filter((f) => f.source.kind === "receipt") } : data;
+  const pick = receipt && !fieldsOf(own, "suspect.upi").length && !fieldsOf(own, "suspect.account").length ? data : own;
+  const key = fieldsOf(pick, "suspect.upi").length ? "suspect.upi" : "suspect.account";
+  return fromFields(L.paidTo, pick, key, pending);
 }
 
 /** "Meera's case" once the user has said which sender in the chat is the victim; "Your case" before. */

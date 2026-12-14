@@ -9,7 +9,7 @@ import { expect, test, type Page, type Request } from "@playwright/test";
 import { assertNoRawIdentifiers } from "../src/lib/privacy/detect";
 import { hasSupabaseEnv, ownSession } from "./helpers/cases";
 import { contrastFailures } from "./helpers/contrast";
-import { addEvidence, answerCheck, checkAiSees, cleanupCoreCases, confirmAll, demo, extract, readStory, seal, startFromLanding, pickMismatchSide } from "./helpers/coreLoop";
+import { actionBar, addEvidence, answerCheck, checkAiSees, checkPage, cleanupCoreCases, confirmAll, demo, extract, readStory, seal, startFromLanding, pickMismatchSide } from "./helpers/coreLoop";
 
 // the demo chat's callback number, read from the fixture (UI gate 2 m19, U3): never a magic string
 const DEMO_PHONE = /Call back on (\+91 [\d ]+\d)\./.exec(readFileSync(resolve(__dirname, "../src/lib/chat/__fixtures__/android-in.txt"), "utf8"))![1];
@@ -20,6 +20,8 @@ ownSession(); // a full run opens more cases than one session may in an hour
 test.afterAll(cleanupCoreCases);
 // each case in its own country's zone (pinned, so a test machine's zone never shifts the chat times)
 test.use({ timezoneId: "Asia/Kolkata" });
+// CORE_NO_EXTRA_SEAL=1: the a11y and mobile walks stop before their seal (the V3 acceptance allows two local seals)
+const NO_EXTRA_SEAL = process.env.CORE_NO_EXTRA_SEAL === "1";
 
 test("core loop India", async ({ page }) => {
   test.setTimeout(300_000);
@@ -28,27 +30,28 @@ test("core loop India", async ({ page }) => {
   await checkAiSees(page, ["418297365012", "rbi.safecustody@oksbi", "50100482916375", "secure.helpdesk.mh@okaxis"]);
   await extract(page, id);
 
-  // the planted mismatch, first and open: the receipt says ₹49,999, the chat ₹50,000, side by side, two choices
-  const beat = page.locator('section[data-beat="mismatch"]');
+  // the planted mismatch, its own page (V3 T5): the receipt says ₹49,999, the chat ₹50,000, side by side and ringed
+  const beat = page.locator('section[data-beat="mismatch"]:visible');
   await expect(beat).toHaveAttribute("data-state", "open");
-  await expect(beat.getByRole("heading", { level: 2 })).toHaveText(/doesn't match|don't match/);
+  await expect(beat.locator(".q-label")).toHaveText(/doesn't match|don't match/);
   const amount = beat.locator('[data-mismatch="amount"]');
-  await expect(amount.getByText("Your receipt says ₹49,999. In the chat, you said you sent ₹50,000.")).toBeVisible();
-  await expect(amount.getByRole("img", { name: /receipt screenshot/ })).toBeVisible(); // the receipt crop
+  await expect(amount.getByRole("heading", { level: 1 })).toHaveText("Your receipt says ₹49,999. In the chat, you said you sent ₹50,000.");
+  await expect(amount.getByRole("group", { name: "Your receipt, as we read it" })).toContainText("₹49,999"); // the receipt
   await expect(amount.locator("mark")).toHaveText(/50,000/); // the chat bubble, the amount ringed
   await expect(page.getByRole("button", { name: /Matches the screenshot/ })).toHaveCount(0);
-  // the answers are radio sentences under the question; Continue waits for one (taste-6 rulings 6 and 7)
+  // the answers are radio rows under the question; the action bar's Continue waits for one
   await expect(amount.getByRole("group", { name: "Which did you pay?" })).toBeVisible();
   await expect(amount.getByRole("radio", { name: "₹50,000, as in the chat" })).toBeVisible();
   await expect(amount.getByRole("radio", { name: "Neither. I'll type the amount" })).toBeVisible();
-  await expect(amount.getByRole("button", { name: "Continue" })).toBeDisabled();
+  const go = actionBar(page).getByRole("button", { name: "Continue" });
+  await expect(go).toBeDisabled();
   await amount.getByRole("radio", { name: "₹49,999, as on the receipt" }).check();
-  await amount.getByRole("button", { name: "Continue" }).click();
-  // resolved: one line, and the report page will show it
+  await go.click();
+  // answered: the numbers page says what was chosen (after any other difference)
+  await answerCheckUntil(page, "numbers");
   await expect(page.getByText("Using ₹49,999 from your receipt. The chat said ₹50,000; your report page says so.").first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Make my report", includeHidden: true })).toBeDisabled();
   await answerCheck(page);
-  await page.getByRole("button", { name: "Make my report" }).click();
+  await actionBar(page).getByRole("button", { name: "Make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   await expect(page.getByText("You used ₹49,999 from your receipt. The chat said ₹50,000.")).toBeVisible();
   // the bank letter carries the story: it can't be copied until the story is read (sealing never waits on it)
@@ -272,17 +275,19 @@ test("evidence on a phone: the touch wording and a sticky Extract", async ({ bro
   await ctx.close();
 });
 
-/** Answers every mismatch with the receipt's side. Several show one at a time ("1 of 2"), so each answer waits for
- * its card to go, not for the count to drop. */
+/** Answers every difference with the receipt's side (one page, one at a time), up to the numbers page. */
 async function useReceiptForEveryMismatch(page: Page) {
-  while (await page.locator("[data-mismatch]").count()) {
-    const card = page.locator("[data-mismatch]").first();
-    const before = await card.innerText();
+  await answerCheckUntil(page, "numbers");
+}
+
+/** Answers each difference with the receipt's side until the Check page `to` shows. */
+async function answerCheckUntil(page: Page, to: "numbers") {
+  for (let i = 0; i < 10 && (await checkPage(page)) === "mismatch"; i++) {
+    const kind = await page.locator('section[data-beat="mismatch"]:visible [data-mismatch]').getAttribute("data-mismatch");
     await pickMismatchSide(page, "receipt");
-    await expect
-      .poll(async () => (await page.locator("[data-mismatch]").count()) === 0 || (await card.innerText()) !== before)
-      .toBe(true);
+    await expect(page.locator(`section[data-beat="mismatch"]:visible [data-mismatch="${kind}"]`)).toHaveCount(0);
   }
+  expect(await checkPage(page)).toBe(to);
 }
 
 async function audit(page: Page, label: string) {
@@ -317,12 +322,13 @@ test("a11y: axe 0 + contrast sweep on evidence, review, report, pack at 1440 and
   await useReceiptForEveryMismatch(page);
   await auditBoth(page, "review numbers");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.locator('section[data-beat="numbers"]').getByRole("button", { name: /^Yes, these (?:match my receipt|are right)$/ }).click();
-  await expect(page.locator('section[data-beat="suspects"]')).toHaveAttribute("data-state", "open");
+  await actionBar(page).getByRole("button", { name: /^Yes, these (?:match my receipt|are right)$/ }).click();
+  await expect(page.locator('section[data-beat="suspects"]:visible')).toHaveAttribute("data-state", "open");
   await auditBoth(page, "review suspects");
   await page.setViewportSize({ width: 1440, height: 900 });
   await confirmAll(page, id);
   await auditBoth(page, "report");
+  if (NO_EXTRA_SEAL) return; // the V3 acceptance runs: only the India and Indonesia core loops seal
   await seal(page, id);
   await auditBoth(page, "pack");
 });
@@ -353,15 +359,16 @@ test.describe("mobile", () => {
     await checkAiSees(page, []);
     await noScroll("evidence");
     await extract(page, id);
-    // mobile review: "See source" opens the source in a sheet
+    // mobile review: "See the whole receipt" opens the screenshot in a sheet
     await noScroll("review");
-    await useReceiptForEveryMismatch(page);
-    await page.locator('section[data-beat="numbers"]').locator("[data-source-row]").first().click();
+    await page.locator('section[data-beat="mismatch"]:visible').getByRole("button", { name: "See the whole receipt" }).click();
     const sheet = page.getByRole("dialog");
     await expect(sheet).toBeVisible();
     await noScroll("review source sheet");
     await sheet.getByRole("button", { name: "Close" }).click();
     await expect(sheet).toHaveCount(0);
+    await useReceiptForEveryMismatch(page);
+    await noScroll("review numbers");
     await confirmAll(page, id);
     await noScroll("report");
     // U6 item 3: before the call is logged, the phone's one filled action is "Call 1930", in the bar that stays at the
@@ -391,6 +398,7 @@ test.describe("mobile", () => {
     bar = (await page.locator("[data-sticky-bar]").filter({ has: sealBtn }).boundingBox())!;
     expect(bar.y + bar.height).toBeLessThanOrEqual(845);
     expect(bar.y + bar.height).toBeGreaterThan(840);
+    if (NO_EXTRA_SEAL) return; // the V3 acceptance runs: only the India and Indonesia core loops seal
     await seal(page, id);
     await noScroll("pack");
   });

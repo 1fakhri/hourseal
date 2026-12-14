@@ -149,41 +149,52 @@ export async function extract(page: Page, id: string) {
   await page.getByRole("button", { name: "Extract the details" }).click();
   await expect(page.getByRole("list", { name: "Extraction progress" })).toBeVisible();
   await page.waitForURL(new RegExp(`/case/${id}/review$`), { timeout: 120_000 });
-  await expect(page.getByRole("heading", { level: 1, name: "Check what we found" })).toBeVisible({ timeout: 20_000 });
+  // Check is one question per page (V3 T5): the first page's question is the page's H1
+  await expect(page.locator("main section[data-beat]:visible")).toHaveCount(1, { timeout: 20_000 });
   const x = (await slot(page, id, "extraction")) as { result: { provider: string; payments: unknown[]; suspects: unknown[] }; ms: number } | null;
   console.log(`extraction: provider ${x?.result.provider}, ${x?.ms} ms, payments ${JSON.stringify(x?.result.payments)}, suspects ${JSON.stringify(x?.result.suspects)}`);
   return x?.result.provider;
 }
 
-/**
- * Answers the open mismatch with one side: its radio sentence ("₹49,999, as on the receipt"), then Continue (which
- * waits for an answer).
- */
-export async function pickMismatchSide(page: Page, side: "receipt" | "chat") {
-  const q = page.locator('section[data-beat="mismatch"] [data-mismatch]').first();
-  await q.getByRole("radio", { name: side === "receipt" ? /, as on the receipt$/ : /, as in the chat$/ }).check();
-  await q.getByRole("button", { name: "Continue" }).click();
+/** The action bar on screen (cacheComponents keeps earlier screens, hidden, in the page). */
+export const actionBar = (page: Page) => page.locator(".actionbar:visible");
+
+/** The Check page on screen: "mismatch", "numbers" or "suspects" (its section's data-beat). */
+export async function checkPage(page: Page): Promise<string | null> {
+  const sec = page.locator("main section[data-beat]:visible");
+  await expect(sec).toHaveCount(1);
+  return sec.getAttribute("data-beat");
 }
 
 /**
- * Answers the Check step the way a careful user would: the receipt's side of each mismatch, the receipt's numbers
- * as a group, a possible case number as not the scammer's and every other unsure detail as the scammer's, the rest
- * as a group. Each answer is waited on (the beat it finishes folds and the next one opens).
- * Until every beat is done the report button waits hidden (taste-7 ruling 6), so it is found with includeHidden.
+ * Answers the difference on screen with one side: its radio ("₹49,999, as on the receipt"), then the action bar's
+ * Continue (which waits for an answer). Several differences are asked one after another on the same page.
+ */
+export async function pickMismatchSide(page: Page, side: "receipt" | "chat") {
+  const q = page.locator('section[data-beat="mismatch"]:visible [data-mismatch]');
+  const at = () => page.locator("main section[data-beat]:visible h1").first().textContent();
+  const before = await at();
+  await q.getByRole("radio", { name: side === "receipt" ? /, as on the receipt$/ : /, as in the chat$/ }).check();
+  await actionBar(page).getByRole("button", { name: "Continue" }).click();
+  // the next difference, or the next page, is on screen before anything reads the page again
+  await expect.poll(at).not.toBe(before);
+}
+
+/**
+ * Answers the Check step the way a careful user would, page by page (V3 T5: one question per page): the receipt's side
+ * of each difference, the receipt's numbers as a group, a possible case number as not the scammer's and every other
+ * detail as the scammer's. Each answer is waited on. Ends on "Who did you pay?" with "Make my report" enabled.
  */
 export async function answerCheck(page: Page) {
-  const primary = page.getByRole("button", { name: "Make my report", includeHidden: true });
-  await expect(primary).toBeDisabled();
-  for (let i = 0; i < 60 && !(await primary.isEnabled()); i++) {
-    const open = page.locator('section[data-state="open"]');
-    await expect(open).toHaveCount(1);
-    const beat = await open.getAttribute("data-beat");
+  for (let i = 0; i < 60; i++) {
+    const beat = await checkPage(page);
     if (beat === "mismatch") {
-      // one mismatch shows at a time ("1 of 2"): wait for this one to go, not for the count to drop
-      const kind = await open.locator("[data-mismatch]").first().getAttribute("data-mismatch");
+      // one difference shows at a time ("Difference 1 of 2"): wait for this one to go
+      const kind = await page.locator('section[data-beat="mismatch"]:visible [data-mismatch]').getAttribute("data-mismatch");
       await pickMismatchSide(page, "receipt");
-      await expect(page.locator(`[data-mismatch="${kind}"]`)).toHaveCount(0);
+      await expect(page.locator(`section[data-beat="mismatch"]:visible [data-mismatch="${kind}"]`)).toHaveCount(0);
     } else if (beat === "numbers") {
+      const open = page.locator('section[data-beat="numbers"]:visible');
       // "How much did you send here?" (an amountless "I have transferred"): the first choice, the receipt's amount
       // when a receipt backs the row (the Indonesia demo's "Sudah saya transfer.")
       const asks = open.getByRole("group", { name: "How much did you send here?" });
@@ -193,12 +204,12 @@ export async function answerCheck(page: Page) {
         await ask.getByRole("button").first().click();
         await expect(ask.getByRole("button").first()).toHaveAttribute("aria-pressed", "true");
       }
-      await open.getByRole("button", { name: /^Yes, these (?:match my receipt|are right)$/ }).click();
-      await expect(page.locator('section[data-beat="numbers"]')).toHaveAttribute("data-state", "done");
+      await actionBar(page).getByRole("button", { name: /^Yes, these (?:match my receipt|are right)$/ }).click();
+      await expect(page.locator('section[data-beat="numbers"]:visible')).toHaveCount(0);
     } else if (beat === "suspects") {
-      const ask = open.locator('[data-suspect][data-check][data-choice="none"]');
-      // names only the AI found (one card): none of them is the scammer's
+      const open = page.locator('section[data-beat="suspects"]:visible');
       const names = open.locator("[data-ai-names]").getByRole("button", { name: /^(None of these is|The others aren't) the scammer's$/ });
+      const ask = open.locator('[data-suspect][data-choice="none"]');
       if (await names.count()) {
         await names.click();
         await expect(open.locator('[data-ai-names] [data-choice="none"]')).toHaveCount(0);
@@ -207,15 +218,11 @@ export async function answerCheck(page: Page) {
         const key = await row.getAttribute("data-suspect");
         const caseLike = (await row.getByText("This may be a case number").count()) > 0;
         await row.getByRole("button", { name: caseLike ? /^Not the scammer's/ : /^Scammer's/ }).click();
-        // answered (or the beat folded: that was the last answer it needed)
         await expect(page.locator(`[data-suspect="${key}"][data-choice="none"]`)).toHaveCount(0);
-      } else {
-        await open.getByRole("button", { name: "Yes, these are the scammer's" }).click();
-        await expect(page.locator('[data-suspect][data-choice="none"]')).toHaveCount(0);
-      }
+      } else break;
     } else break;
   }
-  await expect(primary).toBeEnabled();
+  await expect(actionBar(page).getByRole("button", { name: "Make my report" })).toBeEnabled();
 }
 
 /** The report step's story card: read the story and the chronology (or, without the AI, write the story first). */
@@ -249,7 +256,7 @@ export async function readStory(page: Page, country?: "in" | "id") {
 /** Answers the Check step, makes the report, then reads the story there. */
 export async function confirmAll(page: Page, id: string) {
   await answerCheck(page);
-  await page.getByRole("button", { name: "Make my report" }).click();
+  await actionBar(page).getByRole("button", { name: "Make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   await expect(page.getByRole("heading", { level: 1, name: "Your report" })).toBeVisible();
   // the case's own country, never a guess from the page (R3 review: the India letter got the Indonesian story)

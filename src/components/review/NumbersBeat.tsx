@@ -1,30 +1,23 @@
 "use client";
-// Beat 2, "These match your receipt": the numbers read from the receipt (and the payee it names), confirmed as a
-// group. Flagged rows come first, each with its reason. One field layout from top to bottom, label over value on rules,
-// at every width (taste-8 ruling 10); each transfer its own small group. A row opens its source in the source sheet: no
-// receipt thumbnail beside the list (its text was too small to read, and the source link covers it).
-import { useState, type ReactNode } from "react";
-import { CaretRight, Chats, Check, PencilSimple, Question, Receipt, UserCircle } from "@phosphor-icons/react/dist/ssr";
+// Check, page 2, "Check the numbers" (build/mockups-v3 check-numbers.html): one table of what goes in the report, each
+// value with where it came from and an Edit that opens it in place, then where the values came from beside the
+// receipt itself. The action bar's primary confirms them ("Yes, these match my receipt"). A payment the AI left out,
+// or one whose amount the chat does not state, is asked about in its own row, and the primary waits for the answer.
+import { Fragment, useState, type ReactNode } from "react";
 import { fmt, t } from "@/i18n";
 import { LOOKALIKE_REASON } from "@/lib/review/buildFields";
-import { amountSource, gapLine, numberGroups, type MismatchItem, type NumberRow, type PayChoice } from "@/lib/review/beats";
-import { Button } from "@/ui/Button";
+import { amountSource, numberGroups, type MismatchItem, type NumberRow, type PayChoice } from "@/lib/review/beats";
+import { formatMoney } from "@/lib/checks/crossChecks";
+import { Button, ButtonHint } from "@/ui/Button";
 import { cn } from "@/ui/cn";
-import { Choices, StickyAnswer, TwoWay, labelOf, sourceRef, valueClass, type BeatCtx } from "./Beats";
-import { InlineEdit, MONO, displayValue, parseInput, showValue } from "./FieldEdit";
 import { Breakable } from "@/components/case/Breakable";
-import { Chip } from "./Sources";
+import { Choices, TwoWay, fmtNodes, labelOf, valueClass, type BeatCtx } from "./Beats";
+import { InlineEdit, MONO, displayValue, parseInput, showValue } from "./FieldEdit";
+import { Resolved, type BarSlot } from "./MismatchBeat";
+import { ReceiptShot } from "./ReceiptShot";
 
 const r = t.review;
-
-function originChip(row: Pick<NumberRow, "field" | "filled" | "edited">, confirmed: boolean) {
-  if (confirmed) return <Chip tone="ok" icon={<Check size={14} weight="bold" aria-hidden="true" />}>{r.numbers.confirmedBy}</Chip>;
-  if (row.edited) return <Chip tone="info" icon={<PencilSimple size={14} aria-hidden="true" />}>{r.numbers.edited}</Chip>;
-  const s = row.field.source.kind;
-  if (s === "receipt") return <Chip icon={<Receipt size={14} aria-hidden="true" />}>{row.filled ? r.numbers.filled : r.numbers.read}</Chip>;
-  if (s === "chat") return <Chip icon={<Chats size={14} aria-hidden="true" />}>{r.numbers.chat}</Chip>;
-  return <Chip icon={<UserCircle size={14} aria-hidden="true" />}>{r.numbers.user}</Chip>;
-}
+const n = r.numbers;
 
 /** The OCR's own doubt, said plainly. */
 const plainReason = (reason: string) => (reason === LOOKALIKE_REASON ? r.mismatch.hardToRead : reason);
@@ -32,285 +25,298 @@ const plainReason = (reason: string) => (reason === LOOKALIKE_REASON ? r.mismatc
 /** flagged rows first, the rest in their order */
 const flaggedFirst = (rows: NumberRow[]) => [...rows.filter((x) => x.flagged), ...rows.filter((x) => !x.flagged)];
 
+/** Where a number came from, in words (the source line under its value). */
+function sourceLine(row: NumberRow, confirmed: boolean): string {
+  if (confirmed) return n.confirmedBy;
+  if (row.edited) return n.edited;
+  const s = row.field.source.kind;
+  if (s === "receipt") return row.filled ? n.filled : n.read;
+  if (s === "chat") return n.chat;
+  return n.user;
+}
+
+/** "in-receipt.png", "a.png and b.png", "a.png, b.png and c.png" */
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return fmt(n.and, { a: names.slice(0, -1).join(", "), b: names.at(-1)! });
+}
+
 export function NumbersBody({
   rows,
+  mismatches = [],
   allFromReceipt,
   done,
   ctx,
   onConfirm,
-  onUndo,
   onPay,
   onAmount,
-  gaps = [],
+  onMismatch,
+  onDone,
+  bar = (p) => p,
+  notice,
 }: {
   rows: NumberRow[];
-  /** settled mismatches whose value the receipt does not show (UI gate 2, M15): a note each, never hidden */
-  gaps?: MismatchItem[];
-  /** every row is from the receipt and none is flagged: "These match your receipt" */
+  /** the differences answered on the last page: their values head the table, Edit goes back to them */
+  mismatches?: MismatchItem[];
+  /** every row is from the receipt and none is flagged: "Yes, these match my receipt" */
   allFromReceipt: boolean;
   done: boolean;
   ctx: BeatCtx;
   onConfirm: () => void;
-  onUndo: () => void;
   /** a payment the AI left out: the user's "Yes, it's mine" / "Not my payment" */
   onPay: (row: NumberRow, c: PayChoice) => void;
   /** a payment whose amount the chat does not state: the amount the user chose or typed */
   onAmount: (row: NumberRow, amount: string) => void;
+  /** "Edit" on a difference: back to its question */
+  onMismatch?: () => void;
+  /** the numbers confirmed: the next page */
+  onDone?: () => void;
+  bar?: BarSlot;
+  /** a line under the lead (the AI was busy) */
+  notice?: ReactNode;
 }) {
   const [fixing, setFixing] = useState<string | null>(null);
   // "Enter the amount" open for this row (its field id)
   const [typing, setTyping] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-  // "Something's wrong? Edit a number": each row's Edit shows only after this (F4, UI gate 2 M9)
-  const [editing, setEditing] = useState(false);
-  // a row's origin chip shows only where it is not the receipt (or the user changed it): not on every row
   const fromChat = rows.some((x) => x.field.value.trim() && x.field.source.kind === "chat");
-  // transfers in their own small groups when there are several (Indonesia: one per receipt), each with the paid-to
-  // details read from its own receipt
-  const groups = numberGroups(rows);
+  const shown = rows.filter((x) => x.field.value.trim() || x.ask || x.pay);
+  const empty = rows.filter((x) => !x.field.value.trim() && !x.ask && !x.pay);
+  // transfers in their own groups when there are several (Indonesia: one per receipt)
+  const groups = numberGroups(shown);
   const transfers = groups.transfers.map((g, i) => ({ title: fmt(r.transfer, { n: i + 1 }), rows: flaggedFirst(g.rows) }));
-  const rest = groups.rest;
+  // a payment still asked about holds the primary (it says why)
+  const unpaid = rows.filter((x) => x.pay && x.pay.choice === null).length;
+  const unsaid = rows.filter((x) => x.ask && x.ask.chosen === null && !x.ask.removed).length;
+  const wait = unsaid ? r.gate.amount : unpaid ? r.gate.leftOut : null;
+
   const line = (row: NumberRow) => {
     const f = row.field;
-    const empty = !f.value.trim();
     const removed = row.pay?.choice === "remove" || !!row.ask?.removed;
-    const confirmed = done && !empty && !removed;
-    // a payment asked about keeps its question until the user answers it
+    const confirmed = done && !removed;
     const asking = (!!row.pay && row.pay.choice === null) || (!!row.ask && row.ask.chosen === null && !row.ask.removed);
-    // "How much did you send here?": no amount is shown until the user says one
-    const unsaid = !!row.ask && row.ask.chosen === null && !row.ask.removed;
-    // flush to the content edge at every state: a flagged row says so in its reason line, never with a bar (taste-8
-    // ruling 3)
-    const shown = displayValue(f, ctx.country, ctx.tz);
+    const noValue = !!row.ask && row.ask.chosen === null && !row.ask.removed;
     const label = labelOf(f, ctx.country);
-    // the whole row opens its source in the source sheet (UI gate 2, M9), at every width. Editing is behind one
-    // "Something's wrong? Edit a number".
-    const see = () => ctx.see(sourceRef(f, ctx));
-    const head = (
-      <>
-        {/* the label 15/22 in ink-2 over the value 17/26 (handoff "label/value rows"); its origin after it in words */}
-        <span className="text-small text-ink-2">{label}</span>
-        {!empty && !unsaid && (
-          <span
-            className={cn(
-              // every value at the same size and weight, an identifier in tabular figures (taste-9 ruling 5)
-              "min-w-0 leading-[26px]",
-              "text-[17px] font-medium",
-              removed ? "text-ink-2 line-through decoration-1" : "text-ink",
-              valueClass(f.key),
-              // a long value (a UPI ID) may wrap on a narrow phone rather than run under the chevron
-              // (important: .mono, an account's class, and .num, an amount's or a time's, are unlayered and would
-              // otherwise keep it from breaking: U4 fix round 1, U5 item 5)
-              "max-[420px]:whitespace-normal! max-[420px]:[overflow-wrap:anywhere]!",
-            )}
-          >
-            {/* an identifier breaks after its @ . / - _ first, never leaving a lone letter (U6 item 5) */}
-            {MONO.has(f.key) ? <Breakable value={shown} /> : shown}
-          </span>
-        )}
-        {/* where it came from, in words, on its own line under the value: a wrapped origin beside the label pushed one
-            column's value down against the other's (R2 review, Minor 12) */}
-        {/* "read from your receipt" is said once, in the lead above the list (taste-7 ruling 5): a row says where it came
-            from only when that is not the receipt, or the user changed it */}
-        {!empty && (confirmed || row.edited || f.source.kind !== "receipt") && <span className="text-small text-ink-2">{originChip(row, confirmed)}</span>}
-      </>
-    );
+    const value = displayValue(f, ctx.country, ctx.tz);
+    const editable = !removed && !row.ask && fixing !== f.id;
+    const sub = row.pay || row.ask || fixing === f.id;
     return (
-      <li
-        key={f.id}
-        data-field={f.id}
-        className={cn(
-          "flex min-w-0 flex-col gap-1 border-t border-line",
+      <Fragment key={f.id}>
+        <tr data-field={f.id} className={cn(sub && "has-sub")}>
+          <th scope="row">{label}</th>
+          <td>
+            {!noValue && (
+              <span className={cn("v", valueClass(f.key), removed && "line-through decoration-1 text-ink-3", "max-[420px]:whitespace-normal! max-[420px]:[overflow-wrap:anywhere]!")}>
+                {/* an identifier breaks after its @ . / - _ first, never leaving a lone letter */}
+                {MONO.has(f.key) ? <Breakable value={value} /> : value}
+              </span>
+            )}
+            {row.flagged && !confirmed && f.reason && (!(row.pay || row.ask) || asking) ? (
+              <span className="src needs">{plainReason(f.reason)}</span>
+            ) : removed ? (
+              <span className="src">{n.removedNote}</span>
+            ) : (
+              <span className="src">{sourceLine(row, confirmed)}</span>
+            )}
+          </td>
+          <td className="r">
+            {editable && (
+              <button type="button" className="edit" aria-label={fmt(n.fixLabel, { label })} onClick={() => setFixing(f.id)}>
+                {n.fix}
+              </button>
+            )}
+          </td>
+        </tr>
+        {sub && (
+          <tr className="sub">
+            <td colSpan={3}>
+              {row.pay && (
+                <TwoWay
+                  label={fmt(n.choiceLabel, { value })}
+                  value={row.pay.choice}
+                  options={[
+                    ["keep", n.keep],
+                    ["remove", n.remove],
+                  ]}
+                  onChoose={(c) => onPay(row, c)}
+                />
+              )}
+              {row.ask && (
+                <Choices
+                  label={n.amountChoiceLabel}
+                  value={row.ask.removed ? "remove" : row.ask.chosen === null ? (typing === f.id ? "type" : null) : row.ask.choices.includes(row.ask.chosen) ? row.ask.chosen : "type"}
+                  options={[
+                    // each amount with where it comes from: "On your receipt" first when there is one, or the message
+                    ...row.ask.choices.map((v, i): [string, ReactNode] => [
+                      v,
+                      <span key={v} className="flex min-w-0 flex-col items-start text-left">
+                        <span className="num">{showValue("payment.amount", v, ctx.country, ctx.tz)}</span>
+                        <span data-choice-from className="choice-hint [overflow-wrap:anywhere]">
+                          {amountSource(row.ask!.from[i], v, ctx)}
+                        </span>
+                      </span>,
+                    ]),
+                    ["type", row.ask.chosen !== null && !row.ask.choices.includes(row.ask.chosen) ? <span className="num">{showValue("payment.amount", row.ask.chosen, ctx.country, ctx.tz)}</span> : n.enterAmount],
+                    // a receipt backs it: the money went somewhere, so only how much is asked
+                    ...(row.ask.backed ? [] : [["remove", n.remove] as [string, ReactNode]]),
+                  ]}
+                  onChoose={(v) => {
+                    if (v === "type") return setTyping(f.id);
+                    setTyping(null);
+                    if (v === "remove") onPay(row, "remove");
+                    else onAmount(row, v);
+                  }}
+                />
+              )}
+              {row.ask && typing === f.id && (
+                <div className="pt-3">
+                  <InlineEdit
+                    f={f}
+                    initial=""
+                    label={n.enterAmount}
+                    help={n.enterHelp}
+                    country={ctx.country}
+                    onSave={(raw) => {
+                      const [v, err] = parseInput(f, raw, ctx.country, ctx.tz);
+                      if (err !== null) return err;
+                      setTyping(null);
+                      onAmount(row, v);
+                      return null;
+                    }}
+                    onCancel={() => setTyping(null)}
+                  />
+                </div>
+              )}
+              {fixing === f.id && (
+                <InlineEdit
+                  f={f}
+                  initial={value}
+                  country={ctx.country}
+                  onSave={(raw) => {
+                    const err = ctx.edit(f, raw);
+                    if (!err) setFixing(null);
+                    return err;
+                  }}
+                  onCancel={() => setFixing(null)}
+                />
+              )}
+            </td>
+          </tr>
         )}
-      >
-        {empty ? (
-          <div className="flex min-h-12 flex-col justify-center pt-2.5">{head}</div>
-        ) : (
-          <button
-            type="button"
-            data-source-row
-            onClick={see}
-            className="group flex min-h-12 w-full min-w-0 items-center gap-3 py-2.5 pr-1 text-left transition-colors duration-150 hover:bg-[rgba(20,35,42,0.04)]"
-          >
-            {/* the visible label and value are the name (WCAG 2.5.3); what the tap does is said after them */}
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              {head}
-              <span className="sr-only">{r.seeSourceHint}</span>
-            </span>
-            <CaretRight size={20} aria-hidden="true" className="shrink-0 text-ink-2 transition-transform duration-150 group-hover:translate-x-0.5" />
-          </button>
-        )}
-        {editing && !empty && !removed && !row.ask && fixing !== f.id && (
-          <div className="-mt-2 flex justify-end pb-1">
-            <Button variant="text" aria-label={fmt(r.numbers.fixLabel, { label })} onClick={() => setFixing(f.id)}>
-              <PencilSimple size={20} aria-hidden="true" />
-              {r.numbers.fix}
-            </Button>
-          </div>
-        )}
-        <div className="flex flex-col gap-1.5 pb-2.5 empty:hidden">
-        {row.flagged && !confirmed && f.reason && (!(row.pay || row.ask) || asking) && (
-          <p className="flex items-start gap-2 text-small font-medium text-needs">
-            <Question size={20} aria-hidden="true" className="mt-px shrink-0" />
-            {plainReason(f.reason)}
-          </p>
-        )}
-        {removed && <p className="text-small text-ink-2">{r.numbers.removedNote}</p>}
-        {row.pay && (
-          <TwoWay
-            label={fmt(r.numbers.choiceLabel, { value: shown })}
-            value={row.pay.choice}
-            options={[
-              ["keep", r.numbers.keep],
-              ["remove", r.numbers.remove],
-            ]}
-            onChoose={(c) => onPay(row, c)}
-          />
-        )}
-        {row.ask && (
-          <Choices
-            label={r.numbers.amountChoiceLabel}
-            stacked
-            value={row.ask.removed ? "remove" : row.ask.chosen === null ? (typing === f.id ? "type" : null) : row.ask.choices.includes(row.ask.chosen) ? row.ask.chosen : "type"}
-            options={[
-              // each amount with where it comes from (U4 item 6): "On your receipt" (always first when there is one), or
-              // the message that names it, quoted as the chronology quotes the chat
-              ...row.ask.choices.map((v, i): [string, ReactNode] => [
-                v,
-                <span key={v} className="flex min-w-0 flex-col items-start text-left">
-                  <span className="num">{showValue("payment.amount", v, ctx.country, ctx.tz)}</span>
-                  <span data-choice-from className="choice-hint [overflow-wrap:anywhere]">
-                    {amountSource(row.ask!.from[i], v, ctx)}
-                  </span>
-                </span>,
-              ]),
-              ["type", row.ask.chosen !== null && !row.ask.choices.includes(row.ask.chosen) ? <span className="num">{showValue("payment.amount", row.ask.chosen, ctx.country, ctx.tz)}</span> : r.numbers.enterAmount],
-              // a receipt backs it: the money went somewhere, so only how much is asked
-              ...(row.ask.backed ? [] : [["remove", r.numbers.remove] as [string, ReactNode]]),
-            ]}
-            onChoose={(v) => {
-              if (v === "type") return setTyping(f.id);
-              setTyping(null);
-              if (v === "remove") onPay(row, "remove");
-              else onAmount(row, v);
-            }}
-          />
-        )}
-        {row.ask && typing === f.id && (
-          <div className="pt-1">
-            <InlineEdit
-            f={f}
-            initial=""
-            label={r.numbers.enterAmount}
-            help={r.numbers.enterHelp}
-            country={ctx.country}
-            onSave={(raw) => {
-              const [v, err] = parseInput(f, raw, ctx.country, ctx.tz);
-              if (err !== null) return err;
-              setTyping(null);
-              onAmount(row, v);
-              return null;
-            }}
-            onCancel={() => setTyping(null)}
-            />
-          </div>
-        )}
-        {(empty || fixing === f.id) && (
-          <div className="pt-1">
-            <InlineEdit
-            f={f}
-            initial={f.key === "victim.bank" ? "" : displayValue(f, ctx.country, ctx.tz)}
-            label={f.key === "victim.bank" ? r.bank.add : undefined}
-            placeholder={f.key === "victim.bank" ? r.bank.placeholder[ctx.country] : undefined}
-            country={ctx.country}
-            focus={!empty}
-            onSave={(raw) => {
-              const err = ctx.edit(f, raw);
-              if (!err) {
-                setFixing(null);
-                setSaved(true);
-              }
-              return err;
-            }}
-            onCancel={empty ? undefined : () => setFixing(null)}
-            />
-          </div>
-        )}
-        </div>
-      </li>
+      </Fragment>
     );
   };
-  // label/value rows on rules (no frame), one column at every width: one field layout top to bottom (taste-8 ruling 10)
-  const list = (xs: NumberRow[]) => <ul className="grid border-b border-line">{xs.map((x) => line(x))}</ul>;
 
-  const confirmButton = (className: string) => (
-    <Button
-      size="lg"
-      className={className}
-      onClick={() => {
-        setSaved(false);
-        setEditing(false);
-        onConfirm();
-      }}
-    >
-      {allFromReceipt ? r.numbers.confirm : r.numbers.confirmMixed}
-    </Button>
-  );
+  // the differences answered on the last page head the table: the value used and what the user chose
+  const mismatchLine = (m: MismatchItem) => {
+    const label = labelOf(m.field, ctx.country);
+    const open = !m.chosen;
+    const money = (v: string) => (m.kind === "amount" ? formatMoney(v, ctx.country) : showValue(m.field.key, v, ctx.country, ctx.tz));
+    return (
+      <tr key={m.key} data-field={m.field.id}>
+        <th scope="row">{label}</th>
+        <td>
+          <span className={cn("v", valueClass(m.field.key), open && "flag")}>
+            {open ? fmt(t.shell.caseFile.either, { a: money(m.receipt.value), b: money(m.chat.value) }) : displayValue(m.field, ctx.country, ctx.tz)}
+          </span>
+          <span className="src">{open ? t.shell.caseFile.source.disagree : <Resolved m={m} ctx={ctx} />}</span>
+        </td>
+        <td className="r">
+          {onMismatch && (
+            <button type="button" className="edit" aria-label={fmt(n.fixLabel, { label })} onClick={onMismatch}>
+              {n.fix}
+            </button>
+          )}
+        </td>
+      </tr>
+    );
+  };
+
+  const files = ctx.receipts.map((s) => ctx.names?.get(s.fileId)).filter((x): x is string => !!x);
+  const where = fromChat ? n.whereMixed : mismatches.some((m) => m.chosen) ? n.whereChose : n.where;
+  const waitId = "numbers-wait";
 
   return (
-    <div className="flex flex-col gap-4">
-      <p className="text-ink-2">{fromChat ? r.numbers.leadMixed : allFromReceipt ? r.numbers.lead : r.numbers.leadFlagged}</p>
-      {gaps.map((m) => (
-        <p key={m.key} data-receipt-gap={m.kind} className="flex items-start gap-2 py-1 text-small text-ink">
-          <Question size={20} aria-hidden="true" className="mt-px shrink-0 text-needs" />
-          <span>{gapLine(m, ctx.country, ctx.tz)}</span>
-        </p>
-      ))}
-      <div className="grid items-start gap-6">
-        <div className="flex min-w-0 flex-col gap-4">
-          {transfers.length > 0 && (
-            <div className="flex flex-col gap-6">
-              {transfers.map((g) => (
-                <div key={g.title} className="flex min-w-0 flex-col gap-2">
-                  <h3>{g.title}</h3>
-                  {list(g.rows)}
-                </div>
+    <div className="check-q">
+      <h1 className="app-h1">{n.title}</h1>
+      <p className="app-lead">{fromChat ? n.leadMixed : allFromReceipt ? n.lead : n.leadFlagged}</p>
+      {notice}
+      <table className="hs-table">
+        <thead>
+          <tr>
+            <th scope="col">{n.field}</th>
+            <th scope="col">{n.value}</th>
+            <th scope="col" className="r">
+              <span className="sr-only">{n.fix}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {mismatches.map(mismatchLine)}
+          {(transfers.length ? groups.rest : flaggedFirst(shown)).map(line)}
+        </tbody>
+        {transfers.map((g) => (
+          <tbody key={g.title}>
+            <tr className="grp">
+              <th scope="rowgroup" colSpan={3}>
+                {g.title}
+              </th>
+            </tr>
+            {g.rows.map(line)}
+          </tbody>
+        ))}
+      </table>
+
+      {empty.length > 0 && (
+        <div className="hs-block">
+          <h2 className="app-h2">{n.missingTitle}</h2>
+          <p className="small mt-1">{n.missingLead}</p>
+          <div className="mt-4 flex max-w-[480px] flex-col gap-6">
+            {empty.map((row) => (
+              <InlineEdit
+                key={row.field.id}
+                f={row.field}
+                initial=""
+                label={row.field.key === "victim.bank" ? r.bank.add : undefined}
+                placeholder={row.field.key === "victim.bank" ? r.bank.placeholder[ctx.country] : undefined}
+                country={ctx.country}
+                focus={false}
+                onSave={(raw) => ctx.edit(row.field, raw)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {ctx.receipts.length > 0 && (
+        <div className="hs-block">
+          <div className="numbers-src">
+            <div className="flex flex-col gap-4">
+              {ctx.receipts.map((s) => (
+                <ReceiptShot key={s.fileId} slot={s} url={ctx.urls.get(s.fileId)} mode="whole" ring={false} />
               ))}
             </div>
-          )}
-          {rest.length > 0 && (
-            <div className="flex flex-col gap-2">
-              {transfers.length > 0 && <h3>{r.paidTo}</h3>}
-              {list(flaggedFirst(rest))}
+            <div>
+              <h2 className="app-h2">{n.whereTitle}</h2>
+              <p className="small mt-1.5 text-[15px]">{fmtNodes(where, { files: <b className="font-[560] text-ink">{joinNames(files)}</b> })}</p>
             </div>
-          )}
-          {saved && !done && (
-            <p role="status" className="text-small text-brand">
-              {r.numbers.afterFix}
-            </p>
-          )}
-          {done ? (
-            <Button variant="text" className="self-start" aria-label={r.numbers.undoLabel} onClick={onUndo}>
-              {r.numbers.undo}
-            </Button>
-          ) : (
-            // phones: the primary stays on the screen while the beat is (U6 item 2)
-            <StickyAnswer>{confirmButton("w-full")}</StickyAnswer>
-          )}
-          {!done && (
-            // the open beat's one next thing to do: the filled primary (UI gate 2, M8); on phones it is the sticky one above
-            // each action on one line; the second goes under the first when the column is too narrow for both (a
-            // two-line button read as two buttons: taste-7, in-09)
-            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4">
-              {confirmButton("w-full max-md:hidden sm:w-auto sm:whitespace-nowrap")}
-              <Button variant="text" className="self-start sm:self-auto sm:whitespace-nowrap" aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
-                {!editing && <PencilSimple size={20} aria-hidden="true" />}
-                {editing ? r.numbers.editDone : r.numbers.editToggle}
-              </Button>
-            </div>
-          )}
+          </div>
         </div>
-      </div>
+      )}
+
+      {wait && <ButtonHint id={waitId}>{wait}</ButtonHint>}
+      {bar(
+        <Button
+          disabled={!!wait}
+          aria-describedby={wait ? waitId : undefined}
+          onClick={() => {
+            setFixing(null);
+            if (!done) onConfirm();
+            onDone?.();
+          }}
+        >
+          {allFromReceipt ? n.confirm : n.confirmMixed}
+        </Button>,
+      )}
     </div>
   );
 }

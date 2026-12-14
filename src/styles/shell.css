@@ -29,6 +29,10 @@
     gap: 20px;
     min-width: 0;
   }
+  /* the brand never shrinks under the case's name (a tablet's bar ran "HourSeal" into "Meera's case"); the name ellipsizes */
+  .topbar .brand {
+    flex: none;
+  }
   .topbar .divider {
     width: 1px;
     height: 24px;

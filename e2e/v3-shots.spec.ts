@@ -4,7 +4,7 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { cleanupCoreCases, demoFilesReady, startDemo } from "./helpers/coreLoop";
+import { actionBar, checkPage, cleanupCoreCases, demoFilesReady, extract, pickMismatchSide, startDemo } from "./helpers/coreLoop";
 import { hasSupabaseEnv, ownSession, seedCases } from "./helpers/cases";
 
 export type V3Task = "t1-shell" | "t2-landing" | "t3-public" | "t4-home-evidence" | "t5-check" | "t6-report" | "t7-seal" | "t8-verify" | "t9-final";
@@ -28,6 +28,30 @@ async function idCase(page: Page): Promise<string> {
   }
   return idCaseId;
 }
+/** A sample case with its details extracted (Check needs them), once per run. */
+const extracted = new Set<string>();
+async function checked(page: Page, open: (page: Page) => Promise<string>): Promise<string> {
+  const id = await open(page);
+  if (!extracted.has(id)) {
+    await page.goto(`/case/${id}/evidence`);
+    await demoFilesReady(page, id === caseId ? 2 : 3);
+    await extract(page, id);
+    extracted.add(id);
+  }
+  return id;
+}
+/** The India case's differences answered with the receipt's side (as the numbers mockup shows), then `q`. */
+async function checkAt(page: Page, q: "mismatch" | "numbers" | "who") {
+  const id = await checked(page, indiaCase);
+  if (q !== "mismatch") {
+    await page.goto(`/case/${id}/review?q=mismatch`);
+    for (let i = 0; i < 4 && (await checkPage(page)) === "mismatch"; i++) await pickMismatchSide(page, "receipt");
+    if (q === "who") await actionBar(page).getByRole("button", { name: "Yes, these match my receipt" }).click();
+  }
+  await page.goto(`/case/${id}/review?q=${q}`);
+  await expect(page.locator("main section[data-beat]:visible")).toHaveCount(1);
+}
+
 /** "What the AI sees" once its labels are all in (the morph runs as it comes into view). */
 async function aiSeesDone(page: Page) {
   const region = page.getByRole("region", { name: "What the AI sees" });
@@ -157,7 +181,19 @@ const SCREENS: Record<V3Task, Screen[]> = {
       },
     },
   ],
-  "t5-check": [],
+  "t5-check": [
+    { name: "check-mismatch", go: (page) => checkAt(page, "mismatch") },
+    { name: "check-numbers", go: (page) => checkAt(page, "numbers") },
+    { name: "check-who", go: (page) => checkAt(page, "who") },
+    {
+      name: "check-id-numbers",
+      go: async (page) => {
+        const id = await checked(page, idCase);
+        await page.goto(`/case/${id}/review?q=numbers`);
+        await expect(page.locator('main section[data-beat="numbers"]:visible')).toHaveCount(1);
+      },
+    },
+  ],
   "t6-report": [],
   "t7-seal": [],
   "t8-verify": [],

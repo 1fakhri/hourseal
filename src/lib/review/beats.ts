@@ -11,6 +11,7 @@ import type { Playbook } from "@/lib/playbooks/types";
 import { CASE_LIKE_REASON, type ChoiceFrom, type FieldKey, type ReviewField, type Side } from "./buildFields";
 import { applyReview, READ_AT_REPORT, removalKey, sameTarget, stableKey, type Override, type ReviewInputs, type ReviewState, type ReviewView } from "./model";
 import type { CountryCode } from "@/lib/checks/crossChecks";
+import type { CheckSub } from "@/lib/case/steps";
 import { formatAmount, formatClock, formatWhen } from "@/lib/case/format";
 import { quoteSafe, REMOVED, sanitizeFreeText } from "@/lib/ai/sanitize";
 import type { ChatMessage } from "@/lib/chat/parse";
@@ -89,6 +90,17 @@ export type Beats = {
   over: boolean;
   view: ReviewView;
 };
+
+/**
+ * V3 Task 5: the Check pages, one question per page, in the beats' order (ruling R6): "What doesn't match" only when
+ * the receipt and the chat disagree, then the numbers, then who you paid. Pure: it reads the beats' steps and never
+ * changes them, and decides nothing about pairing (H-1). A case with nothing to check at all still has its numbers page.
+ */
+export function checkPages(b: Pick<Beats, "steps">): CheckSub[] {
+  const pages = b.steps.map((s): CheckSub => (s.id === "suspects" ? "who" : s.id));
+  if (!pages.includes("numbers") && !pages.includes("who")) pages.push("numbers");
+  return pages;
+}
 
 /** the side a field's own source is (a typed value replaces that side's input) */
 const sideOf = (f: ReviewField): Use => (f.source.kind === "receipt" ? "receipt" : "chat");

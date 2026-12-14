@@ -20,9 +20,20 @@ function position(c: Pick<LocalCase, "status">, at?: StepPath) {
  * The step rail (design-direction-v3 §4): "Your case" back to the case home, then the four steps on one hairline. The
  * screen's own step carries `aria-current="step"` and a 2 px petrol bar; a done step has a check. The case home is not a
  * step: no step is current there, and the step to do next says "Next". On Check its three questions show under it
- * (`sub`: the open one). A sample case ends with the note that nothing is filed.
+ * (`subs`, `sub`: the open one). A sample case ends with the note that nothing is filed.
  */
-export function StepRail({ c, at, sub }: { c: Pick<LocalCase, "id" | "status" | "isDemo">; at?: StepPath; sub?: CheckSub }) {
+export function StepRail({
+  c,
+  at,
+  sub,
+  subs = CHECK_SUBS,
+}: {
+  c: Pick<LocalCase, "id" | "status" | "isDemo">;
+  at?: StepPath;
+  sub?: CheckSub;
+  /** the case's own Check pages (checkPages): two when nothing disagrees */
+  subs?: readonly CheckSub[];
+}) {
   const { here, next } = position(c, at);
   const reached = stepIndex(c.status);
   const states = stepStates(c.status, here);
@@ -57,7 +68,7 @@ export function StepRail({ c, at, sub }: { c: Pick<LocalCase, "id" | "status" | 
               )}
               {isHere && step.path === "review" && (
                 <ol className="rail-subs">
-                  {CHECK_SUBS.map((s) => (
+                  {subs.map((s) => (
                     <li key={s} aria-current={s === sub ? "step" : undefined}>
                       {t.shell.checkSubs[s]}
                     </li>

@@ -524,8 +524,8 @@
 
   /* ======================================================================
      ARTEFACTS (the only "objects": receipt, chat, documents). Each root carries data-artefact: the green inside them
-     is the depicted app's own (Payment successful, WhatsApp), never HourSeal's. Scoped under .receipt and .chat so the
-     v2 bubbles (.chatcol .bub) keep their own rules until Task 4 and 5.
+     is the depicted app's own (Payment successful, WhatsApp), never HourSeal's. Scoped under .receipt and .chat (a bare
+     .bub is the landing page's own bubble).
      ====================================================================== */
   .receipt {
     background: #ffffff;
@@ -693,12 +693,14 @@
     display: inline-block;
     white-space: nowrap;
   }
+  /* margin 0: the ring svg must never take a margin meant for another ".pen-ring" (it shares the class name) */
   .ringed > svg.pen-ring {
     position: absolute;
     left: -11%;
     top: -24%;
     width: 122%;
     height: 148%;
+    margin: 0;
     overflow: visible;
     pointer-events: none;
   }
@@ -727,5 +729,32 @@
     stroke: var(--red);
     stroke-width: 1.6;
     stroke-linecap: round;
+  }
+  /* the pen drawing itself once (PenRing / PenConnector `draw`): each pass along its own screen length (--len, measured),
+     never looping; the delays (--pen-d) are set where the marks sit (check.css). Reduced motion: the end state at once. */
+  @media (prefers-reduced-motion: no-preference) {
+    .ringed.pen-wait > svg.pen-ring path {
+      visibility: hidden;
+    }
+    .ringed.draw > svg.pen-ring path {
+      stroke-dasharray: var(--len) calc(var(--len) + 8px);
+      stroke-dashoffset: var(--len);
+      animation: pen-stroke 300ms cubic-bezier(0.4, 0.1, 0.35, 1) var(--pen-d, 0ms) forwards;
+    }
+    .ringed.draw > svg.pen-ring path + path {
+      animation-duration: 150ms;
+      animation-delay: calc(var(--pen-d, 0ms) + 300ms);
+    }
+    svg.connector.draw path {
+      stroke-dasharray: 1 1;
+      stroke-dashoffset: 1;
+      animation: pen-stroke 300ms cubic-bezier(0.4, 0.1, 0.35, 1) var(--pen-d, 0ms) forwards;
+    }
+  }
+}
+
+@keyframes pen-stroke {
+  to {
+    stroke-dashoffset: 0;
   }
 }

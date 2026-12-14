@@ -1,11 +1,11 @@
 "use client";
-// The user's own receipt screenshot, shown as the receipt artefact: the slip's torn edges top and bottom, the picture
-// inside, and the value that matters ringed by the red pen (handoff "Receipt slip" + "Pen mark"). It is the real
+// The user's own receipt screenshot, shown as the receipt artefact: the picture on white in a hairline frame, and the
+// value that matters ringed by the red pen. It is the real
 // screenshot, never a slip rebuilt from what OCR read: when the reading is in doubt, the picture is what the user checks.
 import type { ReceiptSlot } from "@/lib/case/data";
 import type { Bbox } from "@/lib/ocr/receipt";
 import { t } from "@/i18n";
-import { PenRing } from "@/components/artefacts/PenMark";
+import { PenRing } from "@/components/artefacts/PenRing";
 import { cn } from "@/ui/cn";
 
 const r = t.review;
@@ -59,14 +59,13 @@ const TALL = 1.4;
  * - `focus` (Check from 760): two rows either side of the value, cut in the gaps between rows so no line is sliced
  *   (taste-8 ruling 7: the headline amount was cut in half at the window's top edge), the ringed row in the middle,
  *   scaled so its text reads at about 15 px.
- * The window always leaves the ring room to draw. `seed` fixes the pen's hand.
+ * The window always leaves the ring room to draw.
  */
 export function ReceiptShot({
   slot,
   url,
   bbox,
   mode = "window",
-  seed = 0.4,
   ring = true,
   className,
 }: {
@@ -74,7 +73,6 @@ export function ReceiptShot({
   url: string | undefined;
   bbox?: Bbox;
   mode?: "whole" | "window" | "row" | "line" | "focus";
-  seed?: number;
   ring?: boolean;
   className?: string;
 }) {
@@ -102,7 +100,7 @@ export function ReceiptShot({
   // focus: the picture's width on screen that sets the ringed row's em (its glyph box is about 0.72 em) at FOCUS_EM
   const focusW = mode === "focus" && bh > 0 ? Math.round((FOCUS_EM * 0.72 * regionW) / bh) + 20 : undefined;
   return (
-    <div data-artefact="" className={cn("rcp rcp-img", mode === "focus" && "rcp-focus", className)} style={focusW ? { maxWidth: focusW } : undefined}>
+    <div data-artefact="" className={cn("shot", className)} style={focusW ? { maxWidth: focusW } : undefined}>
       {/* the picture is placed in percent of a box whose aspect ratio is exactly the window's; the ring sits on the same
           box but outside the clip, so the pen may run past the picture's cut edge */}
       <div data-receipt-crop className="relative w-full" style={{ aspectRatio: `${regionW} / ${regionH}` }}>
@@ -130,8 +128,9 @@ export function ReceiptShot({
               lineHeight: 1,
             }}
           >
-            <PenRing key={`${bbox.x0},${bbox.y0}`} seed={seed} margin={0} className="pen-box">
-              <span />
+            {/* the ring round a box in the picture (not a word): the ringed span fills the box it is placed on */}
+            <PenRing key={`${bbox.x0},${bbox.y0}`} className="shot-ring">
+              {null}
             </PenRing>
           </span>
         )}

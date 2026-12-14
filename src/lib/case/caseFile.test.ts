@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { CaseData } from "./data";
 import type { LocalCase, LocalFile } from "@/lib/store/db";
 import { caseFileRows, caseName } from "./caseFile";
+import { buildBeats, chooseMismatch } from "@/lib/review/beats";
+import { applyReview, emptyReviewState } from "@/lib/review/model";
+import { india } from "@/lib/review/testkit";
 
 // 10:04 PM on 20 Nov in Kolkata (UTC+5:30)
 const inCase: LocalCase = {
@@ -55,6 +58,26 @@ describe("the case file (the right pane, Case details below 1180)", () => {
     expect(rows[0].value).toBe("Someone you're helping");
     expect(rows[1].value).toBe("IASC, the Anti-Scam Centre run by OJK");
     expect(rows[3].value).toBe("Indonesia, western (Jakarta)");
+  });
+
+  // V3 Task 5: Check's case file (build.py CF_CHECK). The amount is red while the receipt and the chat disagree, and says
+  // what the user chose once they answer. The fields are the Check screen's live view (applyReview).
+  it("check rows for the India sample: the amount flagged until the mismatch is answered", () => {
+    const inputs = india("rules");
+    const beats = buildBeats(inputs, emptyReviewState());
+    const open = caseFileRows(inCase, data({ fields: applyReview(inputs, emptyReviewState()).fields }), "check");
+    expect(open.map((r) => r.label)).toEqual(["Amount", "Paid at", "UTR", "Paid to", "Your bank", "Scam type"]);
+    expect(open[0]).toMatchObject({ value: "₹49,999 or ₹50,000", flag: true, source: "Receipt and chat disagree" });
+    expect(open[2]).toMatchObject({ value: "418297365012", mono: true, source: "From your receipt" });
+    expect(open[3]).toMatchObject({ value: "secure.helpdesk.mh@okaxis", source: "From your receipt" });
+    expect(open[4]).toMatchObject({ label: "Your bank", value: "Kotak Mahindra Bank" });
+    expect(open[5].value).toBe("Digital arrest");
+    const chose = chooseMismatch(emptyReviewState(), beats.mismatches[0], "receipt");
+    const after = caseFileRows(inCase, data({ fields: applyReview(inputs, chose).fields }), "check");
+    expect(after[0]).toMatchObject({ label: "Amount", value: "₹49,999", source: "You chose the receipt" });
+    expect(after[0].flag).toBeFalsy();
+    const chat = caseFileRows(inCase, data({ fields: applyReview(inputs, chooseMismatch(emptyReviewState(), beats.mismatches[0], "chat")).fields }), "check");
+    expect(chat[0]).toMatchObject({ value: "₹50,000", source: "Confirmed by you" });
   });
 
   it("names the case after the victim's first name once the picker has one", () => {

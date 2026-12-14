@@ -70,15 +70,16 @@ describe("Who did you pay?", () => {
     // nothing leans either way (taste-9 ruling 9): no "probably" hint; each part names its identifier (R5 review M10)
     expect(no).toHaveAccessibleName("Not the scammer's, MCC/2026/11842");
     expect(within(fir).queryByText(/Probably/)).toBeNull();
-    // 48 px targets: two equal buttons in one fixed-width pair (.sus-choice sets their min-height and halves)
-    for (const b of [yes, no]) expect(b.parentElement!.className).toContain("sus-choice");
+    // 48 px targets: two compact choices side by side (check-who.html .who-ch: 48 px each, two columns on a phone)
+    for (const b of [yes, no]) expect(b.parentElement!.className).toContain("who-ch");
+    for (const b of [yes, no]) expect(b.className).toBe("choice compact");
     // the hint is words only: both buttons are drawn alike until one is tapped (U4 item 8)
     expect(no.className).toBe(yes.className);
     expect(no.className).not.toMatch(/shadow|border/);
     // the question in full words under the line at every width (taste-10 ruling 3), and it describes the answer
     const q = within(fir).getByText("This may be a case number, not a bank account. Is it the scammer's?");
     expect(q).toHaveAttribute("data-question");
-    expect(q.className).toBe("sus-q");
+    expect(q.className).toBe("who-q");
     expect(group).toHaveAttribute("aria-describedby", q.id);
     fireEvent.click(yes);
     expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ caseLike: true }), "scammer");
@@ -137,34 +138,30 @@ describe("Who did you pay?", () => {
     expect(screen.getAllByText(/Account or case number/).length).toBeGreaterThan(0);
   });
 
-  it("only Check this rows get toggles; the rest is a short list behind one answer, and Change one opens each row", () => {
+  it("V3 T5: every detail from the chat has its own two choices; the suggested ones can be answered together", () => {
     const { beats, ctx } = setup();
     const onChoose = vi.fn();
     const onConfirmRest = vi.fn();
     render(<SuspectsBody rows={beats.suspects} ctx={ctx} onChoose={onChoose} onConfirmRest={onConfirmRest} />);
-    const asked = beats.suspects.filter((x) => x.check).length;
     const rest = beats.suspects.filter((x) => !x.check);
-    expect(rest.length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("group", { name: /the scammer's\?$/ })).toHaveLength(asked);
-    const first = rest[0].field.value;
-    const upi = screen.getByText(first).closest("li")!;
-    expect(within(upi).queryAllByRole("button")).toHaveLength(0); // read-only until Change one
-    // two copies: the card's (from md up) and the phone's sticky one (U6 item 2); CSS shows exactly one per width
-    const groupAnswers = screen.getAllByRole("button", { name: "Yes, these are the scammer's" });
-    expect(groupAnswers).toHaveLength(2);
-    expect(groupAnswers.filter((b) => b.closest("[data-beat-primary]"))).toHaveLength(1);
-    fireEvent.click(groupAnswers[0]);
+    expect(rest.length).toBeGreaterThan(1);
+    // one group per detail (check-who.html: Scammer's | Not the scammer's on every row), nothing pressed
+    const groups = screen.getAllByRole("group", { name: /the scammer's\?$/ });
+    expect(groups).toHaveLength(beats.suspects.length);
+    for (const g of groups) for (const b of within(g).getAllByRole("button")) expect(b).toHaveAttribute("aria-pressed", "false");
+    // the count of answered details
+    expect(screen.getByText(`0 of ${beats.suspects.length} answered`)).toBeTruthy();
+    // the suggested ones together: one line button (never the page's primary, which is the action bar's)
+    const together = screen.getAllByRole("button", { name: "Yes, these are the scammer's" });
+    expect(together).toHaveLength(1);
+    expect(together[0].getAttribute("data-variant")).toBe("line");
+    fireEvent.click(together[0]);
     expect(onConfirmRest).toHaveBeenCalledOnce();
-    // the user can still say any of them is not the scammer's
-    fireEvent.click(screen.getByRole("button", { name: "Change one" }));
-    expect(screen.getAllByRole("group", { name: /the scammer's\?$/ })).toHaveLength(asked + rest.length);
-    const row = screen.getByText(first).closest("li")!;
-    // "Change one" is one toggle per row (pressed: not the scammer's), not the full two-way choice again
-    const toggle = within(row).getByRole("button", { name: "Not the scammer's" });
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
-    expect(within(row).queryByRole("button", { name: "Scammer's" })).toBeNull();
-    fireEvent.click(toggle);
+    // and each one on its own
+    const row = screen.getByText(rest[0].field.value).closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: `Not the scammer's, ${rest[0].field.value}` }));
     expect(onChoose).toHaveBeenCalledWith(expect.objectContaining({ key: rest[0].key }), "not");
+    expect(screen.queryByRole("button", { name: "Change one" })).toBeNull();
   });
 });
 
@@ -183,7 +180,7 @@ describe("Who did you pay? shows the receipts' payees as already in the report (
     see: () => {},
     edit: () => null,
   });
-  const fromReceipts = () => screen.getByRole("region", { name: "From your receipts" });
+  const fromReceipts = (name = "From your receipts") => screen.getByRole("region", { name });
 
   it("Indonesia: both receipt accounts, each with its bank, shown as included; only the chat's name is asked about", () => {
     const inputs = indonesia("gemini");
@@ -195,19 +192,20 @@ describe("Who did you pay? shows the receipts' payees as already in the report (
     const { rerender } = render(<SuspectsBody rows={beats.suspects} paid={beats.paid} ctx={ctxOf(inputs, "Dewi Lestari")} onChoose={() => {}} onConfirmRest={() => {}} />);
     const box = fromReceipts();
     const rows = within(box).getAllByRole("listitem");
-    expect(rows.map((li) => li.textContent)).toEqual(["Scammer's bank account, BRI7712 0100 9834 105", "Scammer's bank account, BCA0231847562"]);
-    expect(box).toHaveTextContent("Already in your report.");
+    expect(rows.map((li) => li.textContent)).toEqual(["7712 0100 9834 105Scammer's bank account, BRIIn your report", "0231847562Scammer's bank account, BCAIn your report"]);
+    expect(box).toHaveTextContent("You checked these on the last question. They're already in your report.");
     // read-only: nothing to press, and never one of the questions
     expect(within(box).queryAllByRole("button")).toHaveLength(0);
     expect(within(box).queryAllByRole("group")).toHaveLength(0);
     // the group sits above the step's own question list
     const list = screen.getByText("CS Bank Nusantara").closest("li")!;
     expect(box.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // "N marked as the scammer's" counts only what the user marked here: the one chat name, not the receipt accounts
+    // "n of N answered" counts only what the user answers here: the one chat name, not the receipt accounts
+    expect(screen.getByText("0 of 1 answered")).toBeTruthy();
     const s = confirmSuggested(confirmNumbers(emptyReviewState(), beats), beats);
     const after = buildBeats(inputs, s);
     rerender(<SuspectsBody rows={after.suspects} paid={after.paid} ctx={ctxOf(inputs, "Dewi Lestari")} onChoose={() => {}} onConfirmRest={() => {}} />);
-    expect(screen.getByText("1 marked as the scammer's")).toBeTruthy();
+    expect(screen.getByText("1 of 1 answered")).toBeTruthy();
     expect(within(fromReceipts()).getAllByRole("listitem")).toHaveLength(2);
   });
 
@@ -216,9 +214,9 @@ describe("Who did you pay? shows the receipts' payees as already in the report (
     const beats = buildBeats(inputs, emptyReviewState());
     expect(beats.paid.map((p) => [p.field.value, p.bank])).toEqual([["secure.helpdesk.mh@okaxis", undefined]]);
     render(<SuspectsBody rows={beats.suspects} paid={beats.paid} ctx={ctxOf(inputs, "Meera Iyer")} onChoose={() => {}} onConfirmRest={() => {}} />);
-    const box = fromReceipts();
-    expect(within(box).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Scammer's UPI IDsecure.helpdesk.mh@okaxis"]);
-    expect(box).toHaveTextContent("Already in your report.");
+    const box = fromReceipts("From your receipt");
+    expect(within(box).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["secure.helpdesk.mh@okaxisScammer's UPI IDIn your report"]);
+    expect(box).toHaveTextContent("You checked this on the last question. It's already in your report.");
     expect(within(box).queryAllByRole("button")).toHaveLength(0);
     expect(within(box).queryByText("rbi.safecustody@oksbi")).toBeNull();
     expect(screen.getByText("rbi.safecustody@oksbi").closest("li")!).toHaveAttribute("data-suspect");
@@ -227,17 +225,18 @@ describe("Who did you pay? shows the receipts' payees as already in the report (
   it("no receipt payee: no group", () => {
     const { beats, ctx } = setup();
     render(<SuspectsBody rows={beats.suspects} paid={[]} ctx={ctx} onChoose={() => {}} onConfirmRest={() => {}} />);
-    expect(screen.queryByRole("region", { name: "From your receipts" })).toBeNull();
+    expect(screen.queryByRole("region", { name: /From your receipt/ })).toBeNull();
   });
 });
 
 describe("the mismatch question (R2: radio sentences, a Continue that waits)", () => {
   it("Continue waits for an answer, then uses the chosen side; Neither asks for the value and types it", () => {
     const { ctx, inputs } = setup();
-    const items = buildBeats(inputs, emptyReviewState()).mismatches;
+    const items = buildBeats(inputs, emptyReviewState()).mismatches.filter((m) => m.kind === "amount");
     const onChoose = vi.fn();
     const onType = vi.fn(() => null);
-    render(<MismatchBody items={items} ctx={ctx} onChoose={onChoose} onClear={() => {}} onType={onType} />);
+    const onDone = vi.fn();
+    render(<MismatchBody items={items} ctx={ctx} onChoose={onChoose} onType={onType} onDone={onDone} />);
     const go = screen.getByRole("button", { name: "Continue" });
     expect(go).toBeDisabled();
     expect(go).toHaveAccessibleDescription("Choose one to continue");
@@ -246,6 +245,8 @@ describe("the mismatch question (R2: radio sentences, a Continue that waits)", (
     expect(go).toBeEnabled();
     fireEvent.click(go);
     expect(onChoose).toHaveBeenCalledWith(items[0], "receipt");
+    // the last difference answered: the next page
+    expect(onDone).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("radio", { name: "Neither. I'll type the amount" }));
     const input = screen.getByRole("textbox", { name: "The amount you paid" });
     fireEvent.change(input, { target: { value: "45000" } });
@@ -256,12 +257,43 @@ describe("the mismatch question (R2: radio sentences, a Continue that waits)", (
   it("Cancel on Neither clears the field and returns focus to the Neither answer (R3 review, M10)", async () => {
     const { ctx, inputs } = setup();
     const items = buildBeats(inputs, emptyReviewState()).mismatches;
-    render(<MismatchBody items={items} ctx={ctx} onChoose={() => {}} onClear={() => {}} onType={() => null} />);
+    render(<MismatchBody items={items} ctx={ctx} onChoose={() => {}} onType={() => null} />);
     const neither = screen.getByRole("radio", { name: "Neither. I'll type the amount" });
     fireEvent.click(neither);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("textbox", { name: "The amount you paid" })).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(neither));
+  });
+});
+
+describe("the evidence pair and the pen (V3 T5)", () => {
+  it("the receipt and the chat side by side, each amount ringed (rA, rB) and the pen's line between them", () => {
+    const { ctx, inputs } = setup();
+    const items = buildBeats(inputs, emptyReviewState()).mismatches.filter((m) => m.kind === "amount");
+    const { container } = render(<MismatchBody items={items} ctx={ctx} onChoose={() => {}} onType={() => null} />);
+    const pair = container.querySelector(".pair")!;
+    expect(pair).toBeTruthy();
+    expect([...pair.querySelectorAll(".pair-cap")].map((x) => x.textContent)).toEqual(["Your receipt", "Your chat"]);
+    const a = pair.querySelector("#rA")!;
+    const b = pair.querySelector("#rB")!;
+    expect(a.textContent).toBe("₹49,999");
+    expect(b.textContent).toMatch(/50,000/);
+    for (const x of [a, b]) expect(x.querySelector("svg.pen-ring")).toHaveAttribute("aria-hidden", "true");
+    expect(pair.querySelector("#rB-b")!.contains(b)).toBe(true);
+    expect(pair.querySelectorAll("svg.connector")).toHaveLength(1);
+    // the pen's note, in red, and in words for a screen reader
+    expect(pair.querySelector(".pen-note")!.textContent).toBe("One rupee apart. Which did you pay?");
+    // artefacts carry data-artefact (their colours are the depicted apps', never HourSeal's)
+    expect(pair.querySelectorAll("[data-artefact]")).toHaveLength(2);
+  });
+
+  it("no amount on the receipt: nothing to ring there, so no line is drawn", () => {
+    const { ctx, inputs } = setup();
+    const m = buildBeats(inputs, emptyReviewState()).mismatches.find((x) => x.kind === "amount")!;
+    const { container } = render(<MismatchBody items={[{ ...m, receipt: { ...m.receipt, value: "" } }]} ctx={ctx} onChoose={() => {}} onType={() => null} />);
+    expect(container.querySelector("#rA")).toBeNull();
+    expect(container.querySelector("svg.connector")).toBeNull();
+    expect(container.querySelector(".pen-note")).toBeNull();
   });
 });
 
@@ -274,7 +306,7 @@ describe("Neither is right (F4 M8)", () => {
     // typed, then reopened (cleared) so the choice shows again with the typed value on its side
     const s = clearMismatch(typeMismatch(emptyReviewState(), overrideFor(f, "45000", view)!, m), m);
     const items = buildBeats(inputs, s).mismatches;
-    render(<MismatchBody items={items} ctx={ctx} onChoose={() => {}} onClear={() => {}} onType={() => null} />);
+    render(<MismatchBody items={items} ctx={ctx} onChoose={() => {}} onType={() => null} />);
     expect(screen.getByText(/^You entered/).textContent).toBe("You entered ₹45,000. The chat says ₹50,000.");
     expect(screen.queryByText(/^Your receipt says/)).toBeNull();
     expect(screen.getByText("What you entered")).toBeTruthy();

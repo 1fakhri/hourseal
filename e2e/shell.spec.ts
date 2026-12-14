@@ -73,31 +73,43 @@ test("phone: the 56 px top bar, the step line and its bars, the disclosure, the 
 
 // One scroll offset (fix round 1, finding 1): the html scroll-padding is the only one, so a beat brought into view lands
 // with its top right under the case head (the top bar, plus the step line on a phone), not twice as far down.
-for (const [w, h] of [
-  [1440, 900],
-  [390, 844],
-] as const) {
-  test(`Check at ${w}: the next beat lands right under the case head`, async ({ page }) => {
-    test.setTimeout(240_000);
+// V3 T5: Check is one question per page. A new page opens at its top, its H1 right under the case head and focused, at
+// both widths (one sample case for both: the demo route is rate-limited). The rail lists the case's own questions.
+test("Check: each question page opens at its top, its heading under the case head; the rail names the open question", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const id = await startDemo(page, "India");
+  await demoFilesReady(page, 2);
+  await extract(page, id);
+  for (const [w, h] of [
+    [1440, 900],
+    [390, 844],
+  ] as const) {
     await page.setViewportSize({ width: w, height: h });
-    const id = await startDemo(page, "India");
-    await demoFilesReady(page, 2);
-    await extract(page, id);
-    await expect(page.locator('section[data-state="open"]')).toHaveAttribute("data-beat", "mismatch");
-    // room below the last beat, so the page can scroll the next beat all the way up (the sample case's Check is short at
-    // 1440 and the scroll would stop at the page's end instead)
-    await page.getByRole("main").evaluate((m) => (m.style.paddingBottom = "2000px"));
-    await pickMismatchSide(page, "receipt");
-    const open = page.locator('section[data-state="open"]');
-    await expect(open).not.toHaveAttribute("data-beat", "mismatch");
-    const gap = () =>
-      open.evaluate((el) => el.getBoundingClientRect().top - parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--case-head")));
-    await expect.poll(gap, { timeout: 5_000 }).toBeGreaterThan(-3);
-    await expect.poll(gap, { timeout: 5_000 }).toBeLessThan(3);
+    await page.goto(`/case/${id}/review?q=mismatch`);
+    await expect(page.locator('section[data-beat="mismatch"]:visible')).toHaveCount(1);
+    if (w > 720) {
+      const subs = page.locator(".rail-subs:visible li");
+      await expect(subs).toHaveText(["What doesn't match", "The numbers", "Who you paid"]);
+      await expect(subs.nth(0)).toHaveAttribute("aria-current", "step");
+    }
+    // the first page scrolled down, then answered: the next opens at its top
+    for (let i = 0; i < 4 && (await page.locator('section[data-beat="mismatch"]:visible').count()); i++) {
+      await page.evaluate(() => window.scrollTo({ top: 400, behavior: "instant" }));
+      await pickMismatchSide(page, "receipt");
+    }
+    await expect(page).toHaveURL(/\?q=numbers$/);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    const h1 = page.locator("main h1:visible");
+    await expect(h1).toHaveText("Check the numbers");
+    await expect(h1).toBeFocused();
+    const top = await h1.evaluate((el) => el.getBoundingClientRect().top - parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--case-head")));
+    expect(top, `${w}: the heading under the case head`).toBeGreaterThanOrEqual(0);
+    if (w > 720) await expect(page.locator('.rail-subs:visible li[aria-current="step"]')).toHaveText("The numbers");
     // and the html scroll-padding is the case head itself
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop)).toBe(w > 720 ? "64px" : "100px");
-  });
-}
+  }
+});
 
 // The scroll offset follows the sticky chrome a page shows (T3 fix round 1): the top bar alone on /demo (64 px, 56 on a
 // phone), the top bar and the step line on /start (64, 100 on a phone), nothing on the landing, whose header scrolls away.

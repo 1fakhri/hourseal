@@ -849,7 +849,24 @@ export const en = {
       hardToRead: "The ₹ sign on your receipt was hard to read. Look at the picture to be sure of the amount.",
       noImage: "The receipt picture isn't on this phone any more.",
       seeReceipt: "See the whole receipt",
+      // V3 Check, one question per page (check-mismatch.html): the label over the sentence, the pen's note between
+      // the pair and the question, and the answers as a value with where it is from
+      penNoteOne: { in: "One rupee apart. Which did you pay?", id: "One rupiah apart. Which did you pay?" },
+      penNote: "{diff} apart. Which did you pay?",
+      as: { receipt: "as on the receipt", chat: "as in the chat", typed: "as you entered it" },
+      /** an answer row's name: "₹49,999, as on the receipt" */
+      answerName: "{value}, {from}",
+      neitherMain: "Neither.",
+      neitherSub: { amount: "I'll type the amount", time: "I'll type the time", ref: "I'll type the reference" },
+      why: "Your receipt shows what the bank sent. Your report will say which one you chose and why.",
+      // the receipt as the pair draws it: what was read from it, rebuilt as a slip
+      paidTo: "Paid to {name}",
+      rows: { from: "From", bank: "Bank", utr: "UTR", ref: "Reference", time: "Date and time" },
+      receiptLabel: "Your receipt, as we read it",
+      chatLabel: "The message in your chat",
     },
+    // the evidence pair's two captions (check-mismatch.html .pair-cap)
+    pair: { receipt: "Your receipt", chat: "Your chat" },
     differs: "{what} differs from your receipt. You used {used} and your receipt says {receipt}. Your report says so.",
     differsWhat: { amount: "The amount", time: "The time", ref: "The reference" },
     numbers: {
@@ -901,6 +918,18 @@ export const en = {
       remove: "Not my payment",
       choiceLabel: "Is the payment of {value} yours?",
       removedNote: "Won't go in your report.",
+      // check-numbers.html: the table's head, a row's source line, and where the values came from
+      field: "Field",
+      value: "What goes in your report",
+      chose: "You chose this on the last question",
+      missing: "Not on your receipt",
+      missingTitle: "Not on your receipt",
+      missingLead: "Add these if you know them. The 1930 operator or the bank may ask.",
+      whereTitle: "Where these came from",
+      where: "Every value above was read on this phone from {files}. Edit any number that doesn't match the screenshot.",
+      whereChose: "Every value above was read on this phone from {files}, except what you chose on the last question. Edit any number that doesn't match the screenshot.",
+      whereMixed: "These were read on this phone from {files} and your chat. Edit any number that doesn't match.",
+      and: "{a} and {b}",
     },
     suspects: {
       title: "Who did you pay?",
@@ -934,6 +963,17 @@ export const en = {
       summary: "{yes} marked as the scammer's, {no} not",
       summaryAll: "{yes} marked as the scammer's",
       payeeQuestion: "Your receipt shows the money went to {value}. Is this one the scammer's too?",
+      // check-who.html: the receipt's payee, already in the report, and the chat's details with a count
+      fromReceipt: "From your receipt",
+      fromReceipts: "From your receipts",
+      fromReceiptLead: "You checked this on the last question. It's already in your report.",
+      fromReceiptsLead: "You checked these on the last question. They're already in your report.",
+      inReport: "In your report",
+      /** a who-you-paid choice's name: "Scammer's, rbi.safecustody@oksbi" */
+      choiceName: "{choice}, {value}",
+      answered: "{n} of {total} answered",
+      paidToName: "{label}, paid to {name}",
+      edit: "Edit",
       // the payees the receipts show, checked in the numbers beat: listed as already included (U10 item 2)
       paid: {
         // no parenthesised text in a heading (taste-10 ruling 7): the aside is its own line

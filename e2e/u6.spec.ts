@@ -1,15 +1,17 @@
 // U6 (defects from the post-U5 production capture): what the phone draws, measured on the rules path (run against a
-// local production build on an invalid Gemini key). Items 2 (each Check beat's primary answer on the screen), 3 (the
+// local production build on an invalid Gemini key). Items 2 (each Check page's primary answer on the screen: since V3
+// T5 it is the action bar's, so the per-beat sticky answer checks are gone), 3 (the
 // report's urgent action on the first screen, the sticky bar not competing with it), 4 (who-paid labels fit at 360 and
 // 390), 5 (no one-letter line in a UPI ID or the verify link), 7 (the amount choices are separate buttons), 10 (the
 // receipt crop holds its ring) and 11 (icons centred with their centred text).
 // `npx playwright test e2e/u6.spec.ts --project=chromium`; with SHOTS=1 it also writes the u6-* frames to
-// pitch/screenshots/dev (never another prefix). U6_ONLY=in|id runs one walk.
+// pitch/screenshots/dev (never another prefix). U6_ONLY=in|id runs one walk. U6_NO_SEAL=1 stops each walk before it
+// seals (the V3 acceptance runs: its only seals are core-loop's two), skipping the checks on the sealed pages.
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { hasSupabaseEnv, ownSession } from "./helpers/cases";
-import { answerCheck, cleanupCoreCases, demoFilesReady, extract, pickMismatchSide, readStory, seal, slot, startDemo } from "./helpers/coreLoop";
+import { actionBar, answerCheck, checkPage, cleanupCoreCases, demoFilesReady, extract, pickMismatchSide, readStory, seal, startDemo } from "./helpers/coreLoop";
 import { inViewport, linesOf, offCentre, orphans, overflowingButtons, scrollTop, viewBox, viewBoxes } from "./helpers/layout";
 
 test.skip(!hasSupabaseEnv, "needs the dev Supabase env (.env.local)");
@@ -19,6 +21,7 @@ test.afterAll(cleanupCoreCases);
 test.use({ timezoneId: "Asia/Kolkata" });
 
 const SHOTS = !!process.env.SHOTS;
+const NO_SEAL = process.env.U6_NO_SEAL === "1";
 const only = process.env.U6_ONLY;
 const OUT = resolve(__dirname, "../../pitch/screenshots/dev");
 const VIEW = resolve(OUT, "u6-measures.json");
@@ -52,33 +55,12 @@ async function under(page: Page, loc: Locator) {
   await page.waitForTimeout(300);
 }
 
-/** Item 2: the open beat's primary answer, as drawn, inside the phone's screen and 48 px high. */
+/** Item 2: the page's primary answer (the action bar's), as drawn, inside the phone's screen and 48 px high. */
 async function primaryOnScreen(page: Page, tag: string, name: RegExp) {
-  const b = await viewBox(page.locator('section[data-state="open"]').getByRole("button", { name }));
+  const b = await viewBox(actionBar(page).getByRole("button", { name }));
   note(`item2-${tag}`, b);
   expect.soft(inViewport(b), `${tag}: "${b.text}" at ${b.top}-${b.bottom} of ${b.vh}`).toBe(true);
   expect.soft(b.height, `${tag}: 48 px target`).toBeGreaterThanOrEqual(48);
-}
-
-/** Item 2: at the end of the page the sticky answer is in its own place and covers no row of the beat. */
-async function coversNothing(page: Page, tag: string, rows: string) {
-  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
-  await page.waitForTimeout(300);
-  const hits = await page.evaluate(
-    ({ rows }) => {
-      const bar = [...document.querySelectorAll('section[data-state="open"] [data-beat-primary]')].find((e) => (e as HTMLElement).checkVisibility());
-      if (!bar) return ["no sticky answer"];
-      const b = bar.getBoundingClientRect();
-      return [...document.querySelectorAll(rows)]
-        .filter((e) => (e as HTMLElement).checkVisibility())
-        .map((e) => ({ e, r: e.getBoundingClientRect() }))
-        .filter(({ r }) => r.bottom > b.top + 0.5 && r.top < b.bottom - 0.5 && r.right > b.left && r.left < b.right)
-        .map(({ e }) => (e.textContent ?? "").slice(0, 60));
-    },
-    { rows },
-  );
-  note(`item2-${tag}-covers`, hits);
-  expect.soft(hits, `${tag}: the sticky answer covers`).toEqual([]);
 }
 
 /** The visible filled (primary) actions in the page, by their words. */
@@ -131,90 +113,60 @@ test("U6: India demo (items 2, 3, 4, 5, 6, 10, 11)", async ({ page }) => {
   await extract(page, id);
   await page.setViewportSize(PHONE);
   await scrollTop(page);
-  // item 10: the phone's receipt crop holds its whole ring (the outline too)
-  // R2: the phone's row crop is its own element (R4: its "See the whole receipt" sits in the caption above it)
-  const crop = page.locator("[data-mismatch] .ev-sm [data-receipt-crop]").first();
-  await crop.scrollIntoViewIfNeeded();
-  // the amount's box as the receipt reader found it (tight on the printed value)
-  const receipts = (await slot(page, id, "receipts")) as Array<{ fields: { amount?: { bbox?: { x0: number; y0: number; x1: number; y1: number } } } }>;
-  const bbox = receipts[0].fields.amount!.bbox!;
-  const ring = await crop.evaluate((c, bbox) => {
-    const box = c.getBoundingClientRect();
-    const r = c.querySelector('span[aria-hidden="true"]')!;
-    const rb = r.getBoundingClientRect();
-    const o = parseFloat(getComputedStyle(r).outlineWidth) || 0;
-    // where the ring falls on the receipt as drawn: the image's own rendered scale and offset
-    const img = c.querySelector("img")!;
-    const ib = img.getBoundingClientRect();
-    const s = ib.width / img.naturalWidth;
-    const onImage = { x0: (rb.left - ib.left) / s, y0: (rb.top - ib.top) / s, x1: (rb.right - ib.left) / s, y1: (rb.bottom - ib.top) / s };
+  // item 10: the receipt's ring holds the amount whole and stays in the receipt's column (V3 T5: the receipt in the
+  // pair is the slip as read, the amount ringed by the pen)
+  const ringed = page.locator('section[data-beat="mismatch"]:visible #rA');
+  await ringed.scrollIntoViewIfNeeded();
+  const ring = await ringed.evaluate((el) => {
+    const text = document.createRange();
+    text.selectNodeContents(el.firstChild!);
+    const t = text.getBoundingClientRect();
+    const svg = el.querySelector("svg.pen-ring")!.getBoundingClientRect();
+    const col = el.closest('[data-side="receipt"]')!.getBoundingClientRect();
     return {
-      crop: { top: box.top, bottom: box.bottom, left: box.left, right: box.right },
-      ring: { top: rb.top - o, bottom: rb.bottom + o, left: rb.left - o, right: rb.right + o },
-      onImage,
-      // within one image pixel: the ring's box is placed in percent, so its edges land a sub-pixel off the reader's box
-      holdsValue: onImage.x0 <= bbox.x0 + 1 && onImage.y0 <= bbox.y0 + 1 && onImage.x1 >= bbox.x1 - 1 && onImage.y1 >= bbox.y1 - 1,
-      bbox,
+      text: { top: t.top, bottom: t.bottom, left: t.left, right: t.right },
+      ring: { top: svg.top, bottom: svg.bottom, left: svg.left, right: svg.right },
+      col: { left: col.left, right: col.right },
     };
-  }, bbox);
-  note("item10-crop-390", ring);
+  });
+  note("item10-ring-390", ring);
   await shot(page, "in-08-check-mismatch");
-  for (const side of ["top", "left"] as const) expect.soft(ring.ring[side], `ring ${side} inside the crop`).toBeGreaterThanOrEqual(ring.crop[side]);
-  for (const side of ["bottom", "right"] as const) expect.soft(ring.ring[side], `ring ${side} inside the crop`).toBeLessThanOrEqual(ring.crop[side]);
-  // and the ring is around the value on the receipt, not shifted off it (the frame's ring cut through the digits)
-  expect.soft(ring.holdsValue, `the ring ${JSON.stringify(ring.onImage)} holds the value ${JSON.stringify(ring.bbox)}`).toBe(true);
+  for (const side of ["top", "left"] as const) expect.soft(ring.ring[side], `ring ${side} outside the value`).toBeLessThanOrEqual(ring.text[side]);
+  for (const side of ["bottom", "right"] as const) expect.soft(ring.ring[side], `ring ${side} outside the value`).toBeGreaterThanOrEqual(ring.text[side]);
+  expect.soft(ring.ring.left, "ring inside the receipt column").toBeGreaterThanOrEqual(ring.col.left - 1);
+  expect.soft(ring.ring.right, "ring inside the receipt column").toBeLessThanOrEqual(ring.col.right + 1);
 
-  // item 2: the numbers beat
-  await pickMismatchSide(page, "receipt");
-  await expect(page.locator('section[data-beat="numbers"]')).toHaveAttribute("data-state", "open");
-  await page.waitForTimeout(1000); // the app brings the beat into view
+  // item 2: the numbers page (each difference answered with the receipt's side first)
+  for (let k = 0; k < 4 && (await checkPage(page)) === "mismatch"; k++) {
+    const kind = await page.locator('section[data-beat="mismatch"]:visible [data-mismatch]').getAttribute("data-mismatch");
+    await pickMismatchSide(page, "receipt");
+    await expect(page.locator(`section[data-beat="mismatch"]:visible [data-mismatch="${kind}"]`)).toHaveCount(0);
+  }
+  await expect(page.locator('section[data-beat="numbers"]:visible')).toHaveAttribute("data-state", "open");
   await primaryOnScreen(page, "in-numbers-390", /^Yes, these match my receipt$/);
   await shot(page, "in-09-check-numbers");
   // item 5: the UPI ID in the numbers
-  const numberValues = page.locator('section[data-beat="numbers"] [data-field] button span.font-mono, section[data-beat="numbers"] [data-field] button span.mono');
+  const numberValues = page.locator('section[data-beat="numbers"]:visible [data-field] .mono');
   const numOrphans = await orphans(numberValues);
   note("item5-numbers-390", numOrphans);
   expect.soft(numOrphans, "numbers: a one-letter line").toEqual([]);
-  await coversNothing(page, "in-numbers-390", 'section[data-beat="numbers"] [data-field]');
-  await shot(page, "in-09-check-numbers-end");
-  await page.locator('section[data-beat="numbers"]').getByRole("button", { name: /^Yes, these match my receipt$/ }).filter({ visible: true }).click();
-  await expect(page.locator('section[data-beat="suspects"]')).toHaveAttribute("data-state", "open");
-  await page.waitForTimeout(1000);
-  // fix round 1, I2: while only the "Check these first" cards are on screen the group answer is not; it is once the
-  // "Found in your chat" list is
-  // scrolled so the list's heading ("Found in your chat") is just below the screen: only the check cards are on it
-  await page.getByText("Found in your chat", { exact: true }).evaluate((h) =>
-    window.scrollTo({ top: h.getBoundingClientRect().top + window.scrollY - window.innerHeight - 4, behavior: "instant" }),
-  );
-  await page.waitForTimeout(300);
-  const whileChecks = await page.evaluate(() => {
-    const vh = window.innerHeight;
-    const bar = [...document.querySelectorAll('section[data-beat="suspects"] [data-beat-primary]')].find((e) => (e as HTMLElement).checkVisibility());
-    const firstRest = [...document.querySelectorAll("h3")].find((h) => h.textContent === "Found in your chat");
-    return { vh, barTop: bar ? Math.round(bar.getBoundingClientRect().top) : null, restTop: firstRest ? Math.round(firstRest.getBoundingClientRect().top) : null };
-  });
-  note("item2-in-suspects-checks-390", whileChecks);
+  await actionBar(page).getByRole("button", { name: /^Yes, these match my receipt$/ }).click();
+  await expect(page.locator('section[data-beat="suspects"]:visible')).toHaveAttribute("data-state", "open");
+  await primaryOnScreen(page, "in-suspects-390", /^Make my report$/);
   await shot(page, "in-10-check-who-paid");
-  expect.soft(whileChecks.restTop, "the list starts below the screen here").toBeGreaterThanOrEqual(whileChecks.vh);
-  expect.soft(whileChecks.barTop, "no group answer over the check cards").toBeGreaterThanOrEqual(whileChecks.vh);
-  await page.getByText("Found in your chat", { exact: true }).evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - window.innerHeight / 2, behavior: "instant" }));
-  await page.waitForTimeout(300);
-  await primaryOnScreen(page, "in-suspects-390", /^Yes, these are the scammer's$/);
-  await shot(page, "in-10-check-who-paid-list");
   // item 4: every who-paid label fits its button and its group, at 360 and 390
   for (const width of [360, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await page.waitForTimeout(300);
-    const over = await overflowingButtons(page.locator('section[data-beat="suspects"]'));
+    const over = await overflowingButtons(page.locator('section[data-beat="suspects"]:visible'));
     note(`item4-who-paid-${width}`, over);
     if (width === 360) await shot(page, "in-10-check-who-paid", true);
     expect.soft(over, `who-paid at ${width}`).toEqual([]);
   }
   await page.setViewportSize(PHONE);
-  await coversNothing(page, "in-suspects-390", 'section[data-beat="suspects"] [data-suspect]');
 
   await answerCheck(page);
-  await page.getByRole("button", { name: "Make my report" }).click();
+  await actionBar(page).getByRole("button", { name: "Make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   await expect(page.getByRole("heading", { level: 1, name: "Your report" })).toBeVisible();
   // item 3
@@ -234,6 +186,7 @@ test("U6: India demo (items 2, 3, 4, 5, 6, 10, 11)", async ({ page }) => {
   await expect.soft(page.locator("[data-sticky-bar]").filter({ visible: true })).toContainText("Seal my evidence pack");
   await shot(page, "in-12d-report-called");
   await readStory(page, "in");
+  if (NO_SEAL) return;
   const sealed = await seal(page, id);
   // item 5: the verify link breaks at its / and . (no "ver / ify"), with no one-letter line
   await page.setViewportSize(PHONE);
@@ -266,13 +219,13 @@ test("U6: Indonesia demo (items 2, 3, 7)", async ({ page }) => {
   await extract(page, id);
   await page.setViewportSize(PHONE);
   await scrollTop(page);
-  // item 2: the numbers beat opens first; its answer on the first screen
-  await expect(page.locator('section[data-beat="numbers"]')).toHaveAttribute("data-state", "open");
+  // item 2: the numbers page opens first (nothing disagrees); its answer on the first screen
+  await expect(page.locator('section[data-beat="numbers"]:visible')).toHaveAttribute("data-state", "open");
   await primaryOnScreen(page, "id-numbers-390", /^Yes, these are right$/);
   await shot(page, "id-08-check-numbers");
   await shot(page, "id-08-check-numbers", true);
   // item 7: the amount choices, separate buttons, no fake "suspicious transaction"
-  const ask = page.locator('section[data-beat="numbers"]').getByRole("group", { name: "How much did you send here?" });
+  const ask = page.locator('section[data-beat="numbers"]:visible').getByRole("group", { name: "How much did you send here?" });
   await ask.scrollIntoViewIfNeeded();
   await expect.soft(ask).not.toContainText("12.500.000");
   const opts = await ask.evaluate((g) =>
@@ -311,7 +264,7 @@ test("U6: Indonesia demo (items 2, 3, 7)", async ({ page }) => {
   await page.setViewportSize(PHONE);
 
   await answerCheck(page);
-  await page.getByRole("button", { name: "Make my report" }).click();
+  await actionBar(page).getByRole("button", { name: "Make my report" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/report$`));
   await expect(page.getByRole("heading", { level: 1, name: "Your report" })).toBeVisible();
   // item 3
@@ -322,6 +275,7 @@ test("U6: Indonesia demo (items 2, 3, 7)", async ({ page }) => {
   note("minor1-id-report-390", filledBefore);
   expect.soft(filledBefore, "filled actions on the phone report").toEqual([expect.stringMatching(/^Open the IASC website/)]);
   await readStory(page, "id");
+  if (NO_SEAL) return;
   await seal(page, id);
   // sealed before any IASC form is marked filed: still one filled action on the phone (not the sealed pack's link too)
   await page.setViewportSize(PHONE);

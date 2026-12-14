@@ -1,0 +1,467 @@
+/*
+ * The Check step (V3 Task 5): one question per page. Ported from build/mockups-v3/hourseal.css (.pair, .pair-cap,
+ * .pair-note, .table, .numbers-src, .who-li, .who-ch) and check-mismatch.html, check-numbers.html, check-who.html.
+ * `.table` is `.hs-table` (Tailwind's `table`), `.block` is `.hs-block` (home.css). Red is the pen and a value that
+ * needs the user only; the artefacts keep their apps' own colours (data-artefact). The pen draws once: the receipt's
+ * ring, then the chat's, then the line between them, then its note; under reduced motion all of it shows at once.
+ */
+
+@layer components {
+  /* ---------- a question page ---------- */
+  .check-q .q-label {
+    margin-bottom: 10px;
+  }
+  .check-q .q-block {
+    margin: 36px 0 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .check-q .q-block > legend {
+    padding: 0;
+  }
+  .check-q .q-why {
+    margin-top: 14px;
+    max-width: 40em;
+  }
+  .check-q .btn-hint {
+    margin-top: 6px;
+  }
+  /* a link inside a sentence ("See the whole receipt", a row's "Edit") */
+  button.inline-link {
+    display: inline;
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    font-weight: 560;
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+    text-decoration-color: var(--line-2);
+    cursor: pointer;
+  }
+  button.inline-link:hover {
+    text-decoration-color: currentColor;
+  }
+  /* a phone: a 48 px target (ruling R8) that keeps the sentence's line height (its extra height overlaps the gaps) */
+  @media (max-width: 720px) {
+    button.inline-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 48px;
+      min-width: 48px;
+      margin-block: -14px;
+      vertical-align: middle;
+    }
+  }
+  /* the AI-busy line on the numbers page: one line, no rule */
+  .ck-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-top: 16px;
+    max-width: 44em;
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--ink-2);
+  }
+  .ck-note > .icon {
+    margin-top: 2px;
+    color: var(--ink-3);
+  }
+
+  /* ---------- the evidence pair (check-mismatch.html) ---------- */
+  .pair {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 56px;
+    margin-top: 28px;
+  }
+  .pair > div {
+    min-width: 0;
+  }
+  .pair-cap {
+    font-size: 13px;
+    color: var(--ink-3);
+    margin-bottom: 8px;
+    font-weight: 500;
+  }
+  .pair .bub {
+    line-height: 1.75;
+    white-space: pre-wrap;
+  }
+  .pair .receipt-amt {
+    margin: 4px 0 4px;
+  }
+  .pair .receipt-top {
+    padding-bottom: 14px;
+  }
+  /* the slip in the pair: the payer's rows are not the question (both widths, as the mockup) */
+  .pair .r-from,
+  .pair .r-bank {
+    display: none;
+  }
+  /* the pen's note in the gap under the pair, centred on the line between the two values */
+  .pair-note {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: -30px;
+    white-space: nowrap;
+    margin: 0;
+  }
+  /* the ringed value in a bubble: the mark is the ring's span, no highlight of its own */
+  mark.pen-mark,
+  .chat .bub mark.pen-mark {
+    background: none;
+    color: inherit;
+    padding: 0;
+    border-radius: 0;
+  }
+  /* a value the user typed in place of a side's: said in words, no artefact */
+  .typed-card {
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+  }
+  .typed-value {
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--ink);
+  }
+
+  /* the pen draws once, in order (base.css draws each mark; --pen-d says when) */
+  .pair.draw [data-side="receipt"] {
+    --pen-d: 0ms;
+  }
+  .pair.draw [data-side="chat"] {
+    --pen-d: 600ms;
+  }
+  .pair.draw svg.connector {
+    --pen-d: 1050ms;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .pair.draw .pair-note {
+      opacity: 0;
+      animation: pen-note 250ms ease-out 1350ms forwards;
+    }
+  }
+
+  /* ---------- the receipt screenshot (the user's own picture) ---------- */
+  .shot {
+    width: 100%;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 10px;
+  }
+  .shot [data-receipt-crop] {
+    container-type: inline-size;
+  }
+  .shot img {
+    display: block;
+  }
+  /* a pen ring round a box in a picture (not a word): the ringed span fills the box it is placed on */
+  .ringed.shot-ring {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* ---------- the numbers (check-numbers.html) ---------- */
+  .hs-table {
+    width: 100%;
+    margin-top: 32px;
+    border-collapse: collapse;
+    font-size: 15px;
+  }
+  .hs-table thead th {
+    text-align: left;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-3);
+    padding: 0 12px 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .hs-table tbody th[scope="row"] {
+    width: 34%;
+    text-align: left;
+    font-weight: 450;
+    color: var(--ink-2);
+  }
+  .hs-table tbody th,
+  .hs-table td {
+    padding: 14px 12px 14px 0;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+  .hs-table .r {
+    text-align: right;
+    padding-right: 0;
+  }
+  /* Edit on the value's line (the mockup), its 48 px target centred on that line */
+  .hs-table td.r {
+    padding-top: 2px;
+    padding-bottom: 4px;
+    vertical-align: top;
+  }
+  .hs-table .v {
+    font-weight: 560;
+    color: var(--ink);
+  }
+  .hs-table .v.flag {
+    color: var(--red);
+  }
+  .hs-table .src {
+    display: block;
+    font-size: 13px;
+    color: var(--ink-3);
+    margin-top: 2px;
+  }
+  .hs-table .src.needs {
+    color: var(--ink-2);
+    font-weight: 500;
+  }
+  .hs-table button.edit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-height: 48px;
+    min-width: 48px;
+    padding: 0 2px;
+    background: none;
+    border: 0;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 560;
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: var(--line-2);
+    cursor: pointer;
+  }
+  .hs-table button.edit:hover {
+    text-decoration-color: currentColor;
+  }
+  /* a row's answer or editor under it: no rule between the row and it */
+  .hs-table tr.has-sub > th,
+  .hs-table tr.has-sub > td {
+    border-bottom: 0;
+  }
+  .hs-table tr.sub > td {
+    padding-top: 0;
+  }
+  .hs-table tr.sub .choices {
+    margin-top: 0;
+    max-width: 560px;
+  }
+  .hs-table tr.grp > th {
+    padding: 28px 0 10px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink);
+    text-align: left;
+  }
+  .numbers-src {
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    gap: 28px;
+    align-items: start;
+  }
+
+  /* ---------- who you paid (check-who.html) ---------- */
+  .who-list {
+    border-top: 1px solid var(--line);
+  }
+  .who-li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 16px;
+    align-items: center;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .who-li .who-v {
+    font-weight: 560;
+    color: var(--ink);
+  }
+  .who-li .small {
+    margin-top: 2px;
+  }
+  .who-q {
+    margin-top: 4px;
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--ink-2);
+  }
+  .who-ch {
+    display: flex;
+    gap: 8px;
+  }
+  .who-ch .choice {
+    min-width: 128px;
+    width: auto;
+    justify-content: center;
+    text-align: center;
+  }
+  .who-li .who-fix {
+    grid-column: 1 / -1;
+  }
+  .who-li.paid .in-report {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    color: var(--ink-2);
+  }
+
+  /* a tablet (the rail and the content column share a narrow screen): the receipt's rows put the label over the value,
+     so "Date and time" never breaks into a three-line column */
+  @media (min-width: 721px) and (max-width: 1100px) {
+    .pair {
+      gap: 40px;
+    }
+    .pair .receipt-rows div {
+      flex-direction: column;
+      gap: 0;
+      padding: 8px 0;
+    }
+    .pair .receipt-rows span:last-child {
+      text-align: left;
+    }
+  }
+  @media (max-width: 720px) {
+    .pair {
+      gap: 28px;
+      margin-top: 20px;
+    }
+    .pair .receipt {
+      padding: 14px 12px 4px;
+    }
+    .pair .receipt-amt {
+      font-size: 21px;
+    }
+    .pair .receipt-top {
+      padding-bottom: 10px;
+    }
+    .pair .receipt-to {
+      font-size: 13px;
+    }
+    .pair .receipt-rows div {
+      font-size: 12px;
+      padding: 7px 0;
+      flex-direction: column;
+      gap: 0;
+    }
+    .pair .receipt-rows span:last-child {
+      text-align: left;
+    }
+    .pair .r-date,
+    .pair .receipt-upi,
+    .pair .chat-head span {
+      display: none;
+    }
+    .pair .bub {
+      font-size: 13px;
+      max-width: 100%;
+    }
+    .pair .chat-head {
+      padding: 10px 12px;
+    }
+    .pair .chat-head b {
+      font-size: 13.5px;
+    }
+    .pair .chat-body {
+      justify-content: flex-start;
+      padding: 12px 10px;
+    }
+    .pair-note {
+      bottom: -26px;
+      font-size: 14px;
+    }
+    .check-q .q-block {
+      margin-top: 40px;
+    }
+
+    .hs-table {
+      font-size: 14px;
+    }
+    .hs-table thead {
+      display: none;
+    }
+    /* a phone: the label over the value, Edit at the right */
+    .hs-table tbody tr:not(.grp):not(.sub) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      border-bottom: 1px solid var(--line);
+    }
+    .hs-table tbody tr.has-sub {
+      border-bottom: 0;
+    }
+    .hs-table tbody tr:not(.grp):not(.sub) > th,
+    .hs-table tbody tr:not(.grp):not(.sub) > td {
+      border-bottom: 0;
+    }
+    .hs-table tbody th[scope="row"] {
+      grid-column: 1;
+      width: auto;
+      padding: 12px 0 0;
+      font-size: 13px;
+      color: var(--ink-3);
+    }
+    .hs-table tbody tr > td:not(.r) {
+      grid-column: 1;
+      padding: 2px 0 12px;
+    }
+    .hs-table tbody tr > td.r {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      padding: 0;
+    }
+    .hs-table tr.sub {
+      display: block;
+      border-bottom: 1px solid var(--line);
+    }
+    .hs-table tr.sub > td {
+      display: block;
+      padding: 0 0 14px;
+    }
+    .numbers-src {
+      grid-template-columns: 1fr;
+      gap: 24px;
+    }
+    .numbers-src > div:first-child {
+      max-width: 300px;
+    }
+
+    .who-li {
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+    .who-ch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+    .who-ch .choice {
+      min-width: 0;
+    }
+  }
+}
+
+@layer utilities {
+  /* a long question as the page's H1 (the mismatch sentence) */
+  @media (max-width: 720px) {
+    .app-h1.long {
+      font-size: 25px;
+    }
+  }
+}
+
+@keyframes pen-note {
+  to {
+    opacity: 1;
+  }
+}

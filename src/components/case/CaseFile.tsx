@@ -3,6 +3,7 @@ import { t } from "@/i18n";
 import type { CaseFileRow } from "@/lib/case/caseFile";
 import { useAsideMode } from "@/components/app/AppShell";
 import { Icon } from "@/ui/Icon";
+import { cn } from "@/ui/cn";
 
 /**
  * The case file (design-direction-v3 §4): a flat well with a summary list, label in ink-3 over the value, where it came
@@ -20,8 +21,9 @@ export function CaseFile({ title, note, rows }: { title: string; note?: string; 
             <dd className="pending">{r.source}</dd>
           ) : (
             <dd>
-              <span className={r.mono ? "mono" : "num"}>{r.value}</span>
-              {r.source && <span className={r.flag ? "src flag" : "src"}>{r.source}</span>}
+              {/* a value that needs the user is red (check-mismatch.html: the amounts in red, where they came from in ink-3) */}
+              <span className={cn(r.mono ? "mono" : "num", r.flag && "flag")}>{r.value}</span>
+              {r.source && <span className="src">{r.source}</span>}
             </dd>
           )}
         </div>

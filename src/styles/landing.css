@@ -833,10 +833,6 @@ sup.ref {
   color: #5b606b;
   margin-top: 2px;
 }
-/* globals.css gives the claim-pair's span.pen-ring a 9 px side margin; the ring svg shares the class name */
-.ringed > svg.pen-ring {
-  margin: 0;
-}
 .phone-chat .ringed > svg.pen-ring {
   top: -18%;
   height: 136%;

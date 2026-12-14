@@ -1,25 +1,33 @@
 "use client";
-// Beat 1, "One thing doesn't match": each payment number the receipt and the chat disagree on, both sides side by
-// side (the receipt slip and the chat column, the value ringed by the red pen in each), and the question as radio
-// sentences. A value the user types ("Neither") is theirs: it settles the mismatch and is never called the receipt's.
-import { useId, useRef, useState } from "react";
-import { WarningOctagon } from "@phosphor-icons/react/dist/ssr";
+// Check, page 1, "One thing doesn't match" (build/mockups-v3 check-mismatch.html): the difference as the page's H1, the
+// receipt and the chat side by side with each value ringed by the red pen and the pen's line between them, the pen's
+// note, then the question as radio rows. Continue is the action bar's primary. A value the user types ("Neither") is
+// theirs: it settles the mismatch and is never called the receipt's. Several differences are asked one after another.
+import { useId, useRef, useState, type ReactNode } from "react";
 import { fmt, t } from "@/i18n";
+import { formatMoney } from "@/lib/checks/crossChecks";
 import { formatClock, formatDay, formatDayTime } from "@/lib/case/format";
 import type { ChatMessage } from "@/lib/chat/parse";
+import type { ReceiptSlot } from "@/lib/case/data";
 import { LOOKALIKE_REASON, type ReviewSource } from "@/lib/review/buildFields";
 import { choiceWording, type ChoiceWording, type MismatchItem, type Use } from "@/lib/review/beats";
 import { Button, ButtonHint } from "@/ui/Button";
-import { Choice, ChoiceGroup } from "@/ui/Choice";
+import { Icon } from "@/ui/Icon";
 import { cn } from "@/ui/cn";
 import { Bubble, ChatColumn } from "@/components/artefacts/ChatColumn";
-import { PenRing } from "@/components/artefacts/PenMark";
-import { DoneLine, Nowrap, fmtNodes, labelOf, type BeatCtx } from "./Beats";
+import { PenConnector, PenRing } from "@/components/artefacts/PenRing";
+import { ReceiptSlip, type ReceiptRow } from "@/components/artefacts/ReceiptSlip";
+import { Nowrap, fmtNodes, labelOf, type BeatCtx } from "./Beats";
 import { MONO, showValue } from "./FieldEdit";
-import { ReceiptShot } from "./ReceiptShot";
 import { RingedText } from "./Sources";
+import { findIn } from "@/components/case/SourcePane";
 
 const r = t.review;
+
+/** The pen's marks: the receipt's ring, the chat bubble and the chat's ring (PenConnector finds them by these). */
+export const RING_A = "rA";
+export const RING_B = "rB";
+export const BUBBLE_B = "rB-b";
 
 /** A side's value as the sentence shows it. A time shows its day too when the two sides fall on different days. */
 function show(m: Pick<MismatchItem, "field" | "receipt" | "chat">, value: string, ctx: BeatCtx): string {
@@ -47,139 +55,199 @@ export function Resolved({ m, ctx }: { m: MismatchItem; ctx: BeatCtx }) {
   return <>{fmtNodes(tpl, { used: <Nowrap>{show(m, m[use].value, ctx)}</Nowrap>, other: <Nowrap>{show(m, m[other].value, ctx)}</Nowrap> })}</>;
 }
 
+/** Where the page's primary goes: the action bar (ReviewScreen), or in place (the component tests). */
+export type BarSlot = (primary: ReactNode) => ReactNode;
+const inPlace: BarSlot = (primary) => primary;
+
 export function MismatchBody({
   items,
   ctx,
   onChoose,
-  onClear,
   onType,
+  onDone,
+  bar = inPlace,
+  draw = false,
 }: {
   items: MismatchItem[];
   ctx: BeatCtx;
+  /** the answer for one difference (an answered one is answered again: the screen clears the old answer first) */
   onChoose: (m: MismatchItem, use: Use) => void;
-  onClear: (m: MismatchItem) => void;
   /** "Neither": the typed value (null when saved, else the error) */
   onType: (m: MismatchItem, raw: string) => string | null;
+  /** every difference answered: the next page */
+  onDone?: () => void;
+  bar?: BarSlot;
+  /** the pen draws itself once (the first time the page shows) */
+  draw?: boolean;
 }) {
-  const resolved = items.filter((m) => m.chosen);
-  const current = items.find((m) => !m.chosen);
+  // the first difference still open, else (Back from the next page) the first one, its answer kept
+  const [i, setI] = useState(() => Math.max(0, items.findIndex((m) => !m.chosen)));
+  const at = Math.min(i, items.length - 1);
+  const m = items[at];
+  if (!m) return null;
   const many = items.length > 1;
+  const advance = () => {
+    if (at < items.length - 1) setI(at + 1);
+    else onDone?.();
+  };
   return (
-    <div className="flex flex-col gap-6">
-      {resolved.length > 0 && (
-        <ul className="flex flex-col border-b border-line">
-          {resolved.map((m) => (
-            <li key={m.key} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line py-1">
-              <DoneLine>
-                <Resolved m={m} ctx={ctx} />
-              </DoneLine>
-              <Button variant="text" className="shrink-0" aria-label={fmt(r.mismatch.changeLabel, { what: r.mismatch.what[m.kind] })} onClick={() => onClear(m)}>
-                {r.mismatch.change}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {current && (
-        <Question
-          key={current.key}
-          m={current}
-          ctx={ctx}
-          counter={many ? fmt(r.mismatch.counter, { i: items.indexOf(current) + 1, n: items.length }) : undefined}
-          onChoose={onChoose}
-          onType={onType}
-        />
-      )}
-    </div>
+    <Question
+      key={m.key}
+      m={m}
+      ctx={ctx}
+      counter={many ? fmt(r.mismatch.counter, { i: at + 1, n: items.length }) : undefined}
+      title={many ? fmt(r.mismatch.titleMany, { n: items.length }) : r.mismatch.title}
+      onChoose={onChoose}
+      onType={onType}
+      onAnswered={advance}
+      bar={bar}
+      draw={draw && at === 0}
+    />
   );
 }
 
 /**
- * One difference (handoff "Check"): the sentence, the evidence pair (the receipt slip and the chat column, each value
- * ringed by the red pen), then the question as three radio sentences and a Continue that waits for an answer.
+ * One difference: the label and the sentence (the page's H1), the evidence pair, the pen's note, then the question as
+ * radio rows ("₹49,999 as on the receipt"). The action bar's Continue waits for an answer.
  */
 function Question({
   m,
   ctx,
   counter,
+  title,
   onChoose,
   onType,
+  onAnswered,
+  bar,
+  draw,
 }: {
   m: MismatchItem;
   ctx: BeatCtx;
   counter?: string;
+  title: string;
   onChoose: (m: MismatchItem, use: Use) => void;
   onType: (m: MismatchItem, raw: string) => string | null;
+  onAnswered: () => void;
+  bar: BarSlot;
+  draw: boolean;
 }) {
   const uid = useId();
-  const [pick, setPick] = useState<Use | "neither" | null>(null);
+  const formId = `${uid}-form`;
+  const waitId = `${uid}-wait`;
+  // Back from the next page: the answer given stays chosen
+  const [pick, setPick] = useState<Use | "neither" | null>(m.chosen);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const choice = (use: Use) => {
-    const value = show(m, m[use].value, ctx);
-    const tpl = m.typed === use ? r.mismatch.choiceTyped : use === "receipt" ? r.mismatch.choiceReceipt : r.mismatch.choiceChat;
-    // inside a sentence an identifier stays in the sentence's face (taste-4 ruling 1): never mono here
-    return fmtNodes(tpl, { value: <span className="n">{value}</span> });
+  const parts = (use: Use) => ({ value: show(m, m[use].value, ctx), from: m.typed === use ? r.mismatch.as.typed : r.mismatch.as[use] });
+  /** the radio's name reads as the sentence ("₹49,999, as on the receipt"); the row shows the two parts apart */
+  const nameOf = (use: Use) => fmt(r.mismatch.answerName, parts(use));
+  const answer = (use: Use) => {
+    const { value, from } = parts(use);
+    return (
+      <span className="min-w-0" aria-hidden="true">
+        <span className={cn("c-main", MONO.has(m.field.key) ? "mono" : "num")}>{value}</span> <span className="c-sub">{from}</span>
+      </span>
+    );
   };
   const submit = () => {
-    if (pick === "receipt" || pick === "chat") return onChoose(m, pick);
+    if (pick === "receipt" || pick === "chat") {
+      // the same answer again (Back, then Continue): nothing to save
+      if (pick !== m.chosen) onChoose(m, pick);
+      return onAnswered();
+    }
     if (pick !== "neither") return;
     const err = onType(m, draft);
     setError(err);
-    if (err) input.current?.focus();
+    if (err) return input.current?.focus();
+    onAnswered();
   };
+  const note = penNote(m, ctx);
+  const slot = m.receipt.source.kind === "receipt" ? ctx.receipts.find((s) => s.fileId === (m.receipt.source as { fileId: string }).fileId) : undefined;
+  const typedReceipt = m.typed === "receipt";
+  const ringA = !typedReceipt && !!m.receipt.value.trim();
+  const chat = chatSide(m, ctx, draw);
+  const seeSrc = m.receipt.source;
+  const canSee = seeSrc.kind === "receipt" && !!ctx.urls.get(seeSrc.fileId) && !!slot;
+  const see = () => ctx.see({ id: m.field.id, label: labelOf(m.field, ctx.country), source: seeSrc, value: m.receipt.value, display: show(m, m.receipt.value, ctx) });
+  const doubt = !typedReceipt && m.kind === "amount" && [m.field.reason, ...(m.field.notes ?? [])].includes(LOOKALIKE_REASON);
+
   return (
     <form
+      id={formId}
       data-mismatch={m.kind}
-      className="gh-fill flex flex-col gap-6 lg:gap-5"
+      className="check-q"
       onSubmit={(ev) => {
         ev.preventDefault();
         submit();
       }}
     >
-      <div className="flex flex-col gap-1">
-        {counter && <p className="text-small text-ink-2">{counter}</p>}
-        <p className="text-[18px] font-medium leading-7 text-ink lg:text-[19px]">
-          {fmtNodes(mismatchSentence(m, ctx), {
-            receipt: <Nowrap>{show(m, m.receipt.value, ctx)}</Nowrap>,
-            chat: <Nowrap>{show(m, m.chat.value, ctx)}</Nowrap>,
-          })}
-        </p>
-        {/* the sentence above says it: the lead is for screen readers only (B2; from md too since the R3 review, I2) */}
-        <p className="sr-only">{m.typed ? r.mismatch.leadTyped : r.mismatch.lead}</p>
-        {m.kind === "time" && <p className="text-small text-ink-2">{r.mismatch.timeHint}</p>}
-      </div>
+      <p className="label q-label">{counter ? `${title}. ${counter}` : title}</p>
+      <h1 className="app-h1 long">
+        {fmtNodes(mismatchSentence(m, ctx), {
+          receipt: <Nowrap>{show(m, m.receipt.value, ctx)}</Nowrap>,
+          chat: <Nowrap>{show(m, m.chat.value, ctx)}</Nowrap>,
+        })}
+      </h1>
+      {/* the sentence above says it: the lead is for screen readers only */}
+      <p className="sr-only">{m.typed ? r.mismatch.leadTyped : r.mismatch.lead}</p>
 
-      <div className="ev">
-        {side(m, "receipt", ctx)}
-        {side(m, "chat", ctx)}
+      <div className={cn("pair", draw && "draw")} data-pair="">
+        <div data-side="receipt">
+          <p className="pair-cap">{typedReceipt ? r.mismatch.typedSide : r.pair.receipt}</p>
+          {typedReceipt ? <TypedCard m={m} ctx={ctx} /> : <ReceiptPart m={m} ctx={ctx} slot={slot} ring={ringA} draw={draw} />}
+        </div>
+        <div data-side="chat">
+          <p className="pair-cap">{r.pair.chat}</p>
+          {m.typed === "chat" ? <TypedCard m={m} ctx={ctx} use="chat" /> : chat.node}
+        </div>
+        {ringA && chat.ringed && <PenConnector a={RING_A} b={BUBBLE_B} c={RING_B} draw={draw} />}
+        {note && ringA && chat.ringed && (
+          <p className="pen-note pair-note" aria-hidden="true">
+            {note}
+          </p>
+        )}
       </div>
+      {doubt && <p className="small mt-2">{r.mismatch.hardToRead}</p>}
 
-      <ChoiceGroup legend={r.mismatch.question[m.kind]} legendAs="h3" className="ev-q">
-        {(["receipt", "chat"] as const).map((use) => (
-          <Choice key={use} name={`${uid}-use`} value={use} checked={pick === use} onChange={() => setPick(use)}>
-            {choice(use)}
-          </Choice>
-        ))}
-        <Choice
-          name={`${uid}-use`}
-          value="neither"
-          checked={pick === "neither"}
-          onChange={() => {
-            setPick("neither");
-            setError(null);
-            // as before the restyle: start from the receipt's value, ready to correct
-            if (!draft) setDraft(show(m, m.receipt.value, ctx));
-            requestAnimationFrame(() => input.current?.select());
-          }}
-        >
-          {r.mismatch.neither[m.kind]}
-        </Choice>
-      </ChoiceGroup>
+      <fieldset className="q-block">
+        <legend>
+          <h2 className="app-h2">{r.mismatch.question[m.kind]}</h2>
+        </legend>
+        {/* the pen's note in words for a screen reader (the drawn one is decorative) */}
+        {note && <p className="sr-only">{note}</p>}
+        <div className="choice-set">
+          {(["receipt", "chat"] as const).map((use) => (
+            <label key={use} className="choice">
+              <input type="radio" name={`${uid}-use`} value={use} aria-label={nameOf(use)} checked={pick === use} onChange={() => setPick(use)} />
+              <span className="rd" aria-hidden="true" />
+              {answer(use)}
+            </label>
+          ))}
+          <label className="choice">
+            <input
+              type="radio"
+              name={`${uid}-use`}
+              value="neither"
+              checked={pick === "neither"}
+              onChange={() => {
+                setPick("neither");
+                setError(null);
+                // start from the receipt's value, ready to correct
+                if (!draft) setDraft(show(m, m.receipt.value, ctx));
+                requestAnimationFrame(() => input.current?.select());
+              }}
+            />
+            <span className="rd" aria-hidden="true" />
+            <span className="min-w-0">
+              <span className="c-main">{r.mismatch.neitherMain}</span> <span className="c-sub">{r.mismatch.neitherSub[m.kind]}</span>
+            </span>
+          </label>
+        </div>
+      </fieldset>
 
       {pick === "neither" && (
-        <div className="flex max-w-[400px] flex-col gap-1.5">
+        <div className="mt-4 flex max-w-[400px] flex-col gap-1.5">
           <label htmlFor={`${uid}-typed`} className="font-medium text-ink">
             {r.mismatch.typeLabel[m.kind]}
           </label>
@@ -194,11 +262,11 @@ function Question({
             onChange={(ev) => setDraft(ev.target.value)}
             aria-describedby={error ? `${uid}-help ${uid}-err` : `${uid}-help`}
             aria-invalid={error ? true : undefined}
-            className={cn("input", MONO.has(m.field.key) ? "id" : "num")}
+            className={cn("input", MONO.has(m.field.key) ? "mono" : "num")}
           />
           {error && (
             <p id={`${uid}-err`} role="alert" className="flex items-center gap-2 text-small font-medium text-red">
-              <WarningOctagon size={20} aria-hidden="true" className="shrink-0" />
+              <Icon name="alert" className="shrink-0" />
               {error}
             </p>
           )}
@@ -206,7 +274,7 @@ function Question({
             variant="text"
             className="self-start"
             onClick={(ev) => {
-              // the button goes with the field: focus returns to the Neither answer, not to the page (R3 review, M10)
+              // the button goes with the field: focus returns to the Neither answer, not to the page
               const form = ev.currentTarget.form;
               setPick(null);
               setDraft("");
@@ -219,49 +287,138 @@ function Question({
         </div>
       )}
 
-      <div className="flex flex-col items-stretch gap-1 lg:items-start">
-        {/* a waiting primary says what it waits for (taste-6 ruling 7) */}
-        <Button type="submit" disabled={!pick} aria-describedby={pick ? undefined : `${uid}-wait`} className="w-full lg:w-auto">
+      <p className="small q-why">
+        {m.kind === "time" ? r.mismatch.timeHint : r.mismatch.why}
+        {canSee && (
+          <>
+            {" "}
+            <button type="button" onClick={see} className="inline-link">
+              {r.mismatch.seeReceipt}
+            </button>
+          </>
+        )}
+      </p>
+      {/* a waiting primary says what it waits for */}
+      {!pick && <ButtonHint id={waitId}>{r.mismatch.chooseOne}</ButtonHint>}
+
+      {bar(
+        <Button type="submit" form={formId} disabled={!pick} aria-describedby={pick ? undefined : waitId}>
           {r.mismatch.continue}
-        </Button>
-        {!pick && <ButtonHint id={`${uid}-wait`}>{r.mismatch.chooseOne}</ButtonHint>}
-      </div>
+        </Button>,
+      )}
     </form>
   );
 }
 
-/** One side of the evidence pair: what the receipt or the chat shows, the value ringed; a typed side says so in words. */
-function side(m: MismatchItem, use: Use, ctx: BeatCtx) {
-  const receipt = use === "receipt";
-  const typed = m.typed === use;
-  const value = show(m, m[use].value, ctx);
-  const doubt = receipt && !typed && m.kind === "amount" && [m.field.reason, ...(m.field.notes ?? [])].includes(LOOKALIKE_REASON);
-  const src = m[use].source;
-  const see = () => ctx.see({ id: m.field.id, label: labelOf(m.field, ctx.country), source: src, value: m[use].value, display: value });
-  // on a phone "See the whole receipt" sits at the caption's right, so the whole ringed row and the first answer both
-  // fit the first screen (taste-7 ruling 7); from 760 it is under the screenshot
-  const seeSm = !typed && src.kind === "receipt" && !!ctx.urls.get(src.fileId) && ctx.receipts.some((x) => x.fileId === src.fileId);
+/** "One rupee apart. Which did you pay?": the pen's note for two amounts; none for a time or a reference. */
+function penNote(m: MismatchItem, ctx: BeatCtx): string | null {
+  if (m.kind !== "amount" || m.typed) return null;
+  const a = Number(m.receipt.value);
+  const b = Number(m.chat.value);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a === b) return null;
+  const diff = Math.round(Math.abs(a - b) * 100) / 100;
+  if (diff === 1) return r.mismatch.penNoteOne[ctx.country];
+  return fmt(r.mismatch.penNote, { diff: formatMoney(String(diff), ctx.country) });
+}
+
+/** A value the user typed in place of a side's: said in words, never drawn as the receipt or the chat. */
+function TypedCard({ m, ctx, use = "receipt" }: { m: MismatchItem; ctx: BeatCtx; use?: Use }) {
   return (
-    <figure data-side={use}>
-      <figcaption className={cn(seeSm && "ev-cap")}>
-        <span>{typed ? r.mismatch.typedSide : receipt ? r.mismatch.receiptSide : r.mismatch.chatSide}</span>
-        {seeSm && (
-          <button type="button" onClick={see} className="textbtn ev-see-sm text-small">
-            {r.mismatch.seeReceipt}
-          </button>
-        )}
-      </figcaption>
-      {typed ? (
-        <div className="flex flex-col gap-1 border-t border-line pt-3">
-          <p className={cn("text-[22px] font-semibold leading-7 text-ink", MONO.has(m.field.key) ? "id" : "num")}>{value}</p>
-          <p className="text-small text-ink-2">{r.mismatch.typedNote}</p>
-        </div>
-      ) : (
-        <SourceVisual src={src} value={m[use].value} ctx={ctx} time={m.kind === "time"} onSee={see} />
-      )}
-      {doubt && <p className="mt-2 text-small text-ink-2">{r.mismatch.hardToRead}</p>}
-    </figure>
+    <div className="typed-card">
+      <p className={cn("typed-value", MONO.has(m.field.key) ? "mono" : "num")}>{show(m, m[use].value, ctx)}</p>
+      <p className="small">{r.mismatch.typedNote}</p>
+    </div>
   );
+}
+
+/** A receipt time as the slip shows it ("20 Nov 2026, 9:41 PM"), or the words as read. */
+const slipTime = (v: string, tz: string) => (/^\d{4}-\d{2}-\d{2}T/.test(v) ? formatDayTime(v, tz) : v);
+
+/**
+ * The receipt side: the slip rebuilt from what was read from the user's own receipt (the screenshot itself opens with
+ * "See the whole receipt"), the value that differs ringed. From 721 px the From and Bank rows are hidden (check.css):
+ * the pair stays short enough for the question to show without scrolling.
+ */
+function ReceiptPart({ m, ctx, slot, ring, draw }: { m: MismatchItem; ctx: BeatCtx; slot: ReceiptSlot | undefined; ring: boolean; draw: boolean }) {
+  const f = slot?.fields;
+  const value = show(m, m.receipt.value, ctx);
+  const ringed = (node: ReactNode) =>
+    ring ? (
+      <PenRing id={RING_A} draw={draw}>
+        {node}
+      </PenRing>
+    ) : (
+      node
+    );
+  const amount = m.kind === "amount" ? ringed(value) : f?.amount?.value ? formatMoney(f.amount.value, ctx.country) : undefined;
+  const payer = f?.payerName?.value || f?.payer?.value;
+  const bank = [f?.payerBank?.value, f?.payerAccount?.value && `a/c ${f.payerAccount.value}`].filter(Boolean).join(" ");
+  const time = f?.time?.value;
+  const ref = f?.ref?.value;
+  const rows: ReceiptRow[] = [];
+  if (payer) rows.push({ label: r.mismatch.rows.from, value: payer, className: "r-from" });
+  if (bank) rows.push({ label: r.mismatch.rows.bank, value: bank, className: "r-bank" });
+  if (m.kind === "ref") rows.push({ label: ctx.country === "in" ? r.mismatch.rows.utr : r.mismatch.rows.ref, value: ringed(<span className="num">{value}</span>) });
+  else if (ref) rows.push({ label: ctx.country === "in" ? r.mismatch.rows.utr : r.mismatch.rows.ref, value: <span className="num">{ref}</span> });
+  // the ringed row always shows (r-date hides only a time that is not the question)
+  if (m.kind === "time") rows.push({ label: r.mismatch.rows.time, value: ringed(<span className="num">{value}</span>) });
+  else if (time) rows.push({ label: r.mismatch.rows.time, value: <span className="num">{slipTime(time, ctx.tz)}</span>, className: "r-date" });
+  const payee = f?.payee?.value || f?.account?.value;
+  return (
+    <ReceiptSlip
+      aria-label={r.mismatch.receiptLabel}
+      role="group"
+      amount={amount ?? (m.kind === "amount" ? value : undefined)}
+      paidTo={f?.payeeName?.value ? fmt(r.mismatch.paidTo, { name: f.payeeName.value }) : undefined}
+      upi={payee}
+      rows={rows}
+    />
+  );
+}
+
+/** The chat side: the one message the value came from, the value ringed in it (its clock, for a time). */
+function chatSide(m: MismatchItem, ctx: BeatCtx, draw: boolean): { node: ReactNode; ringed: boolean } {
+  const src: ReviewSource = m.chat.source;
+  if (src.kind !== "chat") return { node: <p className="small">{r.pane.none}</p>, ringed: false };
+  const msg = ctx.byId.get(src.messageId);
+  if (!msg) return { node: <p className="small">{r.pane.none}</p>, ringed: false };
+  const mine = !!ctx.victim && msg.sender === ctx.victim;
+  // the message before it names the chat's other side for the column head: a message with words, never "<Media omitted>"
+  let before: ChatMessage | undefined;
+  for (const x of ctx.byId.values()) {
+    if (x === msg) break;
+    if (!x.system && !/^<[^>]*omitted>$/i.test(x.text.trim())) before = x;
+  }
+  const head = mine ? (before && before.sender !== ctx.victim ? before.sender : otherSender(ctx)) : msg.sender;
+  const clock = formatClock(msg.at, ctx.tz);
+  const time = m.kind === "time";
+  const value = m.chat.value;
+  // the ring needs the value in the words: a time rings the clock; a value the text does not show is not ringed
+  const ringed = time || !!findIn(msg.text, value);
+  return {
+    ringed,
+    node: (
+      <ChatColumn name={head ?? r.mismatch.chatSide} note={r.mismatch.chatNote} role="group" aria-label={r.mismatch.chatLabel}>
+        <Bubble
+          id={BUBBLE_B}
+          dir={mine ? "out" : "in"}
+          time={
+            time ? (
+              <mark className="pen-mark">
+                <PenRing id={RING_B} draw={draw}>
+                  {clock}
+                </PenRing>
+              </mark>
+            ) : (
+              clock
+            )
+          }
+        >
+          {time ? msg.text : <RingedText text={msg.text} value={value} id={RING_B} draw={draw} />}
+        </Bubble>
+      </ChatColumn>
+    ),
+  };
 }
 
 /** The line under the typed answer's label: the case's country's example for an amount. */
@@ -284,73 +441,6 @@ function mismatchSentence(m: MismatchItem, ctx: BeatCtx): string {
   const said = msg.sender === ctx.victim;
   if (ctx.family) return said ? r.mismatch.amountSaidFamily : r.mismatch.amountFamily;
   return said ? r.mismatch.amountSaid : r.mismatch.amount;
-}
-
-/**
- * Where a side's value came from. The receipt: the user's own screenshot on the slip, the value ringed; from 760 the
- * whole receipt (a tall phone screenshot: a window round the value), under it the value's row only, zoomed to read, and
- * the row opens the whole receipt in the source sheet (UI gate 2, M4). The chat: one chat column with the one message,
- * the value ringed in it (or its time, for a time), at every width: the page's one-size H1 (taste-9 ruling 4) left no
- * room for a second message above the question, and the phone never had one.
- */
-function SourceVisual({ src, value, ctx, time, onSee }: { src: ReviewSource; value: string; ctx: BeatCtx; time: boolean; onSee: () => void }) {
-  if (src.kind === "receipt") {
-    const slot = ctx.receipts.find((s) => s.fileId === src.fileId);
-    const url = ctx.urls.get(src.fileId);
-    return (
-      <div className="ev-src">
-        {/* .ev-lg / .ev-sm switch at 760 (component classes: no display utility on the same element, it would win).
-            From 760 the screenshot is scaled from the ringed row (about 15 px text) and windowed to the chat's height. */}
-        <div className="ev-lg">
-          <ReceiptShot slot={slot} url={url} bbox={src.bbox} mode="focus" />
-          {slot && url && (
-            <button type="button" onClick={onSee} className="textbtn self-start text-small">
-              {r.mismatch.seeReceipt}
-            </button>
-          )}
-        </div>
-        {/* (its "See the whole receipt" is in the caption above, on the right) */}
-        <div className="ev-sm">
-          <ReceiptShot slot={slot} url={url} bbox={src.bbox} mode="line" />
-        </div>
-      </div>
-    );
-  }
-  if (src.kind === "chat") {
-    const msg = ctx.byId.get(src.messageId);
-    if (!msg) return <p className="text-small text-ink-2">{r.pane.none}</p>;
-    const mine = !!ctx.victim && msg.sender === ctx.victim;
-    // the message before it names the chat's other side for the column head: a message with words, never "<Media omitted>"
-    let before: ChatMessage | undefined;
-    for (const x of ctx.byId.values()) {
-      if (x === msg) break;
-      if (!x.system && !/^<[^>]*omitted>$/i.test(x.text.trim())) before = x;
-    }
-    const head = mine ? (before && before.sender !== ctx.victim ? before.sender : otherSender(ctx)) : msg.sender;
-    const clock = formatClock(msg.at, ctx.tz);
-    return (
-      <ChatColumn name={head ?? r.mismatch.chatSide} note={r.mismatch.chatNote}>
-        <Bubble
-          dir={mine ? "out" : "in"}
-          className="bub-pre"
-          time={
-            time ? (
-              <mark className="pen-mark">
-                <PenRing seed={1.3} padX={4} margin={0} delay={0.9}>
-                  {clock}
-                </PenRing>
-              </mark>
-            ) : (
-              clock
-            )
-          }
-        >
-          {time ? msg.text : <RingedText text={msg.text} value={value} />}
-        </Bubble>
-      </ChatColumn>
-    );
-  }
-  return <p className="text-small text-ink-2">{r.pane.none}</p>;
 }
 
 /** The chat's other side (the title of the column) when the ringed message is the user's own. */
