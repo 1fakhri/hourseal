@@ -15,6 +15,9 @@
   --color-ink-3: #676c78;
   --color-line: #e4e6eb;
   --color-line-2: #d3d6dd;
+  /* a form control's identifying boundary (inputs, choice rows): the lightest grey at 3:1 on white (WCAG 1.4.11,
+     controller ruling over the mockup's line-2); dividers and card borders keep line and line-2 */
+  --color-control: #8b919c;
   --color-accent: #0c5563;
   --color-accent-hover: #08434e;
   --color-brand-dark: #073a44;
@@ -115,6 +118,7 @@
   --ink-3: var(--color-ink-3);
   --line: var(--color-line);
   --line-2: var(--color-line-2);
+  --control: var(--color-control);
   --accent: var(--color-accent);
   --accent-hover: var(--color-accent-hover);
   --brand-dark: var(--color-brand-dark);

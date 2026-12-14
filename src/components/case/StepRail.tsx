@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { fmt, t } from "@/i18n";
+import { t } from "@/i18n";
+import { fmtNodes } from "@/components/review/Beats";
 import { CHECK_SUBS, STEPS, stepIndex, stepStates, type CheckSub, type StepPath } from "@/lib/case/steps";
 import type { LocalCase } from "@/lib/store/db";
 import { Icon } from "@/ui/Icon";
@@ -83,19 +84,13 @@ export function StepRail({ c, at, sub }: { c: Pick<LocalCase, "id" | "status" | 
 export function MobileStep({ c, at }: { c: Pick<LocalCase, "status">; at?: StepPath }) {
   const { here, next } = position(c, at);
   const states = stepStates(c.status, here);
-  const of = (i: number) => fmt(labels.compactLead, { n: i + 1, total: STEPS.length }).toLowerCase();
+  const step = (i: number) => <b>{name(i)}</b>;
   const line =
-    here >= 0 ? (
-      <>
-        <b>{name(here)}</b>, {of(here)}
-      </>
-    ) : next >= 0 ? (
-      <>
-        <b>{name(next)}</b> {fmt(labels.compactNext, { step: "", of: of(next) }).trim()}
-      </>
-    ) : (
-      labels.allDone
-    );
+    here >= 0
+      ? fmtNodes(t.shell.stepOf, { step: step(here), n: here + 1, total: STEPS.length })
+      : next >= 0
+        ? fmtNodes(t.shell.nextOf, { step: step(next), n: next + 1, total: STEPS.length })
+        : labels.allDone;
   return (
     // the rail's own landmark name: only one of the two shows at a width
     <nav className="mstep" aria-label={labels.nav}>

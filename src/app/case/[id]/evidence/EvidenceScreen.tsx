@@ -64,7 +64,7 @@ function Evidence({ c, update }: { c: LocalCase; update: CaseUpdate }) {
           <DataError onRetry={d.retry} />
         </div>
       )}
-      {d.state === "ready" && <Loaded key={d.version} c={c} update={update} initial={d.data} reload={d.retry} />}
+      {d.state === "ready" && <Loaded key={d.version} c={c} update={update} initial={d.data} reload={d.retry} publish={d.set} />}
     </>
   );
 }
@@ -80,7 +80,20 @@ const why = (x: unknown) => (x instanceof Error && x.message ? x.message : "unkn
  */
 const samplesInFlight = new Map<string, Promise<void>>();
 
-function Loaded({ c, update, initial, reload }: { c: LocalCase; update: CaseUpdate; initial: CaseData; reload: () => void }) {
+function Loaded({
+  c,
+  update,
+  initial,
+  reload,
+  publish,
+}: {
+  c: LocalCase;
+  update: CaseUpdate;
+  initial: CaseData;
+  reload: () => void;
+  /** hands each change to the case shell's copy (the top bar's case name) */
+  publish: (f: (d: CaseData) => CaseData) => void;
+}) {
   const router = useRouter();
   const [data, setData] = useState(initial);
   const ref = useRef(initial);
@@ -114,6 +127,8 @@ function Loaded({ c, update, initial, reload }: { c: LocalCase; update: CaseUpda
   const mutate = (f: (d: CaseData) => CaseData) => {
     ref.current = f(ref.current);
     setData(ref.current);
+    const next = ref.current;
+    publish(() => next);
     return ref.current;
   };
   const fail = (text: string) => setErrors((xs) => [...xs, { id: errId.current++, text }]);

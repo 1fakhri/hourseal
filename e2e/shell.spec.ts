@@ -2,7 +2,7 @@
 // step current, the case file pane (a closed "Case details" disclosure below 1180 px), and on a phone the 56 px top bar,
 // the step line with its four bars, and nothing the sticky chrome covers.
 import { expect, test } from "@playwright/test";
-import { cleanupCoreCases, demoFilesReady, startDemo } from "./helpers/coreLoop";
+import { cleanupCoreCases, demoFilesReady, extract, pickMismatchSide, startDemo } from "./helpers/coreLoop";
 import { hasSupabaseEnv, ownSession } from "./helpers/cases";
 import { coveredByBars, v3Audit } from "./helpers/v3";
 
@@ -25,6 +25,14 @@ test("desktop: the rail, the current step and the case file; at 1100 the case fi
   await expect(rail.getByRole("link", { name: "Your case" })).toHaveAttribute("href", /\/case\/[0-9a-f-]{36}$/);
   await expect(rail.getByRole("note", { name: "Sample case with sample files. Nothing is filed." })).toBeVisible();
   await expect(page.getByRole("banner").getByText("Sample case", { exact: true })).toBeVisible();
+  // the top bar names the case once the sample files have chosen the victim, and follows a new pick, without a reload
+  // (the shell and the screen share one copy of the case's data: fix round 1, finding 2)
+  const caseName = page.locator(".topbar .case-name");
+  await expect(caseName).toHaveText(/^Meera's case/);
+  await page.getByRole("radio", { name: "Mumbai Cyber Cell" }).check();
+  await expect(caseName).toHaveText(/^Mumbai's case/);
+  await page.getByRole("radio", { name: "Meera Iyer" }).check();
+  await expect(caseName).toHaveText(/^Meera's case/);
   const pane = page.getByRole("complementary", { name: "Case file" });
   await expect(pane).toBeVisible();
   await expect(pane.locator("dt")).toHaveText(caseFileRows);
@@ -60,4 +68,37 @@ test("phone: the 56 px top bar, the step line and its bars, the disclosure, the 
   await expect(page.locator("nav.rail")).toBeHidden(); // the step line stands in for the rail
   await v3Audit(page, "evidence 390");
   expect(await coveredByBars(page)).toEqual([]);
+});
+
+// One scroll offset (fix round 1, finding 1): the html scroll-padding is the only one, so a beat brought into view lands
+// with its top right under the case head (the top bar, plus the step line on a phone), not twice as far down.
+for (const [w, h] of [
+  [1440, 900],
+  [390, 844],
+] as const) {
+  test(`Check at ${w}: the next beat lands right under the case head`, async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.setViewportSize({ width: w, height: h });
+    const id = await startDemo(page, "India");
+    await demoFilesReady(page, 2);
+    await extract(page, id);
+    await expect(page.locator('section[data-state="open"]')).toHaveAttribute("data-beat", "mismatch");
+    // room below the last beat, so the page can scroll the next beat all the way up (the sample case's Check is short at
+    // 1440 and the scroll would stop at the page's end instead)
+    await page.getByRole("main").evaluate((m) => (m.style.paddingBottom = "2000px"));
+    await pickMismatchSide(page, "receipt");
+    const open = page.locator('section[data-state="open"]');
+    await expect(open).not.toHaveAttribute("data-beat", "mismatch");
+    const gap = () =>
+      open.evaluate((el) => el.getBoundingClientRect().top - parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--case-head")));
+    await expect.poll(gap, { timeout: 5_000 }).toBeGreaterThan(-3);
+    await expect.poll(gap, { timeout: 5_000 }).toBeLessThan(3);
+    // and the html scroll-padding is the case head itself
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop)).toBe(w > 720 ? "64px" : "100px");
+  });
+}
+
+test("pages without the case shell keep no scroll offset", async ({ page }) => {
+  await page.goto("/start");
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop)).toBe("auto");
 });

@@ -245,11 +245,6 @@ export const en = {
       done: "done",
       current: "current step",
       upcoming: "not started",
-      // under 1080 px the steps are one line: "Check, step 2 of 4" (the name set in ink); no colon label (taste-7 ruling 4)
-      compactLead: "Step {n} of {total}",
-      compactAt: "{step}, {of}",
-      // the case home is not a step: the step the case is at is "next" (taste-7 ruling 13)
-      compactNext: "{step} is next, {of}",
       next: "next step",
       allDone: "All 4 steps done",
     },
@@ -312,7 +307,10 @@ export const en = {
     caseOf: "{name}'s case",
     close: "Close and go to My cases",
     country: { in: "India, 1930", id: "Indonesia, IASC" },
+    // the phone's step line: "Check, step 2 of 4" (the name in ink); on the case home, which is not a step, the step to do
+    // next ("Evidence is next, step 1 of 4")
     stepOf: "{step}, step {n} of {total}",
+    nextOf: "{step} is next, step {n} of {total}",
     next: "Next",
     question: "Question {n} of {total}",
     clockLeft: "left in the golden hour",

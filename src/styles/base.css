@@ -7,8 +7,6 @@
 @layer base {
   html {
     height: 100%;
-    /* a target brought into view (a link to #id, scrollIntoView) clears the sticky chrome above and below it */
-    scroll-padding-top: calc(var(--case-head) + 16px);
     overflow-x: clip;
     -webkit-text-size-adjust: 100%;
     background: var(--paper);
@@ -23,6 +21,12 @@
     background: var(--paper);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+  }
+  /* on the case screens a target brought into view (a link to #story, a beat's scrollIntoView, a focused control) lands
+     right under the sticky chrome (the top bar, and the step line on a phone) and clear of the action bar. The one
+     mechanism for it: no target carries its own scroll-margin. Pages without the case shell keep no offset. */
+  html:has(.topbar) {
+    scroll-padding-top: var(--case-head);
   }
   html:has(.actionbar) {
     scroll-padding-bottom: 96px;
@@ -374,7 +378,7 @@
     min-height: 52px;
     border: 0;
     border-radius: 10px;
-    box-shadow: inset 0 0 0 1px var(--line-2);
+    box-shadow: inset 0 0 0 1px var(--control);
     background: #ffffff;
     padding: 0 16px;
     font: inherit;
@@ -421,7 +425,7 @@
     min-height: 60px;
     padding: 14px 18px;
     border-radius: var(--r);
-    box-shadow: inset 0 0 0 1px var(--line-2);
+    box-shadow: inset 0 0 0 1px var(--control);
     background: #ffffff;
     font-size: 16px;
     line-height: 1.4;

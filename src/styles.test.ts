@@ -34,3 +34,36 @@ describe("type rules", () => {
     expect(offenders(/tabular-nums|["']tnum["']|font-variant-numeric:\s*tabular/)).toEqual([]);
   });
 });
+
+// WCAG 1.4.11 (controller ruling, Task 1 fix round 1): a form control's identifying boundary is at least 3:1 against the
+// white it sits on. The token is the lightest grey that passes; inputs and choice rows draw their boundary with it.
+const luminance = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a: string, b: string) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+describe("control boundaries", () => {
+  const globals = readFileSync(join(ROOT, "app/globals.css"), "utf8");
+  const control = /--color-control:\s*(#[0-9a-f]{6})/i.exec(globals)?.[1];
+
+  it("the control boundary token is at least 3:1 against white, and only just (the lightest grey that passes)", () => {
+    expect(control).toBeDefined();
+    const ratio = contrast(control!, "#ffffff");
+    expect(ratio).toBeGreaterThanOrEqual(3);
+    expect(ratio).toBeLessThan(3.5);
+    // the mockup's line-2 would fail: dividers keep it, controls may not
+    expect(contrast(/--color-line-2:\s*(#[0-9a-f]{6})/i.exec(globals)![1], "#ffffff")).toBeLessThan(3);
+  });
+
+  it("inputs and choice rows draw their boundary with it", () => {
+    const base = readFileSync(join(ROOT, "styles/base.css"), "utf8");
+    for (const sel of [".input", ".choice"]) {
+      const rule = new RegExp(`\\n  \\${sel} \\{[^}]*\\}`).exec(base)?.[0] ?? "";
+      expect(rule, sel).toContain("inset 0 0 0 1px var(--control)");
+    }
+  });
+});
