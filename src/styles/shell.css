@@ -353,6 +353,9 @@
     gap: 16px;
     max-width: 720px;
   }
+  .actionbar-note {
+    display: none;
+  }
   .actionbar-row .count {
     margin-left: auto;
     font-size: 14px;
@@ -556,6 +559,16 @@
     }
     .actionbar-row .count {
       display: none;
+    }
+    .actionbar-note {
+      display: block;
+      margin: 0 0 8px;
+      font-size: 13px;
+      line-height: 1.35;
+      color: var(--ink-2);
+    }
+    .actionbar-note b {
+      color: var(--ink);
     }
     .actionbar-row .btn {
       flex: 1;

@@ -36,6 +36,12 @@
   html.case-actionbar {
     scroll-padding-bottom: 96px;
   }
+  /* a phone bar with its note line over the row (ActionBar phoneNote, a sample case's call): up to three lines more */
+  @media (max-width: 720px) {
+    html.case-actionbar.case-actionbar-note {
+      scroll-padding-bottom: 160px;
+    }
+  }
   a {
     color: inherit;
   }

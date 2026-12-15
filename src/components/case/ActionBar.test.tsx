@@ -24,4 +24,17 @@ describe("ActionBar", () => {
     const { getByRole } = render(<ActionBar back={{ label: "Back", href: "/case/c1" }} primary={<button type="button">Go</button>} />);
     expect(getByRole("link", { name: "Back" }).className).toBe(buttonClass({ variant: "quiet" }));
   });
+
+  // V3 final review (parked minor, fixed after): on a sample case the phone-only "Call 1930" in the bar says it is a sample
+  it("a phone note sits above the row, its own line, never inside the row", () => {
+    const { container } = render(<ActionBar phoneNote="This is a sample case." primary={<button type="button">Go</button>} />);
+    const note = container.querySelector(".actionbar-note")!;
+    expect(note).toHaveTextContent("This is a sample case.");
+    expect(container.querySelector(".actionbar-row .actionbar-note")).toBeNull();
+  });
+
+  it("no phone note: no note line", () => {
+    const { container } = render(<ActionBar primary={<button type="button">Go</button>} />);
+    expect(container.querySelector(".actionbar-note")).toBeNull();
+  });
 });

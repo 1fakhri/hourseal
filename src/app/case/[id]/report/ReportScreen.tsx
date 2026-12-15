@@ -30,7 +30,7 @@ import { IascFiledToggle } from "@/components/case/IascCard";
 import { FormSteps, Letter } from "@/components/case/FormSteps";
 import { SectionNav } from "@/components/case/SectionNav";
 import { useNow } from "@/components/case/hooks";
-import { DataError, Notice, Skeleton, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
+import { DataError, leadBold, Notice, Skeleton, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
 import { Button, buttonClass } from "@/ui/Button";
 import { ButtonAnchor, ButtonLink } from "@/ui/ButtonLink";
 import { cn } from "@/ui/cn";
@@ -331,6 +331,8 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
           back={{ label: t.shell.back, href: `/case/${c.id}` }}
           count={count}
           phoneHidden={letterOnScreen}
+          // a sample case: the phone's "Call 1930" (or IASC) in the bar says plainly it is a sample (SampleCall's words)
+          phoneNote={urgent && c.isDemo ? leadBold(t.shell.sampleCall[c.country]) : undefined}
           primary={
             <>
               {sealCta("primary", urgent ? "max-md:hidden" : undefined)}

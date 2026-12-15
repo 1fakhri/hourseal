@@ -4,7 +4,7 @@ import Link from "next/link";
 import { t } from "@/i18n";
 import { Button, buttonClass } from "@/ui/Button";
 import { cn } from "@/ui/cn";
-import { useRootClass } from "@/ui/client";
+import { RootClass, useRootClass } from "@/ui/client";
 
 /**
  * The sticky action bar (design-direction-v3 §4): on the content column, Back (quiet) on the left, a short count or
@@ -16,12 +16,15 @@ export function ActionBar({
   count,
   primary,
   phoneHidden = false,
+  phoneNote,
 }: {
   back?: { label: string; href?: string; onClick?: () => void };
   count?: ReactNode;
   primary: ReactNode;
   /** on a phone, step aside for a row of the page's own that is the sticky action now (the report's letter, R5) */
   phoneHidden?: boolean;
+  /** on a phone only, a line over the row (the count is hidden there): a sample case's "this is a sample" by its call */
+  phoneNote?: ReactNode;
 }) {
   // the bottom scroll offset (base.css html.case-actionbar), only while this bar is on screen
   useRootClass("case-actionbar");
@@ -33,6 +36,9 @@ export function ActionBar({
     <div data-sticky-bar data-phone-hidden={phoneHidden || undefined} role="region" aria-label={t.shell.actionBar} className="actionbar">
       <div className="actionbar-in">
         <div />
+        {/* the note makes the phone's bar taller: the page's bottom scroll offset grows with it (base.css) */}
+        {phoneNote && <RootClass name="case-actionbar-note" />}
+        {phoneNote && <p className="actionbar-note">{phoneNote}</p>}
         <div className="actionbar-row">
           {back &&
             (back.href ? (
