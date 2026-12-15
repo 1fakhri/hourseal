@@ -131,7 +131,9 @@ export const SNAP_PROBE = () => {
   });
   const foot0 = Math.min(window.innerHeight, ...bars.map((e) => e.getBoundingClientRect().top)) + y0;
   const max = document.documentElement.scrollHeight - window.innerHeight;
-  return { y0, edge0, foot0, max, lines, blocks, controls, rules, stickies };
+  // the screen's headings: a paragraph is never worth scrolling one away (id-09 at 390 lost "Check the numbers")
+  const heads = [...main.querySelectorAll<HTMLElement>("h1")].filter((h) => h.checkVisibility() && !isPinned(h)).map((h) => h.getBoundingClientRect().top + y0);
+  return { y0, edge0, foot0, max, lines, blocks, heads, controls, rules, stickies };
 };
 type Probe = NonNullable<ReturnType<typeof SNAP_PROBE>>;
 /** What the edge cuts at scroll offset `d` from the probe's (empty: nothing). */
@@ -145,7 +147,10 @@ export function cutsAt(p: Probe, d: number, prefer = false): string[] {
   const f = p.foot0 + d;
   for (const l of p.lines) if (l.top < f - 0.5 && l.bottom > f + 0.5) out.push(`text "${l.what}" cut at the foot`);
   for (const c of p.controls) if (c.top < f - 0.5 && c.bottom > f + 0.5) out.push(`${c.what} cut at the foot`);
-  if (prefer) for (const b of p.blocks) if (b.top < f - 0.5 && b.bottom > f + 0.5) out.push(`block "${b.what}" runs under the foot`);
+  if (prefer) {
+    for (const b of p.blocks) if (b.top < f - 0.5 && b.bottom > f + 0.5) out.push(`block "${b.what}" runs under the foot`);
+    for (const h of p.heads) if (h >= p.edge0 - 0.5 && h < e - 0.5) out.push("the heading scrolled away");
+  }
   for (const r of p.rules) if (r.top > e - 0.75 && r.top < e + 24) out.push(`${r.what} under the edge`);
   // a sticky block at scroll y: stuck at `stick` px from the top, never above its natural place, never past its range
   const y = p.y0 + d;

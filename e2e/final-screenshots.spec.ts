@@ -120,6 +120,21 @@ async function shot(page: Page, name: string, { at, full = false, widths = [1440
       await at(page);
       await page.waitForTimeout(400);
     }
+    // a <picture> shows the source for this width (the landing's hero swaps to the phone crop at 720): id-00-landing-390
+    // was once shot before the swap had loaded
+    await page
+      .waitForFunction(
+        () =>
+          [...document.querySelectorAll("picture")].every((pic) => {
+            const img = pic.querySelector("img");
+            if (!img || !img.checkVisibility()) return true;
+            const src = [...pic.querySelectorAll("source")].find((x) => !x.media || matchMedia(x.media).matches)?.srcset ?? img.getAttribute("src") ?? "";
+            return img.complete && img.naturalWidth > 0 && img.currentSrc.endsWith(src);
+          }),
+        undefined,
+        { timeout: 10_000, polling: 100 },
+      )
+      .catch(() => {});
     await snap(page);
     await page.waitForTimeout(150);
     await mouseAway(page);
