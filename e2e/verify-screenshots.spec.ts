@@ -38,11 +38,10 @@ test.afterAll(async () => {
 
 async function states(page: Page, tag: string) {
   await page.goto(`/verify/${pack.slug}`);
-  await expect(page.getByText("Timestamp confirmed")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("stamp")).toHaveText("Confirmed", { timeout: 20_000 });
   await page.screenshot({ path: `${OUT}/verify-${tag}-1-start.png`, fullPage: true });
   await page.getByLabel("Choose files to check").setInputFiles([file("receipt.txt", f.receipt), file("edited.txt", f.edited)]);
   await expect(page.getByText("Different from the sealed file")).toBeVisible();
-  await page.getByRole("button", { name: /show fingerprints/i }).click();
   await page.waitForTimeout(700);
   await page.screenshot({ path: `${OUT}/verify-${tag}-2-mixed.png`, fullPage: true });
   const axe = await new AxeBuilder({ page }).analyze();
@@ -52,7 +51,7 @@ async function states(page: Page, tag: string) {
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${OUT}/verify-${tag}-3-all-checked.png`, fullPage: true });
   await page.goto(`/verify/${bad.slug}`);
-  await expect(page.getByText("Timestamp not confirmed")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("stamp")).toHaveText("Not confirmed", { timeout: 20_000 });
   await page.getByLabel("Choose files to check").setInputFiles([file("receipt.txt", f.receipt)]);
   await expect(page.getByText("but the seal itself is not confirmed")).toBeVisible();
   await page.waitForTimeout(500);

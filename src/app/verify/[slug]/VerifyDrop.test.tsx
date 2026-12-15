@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { fmt, t } from "@/i18n";
 import { sha256Hex } from "@/lib/evidence/hash";
+import { SEAL_INK } from "@/lib/seal/shape";
+import { ICONS } from "@/ui/icons";
 import type { PublicPack } from "@/lib/verify/pack";
 import { packTitle, sealedLocal } from "@/lib/verify/title";
 import { VerifyDrop } from "./VerifyDrop";
@@ -11,6 +13,15 @@ import { VerifyDrop } from "./VerifyDrop";
 type Result = { ok: boolean; tsaTime?: Date; tsa?: string; authority?: string; reason?: string };
 let settle: (r: Result) => void = () => {};
 vi.mock("@/lib/tsa/verify", () => ({ verifyTimestamp: () => new Promise<Result>((r) => (settle = r)) }));
+// a file named "unreadable.png" cannot be hashed (the "Couldn't read this file" path); every other file hashes as usual
+vi.mock("@/lib/evidence/hash", async (orig) => {
+  const real = await orig<typeof import("@/lib/evidence/hash")>();
+  return {
+    ...real,
+    sha256Hex: (data: ArrayBuffer | Uint8Array | Blob) =>
+      data instanceof File && data.name === "unreadable.png" ? Promise.reject(new Error("unreadable")) : real.sha256Hex(data),
+  };
+});
 vi.mock("@/lib/pack/manifest", async (orig) => ({
   ...(await orig<typeof import("@/lib/pack/manifest")>()),
   manifestSha256: async () => "f".repeat(64),
@@ -97,9 +108,9 @@ describe("verify drop: each batch is its own check (U9)", () => {
   // the screen-reader summary line (the page's one aria-live paragraph)
   const summary = () => document.querySelector("p[role=status][aria-live]")?.textContent;
   const rowNames = () =>
-    within(screen.getAllByRole("list", { name: t.verify.resultsLabel }).at(-1)!)
-      .getAllByRole("listitem")
-      .map((li) => li.querySelector("span span")?.textContent);
+    within(screen.getByRole("table", { name: t.verify.resultsLabel }))
+      .getAllByRole("row")
+      .map((tr) => tr.querySelector("td b")?.textContent);
 
   it("a second batch replaces the first: its verdict, its rows and the sealed-files list count only that batch", async () => {
     const { a, b, drop } = await setup();
@@ -136,5 +147,153 @@ describe("verify drop: each batch is its own check (U9)", () => {
     expect(summary()).toBe("2 files checked. 1 unchanged, 1 different.");
     expect(rowNames()).toEqual(["chat.png", "chat.png"]);
     expect(screen.getByTestId("verdict")).toHaveAttribute("data-verdict", "different");
+  });
+});
+
+// Review Focus 6 (plan-v3, Task 8): each verdict in its own colour, never mixed. A seal that holds and its verdict are
+// petrol; a broken seal and "different" are red; an unconfirmed timestamp is the red alert with no petrol anywhere; a
+// file that can't be read is ink-2 with the alert icon, never amber. HourSeal's own UI has no green.
+describe("verify verdicts in petrol and red (V3 T8)", () => {
+  const hadScroll = "scrollIntoView" in Element.prototype;
+  const origScroll = Element.prototype.scrollIntoView;
+  afterEach(() => {
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
+    if (hadScroll) Element.prototype.scrollIntoView = origScroll;
+    else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  const file = (name: string, body: string) => new File([body], name, { type: "image/png", lastModified: 1 });
+  const GREEN = /0a7a47|text-ok|--ok\b/i;
+  const AMBER = /7a4f00|text-needs/i;
+
+  async function setup(stamp: "ok" | "failed" = "ok") {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }));
+    if (!hadScroll) Element.prototype.scrollIntoView = () => {};
+    const a = file("receipt.png", "sealed receipt bytes");
+    const b = file("chat.png", "sealed chat bytes!");
+    const files = [
+      { name: "receipt-1.png", kind: "receipt", mime: "image/png", size: a.size, sha256: await sha256Hex(a) },
+      { name: "chat-export-1.zip", kind: "chat_export", mime: "application/zip", size: b.size, sha256: await sha256Hex(b) },
+    ];
+    const sealedPack = { ...pack, manifest: { ...pack.manifest, files } as unknown as PublicPack["manifest"] };
+    const view = render(<VerifyDrop pack={sealedPack} />);
+    await act(async () => {});
+    await act(async () =>
+      settle(stamp === "ok" ? { ok: true, tsaTime: new Date(pack.tsaTime), tsa: "DigiCert", authority: "DigiCert" } : { ok: false, reason: "bad" }),
+    );
+    const drop = async (...list: File[]) => {
+      await act(async () => {
+        fireEvent.change(screen.getByLabelText(t.verify.drop.chooseLabel), { target: { files: list } });
+      });
+      await waitFor(() => expect(screen.queryByText(t.verify.row.checking)).toBeNull());
+    };
+    return { a, b, files, drop, container: view.container };
+  }
+  const seal = (c: HTMLElement) => c.querySelector<SVGSVGElement>("svg.case-seal");
+  const iconPaths = (el: Element) => [...el.querySelectorAll("svg.icon path")].map((p) => p.getAttribute("d"));
+
+  it("none: the seal in ink with its caption, the sealed files not checked yet, Choose files the one primary", async () => {
+    const { container } = await setup();
+    expect(seal(container)).toHaveAttribute("data-mode", "ink");
+    expect(screen.getByText(t.verify.seal.waiting)).toBeVisible();
+    const table = screen.getByRole("table", { name: t.verify.sealedFiles });
+    const rows = within(table).getAllByRole("row");
+    expect(rows).toHaveLength(2);
+    for (const r of rows) expect(r).toHaveTextContent(t.verify.notCheckedYet);
+    const primaries = container.querySelectorAll(".btn-primary");
+    expect(primaries).toHaveLength(1);
+    expect(primaries[0]).toHaveTextContent(t.verify.drop.choose);
+    expect(screen.queryByTestId("verdict")).toBeNull();
+    // "Timestamp: Confirmed" is petrol (the class verify.css paints in --accent), never green
+    expect(screen.getByTestId("stamp")).toHaveTextContent(t.verify.stamp.ok);
+    expect(screen.getByTestId("stamp")).toHaveClass("ok");
+    expect(container.innerHTML).not.toMatch(GREEN);
+  });
+
+  it("unchanged: the seal holds in petrol; 'Every sealed file matches.' in petrol with the check; rows with a petrol dot", async () => {
+    const { a, b, drop, container } = await setup();
+    await drop(a, b);
+    const s = seal(container)!;
+    expect(s).toHaveAttribute("data-mode", "holds");
+    expect(s.querySelector(".seal-edge")).toHaveAttribute("fill", SEAL_INK.holds);
+    expect(screen.getByText(t.verify.seal.whole)).toBeVisible();
+    const v = screen.getByTestId("verdict");
+    expect(v).toHaveAttribute("data-verdict", "unchanged");
+    expect(v).toHaveClass("verdict", "holds");
+    expect(within(v).getByRole("heading", { level: 2 })).toHaveTextContent(t.verify.verdict.allChecked);
+    expect(v).toHaveTextContent(fmt(t.verify.verdict.allCheckedDetail, { n: 2 }));
+    expect(iconPaths(v)).toEqual([(ICONS.check[0] as { d: string }).d]);
+    const rows = within(screen.getByRole("table", { name: t.verify.resultsLabel })).getAllByRole("row");
+    expect(rows).toHaveLength(2);
+    for (const r of rows) {
+      expect(r).toHaveTextContent(t.verify.row.unchanged);
+      expect(r.querySelector(".status.sealed > i")).not.toBeNull();
+    }
+    expect(container.innerHTML).not.toMatch(GREEN);
+  });
+
+  it("different: the seal broken (two halves) in red; '1 file is different' in red with the alert; the two fingerprints, the differing characters in .bad", async () => {
+    const { a, files, drop, container } = await setup();
+    const tampered = file("in-receipt.png", "sealed receipt byteZ");
+    expect(tampered.size).toBe(a.size);
+    await drop(tampered);
+    const s = seal(container)!;
+    expect(s).toHaveAttribute("data-mode", "broken");
+    expect(s.querySelectorAll("g.seal-half")).toHaveLength(2);
+    expect(s.querySelectorAll("clipPath")).toHaveLength(2);
+    expect(screen.getByText(t.verify.seal.broken)).toBeVisible();
+    const v = screen.getByTestId("verdict");
+    expect(v).toHaveClass("verdict", "broken");
+    expect(within(v).getByRole("heading", { level: 2 })).toHaveTextContent("1 file is different");
+    expect(iconPaths(v)).toEqual([(ICONS.alert[1] as { d: string }).d]);
+    expect(v.querySelector("svg.icon circle")).not.toBeNull();
+    // the row: what it is closest to, then both fingerprints; each character of yours that differs is marked
+    const row = within(screen.getByRole("table", { name: t.verify.resultsLabel })).getAllByRole("row")[0];
+    expect(row).toHaveTextContent(t.verify.row.different);
+    expect(row).toHaveTextContent("The closest sealed file is receipt-1.png.");
+    const mine = await sha256Hex(tampered);
+    const sealedHash = files[0].sha256;
+    const [yours, theirs] = [...row.querySelectorAll(".hash")];
+    expect(yours.textContent).toBe(mine);
+    expect(theirs.textContent).toBe(sealedHash);
+    const bad = [...yours.querySelectorAll(".bad")].map((x) => x.textContent).join("");
+    expect(bad).toBe([...mine].filter((c, i) => c !== sealedHash[i]).join(""));
+    expect(bad.length).toBeGreaterThan(0);
+    expect(theirs.querySelector(".bad")).toBeNull();
+    expect(screen.getByRole("button", { name: t.verify.drop.more })).toBeEnabled();
+    expect(container.innerHTML).not.toMatch(GREEN);
+  });
+
+  it("unconfirmed: no seal that holds, the red alert, and no petrol verdict anywhere", async () => {
+    const { a, drop, container } = await setup("failed");
+    expect(screen.getByTestId("stamp")).toHaveTextContent(t.verify.stamp.failed);
+    expect(screen.getByTestId("stamp")).toHaveClass("flag");
+    await drop(a);
+    expect(container.querySelector('svg.case-seal[data-mode="holds"]')).toBeNull();
+    expect(seal(container)).toHaveAttribute("data-mode", "ink");
+    const v = screen.getByTestId("verdict");
+    expect(v).toHaveAttribute("data-verdict", "unconfirmed");
+    expect(v).toHaveAttribute("role", "alert");
+    expect(v).toHaveClass("verdict", "broken");
+    expect(v).not.toHaveClass("holds");
+    expect(container.querySelector(".holds, .status.sealed")).toBeNull();
+    expect(container.innerHTML).not.toContain(SEAL_INK.holds);
+    expect(container.innerHTML).not.toMatch(GREEN);
+  });
+
+  it("unreadable: ink-2 words with the alert icon, never amber", async () => {
+    const { drop, container } = await setup();
+    await drop(file("unreadable.png", "whatever"));
+    const v = screen.getByTestId("verdict");
+    expect(v).toHaveAttribute("data-verdict", "unreadable");
+    expect(v).toHaveClass("verdict", "plain");
+    expect(v).not.toHaveClass("broken");
+    expect(v).not.toHaveClass("holds");
+    expect(iconPaths(v)).toEqual([(ICONS.alert[1] as { d: string }).d]);
+    expect(screen.getByText(t.verify.row.unreadable)).toBeVisible();
+    expect(seal(container)).toHaveAttribute("data-mode", "ink");
+    expect(container.innerHTML).not.toMatch(AMBER);
+    expect(container.innerHTML).not.toMatch(GREEN);
   });
 });

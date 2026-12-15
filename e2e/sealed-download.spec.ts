@@ -63,7 +63,8 @@ test("download the sealed files: green on verify as they are, red with one byte 
   await page.getByLabel("Choose files to check").setInputFiles(files);
   const verdict = page.getByTestId("verdict");
   await expect(verdict).toHaveAttribute("data-verdict", "unchanged", { timeout: 20_000 });
-  await expect(verdict.getByRole("heading")).toHaveText("2 files unchanged since sealing");
+  await expect(verdict.getByRole("heading")).toHaveText("Every sealed file matches.");
+  await expect(verdict).toContainText("2 checked. 2 unchanged since sealing.");
 
   // one byte of the receipt changed: red
   const receipt = files.find((f) => f.name === "receipt-1.png")!;

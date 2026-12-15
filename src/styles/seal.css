@@ -152,9 +152,23 @@
   .seal-panel .tsa-cert {
     margin-top: 4px;
   }
+  /* a 48 px target like every control (R4 re-review), its extra height taken from the space around the line */
   .seal-panel .tsa-cert summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    margin-block: -8px;
+    cursor: pointer;
     color: var(--ink-2);
+    text-decoration: underline;
+    text-underline-offset: 3px;
     text-decoration-color: var(--line-2);
+  }
+  .seal-panel .tsa-cert summary::-webkit-details-marker {
+    display: none;
+  }
+  .seal-panel .tsa-cert[open] summary {
+    margin-bottom: 2px;
   }
   .seal-acts {
     display: flex;

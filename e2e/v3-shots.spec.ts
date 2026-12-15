@@ -1,10 +1,11 @@
 // The v3 side-by-side captures (plan-v3 "Acceptance procedure" step 5): each task's screens at 1440x900 and 390x844,
 // the viewport and the full page, into pitch/screenshots/v3-check/<task>/. scripts/v3-compare.mjs then sets each beside
 // its mockup. Run: V3SHOTS=1 V3_TASK=t1-shell npx playwright test -c playwright.local.config.ts e2e/v3-shots.spec.ts --workers=1
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import JSZip from "jszip";
 import { expect, test, type Page } from "@playwright/test";
-import { actionBar, answerCheck, checkPage, cleanupCoreCases, demoFilesReady, extract, pickMismatchSide, readStory, startDemo } from "./helpers/coreLoop";
+import { actionBar, answerCheck, checkPage, cleanupCoreCases, demoFilesReady, extract, pickMismatchSide, readStory, seal, startDemo } from "./helpers/coreLoop";
 import { hasSupabaseEnv, ownSession, seedCases } from "./helpers/cases";
 
 export type V3Task = "t1-shell" | "t2-landing" | "t3-public" | "t4-home-evidence" | "t5-check" | "t6-report" | "t7-seal" | "t8-verify" | "t9-final";
@@ -98,6 +99,46 @@ async function sealedNow(page: Page) {
   if (!sealHeld) throw new Error("the sealing shot comes first");
   sealHeld.release();
   await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. Now call 1930." })).toBeVisible({ timeout: 60_000 });
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+}
+
+/**
+ * The one local seal of the t8 shots: the India sample case sealed, then its sealed files downloaded from the pack page
+ * ("Download the sealed files", as sealed-download.spec does). The verify screens drop them: as they are (green), or
+ * the receipt with one byte changed beside the unchanged chat (red, as verify-red.html shows it).
+ */
+type Dropped = { name: string; mimeType: string; buffer: Buffer };
+let verifyPack: { slug: string; receipt: Dropped; chat: Dropped } | undefined;
+async function verifyAt(page: Page, state: "empty" | "green" | "red") {
+  if (!verifyPack) {
+    const id = await reportAt(page, "in");
+    const pack = await seal(page, id);
+    await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. Now call 1930." })).toBeVisible({ timeout: 60_000 });
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download the sealed files" }).click()]);
+    const zip = await JSZip.loadAsync(readFileSync((await dl.path())!));
+    const entry = async (name: string, mimeType: string) => ({ name, mimeType, buffer: Buffer.from(await zip.file(name)!.async("uint8array")) });
+    verifyPack = { slug: pack.public_slug, receipt: await entry("receipt-1.png", "image/png"), chat: await entry("chat-export-1.zip", "application/zip") };
+  }
+  const { slug, receipt, chat } = verifyPack;
+  await page.goto(`/verify/${slug}`);
+  await expect(page.getByTestId("stamp")).toHaveText("Confirmed", { timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "Choose files", exact: true })).toBeEnabled({ timeout: 20_000 });
+  if (state === "empty") return;
+  const input = page.getByLabel("Choose files to check");
+  if (state === "green") {
+    await input.setInputFiles([receipt, chat]);
+    await expect(page.getByTestId("verdict")).toHaveAttribute("data-verdict", "unchanged", { timeout: 20_000 });
+  } else {
+    const edited = Buffer.from(receipt.buffer);
+    const at = Math.floor(edited.length / 2);
+    edited[at] = edited[at] ^ 0xff;
+    await input.setInputFiles([
+      { name: "in-receipt.png", mimeType: "image/png", buffer: edited },
+      { ...chat, name: "in-chat.zip" },
+    ]);
+    await expect(page.getByTestId("verdict")).toHaveAttribute("data-verdict", "different", { timeout: 20_000 });
+  }
+  // a drop brings the verdict into view; the mockups show the page from its top
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
 }
 
@@ -267,7 +308,12 @@ const SCREENS: Record<V3Task, Screen[]> = {
     { name: "sealing", go: sealingNow },
     { name: "sealed", go: sealedNow },
   ],
-  "t8-verify": [],
+  // one local seal: the India sample case's pack, its sealed files dropped as they are and with one byte changed
+  "t8-verify": [
+    { name: "verify-empty", go: (page) => verifyAt(page, "empty") },
+    { name: "verify-green", go: (page) => verifyAt(page, "green") },
+    { name: "verify-red", go: (page) => verifyAt(page, "red") },
+  ],
   "t9-final": [],
 };
 

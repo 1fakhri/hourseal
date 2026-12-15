@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { createClient } from "@supabase/supabase-js";
-import { House, LinkBreak } from "@phosphor-icons/react/dist/ssr";
 import { t } from "@/i18n";
-import { Container } from "@/components/shell/Container";
+import { SkipLink } from "@/components/app/AppShell";
+import { AppTopBar } from "@/components/app/AppTopBar";
 import { SiteFooter } from "@/components/shell/SiteFooter";
-import { SiteHeader } from "@/components/shell/SiteHeader";
 import { ButtonLink } from "@/ui/ButtonLink";
 import { SLUG_RE } from "@/lib/verify/match";
 import { toPublicPack, type PublicPack } from "@/lib/verify/pack";
@@ -16,25 +16,34 @@ const k = t.verify;
 // A public page reached by an unguessable link: keep it out of search and do not leak the link as a referrer.
 export const metadata: Metadata = {
   title: k.metaTitle,
-  description: "Drop the original files to check they are unchanged since they were sealed with an independent timestamp.",
+  description: k.metaDescription,
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };
 
+/**
+ * The public check (build/mockups-v3 verify-*.html): the app's top bar with "Sealed evidence check" and "How the seal
+ * works" (the landing's seal section), one 960 px column, then the plain legal line (SiteFooter). No case, no rail.
+ */
 export default function VerifyPage({ params }: PageProps<"/verify/[slug]">) {
   return (
-    <>
-      <SiteHeader publicLabel={k.headerLabel} />
-      <main id="main" tabIndex={-1} className="flex-1 outline-none">
-        {/* the full grid: the check in columns 1-7, the large seal beside it from 1080 */}
-        <Container className="pt-6 md:pt-10">
-          <Suspense fallback={<Skeleton />}>
-            <Loaded params={params} />
-          </Suspense>
-        </Container>
+    <div className="app">
+      <SkipLink />
+      <AppTopBar
+        title={k.headerLabel}
+        right={
+          <Link href="/#seal" className="plain hide-m">
+            {k.howLink}
+          </Link>
+        }
+      />
+      <main id="main" tabIndex={-1} className="verify-main">
+        <Suspense fallback={<Skeleton />}>
+          <Loaded params={params} />
+        </Suspense>
       </main>
       <SiteFooter />
-    </>
+    </div>
   );
 }
 
@@ -57,24 +66,23 @@ async function loadPack(slug: string): Promise<PublicPack | null> {
   return toPublicPack(row);
 }
 
+/** Static shapes of the title, the lead and the record's well while the record loads (no spinner). */
 function Skeleton() {
   return (
-    <div aria-busy="true" aria-label={k.loading} className="flex max-w-[640px] flex-col gap-6">
-      <div className="gh-skeleton h-10 w-3/4 rounded-[10px]" />
-      <div className="gh-skeleton h-6 w-1/2 rounded-[10px]" />
-      <div className="h-48 rounded-[10px] border-[1.5px] border-dashed border-line" />
+    <div aria-busy="true" aria-label={k.loading} className="verify-skeleton">
+      <div className="gh-skeleton sk-h1" />
+      <div className="gh-skeleton sk-lead" />
+      <div className="sk-well" />
     </div>
   );
 }
 
 function NotFoundState() {
   return (
-    <div className="flex max-w-[640px] flex-col items-start gap-4">
-      <LinkBreak size={32} aria-hidden="true" className="text-ink-2" />
-      <h1>{k.notFound.title}</h1>
-      <p className="text-ink-2">{k.notFound.body}</p>
-      <ButtonLink href="/" className="w-full sm:w-auto">
-        <House size={20} aria-hidden="true" className="shrink-0" />
+    <div className="verify-missing">
+      <h1 className="app-h1">{k.notFound.title}</h1>
+      <p className="app-lead">{k.notFound.body}</p>
+      <ButtonLink href="/">
         {k.notFound.cta}
       </ButtonLink>
     </div>

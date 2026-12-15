@@ -201,14 +201,11 @@ test("U6: India demo (items 2, 3, 4, 5, 6, 10, 11)", async ({ page }) => {
   expect.soft(linkOrphans).toEqual([]);
   for (const l of linkLines.slice(0, -1)) expect.soft(l, "a line ends at a natural break").toMatch(/[/.\-_]$/);
 
-  // item 11: the verify page's drop zone lock line
+  // item 11 on the verify page is retired: V3 T8 sets the drop zone's words left, beside Choose files (verify-empty.html),
+  // with no centred lock line; e2e/verify.spec.ts audits that page at 390
   await page.goto(`/verify/${sealed.public_slug}`);
-  const lock = page.locator("p").filter({ hasText: "Your files stay on this device; we only compare fingerprints." }).first();
-  await expect(lock).toBeVisible({ timeout: 20_000 });
-  const lockOff = await offCentre(lock);
-  note("item11-verify-start-390", lockOff);
+  await expect(page.getByText("Your files stay on this device; we only compare fingerprints.", { exact: false })).toBeVisible({ timeout: 20_000 });
   await shot(page, "in-19-verify-start");
-  expect.soft(lockOff, `the lock line is off centre by ${lockOff} px`).toBeLessThanOrEqual(4);
 });
 
 test("U6: Indonesia demo (items 2, 3, 7)", async ({ page }) => {

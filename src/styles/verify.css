@@ -1,0 +1,319 @@
+/*
+ * The public verify page (V3 Task 8): the sealed record's well with the case seal, the drop zone (evidence.css
+ * `.drop`), the verdict, the files' tables and what it proves. Ported from build/mockups-v3/hourseal.css (.kv, .table,
+ * .hash, .verdict, .status) and the inline styles of verify-*.html, with the petrol ruling: a seal that holds and its
+ * verdict are petrol, a broken seal and "different" are red, a file that can't be read is ink-2. No green, no amber.
+ * `.table` is `.vfy-table` (Check's `.hs-table` has its own phone layout).
+ */
+
+@layer components {
+  .verify-main {
+    flex: 1;
+    width: 100%;
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 56px 32px 96px;
+  }
+  .verify-main:focus {
+    outline: none;
+  }
+  .app > .verify-main + footer.hs-wrap {
+    max-width: 960px;
+    padding-inline: 32px;
+  }
+
+  /* ---------- the sealed record: the seal and its caption, then the title and the timestamp's rows ---------- */
+  .verify-hero {
+    margin-top: 36px;
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    gap: 48px;
+    align-items: center;
+    padding: 36px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--well);
+  }
+  .vh-seal {
+    margin: 0;
+    text-align: center;
+  }
+  .vh-seal .case-seal {
+    display: block;
+    margin: 0 auto;
+    max-width: 100%;
+    height: auto;
+  }
+  .vh-seal figcaption {
+    margin-top: 12px;
+    text-wrap: balance;
+  }
+  .vh-title {
+    margin-top: 6px;
+    max-width: 22em;
+    font-size: 22px;
+    line-height: 1.3;
+    font-weight: 620;
+    letter-spacing: -0.015em;
+    font-variation-settings: "wdth" 104;
+    text-wrap: balance;
+  }
+  .verify-hero .kv {
+    margin-top: 18px;
+  }
+  .verify-hero .kv dd .ok {
+    color: var(--accent);
+  }
+  .verify-hero .kv dd .flag {
+    color: var(--red);
+    font-weight: 560;
+  }
+  .verify-hero .kv dd .pending {
+    color: var(--ink-3);
+    font-weight: 450;
+  }
+  .vh-version {
+    padding-top: 11px;
+    border-top: 1px solid var(--line);
+  }
+  /* "Its certificate": a link-like disclosure after the authority's name, in ink; a 48 px target on a phone (R8) */
+  .verify-hero .tsa-cert {
+    display: inline;
+  }
+  .verify-hero .tsa-cert summary {
+    display: inline;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: var(--line-2);
+    list-style: none;
+  }
+  .verify-hero .tsa-cert summary::-webkit-details-marker {
+    display: none;
+  }
+  .verify-hero .tsa-cert summary:hover {
+    text-decoration-color: currentColor;
+  }
+
+  /* ---------- the drop zone (evidence.css .drop) ---------- */
+  .verify-drop {
+    margin-top: 32px;
+  }
+  .verify-drop[aria-disabled] {
+    border-color: var(--line);
+  }
+
+  /* ---------- the verdict: the mark, then the headline in its colour, its explanation in ink-2 ---------- */
+  .verdict {
+    margin-top: 36px;
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    scroll-margin-top: calc(64px + 16px);
+  }
+  .verdict h2 {
+    font-size: 28px;
+    line-height: 1.15;
+    font-weight: 620;
+    letter-spacing: -0.02em;
+    font-variation-settings: "wdth" 106;
+    text-wrap: balance;
+  }
+  .verdict .body-l {
+    margin-top: 6px;
+  }
+  .verdict-mark {
+    width: 40px;
+    height: 40px;
+    margin-top: -2px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    flex: none;
+  }
+  .verdict.holds h2 {
+    color: var(--accent);
+  }
+  .verdict.holds .verdict-mark {
+    background: var(--accent);
+    color: #ffffff;
+  }
+  .verdict.broken h2 {
+    color: var(--red);
+  }
+  .verdict.broken .verdict-mark {
+    background: var(--red);
+    color: #ffffff;
+  }
+  .verdict.plain h2,
+  .verdict.plain .verdict-mark {
+    color: var(--ink-2);
+  }
+
+  /* ---------- the files: a row per file between hairlines, its status at the right ---------- */
+  .vfy-sub {
+    margin-top: 4px;
+    font-size: 15px;
+  }
+  .vfy-table {
+    width: 100%;
+    margin-top: 14px;
+    border-collapse: collapse;
+    font-size: 15px;
+  }
+  .block-head + .vfy-table {
+    margin-top: 0;
+  }
+  .vfy-table td {
+    padding: 14px 12px 14px 0;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+  .vfy-table td.r {
+    width: 260px;
+    padding-right: 0;
+    text-align: right;
+  }
+  .vfy-table b {
+    font-weight: 560;
+    overflow-wrap: anywhere;
+  }
+  .vfy-table .src {
+    display: block;
+    margin-top: 2px;
+    font-size: 13px;
+    color: var(--ink-3);
+  }
+  .vfy-table .fps {
+    margin-top: 12px;
+    display: grid;
+    gap: 8px;
+  }
+  .hash {
+    font-family: var(--mono);
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--ink-2);
+    letter-spacing: 0.01em;
+    word-break: break-all;
+  }
+  .hash .bad {
+    color: var(--red);
+  }
+  .verify-main .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    line-height: 1.4;
+    font-weight: 520;
+    text-align: left;
+  }
+  .verify-main .status.plain {
+    font-weight: 450;
+    color: var(--ink-2);
+  }
+  .verify-main .status.broken {
+    color: var(--red);
+  }
+  .verify-main .status.broken i {
+    background: var(--red);
+  }
+
+  /* ---------- what it proves, and what it doesn't ---------- */
+  .proves {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 40px;
+    padding-top: 32px;
+    border-top: 1px solid var(--line);
+  }
+  .proves p {
+    margin-top: 8px;
+    font-size: 15.5px;
+    line-height: 1.5;
+    color: var(--ink-2);
+  }
+
+  /* ---------- loading and not found ---------- */
+  .verify-skeleton .sk-h1 {
+    height: 40px;
+    width: 60%;
+    border-radius: var(--r);
+  }
+  .verify-skeleton .sk-lead {
+    height: 24px;
+    width: 80%;
+    margin-top: 16px;
+    border-radius: var(--r);
+  }
+  .verify-skeleton .sk-well {
+    height: 300px;
+    margin-top: 36px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--well);
+  }
+  .verify-missing .btn {
+    margin-top: 28px;
+  }
+
+  @media (max-width: 720px) {
+    .verify-main {
+      padding: 28px 16px 64px;
+    }
+    .app > .verify-main + footer.hs-wrap {
+      padding-inline: 16px;
+    }
+    .verify-hero {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+      padding: 24px 20px;
+    }
+    .vh-seal .case-seal {
+      width: 200px;
+    }
+    .verify-hero .tsa-cert summary {
+      display: inline-flex;
+      align-items: center;
+      min-height: 48px;
+      margin-block: -12px;
+    }
+    .verdict h2 {
+      font-size: 23px;
+    }
+    .block-head {
+      flex-wrap: wrap;
+    }
+    .vfy-table {
+      font-size: 14px;
+    }
+    /* a phone: the status under the name, the fingerprints the row's full width */
+    .vfy-table tr {
+      display: block;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .vfy-table td,
+    .vfy-table td.r {
+      display: block;
+      width: auto;
+      padding: 0;
+      border: 0;
+      text-align: left;
+    }
+    .vfy-table td.r {
+      margin-top: 6px;
+    }
+    .proves {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+    }
+    .verify-missing .btn {
+      width: 100%;
+    }
+  }
+}
