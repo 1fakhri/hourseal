@@ -197,6 +197,8 @@ test("India report: the 1930 script, the portal answers, the bank letter on A4 a
   // a sample case: the bar's Call 1930 says plainly it is a sample, right over it (the link still dials 1930)
   await expect(bar.locator(".actionbar-note")).toHaveText("This is a sample case. In a real case you would call 1930 now.");
   await expect(bar.locator(".actionbar-note")).toBeInViewport();
+  // the bar says it once: the call card's own sample line steps aside on a phone, as its own Call button does
+  await expect(page.locator(".report .sample-call")).toBeHidden();
   await page.screenshot({ path: test.info().outputPath("report-390-sample-bar.png") });
   for (const b of await portal.getByRole("button", { name: /^Copy/ }).all()) {
     const box = (await b.boundingBox())!;
@@ -318,6 +320,9 @@ test.describe("Indonesia", () => {
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     await expect(bar.getByRole("link", { name: /^Open the IASC website/ })).toHaveClass(/(^|\s)btn-primary(\s|$)/);
     await expect(bar.locator(".actionbar-note")).toHaveText("This is a sample case. In a real case you would report to IASC now.");
+    // the website's line button steps aside to the bar on a phone, and its row with it: no empty gap under the intro
+    await expect(page.locator(".report > .iasc-site")).toBeHidden();
+    await page.screenshot({ path: test.info().outputPath("report-id-390-top.png") });
     await expect(bar.getByRole("button", { name: "Seal my evidence pack" }), "Seal is not in the phone bar yet").toBeHidden();
     await page.setViewportSize(DESKTOP);
 

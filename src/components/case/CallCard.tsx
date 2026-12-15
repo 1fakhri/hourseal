@@ -86,7 +86,8 @@ export function CallCard({
           {fmt(p.called, { time: formatCaseTime(c.calledAt!, c.tz) })}
         </p>
       )}
-      {!called && <SampleCall c={c} />}
+      {/* on a phone the report's bar holds the call and says it is a sample, so this line steps aside with the button */}
+      {!called && <SampleCall c={c} className="max-md:hidden" />}
       <div className="block-acts">
         <ButtonAnchor href="tel:1930" variant="line" size="sm" className={cn(!called && "max-md:hidden")}>
           <Icon name="phone" size={16} />

@@ -199,9 +199,9 @@ const TONES = {
  * On a sample case, under its call to 1930 or the IASC website: plainly a sample (V3 final fix F3), the first sentence
  * bold. The link above it keeps working: that is what a real case does. Nothing on a real case.
  */
-export function SampleCall({ c }: { c: Pick<LocalCase, "isDemo" | "country"> }) {
+export function SampleCall({ c, className }: { c: Pick<LocalCase, "isDemo" | "country">; className?: string }) {
   if (!c.isDemo) return null;
-  return <p className="sample-call">{leadBold(t.shell.sampleCall[c.country])}</p>;
+  return <p className={cn("sample-call", className)}>{leadBold(t.shell.sampleCall[c.country])}</p>;
 }
 
 /** A status line's words: its first sentence (the phrase that says what it is) bold in ink, then the rest plain. */

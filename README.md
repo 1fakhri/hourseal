@@ -36,7 +36,7 @@ I kept the AI's job narrow on purpose: it turns a frightening chat into a timeli
 - **Rules fallback.** If no model answers in time, plain rules fill what they can from the receipt and the screen says so ("The AI is busy, so we filled what we could from your receipt"), and you write the story yourself. The rules also run alongside the AI: a payment or suspect account the rules found that the AI left out comes back as a check for you.
 - **You check the values, the code checks them first.** Plain TypeScript validators check every number against the receipt: a UTR has 12 digits, IFSC and UPI formats, Indonesian bank codes, and the amount and time in the chat against the receipt. Check is three guided steps, one decision each:
   - **What doesn't match.** In the India sample, the chat says ₹50,000 and the receipt says ₹49,999. HourSeal shows both, with the amount ringed on each, and you choose. It never guesses.
-  - **The numbers.** Each one read from your receipt, with a link to where it came from.
+  - **The numbers.** Each one read from your receipt, and each says where it came from ("Read from your receipt").
   - **Who you paid.** Only what you mark as the scammer's goes in the report. A fake FIR number that looks like an account is flagged "This may be a case number, not a bank account".
 
   The AI's story only goes into the report after you've read it, and you can edit it or leave it out. If the story says you paid an account or UPI ID that isn't on your receipt, code flags it on the story card before it can go in.

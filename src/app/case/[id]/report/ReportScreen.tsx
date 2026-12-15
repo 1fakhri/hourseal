@@ -226,7 +226,8 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
   return (
     <div className="report">
       {c.country === "id" && (
-        <div className="iasc-site">
+        // on a phone, while the bar holds the website, the row steps aside whole: no empty gap under the intro
+        <div className={cn("iasc-site", urgent === "iasc" && "max-md:hidden")}>
           {/* a line action: Seal is the bar's one primary; on a phone the bar holds the website until every form is filed */}
           <ButtonAnchor href={IASC_URL} target="_blank" rel="noopener noreferrer" variant="line" className={cn(urgent === "iasc" && "max-md:hidden")}>
             {t.caseHome.iasc.cta}
