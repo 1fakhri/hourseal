@@ -33,7 +33,7 @@ export const en = {
       soft: "Just been scammed?",
       title: "The next hour matters.",
       lead: "HourSeal turns your WhatsApp chat and payment receipt into a filled report for 1930 in India or IASC in Indonesia, a letter to your bank, and evidence sealed with an independent timestamp.",
-      shotAlt: "The case home in the sample case: 46:12 left in the golden hour, a Call 1930 button, and the case details.",
+      shotAlt: "The case home in the sample case: the minutes left in the golden hour, a Call 1930 button, and the case details.",
     },
     disclaimer: {
       strong: "HourSeal is not the police or your bank.",
