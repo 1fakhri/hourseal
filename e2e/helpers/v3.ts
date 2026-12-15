@@ -118,4 +118,11 @@ export async function v3Audit(page: Page, label: string) {
   expect(await tnumUsed(page), `${label}: tabular figures`).toEqual([]);
   const width = page.viewportSize()?.width ?? 0;
   if (width <= 390) expect(await smallTargets(page), `${label}: targets under 48 px`).toEqual([]);
+  // a sample case says so at every width (ruling R1; V3 final fix F3): the shown top bar's "Sample case" tag is on screen
+  const tag = await page.evaluate(() => {
+    const bar = [...document.querySelectorAll<HTMLElement>(".topbar")].find((b) => b.checkVisibility());
+    const t = bar?.querySelector<HTMLElement>(".sample-tag");
+    return t ? t.checkVisibility() && t.getBoundingClientRect().width > 0 : null;
+  });
+  if (tag !== null) expect(tag, `${label}: the Sample case tag shows`).toBe(true);
 }

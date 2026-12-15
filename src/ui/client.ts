@@ -47,9 +47,10 @@ export function scrollUnderHeader(el: Element, gap = 16) {
   window.scrollTo({ top, behavior: reduce ? "auto" : "smooth" });
 }
 
-/** The one primary action pinned to the bottom of the screen on phones (in the page's flow from md up). */
+/** The one primary action pinned to the bottom of the screen on phones (in the page's flow from md up). Opaque paper,
+ *  as the action bar is (T9b review E2; V3 final fix M2): page text never shows through it. */
 export const STICKY_BAR =
-  "max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-[var(--app-gutter)] max-md:border-t max-md:border-line max-md:bg-paper/95 max-md:px-[var(--app-gutter)] max-md:pt-3 max-md:pb-[calc(12px+env(safe-area-inset-bottom))] max-md:backdrop-blur";
+  "max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-[var(--app-gutter)] max-md:border-t max-md:border-line max-md:bg-paper max-md:px-[var(--app-gutter)] max-md:pt-3 max-md:pb-[calc(12px+env(safe-area-inset-bottom))]";
 
 const rootClasses = new Map<string, number>();
 /**

@@ -60,6 +60,8 @@
     border-radius: 6px;
     padding: 4px 8px;
     white-space: nowrap;
+    /* never squeezed: on a phone it is the only "Sample case" on screen */
+    flex: none;
   }
   .topbar-right {
     margin-left: auto;
@@ -466,6 +468,14 @@
     }
   }
 
+  /* ---------- the narrowest phones (374 and under): on a sample case the "Sample case" tag takes the mark's place, so
+     the tag, the clock and the close button fit at 320 px (V3 final fix F3); the close button still leads to My cases ---------- */
+  @media (max-width: 374px) {
+    .topbar-sample .brand {
+      display: none;
+    }
+  }
+
   /* ---------- phone (720 and under) ---------- */
   @media (max-width: 720px) {
     .topbar {
@@ -476,12 +486,16 @@
     }
     .topbar .divider,
     .topbar .case-name,
-    .topbar a.plain.hide-m,
-    .sample-tag.hide-m {
+    .topbar a.plain.hide-m {
       display: none;
     }
     .topbar .wordmark {
       display: none;
+    }
+    /* the "Sample case" tag at every width (V3 final fix F3), a little tighter on a phone */
+    .sample-tag {
+      font-size: 12px;
+      padding: 3px 6px;
     }
     .topbar-right {
       gap: 8px;

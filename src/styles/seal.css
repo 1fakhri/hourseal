@@ -98,6 +98,13 @@
   .sealed .call-row {
     margin-top: 28px;
   }
+  /* a sample case: its line right over the call (home.css .sample-call), the call row closer under it */
+  .sealed .sample-call {
+    margin-top: 24px;
+  }
+  .sealed .sample-call + .call-row {
+    margin-top: 16px;
+  }
   .sealed-version {
     margin-top: 16px;
   }

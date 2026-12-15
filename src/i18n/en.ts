@@ -571,6 +571,11 @@ export const en = {
   shell: {
     sampleTag: "Sample case",
     railNote: "Sample case with sample files. Nothing is filed.",
+    // under the call (1930) or the IASC website on a sample case: plainly a sample, the link left working (V3 final fix F3)
+    sampleCall: {
+      in: "This is a sample case. In a real case you would call 1930 now.",
+      id: "This is a sample case. In a real case you would report to IASC now.",
+    },
     yourCase: "Your case",
     caseOf: "{name}'s case",
     close: "Close and go to My cases",
@@ -583,6 +588,8 @@ export const en = {
     question: "Question {n} of {total}",
     clockLeft: "left in the golden hour",
     clockLeftShort: "left",
+    // after the hour on a phone, beside the "Sample case" tag ("1 h 5 m ago"): the bar fits at 320 px (V3 final fix F3)
+    clockSinceShort: { paid: "ago", opened: "since opened" },
     back: "Back",
     // the sticky action bar's landmark name (it sits outside <main>, so Back and the time note are in a landmark)
     actionBar: "Actions",

@@ -96,6 +96,20 @@
     color: var(--ink);
     max-width: 36em;
   }
+  /* on a sample case, under its call or the IASC website: plainly a sample (V3 final fix F3) */
+  .sample-call {
+    margin-top: 16px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--ink-2);
+    max-width: 36em;
+  }
+  .sample-call b {
+    color: var(--ink);
+  }
+  .sample-call + .call-row {
+    margin-top: 16px;
+  }
   .save-error {
     margin-top: 12px;
     font-size: 14px;

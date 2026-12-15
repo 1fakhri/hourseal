@@ -9,6 +9,7 @@ import { iascAllFiled, toggleFiled } from "@/lib/case/due";
 import type { LocalCase } from "@/lib/store/db";
 import type { CaseUpdate } from "./CaseFrame";
 import { useGoldenHour } from "./GoldenHourDial";
+import { SampleCall } from "./step";
 import { Button } from "@/ui/Button";
 import { ButtonAnchor } from "@/ui/ButtonLink";
 import { cn } from "@/ui/cn";
@@ -94,6 +95,8 @@ export function IascPanel({
       </h2>
       <p className="iasc-body">{h.iasc.body}</p>
       {!all && <p className="iasc-timer">{after ? h.iasc.timerAfter : h.iasc.timer}</p>}
+      {/* right over the website button, so it is on screen whenever the button is */}
+      {!all && <SampleCall c={c} />}
       {(website || (update && !!forms)) && (
         <div className="call-row">
           {/* a line button: the screen's one petrol fill is the next step (the report's sticky bar holds the site on

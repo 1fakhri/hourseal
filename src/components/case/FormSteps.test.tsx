@@ -127,3 +127,15 @@ describe("isIdentifier (moved from EvidenceRail.test.tsx)", () => {
     expect(isIdentifier("12-12-2026")).toBe(false);
   });
 });
+
+// V3 final fix M2: the letter's sticky row on a phone is opaque paper, as the action bar is (T9b review E2): page text
+// never shows through it
+describe("Letter: the phone's sticky row", () => {
+  it("is opaque paper, with no blur behind it", () => {
+    const { container } = render(<Letter id="bank-letter" title="Complaint letter" text={"Dear Sir"} note="" needs={[]} file="bank-letter" lang="en" />);
+    const row = container.querySelector("[data-letter-actions]")!;
+    expect(row.className).toMatch(/(^|\s)max-md:bg-paper(\s|$)/);
+    expect(row.className).not.toMatch(/bg-paper\/\d+/);
+    expect(row.className).not.toMatch(/backdrop-blur/);
+  });
+});

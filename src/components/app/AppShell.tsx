@@ -89,7 +89,13 @@ export function AppShell({
     const path = window.location.pathname;
     const from = lastPath;
     lastPath = path;
-    if (from !== null && from !== path) fadeUp(main.current);
+    if (from === null || from === path) return;
+    fadeUp(main.current);
+    // the clicked control went with the old screen: the new screen's heading takes the focus, so a screen reader lands
+    // on the new page (V3 final fix M3), its main when it has none yet
+    const h1 = main.current?.querySelector<HTMLElement>("h1");
+    if (h1) h1.tabIndex = -1;
+    (h1 ?? main.current)?.focus({ preventScroll: true });
   }, [fade]);
   return (
     <div className="app">

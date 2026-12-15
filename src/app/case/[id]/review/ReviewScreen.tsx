@@ -28,8 +28,8 @@ import {
   type MismatchItem,
 } from "@/lib/review/beats";
 import { overrideFor, stableKey } from "@/lib/review/model";
-import { saveFields } from "@/lib/review/store";
-import { saveJson, type LocalCase } from "@/lib/store/db";
+import { finishCheck } from "@/lib/review/checkFinish";
+import type { LocalCase } from "@/lib/store/db";
 import { ActionBar } from "@/components/case/ActionBar";
 import { CaseAside, CaseBar, CaseCheckRail } from "@/components/case/CaseChrome";
 import { fadeUp, useMain } from "@/components/app/AppShell";
@@ -193,11 +193,19 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
 
   const ctx: BeatCtx = { country: c.country, tz: c.tz, byId, victim: data.chat?.victim ?? "", family: c.role === "family", receipts, urls, names, see: setSheet, edit };
 
-  async function next() {
+  /** To the report (V3 final fix F2). The answers are saved first, with the click's own confirmation of the numbers in
+   *  when the numbers page is the last (`confirm`); the report opens only when every question is answered, read from
+   *  those answers whichever page is last, else the first question still open. */
+  async function next(confirm = false) {
+    const out = finishCheck(inputs, state, { confirm });
     setGoing(true);
+    if (!(await commit(out.state))) return setGoing(false);
+    if (out.to !== "report") {
+      setGoing(false);
+      if (out.to !== page) go(out.to);
+      return;
+    }
     try {
-      await saveFields(c.id, beats.view.fields);
-      await saveJson(c.id, "review", state);
       if (c.status === "review" || c.status === "evidence") await update({ ...c, status: "report" });
       router.push(`/case/${c.id}/report`);
       setGoing(false); // the router may keep this screen for Back
@@ -209,9 +217,9 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
 
   const nextPage = pages[at + 1];
   const back = at > 0 ? { label: t.shell.back, onClick: () => goBack(pages[at - 1]) } : { label: t.shell.back, href: `/case/${c.id}/evidence` };
-  const bar: BarSlot = (primary) => (
+  const bar: BarSlot = (primary, prev) => (
     <CaseBar>
-      <ActionBar back={back} count={fmt(t.shell.question, { n: at + 1, total: pages.length })} primary={primary} />
+      <ActionBar back={prev ? { label: t.shell.back, onClick: prev } : back} count={fmt(t.shell.question, { n: at + 1, total: pages.length })} primary={primary} />
     </CaseBar>
   );
 
@@ -280,10 +288,11 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
             ctx={ctx}
             onPay={(row, choice) => void commit(choosePayment(state, row, choice))}
             onAmount={(row, amount) => void commit(chooseAmount(state, row, amount))}
-            onConfirm={() => void commit(confirmNumbers(state, beats))}
+            // the last page (no one to ask about): the click's confirmation goes with the answers next() saves
+            onConfirm={() => nextPage && void commit(confirmNumbers(state, beats))}
             onMismatch={pages.includes("mismatch") ? () => go("mismatch") : undefined}
-            // the last page (no one to ask about): the numbers confirmed, the report
-            onDone={() => (nextPage ? go(nextPage) : void next())}
+            // the last page: the numbers confirmed, then the report (or the first question still open)
+            onDone={() => (nextPage ? go(nextPage) : void next(true))}
             bar={bar}
             notice={notice}
           />
@@ -317,7 +326,7 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
 
       {page === "who" &&
         bar(
-          <Button disabled={!beats.ready} loading={going} aria-describedby={why ? "gate-why" : undefined} onClick={next}>
+          <Button disabled={!beats.ready} loading={going} aria-describedby={why ? "gate-why" : undefined} onClick={() => void next()}>
             {r.primary}
           </Button>,
         )}

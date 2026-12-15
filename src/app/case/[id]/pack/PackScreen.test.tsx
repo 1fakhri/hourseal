@@ -47,6 +47,24 @@ describe("Certificate: the v3 sealed page", () => {
     expect(screen.getByRole("link", { name: "Call 1930" })).toHaveAttribute("href", "tel:1930");
   });
 
+  // V3 final fix F3: the sealed page's Call 1930 on a sample case says it is a sample; the link still dials
+  it("a sample case: the call row says plainly it is a sample; a real case does not", async () => {
+    const a = await file("f1", "chat");
+    const { container, unmount } = render(<Certificate c={{ ...c, status: "report" }} data={dataOf([a], [packOf([a])])} pack={packOf([a])} />);
+    expect(container.querySelector(".sample-call")!.textContent).toBe("This is a sample case. In a real case you would call 1930 now.");
+    expect(screen.getByRole("link", { name: "Call 1930" })).toHaveAttribute("href", "tel:1930");
+    unmount();
+    const real = render(<Certificate c={{ ...c, isDemo: false, status: "report" }} data={dataOf([a], [packOf([a])])} pack={packOf([a])} />);
+    expect(real.container.querySelector(".sample-call")).toBeNull();
+  });
+
+  it("an Indonesia sample case: the IASC row says it is a sample", async () => {
+    const a = await file("f1", "chat");
+    const id: LocalCase = { ...c, country: "id", tz: "Asia/Jakarta", status: "report" };
+    const { container } = render(<Certificate c={id} data={dataOf([a], [packOf([a])])} pack={packOf([a])} />);
+    expect(container.querySelector(".sample-call")!.textContent).toBe("This is a sample case. In a real case you would report to IASC now.");
+  });
+
   it("Indonesia: the H1 names IASC", async () => {
     const a = await file("f1", "chat");
     const id: LocalCase = { ...c, country: "id", tz: "Asia/Jakarta" };

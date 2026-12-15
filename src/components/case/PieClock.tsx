@@ -9,7 +9,7 @@ const k = t.shell;
 
 /**
  * The top bar's clock (design-direction-v3 §7): a pie of the minutes left beside "46:12 left in the golden hour"
- * ("46:12 left" on a phone). After the hour the pie is empty and the words say since when. Ink only: no red phase
+ * ("46:12 left" on a phone). After the hour the pie is empty and the words say since when ("1 h 5 m ago" on a phone). Ink only: no red phase
  * (ruling R3). The digits keep a fixed min-width, never tabular figures. Not a `timer` role: the case home's hero clock
  * is the page's timer.
  */
@@ -18,6 +18,7 @@ export function PieClock({ c }: { c: Pick<LocalCase, "scamAt" | "openedAt"> }) {
   const first = g.phase === "first";
   const pie = piePath(!now ? 60 : first ? minutesLeftOf(g.left) : 0);
   const since = c.scamAt ? t.clock.sincePaid : t.clock.sinceOpened;
+  const sinceShort = c.scamAt ? k.clockSinceShort.paid : k.clockSinceShort.opened;
   return (
     <div className="clock-mini" data-clock="mini" data-phase={g.phase}>
       <svg viewBox="-12 -12 24 24" aria-hidden="true" className="text-ink">
@@ -27,7 +28,7 @@ export function PieClock({ c }: { c: Pick<LocalCase, "scamAt" | "openedAt"> }) {
       <span>
         <b className={cn(!first && "since")}>{now ? g.text : "--:--"}</b>{" "}
         <span className="long">{first ? k.clockLeft : since}</span>
-        <span className="short-m">{first ? k.clockLeftShort : since}</span>
+        <span className="short-m">{first ? k.clockLeftShort : sinceShort}</span>
       </span>
     </div>
   );

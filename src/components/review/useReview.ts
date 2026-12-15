@@ -26,15 +26,18 @@ export function useReviewInputs(c: LocalCase, data: CaseData): ReviewInputs | nu
 export function useReviewState(caseId: string, initial: ReviewState, inputs: ReviewInputs | null) {
   const [state, setState] = useState<ReviewState>(initial);
   const [saveError, setSaveError] = useState(false);
-  async function commit(next: ReviewState) {
+  /** Shows `next` and saves it with the fields it builds; false when the device store refused (the error is shown). */
+  async function commit(next: ReviewState): Promise<boolean> {
     setState(next);
     setSaveError(false);
-    if (!inputs) return;
+    if (!inputs) return true;
     try {
       await saveJson(caseId, "review", next);
       await saveFields(caseId, applyReview(inputs, next).fields);
+      return true;
     } catch {
       setSaveError(true);
+      return false;
     }
   }
   return { state, commit, saveError, setSaveError };

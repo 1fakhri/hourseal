@@ -159,6 +159,24 @@ describe("home: India, the call block and the next step (v3 case-home.html)", ()
     expect(rows[1].querySelector(".st")!.textContent).toMatch(/left$/);
   });
 
+  // V3 final fix F3: on a phone nothing else says "sample" near the call; the call block says it, the call still works
+  it("a sample case: the call block says plainly it is a sample, and the call still dials 1930", () => {
+    const { container } = mount({ ...india, isDemo: true });
+    const block = container.querySelector(".call-block")!;
+    expect(block.querySelector(".sample-call")!.textContent).toBe("This is a sample case. In a real case you would call 1930 now.");
+    expect(screen.getByRole("link", { name: "Call 1930" })).toHaveAttribute("href", "tel:1930");
+  });
+  it("a real case: no sample line", () => {
+    const { container } = mount(india);
+    expect(container.querySelector(".sample-call")).toBeNull();
+    expect(container.textContent).not.toContain("sample case");
+  });
+  it("an Indonesia sample case: the IASC panel says it is a sample; the website link stays", () => {
+    const { container } = mount({ ...c, iascFiled: undefined, isDemo: true });
+    expect(container.querySelector(".call-block .sample-call")!.textContent).toBe("This is a sample case. In a real case you would report to IASC now.");
+    expect(screen.getByRole("link", { name: /^Open the IASC website/ })).toHaveAttribute("href", "https://iasc.ojk.go.id");
+  });
+
   it("Indonesia: the IASC panel is a well with the website as a line button; the next step is the primary", () => {
     const { container } = mount({ ...c, iascFiled: undefined });
     expect(container.querySelector(".call-block")).not.toBeNull();

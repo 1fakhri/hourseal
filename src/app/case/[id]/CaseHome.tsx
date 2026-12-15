@@ -13,7 +13,7 @@ import { CaseFile } from "@/components/case/CaseFile";
 import { CaseAside } from "@/components/case/CaseChrome";
 import { GoldenHourDial } from "@/components/case/GoldenHourDial";
 import { useNow } from "@/components/case/hooks";
-import { useCaseData } from "@/components/case/step";
+import { SampleCall, useCaseData } from "@/components/case/step";
 import { IascPanel } from "@/components/case/IascCard";
 import { fmtNodes } from "@/ui/fmtNodes";
 import { Button } from "@/ui/Button";
@@ -126,6 +126,8 @@ function CallPanel({ c, update }: { c: LocalCase; update: CaseUpdate }) {
         </div>
         <p className="small">{h.call1930.note}</p>
       </div>
+      {/* right over the call, so it is on screen whenever the call is */}
+      <SampleCall c={c} />
       <div className="call-row">
         <ButtonAnchor ref={callRef} href="tel:1930" size="lg">
           <Icon name="phone" />

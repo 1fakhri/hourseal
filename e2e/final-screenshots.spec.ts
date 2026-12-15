@@ -153,8 +153,8 @@ async function shot(page: Page, name: string, { at, full = false, widths = [1440
     expect.soft(await edgeCuts(page), `${name}-${w}: cut by the chrome's edge`).toEqual([]);
     // no green in HourSeal's own UI, only inside a depicted artefact
     expect.soft(await ownGreen(page), `${name}-${w}: green outside [data-artefact]`).toEqual([]);
-    // a sample case says so on screen (R1): the top bar's "Sample case" tag at 1440
-    if (w > 500 && /\/case\//.test(page.url())) await expect.soft(page.getByText("Sample case", { exact: true }).filter({ visible: true }).first(), `${name}: "Sample case" on screen`).toBeVisible();
+    // a sample case says so on screen (R1): the top bar's "Sample case" tag, at 1440 and on a phone (V3 final fix F3)
+    if (/\/case\//.test(page.url())) await expect.soft(page.getByText("Sample case", { exact: true }).filter({ visible: true }).first(), `${name}: "Sample case" on screen`).toBeVisible();
     if (w > 500) raw[name] = (await page.locator(MAIN).first().innerText().catch(() => "")).slice(0, 8000);
     if (full && (!ONLY || ONLY.includes(`${name}-${w}-full`))) {
       await reveal(page);

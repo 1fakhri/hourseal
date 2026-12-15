@@ -1,4 +1,5 @@
 // F4: each suspect shows exactly one question, with 48 px toggles; the case-number hint never decides for the user.
+import type React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -263,6 +264,37 @@ describe("the mismatch question (R2: radio sentences, a Continue that waits)", (
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("textbox", { name: "The amount you paid" })).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(neither));
+  });
+});
+
+// V3 final fix M1: two differences on one page; the action bar's Back on the second goes to the first, not to Evidence
+describe("two differences: Back from the second goes to the first", () => {
+  it("the bar's Back is the page's own on the first difference, and the first difference on the second", () => {
+    const { ctx, inputs } = setup();
+    const items = buildBeats(inputs, emptyReviewState()).mismatches;
+    expect(items.length).toBeGreaterThanOrEqual(2);
+    const pageBack = vi.fn();
+    // the action bar as ReviewScreen draws it: the difference's own Back when it gives one, else the page's
+    const bar = (primary: React.ReactNode, back?: () => void) => (
+      <div data-testid="bar">
+        <button type="button" onClick={back ?? pageBack}>
+          Back
+        </button>
+        {primary}
+      </div>
+    );
+    render(<MismatchBody items={items} ctx={ctx} onChoose={() => {}} onType={() => null} bar={bar} />);
+    const counter = () => document.querySelector(".q-label")!.textContent;
+    expect(counter()).toMatch(/1 of 2$/);
+    fireEvent.click(screen.getByRole("radio", { name: /, as on the receipt$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(counter()).toMatch(/2 of 2$/);
+    fireEvent.click(within(screen.getByTestId("bar")).getByRole("button", { name: "Back" }));
+    expect(pageBack).not.toHaveBeenCalled();
+    expect(counter()).toMatch(/1 of 2$/);
+    // on the first difference, Back is the page's own again (to Evidence)
+    fireEvent.click(within(screen.getByTestId("bar")).getByRole("button", { name: "Back" }));
+    expect(pageBack).toHaveBeenCalledOnce();
   });
 });
 

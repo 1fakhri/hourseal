@@ -56,8 +56,9 @@ export function Resolved({ m, ctx }: { m: MismatchItem; ctx: BeatCtx }) {
   return <>{fmtNodes(tpl, { used: <Nowrap>{show(m, m[use].value, ctx)}</Nowrap>, other: <Nowrap>{show(m, m[other].value, ctx)}</Nowrap> })}</>;
 }
 
-/** Where the page's primary goes: the action bar (ReviewScreen), or in place (the component tests). */
-export type BarSlot = (primary: ReactNode) => ReactNode;
+/** Where the page's primary goes: the action bar (ReviewScreen), or in place (the component tests). `back`: the bar's
+ *  Back for this question when it is not the page's own (the difference before this one, V3 final fix M1). */
+export type BarSlot = (primary: ReactNode, back?: () => void) => ReactNode;
 const inPlace: BarSlot = (primary) => primary;
 
 export function MismatchBody({
@@ -91,6 +92,8 @@ export function MismatchBody({
     if (at < items.length - 1) setI(at + 1);
     else onDone?.();
   };
+  // Back from the second difference on is the difference before it, never the page before this one
+  const here: BarSlot = at > 0 ? (primary) => bar(primary, () => setI(at - 1)) : bar;
   return (
     <Question
       key={m.key}
@@ -101,7 +104,7 @@ export function MismatchBody({
       onChoose={onChoose}
       onType={onType}
       onAnswered={advance}
-      bar={bar}
+      bar={here}
       draw={draw && at === 0}
     />
   );

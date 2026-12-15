@@ -10,6 +10,7 @@ import { CopyButton } from "@/ui/CopyButton";
 import { cn } from "@/ui/cn";
 import { Icon } from "@/ui/Icon";
 import type { CaseUpdate } from "./CaseFrame";
+import { SampleCall } from "./step";
 
 const p = t.report.call;
 
@@ -85,6 +86,7 @@ export function CallCard({
           {fmt(p.called, { time: formatCaseTime(c.calledAt!, c.tz) })}
         </p>
       )}
+      {!called && <SampleCall c={c} />}
       <div className="block-acts">
         <ButtonAnchor href="tel:1930" variant="line" size="sm" className={cn(!called && "max-md:hidden")}>
           <Icon name="phone" size={16} />

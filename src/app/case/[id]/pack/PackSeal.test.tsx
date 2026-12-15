@@ -44,7 +44,13 @@ vi.mock("@/lib/supabase/api", async (orig) => ({
     new Response(JSON.stringify({ slug: "slug-1", tsa: "DigiCert", tsaTime: "2026-12-07T08:05:00.000Z", tsr: "", version: 1, packId: "p1" }), { status: 200 }),
   ),
 }));
-vi.mock("@/lib/store/db", async (orig) => ({ ...(await orig<typeof import("@/lib/store/db")>()), saveJson: vi.fn(async () => {}) }));
+// the case as the device stores it (undefined: not read, the screen's own copy is used)
+let onDevice: LocalCase | undefined;
+vi.mock("@/lib/store/db", async (orig) => ({
+  ...(await orig<typeof import("@/lib/store/db")>()),
+  saveJson: vi.fn(async () => {}),
+  getCase: vi.fn(async () => onDevice),
+}));
 vi.mock("@/lib/playbooks/render", async (orig) => ({ ...(await orig<typeof import("@/lib/playbooks/render")>()), renderPlaybook: vi.fn(() => rendered) }));
 
 const { Certificate, Loaded } = await import("./PackScreen");
@@ -118,6 +124,50 @@ describe("sealing to sealed: the seal is whole before the sealed page", () => {
     expect(whole, "the seal was whole on the sealing page").toBeDefined();
     // the edge morphs over 200 ms, then the whole seal holds a moment
     expect(t - whole!).toBeGreaterThanOrEqual(200);
+  });
+
+  // V3 final fix F1: the case is sealed the moment the seal record is back, not when the press has finished. Leaving the
+  // sealing page mid-press (Back to your case, the rail) stops its timers; the case must not stay at "report".
+  it("the timestamp answers, then the screen goes before the press is whole: the case is stored as sealed, the pack published", async () => {
+    reducedMotion(false);
+    const stored: LocalCase[] = [];
+    const update = vi.fn(async (next: LocalCase) => {
+      stored.push(next);
+    });
+    const published: CaseData[] = [];
+    const publish = vi.fn((f: (d: CaseData) => CaseData) => void published.push(f(data)));
+    const { unmount } = render(<Loaded c={sealing} update={update} publish={publish} initial={data} />);
+    // the timestamp authority has answered (mocked at once): the sealing page is still pressing
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(sealedH1()).toBeNull();
+    expect(pressed()).toBeLessThan(64);
+    expect(stored.at(-1)?.status, "stored as sealed before the press is whole").toBe("sealed");
+    expect(published.at(-1)?.packs.map((p) => p.packId), "the pack reaches the shared case data").toEqual(["p1"]);
+    unmount();
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(stored.at(-1)?.status).toBe("sealed");
+    // the status is saved once
+    expect(update.mock.calls.filter(([n]) => n.status === "sealed")).toHaveLength(1);
+  });
+
+  it("a call marked on another screen while sealing is kept: the status is saved on the case as stored", async () => {
+    reducedMotion(true);
+    onDevice = { ...sealing, calledAt: "2026-12-07T08:03:00.000Z" };
+    const stored: LocalCase[] = [];
+    render(<Loaded c={sealing} update={async (n) => void stored.push(n)} initial={data} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    onDevice = undefined;
+    expect(stored.at(-1)).toEqual({ ...sealing, calledAt: "2026-12-07T08:03:00.000Z", status: "sealed" });
+  });
+
+  it("the screen goes before the timestamp answers: the case is still stored as sealed once it does", async () => {
+    reducedMotion(false);
+    const stored: LocalCase[] = [];
+    const { unmount } = render(<Loaded c={sealing} update={async (n) => void stored.push(n)} initial={data} />);
+    unmount();
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(stored.at(-1)?.status).toBe("sealed");
   });
 
   it("reduced motion: no wait, the sealed page as soon as the seal is made", async () => {

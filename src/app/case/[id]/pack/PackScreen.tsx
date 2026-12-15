@@ -10,7 +10,7 @@ import { indiaPlaybook } from "@/lib/playbooks/in";
 import { indonesiaPlaybook } from "@/lib/playbooks/id";
 import { fillSeal, renderPlaybook } from "@/lib/playbooks/render";
 import type { RenderedField, RenderedPlaybook } from "@/lib/playbooks/types";
-import { saveJson, type LocalCase } from "@/lib/store/db";
+import { getCase, saveJson, type LocalCase } from "@/lib/store/db";
 import { OfflineError, postApi } from "@/lib/supabase/api";
 import { formatUtc } from "@/lib/verify/match";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
@@ -21,7 +21,7 @@ import { isIdentifier, titleParts } from "@/components/case/FormSteps";
 import { useGoldenHour } from "@/components/case/GoldenHourDial";
 import { SealProgress } from "@/components/case/SealProgress";
 import { Breakable } from "@/components/case/Breakable";
-import { BackToCase, DataError, Notice, Skeleton, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
+import { BackToCase, DataError, Notice, SampleCall, Skeleton, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
 import { LetterText } from "@/components/artefacts/LetterText";
 import { Paper, PaperFoot } from "@/components/artefacts/Paper";
 import { CaseSeal } from "@/components/seal/CaseSeal";
@@ -58,7 +58,7 @@ function Column({ c, children }: { c: LocalCase; children: ReactNode }) {
 
 function Pack({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const d = useCaseData(c.id);
-  if (d.state === "ready") return <Loaded key={d.version} c={c} update={update} initial={d.data} />;
+  if (d.state === "ready") return <Loaded key={d.version} c={c} update={update} publish={d.set} initial={d.data} />;
   return (
     <Column c={c}>
       {d.state === "loading" && <Skeleton label={k.loading} blocks={["h-72", "h-40"]} />}
@@ -138,8 +138,19 @@ async function sealCase(c: LocalCase, data: CaseData, onStep: (n: number, sha256
 }
 
 
-/** The sealing flow, then the sealed page (exported for its tests). */
-export function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdate; initial: CaseData }) {
+/** The sealing flow, then the sealed page (exported for its tests). `publish`: the shared case data's `set` (the case
+ *  shell's copy, useCaseData), which gets the new pack as soon as it is made. */
+export function Loaded({
+  c,
+  update,
+  publish,
+  initial,
+}: {
+  c: LocalCase;
+  update: CaseUpdate;
+  publish?: (f: (d: CaseData) => CaseData) => void;
+  initial: CaseData;
+}) {
   const [data, setData] = useState(initial);
   const [step, setStep] = useState<number | null>(null);
   const [hash, setHash] = useState<string | undefined>();
@@ -155,18 +166,42 @@ export function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdat
   const outdated = !!pack && askedNext && fieldsChangedSince(pack, data.fields);
   const canSeal = (c.status === "report" || c.status === "sealed") && !!data.fields && (!pack || outdated);
 
-  // the sealing page says when its seal is whole (every mark, the pressed edge, a moment held): only then the sealed page
-  const pressed = useRef<{ done: Promise<void>; resolve: () => void } | null>(null);
-  const onPressed = useCallback(() => pressed.current?.resolve(), []);
+  // the sealing page says when its seal is whole (every mark, the pressed edge, a moment held): only then the sealed page.
+  // `whole`: it said so for this run; `waiting`: the run waits for it. A screen that goes (hidden by the router, or
+  // unmounted) lets the wait go, so no run is left waiting on a press whose timers stopped.
+  const whole = useRef(false);
+  const waiting = useRef<(() => void) | null>(null);
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+      waiting.current?.();
+    };
+  }, []);
+  const onPressed = useCallback(() => {
+    whole.current = true;
+    waiting.current?.();
+  }, []);
+  const pressedWhole = useCallback(
+    () =>
+      whole.current || !live.current
+        ? Promise.resolve()
+        : new Promise<void>((r) => {
+            waiting.current = () => {
+              waiting.current = null;
+              r();
+            };
+          }),
+    [],
+  );
   const onStep = useCallback((n: number, sha?: string) => {
     setStep(n);
     if (sha) setHash(sha);
   }, []);
   const run = useCallback(async () => {
     setError(null);
-    let resolve = () => {};
-    const done = new Promise<void>((r) => (resolve = r));
-    pressed.current = { done, resolve };
+    whole.current = false;
     let p = inFlight.get(c.id);
     if (!p) {
       p = sealCase(caseRef.current, data, onStep);
@@ -175,16 +210,21 @@ export function Loaded({ c, update, initial }: { c: LocalCase; update: CaseUpdat
     } else setStep(1);
     try {
       const record = await p;
-      // the seal finishes pressing on the sealing page, however fast the timestamp came, then the sealed page takes over
+      // the truth first: the case is sealed now (its pack is on the device), for the case home, the rail, My cases and
+      // the report, whether or not this page is still there to finish the press (V3 final fix F1)
       setStep(2);
-      if (!reduce) await done;
+      publish?.((d) => (d.packs.some((x) => x.packId === record.packId) ? d : { ...d, packs: [...d.packs, record] }));
+      // from the case as stored now: the user may have saved something on another screen meanwhile ("I've called 1930")
+      const now = (await getCase(c.id).catch(() => undefined)) ?? caseRef.current;
+      if (now.status !== "sealed") await update({ ...now, status: "sealed" }).catch(() => {});
+      // then the seal finishes pressing on the sealing page, however fast the timestamp came, and the sealed page takes over
+      if (!reduce) await pressedWhole();
       setData((d) => ({ ...d, packs: d.packs.some((x) => x.packId === record.packId) ? d.packs : [...d.packs, record] }));
       setStep(3);
-      await update({ ...caseRef.current, status: "sealed" }).catch(() => {});
     } catch (e) {
       setError(e instanceof SealFail ? e.message : k.errors.generic);
     }
-  }, [c.id, data, update, onStep, reduce]);
+  }, [c.id, data, update, publish, onStep, pressedWhole, reduce]);
 
   // arriving from the report: seal straight away (once)
   const started = useRef(false);
@@ -598,6 +638,8 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
         {h1}
       </h1>
       <p className="app-lead">{lead}</p>
+      {/* right over the call, so it is on screen whenever the call is */}
+      {headline !== "done" && <SampleCall c={c} />}
       {headline !== "done" && (
         <div className="call-row">
           {headline === "call" ? (

@@ -6,8 +6,9 @@
 // both rings on the first screen. Then the numbers (a table, Edit on each row), Back with the answer kept, and who you
 // paid (two compact choices per detail). Tablets 768 and 1024: no sideways scroll, the pair and the answers legible.
 import { expect, test, type Page } from "@playwright/test";
-import { hasSupabaseEnv, ownSession } from "./helpers/cases";
-import { actionBar, answerCheck, checkPage, cleanupCoreCases, demoFilesReady, extract, pickMismatchSide, startDemo } from "./helpers/coreLoop";
+import { hasSupabaseEnv, localCase, ownSession } from "./helpers/cases";
+import { idbGet, idbPut } from "./helpers/idb";
+import { actionBar, answerCheck, checkPage, cleanupCoreCases, demoFilesReady, extract, pickMismatchSide, slot, startDemo } from "./helpers/coreLoop";
 import { coveredByBars, v3Audit } from "./helpers/v3";
 
 test.skip(!hasSupabaseEnv, "needs the dev Supabase env (.env.local)");
@@ -268,4 +269,57 @@ test.describe("Indonesia", () => {
     await actionBar(page).getByRole("button", { name: "Make my report" }).click();
     await page.waitForURL(new RegExp(`/case/${id}/report$`));
   });
+});
+
+// V3 final fix F2: a case whose chat names no scammer detail beyond the receipt's payee has no "Who you paid" page, so
+// "The numbers" is the last question and its primary both confirms them and leaves for the report. The India sample
+// case made into one on the device: the extraction's suspects dropped and the receipt's payee the chat's own, so the
+// pages are the difference, then the numbers. The answers saved carry the confirmation, and a fresh load of ?q=numbers
+// with the difference unanswered never reaches the report: the primary goes to the first open question.
+test("Check, numbers last: the confirmation is saved with the answers, and an unanswered difference keeps the report shut", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const id = await startDemo(page, "India");
+  await demoFilesReady(page, 2);
+  await extract(page, id);
+  type Rec = { caseId: string; key: string; isMap: boolean; value: Record<string, unknown> };
+  const x = (await idbGet<Rec>(page, "slots", [id, "extraction"]))!;
+  const rc = (await idbGet<Rec>(page, "slots", [id, "receipts"]))! as unknown as { caseId: string; key: string; isMap: boolean; value: Array<{ fields: Record<string, { value: string }> }> };
+  const result = x.value.result as Record<string, unknown>;
+  rc.value[0].fields.payee = { ...rc.value[0].fields.payee, value: "rbi.safecustody@oksbi" };
+  await idbPut(page, [
+    { store: "slots", value: { ...x, value: { ...x.value, result: { ...result, suspects: [] } } } },
+    { store: "slots", value: rc },
+  ]);
+  const numbersPrimary = () => actionBar(page).getByRole("button", { name: /^Yes, these (?:match my receipt|are right)$/ });
+
+  // every difference answered, then the numbers confirmed on the last page: the report, with the confirmation saved
+  await page.goto(`/case/${id}/review?q=mismatch`);
+  expect(await checkPage(page)).toBe("mismatch");
+  await expect(page.locator(".rail-subs:visible li")).toHaveText(["What doesn't match", "The numbers"]);
+  for (let i = 0; i < 4 && (await page.locator('section[data-beat="mismatch"]:visible').count()); i++) await pickMismatchSide(page, "receipt");
+  expect(await checkPage(page)).toBe("numbers");
+  await expect(actionBar(page)).toContainText("Question 2 of 2");
+  await expect(page.locator('section[data-beat="numbers"]:visible')).toHaveAttribute("data-state", "open");
+  await numbersPrimary().click();
+  await page.waitForURL(new RegExp(`/case/${id}/report$`));
+  const saved = (await slot(page, id, "review")) as { confirmed: string[] };
+  expect(saved.confirmed.length, "the numbers' confirmation is in the answers saved").toBeGreaterThan(0);
+  // read again from the device, the numbers page is answered
+  await page.goto(`/case/${id}/review?q=numbers`);
+  await expect(page.locator('section[data-beat="numbers"]:visible')).toHaveAttribute("data-state", "done");
+
+  // the answers cleared on the device; a fresh load of ?q=numbers with the difference unanswered: no report
+  await idbPut(page, [{ store: "slots", value: { caseId: id, key: "review", isMap: false, value: {} } }]);
+  await page.goto(`/case/${id}/review?q=numbers`);
+  expect(await checkPage(page)).toBe("numbers");
+  await expect(page.locator('section[data-beat="numbers"]:visible')).toHaveAttribute("data-state", "open");
+  await numbersPrimary().click();
+  await expect(page).toHaveURL(new RegExp(`/case/${id}/review\\?q=mismatch$`));
+  expect(await checkPage(page)).toBe("mismatch");
+  await page.waitForTimeout(500);
+  expect(page.url(), "never the report while a question is open").not.toMatch(/\/report$/);
+  // the click's own answer is kept: the numbers are confirmed on the device
+  await expect.poll(async () => ((await slot(page, id, "review")) as { confirmed?: string[] } | null)?.confirmed?.length ?? 0).toBeGreaterThan(0);
+  expect((await localCase(page, id))?.status).toBe("report");
 });

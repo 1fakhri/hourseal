@@ -10,12 +10,13 @@ import { PieClock } from "./PieClock";
 /**
  * A case screen's top bar: the brand, the case's name and where it reports ("Meera's case  India, 1930"), the "Sample
  * case" tag on a sample case, then the pie clock, "My cases" and the close button. On a tablet (721 to 900) the mark
- * without the wordmark and no "My cases", so the name keeps its room; on a phone: the mark, the clock and the close
- * button only.
+ * without the wordmark and no "My cases", so the name keeps its room; on a phone: the mark, the "Sample case" tag on a
+ * sample case, the clock and the close button.
  */
 export function CaseTopBar({ c, name }: { c: Pick<LocalCase, "country" | "isDemo" | "scamAt" | "openedAt">; name: string }) {
   return (
-    <header className="topbar">
+    // topbar-sample: on the narrowest phones the tag takes the mark's place (shell.css), so the bar fits at 320 px
+    <header className={c.isDemo ? "topbar topbar-sample" : "topbar"}>
       {/* the page's scroll offset clears this sticky bar (base.css html.has-topbar) */}
       <RootClass name="has-topbar" />
       <div className="topbar-in">
@@ -24,7 +25,8 @@ export function CaseTopBar({ c, name }: { c: Pick<LocalCase, "country" | "isDemo
         <span className="case-name">
           {name} <span>{t.shell.country[c.country]}</span>
         </span>
-        {c.isDemo && <span className="sample-tag hide-m">{t.shell.sampleTag}</span>}
+        {/* at every width: on a phone the only "Sample case" on every screen (V3 final fix F3) */}
+        {c.isDemo && <span className="sample-tag">{t.shell.sampleTag}</span>}
         <div className="topbar-right">
           <PieClock c={c} />
           {/* the close button goes to the same place: on a phone and a tablet it is the only way there in the bar */}

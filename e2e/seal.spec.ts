@@ -4,7 +4,7 @@
 // under reduced motion. A seal that holds is petrol (#0c5563), never green; while sealing the seal is ink.
 import { expect, test, type Page } from "@playwright/test";
 import { actionBar, cleanupCoreCases, confirmAll, demoFilesReady, extract, startDemo } from "./helpers/coreLoop";
-import { hasSupabaseEnv, ownSession } from "./helpers/cases";
+import { hasSupabaseEnv, localCase, ownSession } from "./helpers/cases";
 import { coveredByBars, v3Audit } from "./helpers/v3";
 
 test.skip(!hasSupabaseEnv, "needs the dev Supabase env (.env.local)");
@@ -69,6 +69,9 @@ test("India: sealing presses the seal mark by mark; sealed shows the call, the s
   const main = page.getByRole("main");
   await expect(main.getByRole("link", { name: "Call 1930" })).toHaveClass(/(^|\s)btn-primary(\s|$)/);
   await expect(main.getByRole("button", { name: "I've called 1930" })).toHaveClass(/(^|\s)btn-quiet(\s|$)/);
+  // a sample case's call says plainly it is a sample (V3 final fix F3); the call still dials 1930
+  await expect(main.locator(".sample-call")).toHaveText("This is a sample case. In a real case you would call 1930 now.");
+  await expect(main.getByRole("link", { name: "Call 1930" })).toHaveAttribute("href", "tel:1930");
   await expect(main.getByRole("button", { name: "Download the PDF" })).toHaveClass(/(^|\s)btn-ink(\s|$)/);
   const tabs = main.getByRole("tablist", { name: "Your documents" });
   await expect(tabs.getByRole("tab")).toHaveText(["Bank letter", "Call script", "Police form"]);
@@ -149,4 +152,57 @@ test("India: sealing presses the seal mark by mark; sealed shows the call, the s
   await expect(sealIn(page, ".app-aside").locator(".seal-edge")).toHaveCSS("fill", PETROL);
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => document.getAnimations().length), "no animation under reduced motion").toBe(0);
+});
+
+// V3 final fix F1: the case is sealed the moment the seal record is back, not when the press has finished. NO seal: the
+// /api/seal answer is the test's own (a made-up record, never sent on to the server), so nothing is timestamped. The
+// user leaves the sealing page mid-press by the rail's "Your case": the case home, the phone's step line and the Seal
+// screen all say sealed.
+test("leaving the sealing page mid-press: the case is sealed everywhere (no seal: the answer is mocked)", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize(DESKTOP);
+  const id = await startDemo(page, "India");
+  await demoFilesReady(page, 2);
+  await extract(page, id);
+  await confirmAll(page, id);
+  let sealPosts = 0;
+  await page.route("**/api/seal", async (route) => {
+    sealPosts++;
+    // the timestamp authority's answer, made up here: the request never reaches the server
+    await new Promise((r) => setTimeout(r, 300));
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ slug: "e2e-mocked-seal", tsa: "Test TSA", tsaTime: new Date().toISOString(), tsr: "", version: 1, packId: "00000000-0000-4000-8000-0000000000f1" }),
+    });
+  });
+  await actionBar(page).getByRole("button", { name: "Seal my evidence pack" }).click();
+  await page.waitForURL(new RegExp(`/case/${id}/pack$`));
+  const sealing = page.getByRole("heading", { level: 1, name: "Sealing your evidence" });
+  await expect(sealing).toBeVisible();
+  // the record is back (the Sealed step is current) while the seal is still pressing
+  const steps = page.getByRole("list", { name: "Sealing progress" }).locator("li");
+  await expect(steps.nth(2)).toHaveClass(/(^|\s)(now|done)(\s|$)/, { timeout: 20_000 });
+  expect(await sealing.isVisible(), "still on the sealing page: the press is not whole yet").toBe(true);
+  expect(await pressed(page), "still pressing").toBeLessThan(64);
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("link", { name: "Your case" }).click();
+  await page.waitForURL(new RegExp(`/case/${id}$`));
+
+  // stored as sealed, and every screen reads it so
+  await expect.poll(async () => (await localCase(page, id))?.status, { timeout: 10_000 }).toBe("sealed");
+  await page.setViewportSize(PHONE);
+  await expect(page.locator(".mstep:visible > span").first()).toHaveText("All 4 steps done");
+  await page.setViewportSize(DESKTOP);
+  await page.getByRole("navigation", { name: "Steps" }).getByRole("link", { name: "Seal" }).click();
+  await page.waitForURL(new RegExp(`/case/${id}/pack$`));
+  await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. Now call 1930." })).toBeVisible({ timeout: 20_000 });
+  // a fresh load says so too (the device store, not the screen's memory)
+  await page.goto(`/case/${id}`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.setViewportSize(PHONE);
+  await expect(page.locator(".mstep:visible > span").first()).toHaveText("All 4 steps done");
+  await page.goto("/cases");
+  await expect(page.getByText("Sealed", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  expect(sealPosts, "one seal request, answered by the test").toBe(1);
+  await page.unroute("**/api/seal");
 });

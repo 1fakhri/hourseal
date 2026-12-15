@@ -53,6 +53,10 @@ export type CaseState =
   | { state: "error" }
   | { state: "ready"; c: LocalCase };
 
+/** Every case screen on display (the router's hidden screens unsubscribe, and load again when shown): a save from one
+ *  reaches the others for the same case (V3 final fix F1: "sealed" saved by the Seal screen after the user went home). */
+const saved = new Set<(c: LocalCase) => void>();
+
 /** The case stored on this device (IndexedDB), with a saver that keeps the screen and the store in step. */
 export function useLocalCase(id: string) {
   const [s, setS] = useState<CaseState>({ state: "loading" });
@@ -64,8 +68,13 @@ export function useLocalCase(id: string) {
       (c) => live && setS(c ? { state: "ready", c } : { state: "missing" }),
       () => live && setS({ state: "error" }),
     );
+    const onSaved = (c: LocalCase) => {
+      if (live && c.id === id) setS({ state: "ready", c });
+    };
+    saved.add(onSaved);
     return () => {
       live = false;
+      saved.delete(onSaved);
     };
   }, [id, attempt]);
 
@@ -78,6 +87,7 @@ export function useLocalCase(id: string) {
   const update = useCallback(async (next: LocalCase) => {
     await saveCase(next);
     setS({ state: "ready", c: next });
+    for (const f of saved) f(next);
   }, []);
 
   return { ...s, retry, update } as CaseState & { retry: () => void; update: (next: LocalCase) => Promise<void> };
