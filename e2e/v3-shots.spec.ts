@@ -7,8 +7,9 @@ import JSZip from "jszip";
 import { expect, test, type Page } from "@playwright/test";
 import { actionBar, answerCheck, checkPage, cleanupCoreCases, demoFilesReady, extract, pickMismatchSide, readStory, seal, startDemo } from "./helpers/coreLoop";
 import { hasSupabaseEnv, ownSession, seedCases } from "./helpers/cases";
+import { SAMPLE_VERIFY_ID } from "../src/lib/sample";
 
-export type V3Task = "t1-shell" | "t2-landing" | "t3-public" | "t4-home-evidence" | "t5-check" | "t6-report" | "t7-seal" | "t8-verify" | "t9-final";
+export type V3Task = "t1-shell" | "t2-landing" | "t3-public" | "t4-home-evidence" | "t5-check" | "t6-report" | "t7-seal" | "t8-verify" | "t9a-polish" | "t9-final";
 type Screen = { name: string; go: (page: Page) => Promise<void> };
 
 /** The India sample case, opened once per run (one page) and shared by the screens that need it. */
@@ -313,6 +314,39 @@ const SCREENS: Record<V3Task, Screen[]> = {
     { name: "verify-empty", go: (page) => verifyAt(page, "empty") },
     { name: "verify-green", go: (page) => verifyAt(page, "green") },
     { name: "verify-red", go: (page) => verifyAt(page, "red") },
+  ],
+  // no seal: the screens Task 9a touched (the rail's one bar, the phone's step line, the shared rules moved out of
+  // globals.css) and the sample case's verify page with its two files to download
+  "t9a-polish": [
+    {
+      name: "case-home",
+      go: async (page) => {
+        const id = await indiaCase(page);
+        await page.goto(`/case/${id}`);
+        await expect(page.locator('[data-clock="hero"]')).toBeVisible();
+      },
+    },
+    {
+      name: "evidence",
+      go: async (page) => {
+        const id = await indiaCase(page);
+        await page.goto(`/case/${id}/evidence`);
+        await demoFilesReady(page, 2);
+        await aiSeesDone(page);
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      },
+    },
+    { name: "check-mismatch", go: (page) => checkAt(page, "mismatch") },
+    { name: "check-numbers", go: (page) => checkAt(page, "numbers") },
+    { name: "report-in", go: async (page) => void (await reportAt(page, "in")) },
+    {
+      name: "verify-empty",
+      go: async (page) => {
+        await page.goto(`/verify/${SAMPLE_VERIFY_ID}`);
+        await expect(page.getByTestId("stamp")).toHaveText("Confirmed", { timeout: 20_000 });
+        await expect(page.getByRole("button", { name: "Choose files", exact: true })).toBeEnabled({ timeout: 20_000 });
+      },
+    },
   ],
   "t9-final": [],
 };

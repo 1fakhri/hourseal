@@ -14,7 +14,7 @@ const INDONESIA = ["https://iasc.ojk.go.id", "tel:157"];
  */
 export function LandingFooter() {
   return (
-    <footer className="footer">
+    <footer className="landing-footer">
       <div className="hs-wrap">
         <div className="foot-top">
           <div>

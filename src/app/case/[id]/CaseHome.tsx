@@ -15,7 +15,7 @@ import { GoldenHourDial } from "@/components/case/GoldenHourDial";
 import { useNow } from "@/components/case/hooks";
 import { useCaseData } from "@/components/case/step";
 import { IascPanel } from "@/components/case/IascCard";
-import { fmtNodes } from "@/components/review/Beats";
+import { fmtNodes } from "@/ui/fmtNodes";
 import { Button } from "@/ui/Button";
 import { ButtonAnchor, ButtonLink } from "@/ui/ButtonLink";
 import { Icon } from "@/ui/Icon";

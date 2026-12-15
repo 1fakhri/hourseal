@@ -4,7 +4,7 @@ import { t } from "@/i18n";
 export function SiteFooter() {
   return (
     <footer className="hs-wrap mt-auto pb-10 pt-14">
-      <p className="text-small text-ink-2">{t.app.footer}</p>
+      <p className="text-sm text-ink-2">{t.app.footer}</p>
     </footer>
   );
 }

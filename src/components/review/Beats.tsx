@@ -2,8 +2,7 @@
 // What the Check pages share (see src/lib/review/beats.ts): the context each page reads, how a value is set, and the two
 // answer controls (a pair of compact choices, a column of choice rows). Each page lives in its own file: MismatchBeat,
 // NumbersBeat and SuspectsBeat; ReviewScreen shows one of them at a time (?q=) with the action bar under it.
-import { Fragment, type ReactNode } from "react";
-import { CheckCircle } from "@phosphor-icons/react/dist/ssr";
+import type { ReactNode } from "react";
 import { fmt, t } from "@/i18n";
 import type { ChatMessage } from "@/lib/chat/parse";
 import type { CountryCode } from "@/lib/checks/crossChecks";
@@ -45,11 +44,6 @@ export const sourceRef = (f: ReviewField, ctx: BeatCtx): SourceRef => ({ id: f.i
  */
 export const valueClass = (key: string) =>
   cn(MONO.has(key) && "mono", NUM.has(key) && "num", "whitespace-nowrap max-[359px]:whitespace-normal! max-[359px]:[overflow-wrap:anywhere]!");
-
-/** fmt() for a sentence with parts set apart: each `{name}` becomes the node given for it. */
-export function fmtNodes(template: string, vars: Record<string, ReactNode>): ReactNode {
-  return template.split(/\{(\w+)\}/).map((part, i) => <Fragment key={i}>{i % 2 ? (vars[part] ?? `{${part}}`) : part}</Fragment>);
-}
 
 /** A value inside a sentence that never breaks ("9:41 PM", "₹49,999"). */
 export const Nowrap = ({ children }: { children: ReactNode }) => <span className="whitespace-nowrap">{children}</span>;
@@ -109,15 +103,5 @@ export function Choices<T extends string>({ label, value, options, onChoose }: {
         </button>
       ))}
     </div>
-  );
-}
-
-/** A settled answer as one line (the report's story card; Task 6 restyles it with the report). */
-export function DoneLine({ children, plain = false }: { children: ReactNode; plain?: boolean }) {
-  return (
-    <p className="flex items-start gap-2 text-small font-medium text-ink">
-      {!plain && <CheckCircle size={20} weight="fill" aria-hidden="true" className="mt-px shrink-0 text-ok" />}
-      <span>{children}</span>
-    </p>
   );
 }

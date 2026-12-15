@@ -33,7 +33,11 @@ type Row = {
 };
 
 
-export function VerifyDrop({ pack }: { pack: PublicPack }) {
+/**
+ * The check: the sealed record, then the drop zone and what each dropped file is. `sample`: the sample case's pack, whose
+ * files anyone may download here to watch the seal hold.
+ */
+export function VerifyDrop({ pack, sample }: { pack: PublicPack; sample?: ReadonlyArray<{ name: string; href: string }> }) {
   const [stamp, setStamp] = useState<Stamp>({ state: "checking" });
   const [rows, setRows] = useState<Row[]>([]);
   const [over, setOver] = useState(false);
@@ -185,6 +189,20 @@ export function VerifyDrop({ pack }: { pack: PublicPack }) {
       <p className="app-lead">{k.lead}</p>
 
       <Record pack={pack} stamp={stamp} sealState={sealState} />
+
+      {sample && (
+        <p role="note" aria-label={k.sample.label} className="sample-note">
+          <span>{k.sample.line}</span>
+          <span className="sample-links">
+            {sample.map((f) => (
+              <a key={f.name} href={f.href} download={f.name}>
+                <Icon name="download" size={16} />
+                {fmt(k.sample.download, { name: f.name })}
+              </a>
+            ))}
+          </span>
+        </p>
+      )}
 
       {choose}
       <p role="status" aria-live="polite" className="sr-only">

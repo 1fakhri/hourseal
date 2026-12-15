@@ -1396,6 +1396,12 @@ export const en = {
       more: "Check more files",
       privacy: "Your files stay on this device; we only compare fingerprints.",
     },
+    // the sample case's pack only (/verify/<SAMPLE_VERIFY_ID>): its two files to download and drop (task-9 carry 9a item 1)
+    sample: {
+      label: "The sample case's files",
+      line: "This is the sample case's pack. Download its two files and drop them below to watch the seal hold.",
+      download: "Download {name}",
+    },
     resultsLabel: "Files you checked",
     summary: "{n} checked. {unchanged} {word}, {different} different{unreadable}.",
     summaryWord: { ok: "unchanged", unconfirmed: "matching" },

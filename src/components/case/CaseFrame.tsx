@@ -16,8 +16,7 @@ function stepAt(pathname: string | null): StepPath | undefined {
 
 /**
  * Loads the case from this device and renders the case shell around it (CaseShell), or the state it is in (loading,
- * not on this device, storage error). `heroClock` and `flow` are kept for the screens that pass them; the v3 shell has
- * one layout and the clock always sits in the top bar. Check's open question (CaseShell `sub`) is set by Task 4.
+ * not on this device, storage error). Check's open question comes from the screen (CaseCheckRail).
  */
 export function CaseFrame({
   id,
@@ -26,8 +25,6 @@ export function CaseFrame({
 }: {
   id: string;
   wide?: boolean;
-  flow?: boolean;
-  heroClock?: boolean;
   children: (c: LocalCase, update: CaseUpdate) => ReactNode;
 }) {
   const lc = useLocalCase(id);
@@ -36,7 +33,7 @@ export function CaseFrame({
   if (lc.state === "ready")
     return (
       <CaseShell c={lc.c} at={at} wide={wide}>
-        {/* the screens' parts are siblings, one 32 px gap apart (as in v2) until each screen is rebuilt */}
+        {/* the screens' parts are siblings, one 32 px gap apart */}
         <div className="flex flex-col gap-8">{children(lc.c, lc.update)}</div>
       </CaseShell>
     );

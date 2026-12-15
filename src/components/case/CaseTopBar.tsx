@@ -9,8 +9,9 @@ import { PieClock } from "./PieClock";
 
 /**
  * A case screen's top bar: the brand, the case's name and where it reports ("Meera's case  India, 1930"), the "Sample
- * case" tag on a sample case, then the pie clock, "My cases" and the close button. On a phone: the mark, the clock and
- * the close button only.
+ * case" tag on a sample case, then the pie clock, "My cases" and the close button. On a tablet (721 to 900) the mark
+ * without the wordmark and no "My cases", so the name keeps its room; on a phone: the mark, the clock and the close
+ * button only.
  */
 export function CaseTopBar({ c, name }: { c: Pick<LocalCase, "country" | "isDemo" | "scamAt" | "openedAt">; name: string }) {
   return (
@@ -26,7 +27,8 @@ export function CaseTopBar({ c, name }: { c: Pick<LocalCase, "country" | "isDemo
         {c.isDemo && <span className="sample-tag hide-m">{t.shell.sampleTag}</span>}
         <div className="topbar-right">
           <PieClock c={c} />
-          <Link href="/cases" className="plain hide-m">
+          {/* the close button goes to the same place: on a phone and a tablet it is the only way there in the bar */}
+          <Link href="/cases" className="plain hide-m hide-t">
             {t.app.myCases}
           </Link>
           <Link href="/cases" className="iconbtn" aria-label={t.shell.close}>

@@ -1,14 +1,17 @@
 /*
  * HourSeal v3 landing: build/mockups-v3/hourseal.css lines 115-293, its phone (720 px) and critique rules, with the
- * Petrol overrides of color/hourseal-c.css applied in place. Also the footer (SiteFooter), on every public page.
+ * Petrol overrides of color/hourseal-c.css applied in place, and the landing's footer (LandingFooter).
  * Unlayered on purpose: these rules set the landing's own sizes over the shared type utilities (display 92/80, h2).
- * Class names are the mockup's (wrap → hs-wrap, ring → pen-ring).
+ * Class names are the mockup's (wrap → hs-wrap, ring → pen-ring). Its generic ones (section, dot, shot, avatar and who)
+ * are scoped to the landing with :where(.landing), which adds no specificity, so they never reach an app screen's own
+ * (the Check screen's receipt .shot); the footer is .landing-footer. The A4 sheet, which the landing shares with the
+ * report and the sealed page, is base.css's.
  */
 
 /* ---------- the container: 1248 max with 32 px gutters (20 on a phone) ---------- */
 .nav .hs-wrap,
 .landing .hs-wrap,
-.footer .hs-wrap {
+.landing-footer .hs-wrap {
   max-width: 1248px;
   margin: 0 auto;
   padding: 0 32px;
@@ -89,7 +92,7 @@
 .hero .btn-primary:hover {
   background: var(--brand-tint);
 }
-:is(.nav, .hero, .footer) :focus-visible {
+:is(.nav, .hero, .landing-footer) :focus-visible {
   outline-color: #ffffff;
 }
 
@@ -98,7 +101,7 @@
   flex: 1;
   outline: none;
 }
-.section {
+:where(.landing) .section {
   padding: 144px 0;
   background: var(--paper);
 }
@@ -177,7 +180,7 @@
   margin-top: 88px;
   position: relative;
 }
-.shot {
+:where(.landing) .shot {
   border-radius: var(--r-lg);
   overflow: hidden;
   box-shadow: var(--shot-shadow);
@@ -185,7 +188,7 @@
   outline: 1px solid rgb(11 12 15 / 0.08);
   outline-offset: -1px;
 }
-.shot img {
+:where(.landing) .shot img {
   display: block;
   width: 100%;
   height: auto;
@@ -522,38 +525,11 @@ sup.ref {
 .report-stage .shot {
   width: 88%;
 }
-.a4 {
-  background: #ffffff;
-  box-shadow: var(--paper-shadow);
-  border-radius: 3px;
-  padding: 40px 44px;
-  font-size: 13px;
-  line-height: 1.6;
-  color: #22252b;
-}
 .report-stage .a4 {
   position: absolute;
   right: -40px;
   bottom: -10px;
   width: 380px;
-}
-.a4 .a4-head {
-  display: flex;
-  justify-content: space-between;
-  color: var(--ink-3);
-  font-size: 11.5px;
-  margin-bottom: 18px;
-}
-.a4 p + p {
-  margin-top: 10px;
-}
-.a4 .subj {
-  font-weight: 600;
-  color: var(--ink);
-}
-.a4 .a4-note {
-  font-size: 11.5px;
-  margin-top: 14px;
 }
 /* room above the checklist for the tab list (24 + 40 + 32) */
 .report-side {
@@ -632,16 +608,16 @@ sup.ref {
   font-weight: 560;
 }
 /* a seal that holds is petrol, a broken one red: HourSeal's own UI has no green */
-.dot {
+:where(.landing) .dot {
   width: 10px;
   height: 10px;
   border-radius: 50%;
   flex: none;
 }
-.dot.holds {
+:where(.landing) .dot.holds {
   background: var(--accent);
 }
-.dot.broken {
+:where(.landing) .dot.broken {
   background: var(--red);
 }
 .specs {
@@ -786,7 +762,7 @@ sup.ref {
   color: var(--ink);
 }
 /* the mockup's #8f96a3 avatar holds white letters at 3:1; ink-3 holds them at AA */
-.avatar {
+:where(.landing) .avatar {
   width: 36px;
   height: 36px;
   border-radius: 50%;
@@ -963,7 +939,7 @@ div.who {
 }
 
 /* ---------- footer, on the petrol field ---------- */
-.footer {
+.landing-footer {
   --night-line: rgb(255 255 255 / 0.24);
   margin-top: auto;
   background: var(--accent);
@@ -1197,7 +1173,7 @@ div.who {
 @media (max-width: 720px) {
   .nav .hs-wrap,
   .landing .hs-wrap,
-  .footer .hs-wrap {
+  .landing-footer .hs-wrap {
     padding: 0 20px;
   }
   .landing .display {
@@ -1210,7 +1186,7 @@ div.who {
   .landing .lead {
     font-size: 18px;
   }
-  .section {
+  :where(.landing) .section {
     padding: 88px 0;
   }
 
@@ -1446,7 +1422,7 @@ div.who {
     font-size: 44px;
   }
 
-  .footer {
+  .landing-footer {
     padding: 64px 0 40px;
   }
   .foot-top {

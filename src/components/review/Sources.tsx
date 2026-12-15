@@ -58,10 +58,10 @@ export function SourceSheet({
         <Dialog.Overlay className="fixed inset-0 z-40 bg-[rgba(20,35,42,0.45)]" />
         <Dialog.Content
           aria-describedby={undefined}
-          className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[85vh] max-w-[560px] flex-col gap-4 overflow-y-auto rounded-t-[10px] bg-ground p-5 shadow-[var(--overlay-shadow)] outline-none sm:inset-x-6 sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-[10px] md:p-6"
+          className="fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[85vh] max-w-[560px] flex-col gap-4 overflow-y-auto rounded-t-[10px] bg-paper p-5 pb-[calc(20px+env(safe-area-inset-bottom))] shadow-[var(--shadow-shot)] outline-none sm:inset-x-6 sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-[10px] md:p-6"
         >
           <div className="flex items-start justify-between gap-3">
-            <Dialog.Title className="text-h2">{title}</Dialog.Title>
+            <Dialog.Title className="text-[20px] leading-[26px]">{title}</Dialog.Title>
             <Dialog.Close className="textbtn -mr-2 -mt-2 min-w-12 text-ink" aria-label={r.close}>
               <Icon name="close" />
             </Dialog.Close>

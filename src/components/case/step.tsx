@@ -16,10 +16,8 @@ import { loadCaseData, type CaseData } from "@/lib/case/data";
 import type { LocalCase } from "@/lib/store/db";
 import { Button } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
-import { Panel } from "@/ui/Panel";
 import { cn } from "@/ui/cn";
 import { Icon } from "@/ui/Icon";
-import type { StepPath } from "@/lib/case/steps";
 
 export type DataState =
   | { state: "loading" }
@@ -105,7 +103,7 @@ export function useCaseData(caseId: string): CaseDataHandle {
  */
 export function BackToCase({ c }: { c: Pick<LocalCase, "id"> }) {
   return (
-    <Link href={`/case/${c.id}`} className="link mb-1 inline-flex min-h-12 items-center gap-1.5 self-start text-small md:hidden">
+    <Link href={`/case/${c.id}`} className="link mb-1 inline-flex min-h-12 items-center gap-1.5 self-start text-sm md:hidden">
       <Icon name="left" size={16} />
       {t.step.back}
     </Link>
@@ -114,30 +112,26 @@ export function BackToCase({ c }: { c: Pick<LocalCase, "id"> }) {
 
 /**
  * The step title and its one-line lead (`lead` null: none, as on Check, where the beats start right under the title,
- * UI gate 2 B2). On the rebuilt v3 screens the way back to the case home is the rail's "Your case" and the action bar's
- * Back; `back` keeps a phone-only "Back to your case" over the title (BackToCase) for Seal, which has no action bar.
- * `at` is kept for the screens that pass it.
+ * UI gate 2 B2). On the v3 screens the way back to the case home is the rail's "Your case" and the action bar's Back;
+ * `back` (the case) puts a phone-only "Back to your case" over the title (BackToCase) for Seal, which has no action bar.
  */
 export function StepHeader({
-  c,
   title,
   lead,
   children,
-  back = false,
+  back,
   className,
 }: {
-  c: LocalCase;
-  at: StepPath;
   title: string;
   lead: string | null;
   children?: ReactNode;
-  /** the phone's "Back to your case" over the title (Seal: no action bar) */
-  back?: boolean;
+  /** the case to go back to: the phone's "Back to your case" over the title (Seal: no action bar) */
+  back?: Pick<LocalCase, "id">;
   className?: string;
 }) {
   return (
     <div className={cn("flex flex-col", className)}>
-      {back && <BackToCase c={c} />}
+      {back && <BackToCase c={back} />}
       <h1 className="app-h1">{title}</h1>
       {lead && <p className="app-lead">{lead}</p>}
       {children && <div className="mt-3 flex flex-col gap-2">{children}</div>}
@@ -274,13 +268,13 @@ export function StepEmpty({
   cta: string;
 }) {
   return (
-    <Panel className="flex flex-col items-start gap-3">
+    <div className="flex flex-col items-start gap-3 border-t border-line pt-6">
       <h2>{title}</h2>
       <p className="text-ink-2">{body}</p>
       <ButtonLink href={href} className="w-full sm:w-auto">
         {cta}
       </ButtonLink>
-    </Panel>
+    </div>
   );
 }
 

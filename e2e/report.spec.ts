@@ -8,6 +8,7 @@ import { actionBar, answerCheck, cleanupCoreCases, demoFilesReady, extract, read
 import { hasSupabaseEnv, ownSession } from "./helpers/cases";
 import { textUnderActions } from "./helpers/contrast";
 import { coveredByBars, v3Audit } from "./helpers/v3";
+import { fileIds, idbGet, idbPut } from "./helpers/idb";
 
 test.skip(!hasSupabaseEnv, "needs the dev Supabase env (.env.local)");
 test.describe.configure({ mode: "serial" });
@@ -238,42 +239,16 @@ test("India report: the 1930 script, the portal answers, the bank letter on A4 a
  * the sealed details differ from the report's now (the UTR), so the report changed after sealing.
  */
 async function seedSealedPack(page: Page, id: string, changed: boolean) {
-  await page.evaluate(
-    ([caseId, changedNow]) =>
-      new Promise<void>((res, rej) => {
-        const req = indexedDB.open("goldenhour");
-        req.onerror = () => rej(req.error);
-        req.onsuccess = () => {
-          const tx = req.result.transaction(["cases", "files", "slots"], "readwrite");
-          const slots = tx.objectStore("slots");
-          const cases = tx.objectStore("cases");
-          const fileIds: string[] = [];
-          tx
-            .objectStore("files")
-            .index("caseId")
-            .openCursor(IDBKeyRange.only(caseId)).onsuccess = (e) => {
-            const cur = (e.target as IDBRequest<IDBCursorWithValue | null>).result;
-            if (cur) {
-              fileIds.push((cur.value as { id: string }).id);
-              cur.continue();
-              return;
-            }
-            slots.get([caseId, "fields"]).onsuccess = (g) => {
-              const fields = (((g.target as IDBRequest).result as { value?: { key: string; value: string }[] } | undefined)?.value ?? []).map((f) =>
-                changedNow && f.key === "payment.ref" ? { ...f, value: "000000000000" } : f,
-              );
-              const at = new Date().toISOString();
-              const pack = { version: 1, packId: "e2e-seeded", slug: "e2e-seeded", tsa: "Seeded TSA", tsaTime: at, tsr: "", sha256: "", manifest: {}, fieldsSalt: "", fileIds, fields, rendered: {}, sealedAt: at };
-              slots.put({ caseId, key: "packs", isMap: false, value: [pack] });
-              cases.get(caseId).onsuccess = (c) => cases.put({ ...((c.target as IDBRequest).result as object), status: "sealed" });
-            };
-          };
-          tx.oncomplete = () => res();
-          tx.onerror = () => rej(tx.error);
-        };
-      }),
-    [id, changed] as const,
-  );
+  const ids = await fileIds(page, id);
+  const stored = await idbGet<{ value?: { key: string; value: string }[] }>(page, "slots", [id, "fields"]);
+  const fields = (stored?.value ?? []).map((f) => (changed && f.key === "payment.ref" ? { ...f, value: "000000000000" } : f));
+  const c = await idbGet(page, "cases", id);
+  const at = new Date().toISOString();
+  const pack = { version: 1, packId: "e2e-seeded", slug: "e2e-seeded", tsa: "Seeded TSA", tsaTime: at, tsr: "", sha256: "", manifest: {}, fieldsSalt: "", fileIds: ids, fields, rendered: {}, sealedAt: at };
+  await idbPut(page, [
+    { store: "slots", value: { caseId: id, key: "packs", isMap: false, value: [pack] } },
+    { store: "cases", value: { ...c, status: "sealed" } },
+  ]);
 }
 
 // T6 fix round 1: after sealing, the report says what the seal is and keeps the way to the sealed pack; once the report

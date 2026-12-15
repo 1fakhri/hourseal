@@ -15,6 +15,18 @@ describe("MobileStep", () => {
     expect(line("report")).toBe("Report is next, step 3 of 4");
     expect(line("sealed")).toBe("All 4 steps done");
   });
+
+  // Task 9a, carried item 4: on the Seal screen of a sealed case the phone's line shows Seal done, as the rail does
+  it("on the Seal screen of a sealed case: Seal is checked, its bar current", () => {
+    const { container } = render(<MobileStep c={{ status: "sealed" }} at="pack" />);
+    expect(container.querySelector(".mstep > span")!.textContent).toBe("Seal, step 4 of 4");
+    expect(container.querySelector('.mstep svg[role="img"][aria-label="Done"]')).not.toBeNull();
+    expect([...container.querySelectorAll(".mstep .bar i")].map((i) => i.className)).toEqual(["d", "d", "d", "n"]);
+  });
+  it("while sealing (not sealed yet): no check", () => {
+    const { container } = render(<MobileStep c={{ status: "report" }} at="pack" />);
+    expect(container.querySelector('.mstep svg[aria-label="Done"]')).toBeNull();
+  });
 });
 
 // V3 Task 7 fix round 1 (sealed.html): on the Seal screen of a sealed case the Seal row is the current step and done,

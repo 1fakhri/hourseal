@@ -23,6 +23,8 @@
   --color-brand-dark: #073a44;
   --color-brand-tint: #ecf4f5;
   --color-pen: #d1291a;
+  /* the hairline of a red notice (an error in the flow): the pen's red, light */
+  --color-pen-line: #f0c4bf;
   --color-night-2: #a9aeb8;
   --color-chat: #efeae2;
   --color-bubble-out: #d9fdd3;
@@ -132,6 +134,7 @@
   --brand-dark: var(--color-brand-dark);
   --brand-tint: var(--color-brand-tint);
   --red: var(--color-pen); /* the pen, a mismatch, a broken seal, error text: nothing else */
+  --red-line: var(--color-pen-line);
   --night-2: var(--color-night-2);
   --chat: var(--color-chat);
   --bubble-out: var(--color-bubble-out);
@@ -172,258 +175,6 @@
   }
 }
 
-/* v2 aliases: delete in Task 9 */
-:root {
-  --ground: var(--paper);
-  --brand: var(--accent);
-  --ok: var(--accent);
-  --needs: var(--ink-2);
-  --display: var(--sans);
-  --serif: var(--sans);
-  --pay: var(--sans);
-  --hand: var(--sans);
-  --guilloche: var(--line-2);
-  --band: var(--line-2);
-  --white: #ffffff;
-  --disabled: #e9ebef;
-  --disabled-ink: #5d626d;
-  --thermal: #fcfcfa;
-  --pay-ink: #202124;
-  --pay-ink-2: #5f6368;
-  --pay-ok: #188038;
-  --pay-rule: #d0d5d2;
-  --chat-head: #f6f5f3;
-  --bubble-in: #ffffff;
-  --chat-meta: #54656f;
-  --read-tick: #53bdeb;
-  --sheet-rule: #e6ece9;
-  --bubble-shadow: 0 1px 0.5px rgba(11, 20, 26, 0.13);
-  --overlay-shadow: 0 0 0 1px rgba(11, 12, 15, 0.1), 0 16px 40px -16px rgba(11, 12, 15, 0.35);
-  --chatf: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --pad: 20px;
-  --gut: 16px;
-  --content-max: 1120px;
-}
-@media (min-width: 1080px) {
-  :root {
-    --pad: 40px;
-    --gut: 24px;
-  }
-}
-@theme {
-  --breakpoint-lg: 67.5rem;
-}
-@theme inline {
-  --color-ground: var(--ground);
-  --color-brand: var(--brand);
-  --color-red: var(--red);
-  --color-ok: var(--ok);
-  --color-needs: var(--needs);
-  --color-guilloche: var(--guilloche);
-  --color-disabled: var(--disabled);
-  --color-disabled-ink: var(--disabled-ink);
-  --color-thermal: var(--thermal);
-  --color-sheet-rule: var(--sheet-rule);
-  --font-display: var(--display);
-  --font-serif: var(--serif);
-  --font-pay: var(--pay);
-  --font-chat: var(--chatf);
-  --font-hand: var(--hand);
-  --text-small: 14px;
-  --text-small--line-height: 20px;
-  --text-body: 16px;
-  --text-body--line-height: 24px;
-  --text-h2: 20px;
-  --text-h2--line-height: 26px;
-  --text-h1: 36px;
-  --text-h1--line-height: 40px;
-  --text-display: 46px;
-  --text-display--line-height: 48px;
-}
-
-@layer components {
-  /* ---- one grid: one left edge for header, subbar and content at every width ---- */
-  .hs-wrap {
-    width: 100%;
-    max-width: calc(var(--content-max) + 2 * var(--pad));
-    margin-inline: auto;
-    padding-inline: var(--pad);
-  }
-  .hs-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    column-gap: var(--gut);
-  }
-  @media (min-width: 1080px) {
-    .hs-grid {
-      grid-template-columns: repeat(12, minmax(0, 1fr));
-    }
-  }
-  /* a standalone identifier (a label/value field or a copy target): the surrounding face and weight, never broken
-     inside */
-  .id {
-    letter-spacing: 0;
-    white-space: nowrap;
-  }
-
-  /* the bank letter and the chronology: a document serif */
-  .serif {
-    font-family: var(--serif);
-    font-size: 15px;
-    line-height: 24px;
-    font-optical-sizing: auto;
-    overflow-wrap: break-word;
-  }
-  /* the text fills the paper between its own even margins, and the date sits on the paper's right margin (taste-8
-     ruling 16): never the page's 68ch measure, which left a letter lopsided on its sheet */
-  .serif p {
-    max-width: none;
-  }
-  .serif p + p {
-    margin-top: 10px;
-  }
-  .serif b {
-    font-weight: 600;
-  }
-  .serif .date {
-    text-align: right;
-  }
-  /* a blank the user fills in by hand: an inline rule with its hint */
-  .blank {
-    display: inline-block;
-    min-width: 13em;
-    border-bottom: 1px solid var(--ink-2);
-    font-family: var(--sans);
-    font-size: 13px;
-    line-height: 18px;
-    color: var(--ink-2);
-    padding: 0 2px;
-    text-align: center;
-  }
-
-  .bub {
-    position: relative;
-    max-width: 86%;
-    padding: 6px 9px 5px 10px;
-    border-radius: 8px;
-    font-size: 14.5px;
-    line-height: 20px;
-    box-shadow: var(--bubble-shadow);
-    overflow-wrap: anywhere;
-  }
-  .bub p {
-    max-width: none;
-  }
-  /* ---- a segmented control for content switches (iPhone / Android, On your phone / Sent to the AI): one ink
-     outline, the chosen part filled with ink (taste-6 ruling 3: content switches never look like the step nav) ---- */
-  .seg {
-    display: inline-flex;
-    align-self: flex-start;
-  }
-  .seg > button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    min-height: 48px;
-    padding: 2px 18px 0;
-    border: 1.5px solid var(--ink);
-    background: transparent;
-    color: var(--ink);
-    font: 500 16px/22px var(--sans);
-    cursor: pointer;
-    transition: background-color 0.15s var(--ease);
-  }
-  .seg > button + button {
-    margin-left: -1.5px;
-  }
-  .seg > button:first-child {
-    border-radius: 10px 0 0 10px;
-  }
-  .seg > button:last-child {
-    border-radius: 0 10px 10px 0;
-  }
-  .seg > button:hover {
-    background: rgba(20, 35, 42, 0.05);
-  }
-  .seg > [aria-selected="true"],
-  .seg > [aria-pressed="true"],
-  .seg > [aria-selected="true"]:hover,
-  .seg > [aria-pressed="true"]:hover {
-    background: var(--ink);
-    color: #fff;
-  }
-  .seg > button:focus-visible {
-    position: relative;
-    z-index: 1;
-  }
-  .seg > button svg {
-    width: 20px;
-    height: 20px;
-  }
-  /* on the phone side: the real value that will be hidden, on a quiet brand tint (taste-10 ruling 4: underlines read
-     as links) */
-  .tok-real {
-    background: rgba(15, 92, 90, 0.13);
-    color: inherit;
-    font-weight: 500;
-    border-radius: 3px;
-    padding: 0 2px;
-    margin: 0 -2px;
-    box-decoration-break: clone;
-    -webkit-box-decoration-break: clone;
-  }
-  /* ==== the verify page (V3 Task 8 restyles it) ==== */
-
-  /* v2 rules the Evidence screen's own `.files` list and the "What the AI sees" chips still match (evidence.css scopes
-     its look under .evidence; these go with the last v2 CSS in Task 9) */
-  .lbl {
-    font-size: 15px;
-    line-height: 22px;
-    color: var(--ink-2);
-  }
-  .files {
-    margin-top: 6px;
-  }
-  .files > li {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 8px 0;
-    border-top: 1px solid var(--line);
-    font-size: 16px;
-    line-height: 24px;
-  }
-  .files > li:last-child {
-    border-bottom: 1px solid var(--line);
-  }
-  .files > li > span:last-child {
-    color: var(--ink-2);
-    white-space: nowrap;
-  }
-
-  /* What the AI sees: the count of hidden details as a figure (taste-8 ruling 6) */
-  .ai-count {
-    font-family: var(--display);
-    font-weight: 700;
-    font-stretch: 88%;
-    font-size: 19px;
-    line-height: 26px;
-  }
-  @media (min-width: 768px) {
-    .ai-count {
-      font-size: 34px;
-      line-height: 40px;
-    }
-  }
-  /* captions break evenly, never leaving one word alone on a line (taste-8 ruling 15) */
-  figcaption,
-  .rail-seal-line,
-  .btn-hint {
-    text-wrap: balance;
-  }
-}
-
 /* Numbers a user copies or checks: never break inside them. */
 .mono {
   word-break: keep-all;
@@ -441,7 +192,7 @@
 /* Amounts and times: proportional figures (Mona Sans's tabular set is a slashed-zero mono: never), never broken inside
    ("₹49,999", "10 Dec 2026, 12:10 AM").
    Unlayered like .mono, so a layered utility never wins over it: a narrow-phone override uses the important modifier
-   ("max-[359px]:whitespace-normal!", U5 item 5). e2e/helpers/cascade.ts checks what the browser computes. */
+   ("max-[359px]:whitespace-normal!", U5 item 5). */
 .num {
   font-variant-numeric: normal;
   white-space: nowrap;
@@ -475,18 +226,6 @@
   animation: gh-progress 1.1s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
-/* A fade-up (opacity + 4 px, 200 ms): the extracted fields' groups (.gh-fill). */
-@keyframes gh-fade {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 /* "What the AI sees": a raw identifier morphs into its token chip (opacity + 4 px, 180 ms; staggered in JS). */
 @keyframes gh-chip-in {
   from {
@@ -502,18 +241,12 @@
   display: inline-block;
   animation: gh-chip-in 180ms var(--ease) both;
 }
-/* Review: the extracted fields fill in group by group (fade-up 200 ms; the delay is set per group). */
-.gh-fill {
-  animation: gh-fade 200ms var(--ease) both;
-}
-
-/* reduced motion: every drawn-in line is static, transitions are opacity only */
+/* reduced motion (design-direction-v3 §7): nothing animates and nothing transitions; every end state shows at once */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    transition-property: opacity !important;
-    transition-duration: 0.15s !important;
+    transition: none !important;
     animation: none !important;
     scroll-behavior: auto !important;
   }

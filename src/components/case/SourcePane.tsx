@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ChatsCircle, PencilSimple, Question, Receipt } from "@phosphor-icons/react/dist/ssr";
 import { fmt, t } from "@/i18n";
 import type { ChatMessage } from "@/lib/chat/parse";
 import type { ReceiptSlot } from "@/lib/case/data";
@@ -9,6 +8,7 @@ import type { ReviewSource } from "@/lib/review/buildFields";
 import type { LocalFile } from "@/lib/store/db";
 import { ReceiptShot } from "@/components/review/ReceiptShot";
 import { cn } from "@/ui/cn";
+import { Icon } from "@/ui/Icon";
 
 const p = t.review.pane;
 
@@ -62,7 +62,7 @@ export function Highlighted({ text, value }: { text: string; value?: string }) {
 
 function Head({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
-    <p className="flex items-center gap-2 text-small font-semibold text-ink-2">
+    <p className="flex items-center gap-2 text-sm font-semibold text-ink-2">
       {icon}
       {children}
     </p>
@@ -86,11 +86,11 @@ export function SourceView({
   const s = r.source;
   if (s.kind === "chat") {
     const i = messages.findIndex((m) => m.id === s.messageId);
-    if (i < 0) return <p className="text-small text-ink-2">{p.none}</p>;
+    if (i < 0) return <p className="text-sm text-ink-2">{p.none}</p>;
     const around = messages.slice(Math.max(0, i - 1), i + 2);
     return (
       <div className="flex flex-col gap-3">
-        <Head icon={<ChatsCircle size={20} aria-hidden="true" />}>{p.chat}</Head>
+        <Head icon={<Icon name="chat" />}>{p.chat}</Head>
         <ol className="flex flex-col gap-2">
           {around.map((m) => {
             const main = m.id === s.messageId;
@@ -100,11 +100,11 @@ export function SourceView({
                 aria-current={main ? "true" : undefined}
                 className="flex flex-col gap-1 border-t border-line py-2.5"
               >
-                <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-small text-ink-2">
+                <span className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm text-ink-2">
                   <span className="font-medium text-ink">{m.system ? "WhatsApp" : m.sender}</span>
                   <span className="num">{formatWhen(m.at, tz)}</span>
                 </span>
-                <span className={cn("whitespace-pre-wrap text-small [overflow-wrap:anywhere]", main ? "text-ink" : "text-ink-2")}>
+                <span className={cn("whitespace-pre-wrap text-sm [overflow-wrap:anywhere]", main ? "text-ink" : "text-ink-2")}>
                   {main ? <Highlighted text={m.text} value={r.value} /> : m.text}
                 </span>
               </li>
@@ -117,14 +117,14 @@ export function SourceView({
   if (s.kind === "receipt") {
     const slot = receipts.find((x) => x.fileId === s.fileId);
     const url = urls.get(s.fileId);
-    if (!url || !slot) return <p className="text-small text-ink-2">{p.noImage}</p>;
+    if (!url || !slot) return <p className="text-sm text-ink-2">{p.noImage}</p>;
     const b = s.bbox;
     return (
       <div className="flex flex-col gap-3">
-        <Head icon={<Receipt size={20} aria-hidden="true" />}>{p.receipt}</Head>
+        <Head icon={<Icon name="image" />}>{p.receipt}</Head>
         <ReceiptShot slot={slot} url={url} bbox={b} mode="whole" />
         {r.display && (
-          <p className="text-small text-ink-2">
+          <p className="text-sm text-ink-2">
             {fmt(p.highlight, { value: "" })}
             <span className={cn("font-medium text-ink", /@|\d{5,}/.test(r.display) && !/^(?:₹|Rp )/.test(r.display) ? "id" : "num")}>{r.display}</span>
           </p>
@@ -133,24 +133,9 @@ export function SourceView({
     );
   }
   return (
-    <div className="flex items-start gap-2 text-small text-ink-2">
-      {r.value ? <PencilSimple size={20} aria-hidden="true" className="mt-px shrink-0" /> : <Question size={20} aria-hidden="true" className="mt-px shrink-0" />}
+    <div className="flex items-start gap-2 text-sm text-ink-2">
+      <Icon name={r.value ? "doc" : "alert"} className="mt-px shrink-0" />
       <span>{r.value ? p.user : p.none}</span>
     </div>
-  );
-}
-
-/** Desktop: the sticky left pane showing the selected field's source. */
-export function SourcePane(props: { r: SourceRef | null } & Omit<Parameters<typeof SourceView>[0], "r">) {
-  return (
-    <aside aria-labelledby="source-title" className="flex flex-col gap-4 border-t border-line pt-5">
-      <div className="flex flex-col gap-0.5">
-        <h2 id="source-title" className="text-[17px] leading-[26px]">
-          {p.title}
-        </h2>
-        {props.r && <p className="text-small text-ink-2">{props.r.label}</p>}
-      </div>
-      <div aria-live="polite">{props.r ? <SourceView {...props} r={props.r} /> : <p className="text-small text-ink-2">{p.empty}</p>}</div>
-    </aside>
   );
 }

@@ -170,10 +170,6 @@
     color: var(--ink-3);
     text-align: right;
   }
-  .steplist .st.now {
-    color: var(--ink);
-    font-weight: 600;
-  }
   /* overdue: said in words, in red (never colour alone) */
   .steplist > li[data-overdue] b {
     color: var(--red);

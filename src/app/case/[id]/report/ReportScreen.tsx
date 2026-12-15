@@ -55,7 +55,7 @@ function Report({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const loaded = d.state === "ready" && ready && !!d.data.fields && !!d.data.extraction;
   return (
     <>
-      <StepHeader c={c} at="report" title={c.country === "id" ? p.iascTitle : p.title} lead={c.country === "id" ? p.leadId : p.lead} />
+      <StepHeader title={c.country === "id" ? p.iascTitle : p.title} lead={c.country === "id" ? p.leadId : p.lead} />
       {d.state === "loading" && <Skeleton label={p.loading} blocks={["h-80", "h-64", "h-48"]} />}
       {d.state === "error" && <DataError onRetry={d.retry} />}
       {d.state === "ready" &&

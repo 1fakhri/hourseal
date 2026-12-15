@@ -76,7 +76,7 @@ export function ReceiptShot({
   ring?: boolean;
   className?: string;
 }) {
-  if (!slot || !url) return <p className="text-small text-ink-2">{r.mismatch.noImage}</p>;
+  if (!slot || !url) return <p className="text-sm text-ink-2">{r.mismatch.noImage}</p>;
   const w = slot.width;
   const h = slot.height;
   const bh = bbox ? bbox.y1 - bbox.y0 : 0;

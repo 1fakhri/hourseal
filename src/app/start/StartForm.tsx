@@ -13,7 +13,7 @@ import { AppTopBar } from "@/components/app/AppTopBar";
 import { SiteFooter } from "@/components/shell/SiteFooter";
 import { ActionBar } from "@/components/case/ActionBar";
 import { useHydrated, useNow } from "@/components/case/hooks";
-import { fmtNodes } from "@/components/review/Beats";
+import { fmtNodes } from "@/ui/fmtNodes";
 import { Button } from "@/ui/Button";
 import { Choice, ChoiceGroup } from "@/ui/Choice";
 import { Field, inputClass } from "@/ui/Field";
@@ -292,7 +292,7 @@ export function StartForm() {
                     className={cn(inputClass, "sm:max-w-60")}
                   />
                   {resolved && (
-                    <p id={dayId} className="shrink-0 text-small font-medium text-ink sm:ml-2">
+                    <p id={dayId} className="shrink-0 text-sm font-medium text-ink sm:ml-2">
                       {resolved.label}
                     </p>
                   )}

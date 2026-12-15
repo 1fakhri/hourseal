@@ -144,7 +144,8 @@ export function BareShell({
   children: ReactNode;
 }) {
   return (
-    <AppShell top={<AppTopBar />} wide={wide}>
+    // a loading frame: the screen's own shell fades in when it comes
+    <AppShell top={<AppTopBar />} wide={wide} fade={false}>
       {children}
     </AppShell>
   );

@@ -30,8 +30,8 @@
     font-weight: 600;
   }
   .notice.red {
-    background: #ffffff;
-    border-color: #f0c4bf;
+    background: var(--paper);
+    border-color: var(--red-line);
   }
   .notice.red > .icon {
     color: var(--red);
@@ -364,7 +364,6 @@
     color: var(--ink-3);
     overflow-wrap: anywhere;
   }
-  /* scoped: the v2 .status (globals.css, the report until Task 6) comes later in the same layer */
   :is(.caselist, .caselist-m) .status {
     display: inline-flex;
     align-items: center;
@@ -373,20 +372,6 @@
     line-height: 1.4;
     font-weight: 520;
     white-space: nowrap;
-  }
-  .status i {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--ink-3);
-    flex: none;
-  }
-  /* a seal that holds: petrol, never green */
-  .status.sealed i {
-    background: var(--accent);
-  }
-  .status.ready i {
-    background: var(--ink);
   }
   .amt {
     font-weight: 560;

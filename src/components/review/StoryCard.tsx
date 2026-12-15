@@ -130,7 +130,7 @@ export function StoryCard({
           <div className="flex flex-col gap-2 border-t border-line pt-4">
             <h3>{s.story}</h3>
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              <p className="text-small text-ink-2">{s.leftOut}</p>
+              <p className="text-sm text-ink-2">{s.leftOut}</p>
               <Button variant="text" onClick={() => setWriting(true)}>
                 {s.write}
               </Button>
@@ -140,7 +140,7 @@ export function StoryCard({
           <TextBlock f={story} country={country} title={s.story} help={storyHelp} onEdit={onEdit} long />
         ))}
       {timeline && <TextBlock f={timeline} country={country} title={s.chronology} help={s.chronologyHelp} onEdit={onEdit} long lines />}
-      {removed && <p className="text-small text-ink-2">{s.removed}</p>}
+      {removed && <p className="text-sm text-ink-2">{s.removed}</p>}
       {amountNote && <Notice tone="check">{amountNote}</Notice>}
       {paidNotes.length > 0 && (
         <Notice
@@ -252,8 +252,8 @@ function TextBlock({
             {(open || !cut ? rows : rows.slice(0, 3)).map((l, i) => {
               const at = l.indexOf(": ");
               return (
-                <li key={i} className="flex flex-col gap-0.5 border-t border-sheet-rule py-2 first:border-t-0 first:pt-0 last:pb-0 sm:flex-row sm:gap-4">
-                  {at > 0 && <span className="num shrink-0 pt-px text-small text-ink-2 sm:w-44">{l.slice(0, at)}</span>}
+                <li key={i} className="flex flex-col gap-0.5 border-t border-line py-2 first:border-t-0 first:pt-0 last:pb-0 sm:flex-row sm:gap-4">
+                  {at > 0 && <span className="num shrink-0 pt-px text-sm text-ink-2 sm:w-44">{l.slice(0, at)}</span>}
                   <span className="serif text-ink">{at > 0 ? l.slice(at + 2) : l}</span>
                 </li>
               );

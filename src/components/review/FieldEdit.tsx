@@ -110,7 +110,7 @@ export function InlineEdit({
       <label htmlFor={`${uid}-input`} className="font-medium text-ink">
         {label ?? fmt(r.editLabel, { label: f.label })}
       </label>
-      <p id={`${uid}-help`} className="text-small text-ink-2">
+      <p id={`${uid}-help`} className="text-sm text-ink-2">
         {helpText}
       </p>
       {f.key === "scam.type" ? (
@@ -147,7 +147,7 @@ export function InlineEdit({
         />
       )}
       {error && (
-        <p id={`${uid}-err`} role="alert" className="flex items-center gap-2 text-small font-medium text-red">
+        <p id={`${uid}-err`} role="alert" className="flex items-center gap-2 text-sm font-medium text-pen">
           <Icon name="alert" className="shrink-0" />
           {error}
         </p>

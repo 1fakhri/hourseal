@@ -17,7 +17,8 @@ import { cn } from "@/ui/cn";
 import { Bubble, ChatColumn } from "@/components/artefacts/ChatColumn";
 import { PenConnector, PenRing } from "@/components/artefacts/PenRing";
 import { ReceiptSlip, type ReceiptRow } from "@/components/artefacts/ReceiptSlip";
-import { Nowrap, fmtNodes, labelOf, type BeatCtx } from "./Beats";
+import { fmtNodes } from "@/ui/fmtNodes";
+import { Nowrap, labelOf, type BeatCtx } from "./Beats";
 import { MONO, showValue } from "./FieldEdit";
 import { RingedText } from "./Sources";
 import { findIn } from "@/components/case/SourcePane";
@@ -251,7 +252,7 @@ function Question({
           <label htmlFor={`${uid}-typed`} className="font-medium text-ink">
             {r.mismatch.typeLabel[m.kind]}
           </label>
-          <p id={`${uid}-help`} className="text-small text-ink-2">
+          <p id={`${uid}-help`} className="text-sm text-ink-2">
             {typeHelp(m.field.key, ctx.country)}
           </p>
           <input
@@ -265,7 +266,7 @@ function Question({
             className={cn("input", MONO.has(m.field.key) ? "mono" : "num")}
           />
           {error && (
-            <p id={`${uid}-err`} role="alert" className="flex items-center gap-2 text-small font-medium text-red">
+            <p id={`${uid}-err`} role="alert" className="flex items-center gap-2 text-sm font-medium text-pen">
               <Icon name="alert" className="shrink-0" />
               {error}
             </p>

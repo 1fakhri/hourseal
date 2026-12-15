@@ -9,6 +9,7 @@ import { SiteFooter } from "@/components/shell/SiteFooter";
 import { ButtonLink } from "@/ui/ButtonLink";
 import { SLUG_RE } from "@/lib/verify/match";
 import { toPublicPack, type PublicPack } from "@/lib/verify/pack";
+import { SAMPLE_FILES, SAMPLE_VERIFY_ID } from "@/lib/sample";
 import { VerifyDrop } from "./VerifyDrop";
 
 const k = t.verify;
@@ -50,7 +51,8 @@ export default function VerifyPage({ params }: PageProps<"/verify/[slug]">) {
 async function Loaded({ params }: { params: PageProps<"/verify/[slug]">["params"] }) {
   const { slug } = await params;
   const pack = await loadPack(slug);
-  return pack ? <VerifyDrop pack={pack} /> : <NotFoundState />;
+  // the sample case's pack offers its own files to drop (public/sample, the sealed bytes)
+  return pack ? <VerifyDrop pack={pack} sample={slug === SAMPLE_VERIFY_ID ? SAMPLE_FILES : undefined} /> : <NotFoundState />;
 }
 
 /** One row by slug through the public RPC (the table is not readable by anon). null: unknown or unreadable. */

@@ -60,7 +60,7 @@ describe("GoldenHourDial (design-direction-v3 §7, ruling R3)", () => {
     return r;
   };
   const ticks = (container: HTMLElement) => [...container.querySelectorAll(".dial svg line")];
-  const spent = (container: HTMLElement) => ticks(container).filter((l) => l.getAttribute("stroke") === "#d3d6dd").length;
+  const spent = (container: HTMLElement) => ticks(container).filter((l) => l.classList.contains("spent")).length;
 
   it("in the hour: 60 ink and pale marks (hidden from assistive tech), the time left and its words in the centre", async () => {
     const { container } = await at(13 * 60_000 + 50_000); // 46:x left
@@ -77,7 +77,7 @@ describe("GoldenHourDial (design-direction-v3 §7, ruling R3)", () => {
     expect(spent(container)).toBe(60);
     expect(container.querySelector("[data-clock=hero]")!.getAttribute("data-phase")).toBe("after");
     expect(container.querySelector(".dial-c > span")!.textContent).toBe("since you paid");
-    expect(container.innerHTML).not.toMatch(/d1291a|text-red/i);
+    expect(container.innerHTML).not.toMatch(/d1291a|text-red|text-pen/i);
   });
 });
 

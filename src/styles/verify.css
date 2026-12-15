@@ -139,14 +139,14 @@
   }
   .verdict.holds .verdict-mark {
     background: var(--accent);
-    color: #ffffff;
+    color: var(--paper);
   }
   .verdict.broken h2 {
     color: var(--red);
   }
   .verdict.broken .verdict-mark {
     background: var(--red);
-    color: #ffffff;
+    color: var(--paper);
   }
   .verdict.plain h2,
   .verdict.plain .verdict-mark {
@@ -221,6 +221,42 @@
   }
   .verify-main .status.broken i {
     background: var(--red);
+  }
+
+  /* ---------- the sample case's pack: its two files to download (task-9 carry 9a item 1) ---------- */
+  .sample-note {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 24px;
+    padding: 14px 16px;
+    border-radius: var(--r);
+    background: var(--brand-tint);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .sample-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 24px;
+  }
+  .sample-links a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    color: var(--accent);
+    font-weight: 520;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  @media (max-width: 720px) {
+    .sample-links {
+      flex-direction: column;
+    }
+    .sample-links a {
+      min-height: 48px;
+    }
   }
 
   /* ---------- what it proves, and what it doesn't ---------- */

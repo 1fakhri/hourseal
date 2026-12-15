@@ -8,9 +8,6 @@ import { useNow } from "./hooks";
 
 const k = t.clock;
 const HOUR = 3_600_000;
-/** the spent marks' pale grey and the marks still to come in ink (parts.py dial_svg) */
-const PALE = "#d3d6dd";
-const INK = "#0b0c0f";
 
 /**
  * The case's golden hour at the shared per-second tick. Everything that depends on the phase (the dial, the top bar's
@@ -44,7 +41,8 @@ export function GoldenHourDial({ c }: { c: LocalCase }) {
       <div className="dial">
         <svg viewBox="-100 -100 200 200" aria-hidden="true">
           {dialTicks(left, true).map((m, i) => (
-            <line key={i} x1={m.x1} y1={m.y1} x2={m.x2} y2={m.y2} stroke={m.spent ? PALE : INK} strokeWidth={m.width} strokeLinecap="round" />
+            // the spent marks pale (line-2), the marks still to come in ink (parts.py dial_svg; shell.css .dial line)
+            <line key={i} x1={m.x1} y1={m.y1} x2={m.x2} y2={m.y2} className={cn(m.spent && "spent")} strokeWidth={m.width} strokeLinecap="round" />
           ))}
         </svg>
         <div className="dial-c">

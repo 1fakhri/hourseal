@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import { DB_NAME, DB_STORES, DB_VERSION } from "./schema";
 
 export type LocalCase = {
   id: string;
@@ -41,12 +42,13 @@ interface GHDB extends DBSchema {
 
 let dbp: Promise<IDBPDatabase<GHDB>> | null = null;
 function db() {
-  // The DB name stays "goldenhour" (the old product name): renaming it would silently lose every case already saved on a phone.
-  dbp ??= openDB<GHDB>("goldenhour", 1, {
+  // the name and stores: schema.ts (the e2e helpers read the same declaration)
+  dbp ??= openDB<GHDB>(DB_NAME, DB_VERSION, {
     upgrade(d) {
-      d.createObjectStore("cases", { keyPath: "id" });
-      d.createObjectStore("files", { keyPath: "id" }).createIndex("caseId", "caseId");
-      d.createObjectStore("slots", { keyPath: ["caseId", "key"] });
+      for (const st of DB_STORES) {
+        const store = d.createObjectStore(st.name, { keyPath: st.keyPath as string | string[] });
+        if ("index" in st) (store as unknown as IDBObjectStore).createIndex(st.index, st.index);
+      }
     },
   });
   return dbp;

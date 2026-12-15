@@ -14,7 +14,7 @@ import { AppTopBar } from "@/components/app/AppTopBar";
 import { SiteFooter } from "@/components/shell/SiteFooter";
 import { useNow } from "@/components/case/hooks";
 import { dueText } from "@/components/case/DueRow";
-import { fmtNodes } from "@/components/review/Beats";
+import { fmtNodes } from "@/ui/fmtNodes";
 import { Button } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
 import { Icon, type IconName } from "@/ui/Icon";

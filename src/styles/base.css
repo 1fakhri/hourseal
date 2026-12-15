@@ -555,6 +555,94 @@
     }
   }
 
+  /* ---------- shared bits the screens use (moved out of globals.css with the v2 aliases, V3 Task 9a) ---------- */
+  /* a centred column; each page's own stylesheet sets its width and gutters (the landing, the plain legal line) */
+  .hs-wrap {
+    width: 100%;
+    margin-inline: auto;
+  }
+  /* a standalone identifier (a label/value field or a copy target): the surrounding face and weight, never broken
+     inside */
+  .id {
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+  /* captions and a waiting button's reason break evenly, never leaving one word alone on a line */
+  figcaption,
+  .btn-hint {
+    text-wrap: balance;
+  }
+  /* a status in words with its dot (My cases, the verify page's rows): the dot ink-3, petrol for a seal that holds
+     (never green), ink when ready */
+  .status i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ink-3);
+    flex: none;
+  }
+  .status.sealed i {
+    background: var(--accent);
+  }
+  .status.ready i {
+    background: var(--ink);
+  }
+  /* the [UPI-1] label chips: the petrol tint (ruling R4), mono; the one declaration (a chat bubble, the chat's header
+     and system line, the receipt's rows as the AI gets them) */
+  .lbl {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    font-weight: 500;
+    background: var(--brand-tint);
+    color: var(--accent);
+    padding: 0 4px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+  /* on the source sheet: the real value, on the quiet brand tint (an underline would read as a link) */
+  .tok-real {
+    background: var(--brand-tint);
+    color: inherit;
+    font-weight: 500;
+    border-radius: 3px;
+    padding: 0 2px;
+    margin: 0 -2px;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+  /* the bank letter and the chronology: the text fills the paper between its own even margins, the date on the paper's
+     right margin (never the page's 68ch measure, which left a letter lopsided on its sheet) */
+  .serif {
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 24px;
+    overflow-wrap: break-word;
+  }
+  .serif p {
+    max-width: none;
+  }
+  .serif p + p {
+    margin-top: 10px;
+  }
+  .serif b {
+    font-weight: 600;
+  }
+  .serif .date {
+    text-align: right;
+  }
+  /* a blank the user fills in by hand: an inline rule with its hint */
+  .blank {
+    display: inline-block;
+    min-width: 13em;
+    border-bottom: 1px solid var(--ink-2);
+    font-family: var(--sans);
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--ink-2);
+    padding: 0 2px;
+    text-align: center;
+  }
+
   /* ======================================================================
      ARTEFACTS (the only "objects": receipt, chat, documents). Each root carries data-artefact: the green inside them
      is the depicted app's own (Payment successful, WhatsApp), never HourSeal's. Scoped under .receipt and .chat (a bare
@@ -662,6 +750,13 @@
     color: #ffffff;
     flex: none;
   }
+  .bub {
+    position: relative;
+    overflow-wrap: anywhere;
+  }
+  .bub p {
+    max-width: none;
+  }
   .chat .bub {
     max-width: 86%;
     padding: 7px 10px 6px;
@@ -698,16 +793,6 @@
     color: inherit;
     padding: 0 2px;
     border-radius: 3px;
-  }
-  /* the [UPI-1] label chips: the petrol tint (ruling R4), mono */
-  .chat .bub .lbl {
-    font-family: var(--mono);
-    font-size: 12.5px;
-    background: var(--brand-tint);
-    color: var(--accent);
-    padding: 0 4px;
-    border-radius: 4px;
-    white-space: nowrap;
   }
   .chat .chat-sys {
     align-self: center;
@@ -790,4 +875,37 @@
   to {
     stroke-dashoffset: 0;
   }
+}
+
+/*
+ * The A4 sheet (Paper: the landing's report, the report's letters, the sealed page's documents), hourseal.css .a4:
+ * white, radius 3, the one paper shadow, its own margins and slightly smaller type. Unlayered, as it was in the landing's
+ * stylesheet, so a page refines it with its own unlayered rule (report.css .report .a4, seal.css .sealed .a4).
+ */
+.a4 {
+  background: var(--paper);
+  box-shadow: var(--shadow-paper);
+  border-radius: 3px;
+  padding: 40px 44px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #22252b;
+}
+.a4 .a4-head {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  margin-bottom: 18px;
+}
+.a4 p + p {
+  margin-top: 10px;
+}
+.a4 .subj {
+  font-weight: 600;
+  color: var(--ink);
+}
+.a4 .a4-note {
+  font-size: 11.5px;
+  margin-top: 14px;
 }

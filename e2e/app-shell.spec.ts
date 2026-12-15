@@ -7,6 +7,7 @@ import { formatDayTime } from "../src/lib/case/format";
 import { wallTimeNow } from "../src/lib/case/clock";
 import { admin, awaitOpenedCase, cleanupCases, hasSupabaseEnv, localCase, openCase, ownSession, shareSession } from "./helpers/cases";
 import { contrastFailures } from "./helpers/contrast";
+import { idbPut } from "./helpers/idb";
 
 test.afterAll(async () => {
   await cleanupCases();
@@ -186,20 +187,9 @@ test.describe("with Supabase", () => {
 test("my cases tells cases apart: the amount and the masked UPI ID from this device", async ({ page }) => {
   const id = await openCase(page, "India");
   // a receipt read on the device (before the AI step): the card shows how much and to whom, masked
-  await page.evaluate(
-    (caseId) =>
-      new Promise<void>((res, rej) => {
-        const req = indexedDB.open("goldenhour");
-        req.onerror = () => rej(req.error);
-        req.onsuccess = () => {
-          const tx = req.result.transaction("slots", "readwrite");
-          tx.objectStore("slots").put({ caseId, key: "receipts", isMap: false, value: [{ fileId: "r1", fields: { amount: { value: "49999.00" }, payee: { value: "rbi.safecustody@oksbi" } } }] });
-          tx.oncomplete = () => res();
-          tx.onerror = () => rej(tx.error);
-        };
-      }),
-    id,
-  );
+  await idbPut(page, [
+    { store: "slots", value: { caseId: id, key: "receipts", isMap: false, value: [{ fileId: "r1", fields: { amount: { value: "49999.00" }, payee: { value: "rbi.safecustody@oksbi" } } }] } },
+  ]);
   await page.goto("/cases");
   const item = page.getByRole("row").filter({ has: page.locator(`a[href="/case/${id}"]`) });
   await expect(item.getByRole("cell").nth(0)).toContainText("To rb•••@oksbi.");

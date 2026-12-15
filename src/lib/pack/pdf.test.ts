@@ -92,7 +92,7 @@ async function pageColours(bytes: Uint8Array, n = 1): Promise<{ fill: string[]; 
 
 describe("buildPdf", () => {
   // Review Focus 5 (V3 Task 7): page 1's stamp is the case seal pressed from the pack hash, in petrol, its marks and
-  // hourglass white; the v2 rosette's teal and its tint are gone (the petrol ruling: no green in HourSeal's own output)
+  // hourglass white; v2's teal stamp and its tint are gone (the petrol ruling: no green in HourSeal's own output)
   it("page 1's stamp is the hash seal in petrol, white marks and hourglass, none of the old teal", async () => {
     const { bytes } = await make();
     const { fill, stroke } = await pageColours(bytes);

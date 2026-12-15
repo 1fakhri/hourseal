@@ -143,8 +143,22 @@
     margin-bottom: 28px;
     min-height: 40px;
   }
+  .rail-track {
+    position: relative;
+  }
   .rail-steps {
     border-left: 1px solid var(--line);
+  }
+  /* the current step: one 2 px petrol bar on the rail's line, sliding between steps (StepRail RailBar) */
+  .rail-bar {
+    position: absolute;
+    z-index: 1;
+    left: 0;
+    width: 2px;
+    height: 28px;
+    background: var(--accent);
+    border-radius: 2px;
+    transition: top 200ms var(--ease);
   }
   .rail-steps li {
     position: relative;
@@ -172,21 +186,6 @@
   .rail-steps li.now .step {
     color: var(--ink);
     font-weight: 600;
-  }
-  /* the current step: a 2 px petrol bar on the rail's line */
-  .rail-steps li.now::before {
-    content: "";
-    position: absolute;
-    left: -1px;
-    top: 8px;
-    bottom: 8px;
-    width: 2px;
-    background: var(--accent);
-    border-radius: 2px;
-  }
-  .rail-steps li.now:has(.rail-subs)::before {
-    bottom: auto;
-    height: 28px;
   }
   .rail-steps .sub {
     display: block;
@@ -226,18 +225,6 @@
   }
   .main:focus {
     outline: none;
-  }
-  /* v2 step headers (StepHeader) until each screen is rebuilt: their lead set as the app lead, under the H1 */
-  .main h1 + .lead {
-    margin-top: 12px;
-    font-size: 17px;
-    line-height: 1.55;
-    max-width: 34em;
-  }
-  @media (max-width: 720px) {
-    .main h1 + .lead {
-      font-size: 16px;
-    }
   }
 
   /* the case file: a flat well with a summary list (Stripe's summary pane, GOV.UK's list) */
@@ -393,6 +380,13 @@
   .mstep .bar i.n {
     background: var(--accent);
   }
+  /* the screen's own step, done (Seal on a sealed case): the rail's check after its name */
+  .mstep .mstep-done {
+    display: inline-block;
+    vertical-align: -3px;
+    margin-left: 6px;
+    color: var(--ink-2);
+  }
 
   /* ---------- the golden-hour dial (case home) ---------- */
   .dial-wrap {
@@ -409,6 +403,13 @@
   .dial svg {
     width: 100%;
     height: 100%;
+  }
+  /* the minute marks: still to come in ink, spent pale (one turns pale each minute, no sweeping hand) */
+  .dial line {
+    stroke: var(--ink);
+  }
+  .dial line.spent {
+    stroke: var(--line-2);
   }
   .dial-c {
     position: absolute;
@@ -449,6 +450,19 @@
     }
     .actionbar-in > div:last-child:not(:only-child) {
       display: none;
+    }
+  }
+
+  /* ---------- a tablet's bar (721 to 900): the case's name needs the room, so the wordmark and the case bar's "My cases"
+     go (the mark and the close button, which goes to My cases too, stay) and the name keeps at least 80 px (it
+     ellipsized to nothing at 768, task-9 carry 9a item 5) ---------- */
+  @media (min-width: 721px) and (max-width: 900px) {
+    .topbar .wordmark,
+    .topbar a.plain.hide-t {
+      display: none;
+    }
+    .topbar .case-name {
+      min-width: 80px;
     }
   }
 
@@ -556,21 +570,5 @@
     .dial-c b {
       font-size: 38px;
     }
-  }
-
-  /* ---------- v2 header for the pages not converted yet (landing, demo, cases, verify, start): Tasks 2, 3, 8 ---------- */
-  .site-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 16px;
-    min-height: 64px;
-  }
-  .cases-link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 48px;
-    font-size: 15px;
-    white-space: nowrap;
   }
 }

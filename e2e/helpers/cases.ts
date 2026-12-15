@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
 import { SESSION_FILE, type SharedSession } from "../global-setup";
+import { idbGet, idbPut } from "./idb";
 
 const envFile = resolve(__dirname, "../../.env.local");
 if (existsSync(envFile)) process.loadEnvFile(envFile);
@@ -124,21 +125,7 @@ export async function openCase(
 
 /** The LocalCase as stored in IndexedDB on this page's origin. */
 export async function localCase(page: Page, id: string): Promise<Record<string, unknown> | null> {
-  return page.evaluate(
-    (caseId) =>
-      new Promise<Record<string, unknown> | null>((res, rej) => {
-        const req = indexedDB.open("goldenhour");
-        req.onerror = () => rej(req.error);
-        req.onsuccess = () => {
-          const db = req.result;
-          if (!db.objectStoreNames.contains("cases")) return res(null);
-          const get = db.transaction("cases").objectStore("cases").get(caseId);
-          get.onsuccess = () => res((get.result as Record<string, unknown>) ?? null);
-          get.onerror = () => rej(get.error);
-        };
-      }),
-    id,
-  );
+  return idbGet(page, "cases", id);
 }
 
 /** Deletes every case row opened in this worker and its anonymous owner. */
@@ -163,31 +150,11 @@ export const SEEDED = {
   id: "a0000000-0000-4000-8000-000000000002",
 } as const;
 export async function seedCases(page: Page) {
-  await page.evaluate(
-    (ids) =>
-      new Promise<void>((res, rej) => {
-        const req = indexedDB.open("goldenhour", 1);
-        // the app's own schema (src/lib/store/db.ts), when this origin has none yet
-        req.onupgradeneeded = () => {
-          const d = req.result;
-          d.createObjectStore("cases", { keyPath: "id" });
-          d.createObjectStore("files", { keyPath: "id" }).createIndex("caseId", "caseId");
-          d.createObjectStore("slots", { keyPath: ["caseId", "key"] });
-        };
-        req.onerror = () => rej(req.error);
-        req.onsuccess = () => {
-          const tx = req.result.transaction(["cases", "slots"], "readwrite");
-          const cases = tx.objectStore("cases");
-          const slots = tx.objectStore("slots");
-          cases.put({ id: ids.in, country: "in", role: "victim", tz: "Asia/Kolkata", openedAt: "2026-11-20T16:46:00.000Z", scamAt: "2026-11-20T16:34:00.000Z", scamAtSource: "demo", isDemo: true, status: "sealed" });
-          cases.put({ id: ids.id, country: "id", role: "victim", tz: "Asia/Jakarta", openedAt: "2026-11-20T14:53:00.000Z", scamAt: "2026-11-20T14:41:00.000Z", scamAtSource: "demo", isDemo: true, status: "report" });
-          const receipt = (amount: string, payee: string) => ({ fileId: "r1", fields: { amount: { value: amount }, payee: { value: payee } } });
-          slots.put({ caseId: ids.in, key: "receipts", isMap: false, value: [receipt("49999.00", "secure.helpdesk.mh@okaxis")] });
-          slots.put({ caseId: ids.id, key: "receipts", isMap: false, value: [receipt("2500000", "7712 0100 9834 105")] });
-          tx.oncomplete = () => res();
-          tx.onerror = () => rej(tx.error);
-        };
-      }),
-    SEEDED,
-  );
+  const receipt = (amount: string, payee: string) => ({ fileId: "r1", fields: { amount: { value: amount }, payee: { value: payee } } });
+  await idbPut(page, [
+    { store: "cases", value: { id: SEEDED.in, country: "in", role: "victim", tz: "Asia/Kolkata", openedAt: "2026-11-20T16:46:00.000Z", scamAt: "2026-11-20T16:34:00.000Z", scamAtSource: "demo", isDemo: true, status: "sealed" } },
+    { store: "cases", value: { id: SEEDED.id, country: "id", role: "victim", tz: "Asia/Jakarta", openedAt: "2026-11-20T14:53:00.000Z", scamAt: "2026-11-20T14:41:00.000Z", scamAtSource: "demo", isDemo: true, status: "report" } },
+    { store: "slots", value: { caseId: SEEDED.in, key: "receipts", isMap: false, value: [receipt("49999.00", "secure.helpdesk.mh@okaxis")] } },
+    { store: "slots", value: { caseId: SEEDED.id, key: "receipts", isMap: false, value: [receipt("2500000", "7712 0100 9834 105")] } },
+  ]);
 }

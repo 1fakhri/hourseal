@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { assertNoRawIdentifiers } from "../../src/lib/privacy/detect";
 import { admin, awaitOpenedCase, cleanupCases, localCase, shareSession, trackCase, UUID_RE } from "./cases";
 import { utcText } from "./seal";
+import { fileBytes, idbGet } from "./idb";
 
 export const demo = (n: string) => resolve(__dirname, "../../public/demo", n);
 // on-device OCR first downloads its engine and language data (about 6 MB); on a slow link, raise E2E_OCR_WAIT_MS
@@ -88,44 +89,12 @@ export async function checkAiSees(page: Page, raw: string[], token = "[UPI-1]") 
 
 /** A device slot (IndexedDB) of this case, for diagnostics. */
 export async function slot(page: Page, id: string, key: string): Promise<unknown> {
-  return page.evaluate(
-    ([caseId, k]) =>
-      new Promise((res, rej) => {
-        const req = indexedDB.open("goldenhour");
-        req.onerror = () => rej(req.error);
-        req.onsuccess = () => {
-          const get = req.result.transaction("slots").objectStore("slots").get([caseId, k]);
-          get.onsuccess = () => res((get.result as { value?: unknown } | undefined)?.value ?? null);
-          get.onerror = () => rej(get.error);
-        };
-      }),
-    [id, key] as const,
-  );
+  return (await idbGet<{ value?: unknown }>(page, "slots", [id, key]))?.value ?? null;
 }
 
 /** A file of this case as stored on the device (the demo's files are made in the browser), for setInputFiles. */
 export async function localFile(page: Page, id: string, name: string): Promise<{ name: string; mimeType: string; buffer: Buffer }> {
-  const b64 = await page.evaluate(
-    ([caseId, n]) =>
-      new Promise<string>((res, rej) => {
-        const req = indexedDB.open("goldenhour");
-        req.onerror = () => rej(req.error);
-        req.onsuccess = () => {
-          const all = req.result.transaction("files").objectStore("files").index("caseId").getAll(caseId);
-          all.onsuccess = async () => {
-            const f = (all.result as Array<{ name: string; blob: Blob }>).find((x) => x.name === n);
-            if (!f) return rej(new Error("no such file"));
-            const bytes = new Uint8Array(await f.blob.arrayBuffer());
-            let bin = "";
-            for (const x of bytes) bin += String.fromCharCode(x);
-            res(btoa(bin));
-          };
-          all.onerror = () => rej(all.error);
-        };
-      }),
-    [id, name] as const,
-  );
-  return { name, mimeType: name.endsWith(".zip") ? "application/zip" : "image/png", buffer: Buffer.from(b64, "base64") };
+  return { name, mimeType: name.endsWith(".zip") ? "application/zip" : "image/png", buffer: await fileBytes(page, id, name) };
 }
 
 /**

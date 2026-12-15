@@ -32,6 +32,7 @@ import { saveFields } from "@/lib/review/store";
 import { saveJson, type LocalCase } from "@/lib/store/db";
 import { ActionBar } from "@/components/case/ActionBar";
 import { CaseAside, CaseBar, CaseCheckRail } from "@/components/case/CaseChrome";
+import { fadeUp, useMain } from "@/components/app/AppShell";
 import { CaseFile } from "@/components/case/CaseFile";
 import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
 import { useImageUrls, type SourceRef } from "@/components/case/SourcePane";
@@ -59,7 +60,7 @@ function Review({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   return (
     <>
       {/* the page's H1 while there is no question to show (each question page has its own) */}
-      <StepHeader c={c} at="review" title={r.title} lead={null} />
+      <StepHeader title={r.title} lead={null} />
       {d.state === "loading" && <ReviewSkeleton />}
       {d.state === "error" && <DataError onRetry={d.retry} />}
       {d.state === "ready" && (
@@ -149,20 +150,24 @@ function Loaded({ c, update, data }: { c: LocalCase; update: CaseUpdate; data: C
     // once, for the entry the screen opened on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  // after a page change (never on the first render): the top of the page, focus on its heading
-  const first = useRef(true);
+  // after a page change (never on the first render): the top of the page, the content faded up as on a step change,
+  // focus on its heading
+  // (the page last shown, not a first-render flag: the router keeps this screen and re-runs its effects when it shows it
+  // again, which is no page change)
+  const main = useMain();
+  const shown = useRef<CheckSub | null>(null);
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+    const from = shown.current;
+    shown.current = page;
+    if (from === null || from === page) return;
     window.scrollTo({ top: 0, behavior: "instant" });
-    const h1 = document.querySelector<HTMLElement>("main h1");
+    fadeUp(main?.current ?? null);
+    const h1 = (main?.current ?? document).querySelector<HTMLElement>("h1");
     if (h1) {
       h1.tabIndex = -1;
       h1.focus({ preventScroll: true });
     }
-  }, [page]);
+  }, [page, main]);
 
   const edit = (f: ReviewField, raw: string): string | null => {
     const [value, err] = parseInput(f, raw, c.country, c.tz);

@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { t } from "@/i18n";
-import { Button } from "@/ui/Button";
+import { Button, buttonClass } from "@/ui/Button";
 import { cn } from "@/ui/cn";
 import { useRootClass } from "@/ui/client";
 
@@ -25,6 +25,8 @@ export function ActionBar({
 }) {
   // the bottom scroll offset (base.css html.case-actionbar), only while this bar is on screen
   useRootClass("case-actionbar");
+  // a count of 0 is a count: shown in its note, never a bare "0" in the row ({0 && …} renders the 0)
+  const hasCount = count !== undefined && count !== null && count !== false && count !== "";
   return (
     // data-sticky-bar: the specs' and screenshots' hook for "the one primary pinned to the bottom"
     // a labelled region: the bar is drawn outside <main>, and every piece of content belongs to a landmark (axe "region")
@@ -34,7 +36,7 @@ export function ActionBar({
         <div className="actionbar-row">
           {back &&
             (back.href ? (
-              <Link href={back.href} className="btn btn-quiet">
+              <Link href={back.href} className={buttonClass({ variant: "quiet" })}>
                 {back.label}
               </Link>
             ) : (
@@ -42,9 +44,9 @@ export function ActionBar({
                 {back.label}
               </Button>
             ))}
-          {count && <span className="count">{count}</span>}
+          {hasCount && <span className="count">{count}</span>}
           {/* with Back, the primary sits at the right end; alone (start.html), at the start of the content column */}
-          <div className={cn("flex shrink-0 max-[720px]:flex-1 max-[720px]:[&>*]:flex-1", !count && back && "ml-auto")}>{primary}</div>
+          <div className={cn("flex shrink-0 max-[720px]:flex-1 max-[720px]:[&>*]:flex-1", !hasCount && back && "ml-auto")}>{primary}</div>
         </div>
         <div />
       </div>

@@ -25,7 +25,7 @@ import { AiSeesPanel } from "@/components/case/AiSeesPanel";
 import { scrollUnderHeader, useHydrated, useTouch } from "@/ui/client";
 import { DataError, Notice, Skeleton, StepHeader, StepList, useCaseData } from "@/components/case/step";
 import { ExtractTakes } from "@/components/case/ExtractTakes";
-import { fmtNodes } from "@/components/review/Beats";
+import { fmtNodes } from "@/ui/fmtNodes";
 import { Button, ButtonHint } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
 import { Choice } from "@/ui/Choice";
@@ -53,7 +53,7 @@ function Evidence({ c, update }: { c: LocalCase; update: CaseUpdate }) {
   const d = useCaseData(c.id);
   return (
     <div className="evidence">
-      <StepHeader c={c} at="evidence" title={e.title} lead={e.lead} />
+      <StepHeader title={e.title} lead={e.lead} />
       {d.state === "loading" && (
         <div className="ev-gap">
           <Skeleton label={t.step.loading} blocks={["h-36", "h-48", "h-24"]} />
@@ -1075,7 +1075,7 @@ export function VictimPicker({
         {v.help}
       </p>
       {none && (
-        <p id={`${uid}-required`} className="mt-1 flex items-start gap-2 text-small font-medium text-ink">
+        <p id={`${uid}-required`} className="mt-1 flex items-start gap-2 text-sm font-medium text-ink">
           <Icon name="alert" className="shrink-0" />
           {role === "victim" ? v.required : v.requiredFamily}
         </p>

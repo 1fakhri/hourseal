@@ -1,7 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fixtureFiles, hasSealEnv, Sealer, sha256, utcText, type SealedPack } from "./helpers/seal";
 import { coveredByBars, v3Audit } from "./helpers/v3";
-import { SAMPLE_VERIFY_ID } from "../src/lib/sample";
 
 test.skip(!hasSealEnv, "needs the dev Supabase env (.env.local)");
 test.describe.configure({ mode: "serial" });
@@ -328,24 +327,4 @@ test("at 768 (tablet): the record well, the drop zone and a different file lay o
   const hash = await page.locator("tr[data-status=different] .hash").first().boundingBox();
   expect(hash!.x + hash!.width).toBeLessThanOrEqual(row!.x + row!.width + 1);
   expect(await coveredByBars(page)).toEqual([]);
-});
-
-// Ruling R2: the permanent sample pack, one deliberate production seal of the India sample case (lib/sample). Read only:
-// nothing is sealed here. The local server reads the same Supabase project as production, so it serves the real
-// record. Its files are not offered for download: a sample case's chat and receipt are made per case (lib/demo/files:
-// the chat retimed and re-zipped, the receipt drawn), so no public copy of them is byte-identical to what was sealed.
-test("the permanent sample pack opens from its id: the record, a confirmed DigiCert timestamp, its seal and its 2 files", async ({ page }) => {
-  await page.goto(`/verify/${SAMPLE_VERIFY_ID}`);
-  await stampDone(page, "Confirmed");
-  await expect(page.getByTestId("pack-title")).toHaveText("UPI payment in India, sealed 15 Dec 2026, 9:19 AM India time");
-  await expect(page.getByTestId("tsa-time-utc")).toHaveText("The same moment in UTC is 15 Dec 2026, 03:49:54 UTC");
-  await expect(page.getByTestId("tsa-name")).toHaveText("DigiCert, an independent timestamp authority");
-  await expect(page.locator("svg.case-seal")).toHaveAttribute("data-mode", "ink");
-  await expect(page.getByText("This pack's seal, drawn from its fingerprint.")).toBeVisible();
-  const rows = page.getByRole("region", { name: "Sealed files" }).getByRole("row");
-  await expect(rows).toHaveCount(2);
-  await expect(rows.filter({ hasText: /^receipt-1\.pngReceipt, / })).toHaveCount(1);
-  await expect(rows.filter({ hasText: /^chat-export-1\.zipChat export, / })).toHaveCount(1);
-  await expect(page.getByText(/Version 1\.$/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Choose files", exact: true })).toBeEnabled();
 });

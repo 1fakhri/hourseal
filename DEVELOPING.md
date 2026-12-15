@@ -47,6 +47,6 @@ These only run when asked, one worker each:
 ## Deployment
 
 - Vercel, production deploys from `main`. Set the same variables as `.env.example` in the Vercel project; `CRON_SECRET` (at least 32 random characters) is required in production, and the server refuses to start without it.
-- `vercel.json` schedules `/api/cron/purge-demo` daily at 03:17 UTC: it removes demo cases and anonymous users with no case after 7 days.
+- `vercel.json` schedules `/api/cron/purge-demo` daily at 03:17 UTC: it removes demo cases and anonymous users with no case after 7 days. One exception: the sample case behind the landing's and `/demo`'s verify link (`SAMPLE_CASE_ID` in `src/server/sampleCase.ts`, listed in `KEPT_DEMO_CASES`) is never purged, so its public verify page and the files in `public/sample/` keep working through judging. After judging, revert it with `KEPT_DEMO_CASES = []`; the next purge then removes it like any demo case.
 - `GEMINI_MODELS` is the provider order, tried first to last with hedging (a second model starts after 6 s without an answer; each call times out at 12 s; no new model starts after 20 s, then the rules fallback). The default is `gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.5-flash,gemini-3.6-flash`: the fastest model sits second, as the hedge partner. `GROQ_API_KEY`, when set, adds Groq after the Gemini models.
 - `TSA_PRIMARY` defaults to DigiCert and `TSA_FALLBACK` to FreeTSA (FreeTSA has been refusing requests, so DigiCert goes first).
