@@ -38,7 +38,14 @@ const OUT = process.env.FINAL_OUT ?? resolve(__dirname, "../../pitch/screenshots
 const RAW = resolve(OUT, "flow-raw.json");
 // one country per invocation keeps the other's text
 const raw: Record<string, string> = existsSync(RAW) ? JSON.parse(readFileSync(RAW, "utf8")) : {};
-const save = () => writeFileSync(RAW, JSON.stringify(raw, null, 2));
+// FINAL_ONLY=<frame>,<frame> (as "id-09-check-numbers-390"): writes only those frames, and leaves flow-raw.json as the
+// full run wrote it (a re-shoot of a frame or two). FINAL_STOP_BEFORE=seal: the walk stops before "Seal my evidence
+// pack" (no seal; with FINAL_ONLY, a frame before the seal re-shot at no seal's cost).
+const ONLY = process.env.FINAL_ONLY?.split(",").map((x) => x.trim());
+const STOP_BEFORE_SEAL = process.env.FINAL_STOP_BEFORE === "seal";
+const save = () => {
+  if (!ONLY) writeFileSync(RAW, JSON.stringify(raw, null, 2));
+};
 test.beforeAll(() => mkdirSync(OUT, { recursive: true }));
 
 type Opts = { at?: (p: Page) => Promise<void>; full?: boolean; widths?: number[] };
@@ -113,6 +120,7 @@ const unpin = (page: Page, on: boolean) =>
   }, on);
 async function shot(page: Page, name: string, { at, full = false, widths = [1440, 390] }: Opts = {}) {
   for (const w of widths) {
+    if (ONLY && !ONLY.includes(`${name}-${w}`)) continue;
     await page.setViewportSize({ width: w, height: w > 500 ? 900 : 844 });
     await page.waitForTimeout(700);
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
@@ -134,7 +142,7 @@ async function shot(page: Page, name: string, { at, full = false, widths = [1440
         undefined,
         { timeout: 10_000, polling: 100 },
       )
-      .catch(() => {});
+      .catch(() => console.warn(`${name}-${w}: a <picture> still shows another width's source after 10 s`));
     await snap(page);
     await page.waitForTimeout(150);
     await mouseAway(page);
@@ -148,7 +156,7 @@ async function shot(page: Page, name: string, { at, full = false, widths = [1440
     // a sample case says so on screen (R1): the top bar's "Sample case" tag at 1440
     if (w > 500 && /\/case\//.test(page.url())) await expect.soft(page.getByText("Sample case", { exact: true }).filter({ visible: true }).first(), `${name}: "Sample case" on screen`).toBeVisible();
     if (w > 500) raw[name] = (await page.locator(MAIN).first().innerText().catch(() => "")).slice(0, 8000);
-    if (full) {
+    if (full && (!ONLY || ONLY.includes(`${name}-${w}-full`))) {
       await reveal(page);
       await settled(page);
       await unpin(page, true);
@@ -375,6 +383,7 @@ async function walk(page: Page, tile: "India" | "Indonesia", t: "in" | "id") {
   expect.soft(await page.getByText("We didn't find this", { exact: false }).filter({ visible: true }).count(), `${t}: "We didn't find this" on the report`).toBe(0);
   save();
 
+  if (STOP_BEFORE_SEAL) return null;
   // seal (one per country)
   const files = await caseFiles(page, id);
   raw[`${t}-files`] = files.map((f) => `${f.name} (${f.buffer.length} B)`).join(", ");
@@ -478,11 +487,11 @@ async function verify(page: Page, t: "in" | "id", slug: string, files: Awaited<R
 test("final frames: India", async ({ page }) => {
   test.setTimeout(900_000);
   const r = await walk(page, "India", "in");
-  await verify(page, "in", r.verifySlug, r.files);
+  if (r) await verify(page, "in", r.verifySlug, r.files);
 });
 
 test("final frames: Indonesia", async ({ page }) => {
   test.setTimeout(900_000);
   const r = await walk(page, "Indonesia", "id");
-  await verify(page, "id", r.verifySlug, r.files);
+  if (r) await verify(page, "id", r.verifySlug, r.files);
 });
