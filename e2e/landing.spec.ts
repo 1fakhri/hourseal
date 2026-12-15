@@ -1,6 +1,7 @@
 // V3 Task 2: the petrol landing (build/mockups-v3/color/c/landing.html). Eleven sections on their fields, the sourced
 // figure exactly as fact-checked, one "I just got scammed" per region, the product crops at a readable size, the phone
 // menu, the FAQ rows, and every v3 check (axe, contrast, no green in our own UI, no tabular figures, 48 px targets).
+import { SAMPLE_VERIFY_ID } from "../src/lib/sample";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { coveredByBars, v3Audit } from "./helpers/v3";
 
@@ -101,7 +102,10 @@ test.describe("landing at 1440", () => {
     expect(await links.evaluateAll((els) => els.map((e) => e.getAttribute("href")))).toEqual(["#how", "#seal", "#privacy", "#faq"]);
     for (const id of ["how", "seal", "privacy", "faq"]) await expect(page.locator(`main > section#${id}`)).toHaveCount(1);
     await expect(page.getByRole("contentinfo").getByRole("link", { name: "Check a seal" })).toHaveAttribute("href", "/#seal");
-    await expect(page.getByRole("link", { name: "Check the sample seal" })).toHaveCount(0); // ruling R2: Task 8
+    // ruling R2: the seal section's first spec row links the permanent sample pack's verify page
+    const sample = page.locator("#seal dl.specs").getByRole("link", { name: "Check the sample seal" });
+    await expect(sample).toHaveCount(1);
+    await expect(sample).toHaveAttribute("href", `/verify/${SAMPLE_VERIFY_ID}`);
   });
 
   test("how it works: four product crops, each at least 340 px wide; the catch, the report tabs, the seal panes", async ({ page }) => {

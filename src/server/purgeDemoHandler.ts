@@ -5,6 +5,7 @@ import "server-only";
 // created meanwhile is never orphaned; security review gate 2, L-N2 and L12). Protected by `Authorization: Bearer ${CRON_SECRET}` (Vercel sends it); with no
 // secret configured every call is refused. Nothing about the rows is logged: only counts.
 import { timingSafeEqual } from "node:crypto";
+import { KEPT_DEMO_CASES } from "./sampleCase";
 
 export const PURGE_MAX_AGE_DAYS = 7;
 export const PURGE_BATCH = 500;
@@ -14,7 +15,9 @@ export const PURGE_MAX_BATCHES = 20;
 export const PURGE_BUDGET_MS = 45_000;
 
 export type PurgeStore = {
-  oldDemoCases(cutoffIso: string, limit: number): Promise<Array<{ id: string; owner: string }>>;
+  /** Demo cases created before the cutoff, oldest first, never one of `keep` (filtered in the query, so a kept case
+   *  never fills a batch). */
+  oldDemoCases(cutoffIso: string, limit: number, keep: readonly string[]): Promise<Array<{ id: string; owner: string }>>;
   /** Removes the cases and their packs (packs reference each other within a case: handled by the store). */
   deleteCasesWithPacks(caseIds: string[]): Promise<void>;
   /** Deletes up to `limit` anonymous users older than `olderThanDays` who own no case; returns how many. */
@@ -26,6 +29,8 @@ export type PurgeDeps = {
   secret: () => string | undefined;
   now?: () => number;
   log?: (line: Record<string, unknown>) => void;
+  /** Demo cases never purged (default: the permanent sample pack's case, ruling R2). */
+  keep?: () => readonly string[];
 };
 
 const defaultLog = (line: Record<string, unknown>) => console.info(JSON.stringify({ route: "purge-demo", ...line }));
@@ -41,6 +46,7 @@ function authorized(header: string | null, secret: string | undefined): boolean 
 export function createPurgeDemoHandler(deps: PurgeDeps) {
   const log = deps.log ?? defaultLog;
   const now = deps.now ?? Date.now;
+  const keep = deps.keep ?? (() => KEPT_DEMO_CASES);
   return async function GET(req: Request): Promise<Response> {
     if (!authorized(req.headers.get("authorization"), deps.secret())) return reply(401, { error: "Not allowed" });
     try {
@@ -49,7 +55,7 @@ export function createPurgeDemoHandler(deps: PurgeDeps) {
       const cutoff = new Date(now() - PURGE_MAX_AGE_DAYS * 86_400_000).toISOString();
       let cases = 0;
       for (let b = 0; b < PURGE_MAX_BATCHES && inBudget(); b++) {
-        const old = await deps.store.oldDemoCases(cutoff, PURGE_BATCH);
+        const old = await deps.store.oldDemoCases(cutoff, PURGE_BATCH, keep());
         if (!old.length) break;
         await deps.store.deleteCasesWithPacks(old.map((c) => c.id));
         cases += old.length;

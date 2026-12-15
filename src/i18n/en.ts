@@ -157,6 +157,8 @@ export const en = {
       holdsAlt: "The verify page with the seal intact: every sealed file matches.",
       broken: "The receipt was edited",
       brokenAlt: "The verify page with the seal cracked in red: one file is different.",
+      // ruling R2: after the RFC 3161 row, to the permanent sample pack's verify page
+      sample: "Check the sample seal",
       specs: [
         {
           term: "An RFC 3161 timestamp",

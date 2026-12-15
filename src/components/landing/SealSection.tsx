@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { t } from "@/i18n";
+import { SAMPLE_VERIFY_ID } from "@/lib/sample";
 import { InView } from "./InView";
 
 const k = t.landing.seal;
@@ -6,7 +8,7 @@ const k = t.landing.seal;
 /**
  * Change one byte and the seal breaks: the verify page holding (a petrol dot: HourSeal's own UI has no green) and
  * broken (a red dot), then what the seal is and what it doesn't prove, as a spec sheet. Each spec row can carry one
- * link after its text: "Check the sample seal" goes on the first once the permanent sample pack exists (ruling R2).
+ * link after its text: "Check the sample seal" on the first opens the permanent sample pack (ruling R2, lib/sample).
  */
 export function SealSection() {
   return (
@@ -41,10 +43,21 @@ export function SealSection() {
           </div>
         </div>
         <dl className="specs">
-          {k.specs.map((s) => (
+          {k.specs.map((s, i) => (
             <div key={s.term}>
               <dt>{s.term}</dt>
-              <dd>{s.body}</dd>
+              <dd>
+                {s.body}
+                {/* ruling R2: a real sealed pack anyone can check, one click from the timestamp's row */}
+                {i === 0 && (
+                  <>
+                    {" "}
+                    <Link className="link" href={`/verify/${SAMPLE_VERIFY_ID}`}>
+                      {k.sample}
+                    </Link>
+                  </>
+                )}
+              </dd>
             </div>
           ))}
         </dl>

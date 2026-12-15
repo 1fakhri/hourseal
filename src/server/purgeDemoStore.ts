@@ -13,14 +13,11 @@ function client(): SupabaseClient {
 }
 
 export const purgeDemoStore: PurgeStore = {
-  async oldDemoCases(cutoffIso, limit) {
-    const { data, error } = await client()
-      .from("cases")
-      .select("id, owner")
-      .eq("is_demo", true)
-      .lt("created_at", cutoffIso)
-      .order("created_at")
-      .limit(limit);
+  async oldDemoCases(cutoffIso, limit, keep) {
+    let q = client().from("cases").select("id, owner").eq("is_demo", true).lt("created_at", cutoffIso);
+    // the kept cases (uuids, from code) are left out by the query itself
+    if (keep.length) q = q.not("id", "in", `(${keep.join(",")})`);
+    const { data, error } = await q.order("created_at").limit(limit);
     if (error) throw new Error("lookup failed");
     return (data ?? []) as Array<{ id: string; owner: string }>;
   },

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createPurgeDemoHandler, PURGE_BATCH, PURGE_MAX_AGE_DAYS, PURGE_MAX_BATCHES, type PurgeStore } from "@/server/purgeDemoHandler";
+import { SAMPLE_CASE_ID } from "@/server/sampleCase";
 
 const NOW = Date.parse("2026-12-10T00:00:00Z");
 const DAY = 86_400_000;
@@ -15,9 +16,12 @@ function memory(rows: CaseRow[], anonymous = new Set<string>(), extraUsers: User
   const deleted = { cases: [] as string[], users: [] as string[] };
   const calls = { users: [] as Array<{ days: number; limit: number }> };
   const store: PurgeStore = {
-    async oldDemoCases(cutoffIso, limit) {
+    async oldDemoCases(cutoffIso, limit, keep) {
       const cutoff = Date.parse(cutoffIso);
-      return rows.filter((r) => r.is_demo && r.created < cutoff).slice(0, limit).map((r) => ({ id: r.id, owner: r.owner }));
+      return rows
+        .filter((r) => r.is_demo && r.created < cutoff && !keep.includes(r.id))
+        .slice(0, limit)
+        .map((r) => ({ id: r.id, owner: r.owner }));
     },
     async deleteCasesWithPacks(ids) {
       for (const id of ids) {
@@ -110,6 +114,35 @@ describe("GET /api/cron/purge-demo", () => {
     const res = await handler(m.store)(req("Bearer s3cret"));
     expect(((await res.json()) as { cases: number }).cases).toBe(PURGE_BATCH * PURGE_MAX_BATCHES);
     expect(m.rows).toHaveLength(20);
+  });
+
+  // ruling R2: the landing's "Check the sample seal" opens one sample case's pack on production; it must outlive the
+  // 7-day demo purge (judging runs past it). Only that case is kept, and its anonymous owner with it (it owns a case).
+  it("R2: never deletes the permanent sample case, its pack or its owner; every other old demo case still goes", async () => {
+    const m = memory(
+      [
+        { id: SAMPLE_CASE_ID, owner: "anon-sample", is_demo: true, created: NOW - 60 * DAY },
+        { id: "old-demo", owner: "anon-old", is_demo: true, created: NOW - 60 * DAY },
+      ],
+      new Set(["anon-sample", "anon-old"]),
+    );
+    const res = await handler(m.store)(req("Bearer s3cret"));
+    expect(await res.json()).toEqual({ cases: 1, users: 1 });
+    expect(m.rows.map((r) => r.id)).toEqual([SAMPLE_CASE_ID]);
+    expect(m.deleted.cases).toEqual(["old-demo"]);
+    expect(m.deleted.users).toEqual(["anon-old"]);
+  });
+
+  it("R2: a kept case never stalls the batch loop (more than one batch of old cases besides it)", async () => {
+    const n = PURGE_BATCH * 2 + 5;
+    const rows = [
+      { id: SAMPLE_CASE_ID, owner: "anon-sample", is_demo: true, created: NOW - 90 * DAY },
+      ...Array.from({ length: n }, (_, i) => ({ id: `c${i}`, owner: `u${i}`, is_demo: true, created: NOW - 9 * DAY })),
+    ];
+    const m = memory(rows);
+    const res = await handler(m.store)(req("Bearer s3cret"));
+    expect(((await res.json()) as { cases: number }).cases).toBe(n);
+    expect(m.rows.map((r) => r.id)).toEqual([SAMPLE_CASE_ID]);
   });
 
   it("500 with a generic message when the store fails", async () => {
