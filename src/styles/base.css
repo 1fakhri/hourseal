@@ -788,7 +788,9 @@
   .chat .bub.out .who {
     color: #3d5f2e;
   }
-  .chat .bub mark {
+  /* a value marked to be hidden, anywhere in a depicted chat: the bubbles, the chat's head (the contact's name) and its
+     system lines all use the same pale yellow, never the browser's default bright one (T9b review E3) */
+  .chat mark {
     background: #fff3a8;
     color: inherit;
     padding: 0 2px;

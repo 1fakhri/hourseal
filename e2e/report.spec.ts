@@ -88,24 +88,23 @@ async function focus3(page: Page, label: string) {
       .map((d) => (d.textContent ?? "").trim().slice(0, 40)),
   );
   expect(dd, `${label}: a summary value wider than its row`).toEqual([]);
-  // the tab rows: one line each tab, the row inside the screen, scrolling (not wrapping) when it is wider
+  // the tab rows: one line each tab, the row inside the screen; wider than a phone they wrap (T9b E1: a scrolled row
+  // cut its last label at the edge), so every tab is whole inside its row, never clipped
   const tabs = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>("main .tabs")]
       .filter((t) => t.checkVisibility())
       .map((t) => {
         const r = t.getBoundingClientRect();
         const items = [...t.children].map((c) => c.getBoundingClientRect());
-        const tops = new Set(items.map((i) => Math.round(i.top)));
         const lineH = parseFloat(getComputedStyle(t.children[0]).lineHeight) || 22;
         return {
           inside: r.left >= -0.5 && r.right <= window.innerWidth + 0.5,
-          oneRow: tops.size === 1,
+          whole: items.every((i) => i.left >= r.left - 0.5 && i.right <= r.right + 0.5) && t.scrollWidth <= t.clientWidth + 1,
           oneLine: items.every((i) => i.height < 48 + lineH),
-          scrolls: t.scrollWidth <= t.clientWidth + 1 || ["auto", "scroll"].includes(getComputedStyle(t).overflowX),
         };
       }),
   );
-  for (const t of tabs) expect(t, `${label}: a tab row`).toEqual({ inside: true, oneRow: true, oneLine: true, scrolls: true });
+  for (const t of tabs) expect(t, `${label}: a tab row`).toEqual({ inside: true, whole: true, oneLine: true });
 }
 
 async function focus3All(page: Page, label: string) {

@@ -4,7 +4,7 @@ import type { LocalCase, LocalFile } from "@/lib/store/db";
 import { answeredOnCheck, caseFileRows, caseName } from "./caseFile";
 import { buildBeats, chooseMismatch, confirmNumbers } from "@/lib/review/beats";
 import { applyReview, emptyReviewState } from "@/lib/review/model";
-import { india } from "@/lib/review/testkit";
+import { india, indonesia } from "@/lib/review/testkit";
 
 // 10:04 PM on 20 Nov in Kolkata (UTC+5:30)
 const inCase: LocalCase = {
@@ -101,6 +101,28 @@ describe("the case file (the right pane, Case details below 1180)", () => {
     for (const label of ["UTR", "Paid to", "Your bank"]) expect(rows1.find((r) => r.label === label)?.source, label).toBe("Confirmed by you");
     // the scam type is read at the report, not on Check: still where it came from
     expect(rows1.find((r) => r.label === "Scam type")?.source).toBe("From your chat");
+  });
+
+  // T9b fix round 1 (I1): two transfers, the first one's amount still unanswered ("How much did you send here?"). The
+  // case file shows each transfer's own row, the open one honestly not confirmed yet, and never the other transfer's
+  // values in its place; an Indonesian reference is not a "UTR"
+  it("check rows for two transfers with the first amount unanswered: each transfer its own row", () => {
+    const idCase: LocalCase = { ...inCase, country: "id", tz: "Asia/Jakarta" };
+    const inputs = indonesia("rules");
+    const b0 = buildBeats(inputs, emptyReviewState());
+    const rows = caseFileRows(idCase, data({ fields: b0.view.fields }), "check", answeredOnCheck(b0));
+    expect(rows.map((r) => r.label)).toEqual(["Transfer 1", "Transfer 2", "Paid at", "Reference number", "Paid to", "Your bank", "Scam type"]);
+    expect(rows[0]).toMatchObject({ label: "Transfer 1", value: null, source: "Not confirmed yet" });
+    expect(rows[1]).toMatchObject({ label: "Transfer 2", value: "Rp 1.500.000", source: "From your receipt" });
+    // both references, in transfer order (the first is read from its receipt, so it is not a question)
+    expect(rows[3]).toMatchObject({ value: "20261120214135881, 20261120215604217", mono: true, source: "From your receipt" });
+    expect(rows.map((r) => r.label)).not.toContain("UTR");
+    expect(rows.map((r) => r.label)).not.toContain("Amount");
+  });
+
+  it("an Indonesian case's evidence rows call the reference a reference number, not a UTR", () => {
+    const rows = caseFileRows({ ...inCase, country: "id", tz: "Asia/Jakarta" }, data(), "evidence");
+    expect(rows.map((r) => r.label)).toEqual(["Files", "Paid at", "Amount", "Reference number", "Paid to"]);
   });
 
   it("names the case after the victim's first name once the picker has one", () => {

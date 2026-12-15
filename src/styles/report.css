@@ -45,12 +45,10 @@
   }
 
   /* ---------- the documents' tab row (in-page anchors) and the IASC forms' tabs: ink underline, one line each ---------- */
+  /* a row wider than its column wraps instead of scrolling: a scrolled row cut its last label at the edge ("Bank le",
+     T9b review E1); each tab stays one line and 48 px */
   .report .tabs {
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .report .tabs::-webkit-scrollbar {
-    display: none;
+    flex-wrap: wrap;
   }
   .report .tabs > a {
     position: relative;

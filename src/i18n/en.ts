@@ -601,6 +601,9 @@ export const en = {
         paidTo: "Paid to",
         files: "Files",
         utr: "UTR",
+        // an Indonesian receipt's reference (the Check page's "Reference number (Nomor referensi)"); not a UTR
+        ref: "Reference number",
+        transfer: "Transfer {n}",
         bank: "Your bank",
         scamType: "Scam type",
         suspects: "Scammer's details",
@@ -616,7 +619,8 @@ export const en = {
         choseReceipt: "You chose the receipt",
       },
       // files: no mockup state for an empty list; one plain phrase
-      pending: { receipt: "Comes from your receipt", extract: "After you extract the details", files: "None added yet" },
+      // open: a transfer whose amount the user has not answered on Check yet ("How much did you send here?")
+      pending: { receipt: "Comes from your receipt", extract: "After you extract the details", files: "None added yet", open: "Not confirmed yet" },
       files: "{n} added",
       filesChat: "Chat",
       filesChatAnd: "Chat and {receipts}",

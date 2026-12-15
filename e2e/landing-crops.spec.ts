@@ -18,6 +18,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { LANDING_CROPS, type AppScreen, type Around, type Clip } from "./helpers/landingCrops";
 import { actionBar, answerCheck, cleanupCoreCases, demoFilesReady, extract, readStory, seal, startDemo } from "./helpers/coreLoop";
 import { hasSupabaseEnv, ownSession } from "./helpers/cases";
+import { edgeCuts, snap } from "./helpers/snap";
 
 const MOCKUPS = "file:///C:/Coding_Projects/ht/slay-hacks-2026/build/mockups-v3/";
 const mode = process.env.CROPS as "mock" | "app" | undefined;
@@ -237,6 +238,14 @@ if (mode === "app") {
       // a crop below the fold is shot from the full page, where the sticky action bar would sit inside it
       const hide = fixed ? null : await page.addStyleTag({ content: ".actionbar { display: none !important; }" });
       await settle(page);
+      // a viewport crop is framed as the final frames are (helpers/snap): no line, button or paragraph cut by the top
+      // bar or under the action bar
+      // (a part of the screen, the catch's, is a fixed place on the page: moving the page would move it in its frame)
+      if (fixed && at.x === 0 && at.y === 0 && at.width === width && at.height === height) {
+        await snap(page);
+        await settle(page);
+        expect.soft(await edgeCuts(page), `${crop.name}: cut by a bar`).toEqual([]);
+      }
       // R1: the app says "sample case", never "demo case", wherever a crop can see
       expect(await page.locator("body").innerText(), `${crop.name}: R1 wording`).not.toMatch(/demo case/i);
       await page.screenshot({ path: resolve(out, `${crop.name}.png`), clip: at, fullPage: !fixed });

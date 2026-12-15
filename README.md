@@ -71,7 +71,7 @@ npm run dev                       # http://localhost:3000
 - **Required in `.env.local`:** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL` (the pooler connection string) and `GEMINI_API_KEY`. The server refuses to start with a missing or placeholder value.
 - **Optional:** `GEMINI_MODELS` (model order), `TSA_PRIMARY` / `TSA_FALLBACK` (timestamp authorities), `GROQ_API_KEY` (an extra fallback provider, used only when set). `CRON_SECRET` is required in production only.
 - **Supabase:** turn on anonymous sign-ins (victims never create an account). The settings the app relies on are listed in [docs/supabase-settings.md](docs/supabase-settings.md).
-- **Sample cases:** open `/demo` and pick the India or Indonesia sample case. Each visitor gets a fresh copy, labelled "Sample case" throughout, and sample cases are removed after 7 days.
+- **Sample cases:** open `/demo` and pick the India or Indonesia sample case. Each visitor gets a fresh copy, labelled as a sample case, and sample cases are removed after 7 days.
 
 ## Known limits
 

@@ -335,8 +335,8 @@
     position: sticky;
     bottom: 0;
     z-index: 15;
-    background: rgba(255, 255, 255, 0.96);
-    backdrop-filter: blur(8px);
+    /* opaque paper: a translucent bar let faint page text show through it (T9b review E2) */
+    background: var(--paper);
     border-top: 1px solid var(--line);
   }
   .actionbar-in {

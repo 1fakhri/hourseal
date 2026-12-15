@@ -28,10 +28,15 @@ export type CaseFileRow = {
 const k = t.shell.caseFile;
 const L = k.label;
 
-/** The extracted field values for `key`, once the details are extracted (none before). */
-function fieldsOf(data: CaseData | undefined, key: ReviewField["key"]): ReviewField[] {
-  return (data?.fields ?? []).filter((f) => f.key === key && f.value.trim() && !f.undecided);
+/** The extracted field values for `key`, once the details are extracted (none before). `open`: also a payment still
+ *  waiting on the user (undecided), in transfer order: on Check its rows are shown for what they are, not dropped. */
+function fieldsOf(data: CaseData | undefined, key: ReviewField["key"], open = false): ReviewField[] {
+  const fs = (data?.fields ?? []).filter((f) => f.key === key && f.value.trim() && (open || !f.undecided));
+  return open ? [...fs].sort((a, b) => (a.payIdx ?? 0) - (b.payIdx ?? 0)) : fs;
 }
+
+/** "UTR" is India's; an Indonesian receipt has a reference number. */
+const refLabel = (c: LocalCase) => (c.country === "in" ? L.utr : L.ref);
 
 function sourceOf(f: ReviewField): string | undefined {
   if (f.confirmed) return k.source.confirmed;
@@ -68,8 +73,9 @@ function fromFields(
   show: (v: string) => string = (v) => v,
   mono = false,
   src: (f: ReviewField) => string | undefined = sourceOf,
+  open = false,
 ): CaseFileRow {
-  const fs = fieldsOf(data, key);
+  const fs = fieldsOf(data, key, open);
   if (!fs.length) return { label, value: null, source: pending };
   const values = [...new Set(fs.map((f) => show(f.value.trim())))];
   return { label, value: values.join(", "), source: src(fs[0]), ...(mono ? { mono } : {}) };
@@ -94,15 +100,20 @@ function filesSource(files: CaseData["files"]): string | undefined {
  * or ₹50,000", "Receipt and chat disagree"); once the user answers, the amount they chose ("You chose the receipt", or
  * "Confirmed by you" for the chat's or a typed amount).
  */
-function checkAmount(data: CaseData | undefined, money: (v: string) => string, pending: string, src: (f: ReviewField) => string | undefined): CaseFileRow {
-  const fs = fieldsOf(data, "payment.amount");
-  const open = fs.find((f) => f.sides && !f.chose);
-  if (open?.sides)
-    return { label: L.amount, value: fmt(k.either, { a: money(open.sides.receipt.value), b: money(open.sides.chat.value) }), source: k.source.disagree, flag: true };
-  const row = fromFields(L.amount, data, "payment.amount", pending, money, false, src);
-  const chose = fs.find((f) => f.chose);
-  if (chose) return { ...row, source: chose.chose === "receipt" && chose.value === chose.sides?.receipt.value ? k.source.choseReceipt : k.source.confirmed };
-  return row;
+function checkAmount(data: CaseData | undefined, money: (v: string) => string, pending: string, src: (f: ReviewField) => string | undefined): CaseFileRow[] {
+  // every transfer, the ones still waiting on the user too (review T9b I1: an open transfer was dropped, so the other
+  // transfer's amount stood alone beside "Transfer 1" on the page)
+  const fs = fieldsOf(data, "payment.amount", true);
+  if (!fs.length) return [{ label: L.amount, value: null, source: pending }];
+  return fs.map((f, i) => {
+    const label = fs.length > 1 ? fmt(L.transfer, { n: i + 1 }) : L.amount;
+    if (f.sides && !f.chose)
+      return { label, value: fmt(k.either, { a: money(f.sides.receipt.value), b: money(f.sides.chat.value) }), source: k.source.disagree, flag: true };
+    // "How much did you send here?" not answered yet (or a payment waiting for keep / remove): not confirmed, so no value
+    if (f.undecided) return { label, value: null, source: k.pending.open };
+    if (f.chose) return { label, value: money(f.value), source: f.chose === "receipt" && f.value === f.sides?.receipt.value ? k.source.choseReceipt : k.source.confirmed };
+    return { label, value: money(f.value), source: src(f) };
+  });
 }
 
 /** The case file's rows on the case home (what the case is), the evidence step (what has been added) or the Check step
@@ -113,17 +124,18 @@ export function caseFileRows(c: LocalCase, data: CaseData | undefined, at: "home
   if (at === "check") {
     const pending = k.pending.extract;
     const src = checkSourceOf(answered);
+    const amounts = checkAmount(data, money, pending, src);
     const rows = [
-      checkAmount(data, money, pending, src),
+      ...amounts,
       paidAt(c),
-      fromFields(L.utr, data, "payment.ref", pending, (v) => v, true, src),
+      fromFields(refLabel(c), data, "payment.ref", pending, (v) => v, true, src, true),
       paidTo(data, pending, true, src),
       fromFields(L.bank, data, "victim.bank", pending, (v) => v, false, src),
       fromFields(L.scamType, data, "scam.type", pending, (v) => v, false, src),
     ];
     // a row with nothing to show on this case (no UTR on an Indonesian receipt, no bank read) is left out, not pending:
     // the details are extracted by now
-    return rows.filter((r, i) => i < 2 || r.value !== null);
+    return rows.filter((r, i) => i < amounts.length + 1 || r.value !== null);
   }
   if (at === "home") {
     const pending = k.pending.receipt;
@@ -142,7 +154,7 @@ export function caseFileRows(c: LocalCase, data: CaseData | undefined, at: "home
     files.length ? { label: L.files, value: fmt(k.files, { n: files.length }), source: filesSource(files) } : { label: L.files, value: null, source: k.pending.files },
     paidAt(c),
     fromFields(L.amount, data, "payment.amount", pending, money),
-    fromFields(L.utr, data, "payment.ref", pending, (v) => v, true),
+    fromFields(refLabel(c), data, "payment.ref", pending, (v) => v, true),
     paidTo(data, pending),
   ];
 }
