@@ -10,7 +10,7 @@ export function Privacy() {
       <div className="hs-wrap privacy-grid">
         <InView className="shot">
           {/* eslint-disable-next-line @next/next/no-img-element -- a fixed 2x product crop */}
-          <img src="/landing/ai-sees.png" width={768} height={780} alt={k.shotAlt} loading="lazy" decoding="async" />
+          <img src="/landing/ai-sees.png" width={768} height={722} alt={k.shotAlt} loading="lazy" decoding="async" />
         </InView>
         <div>
           <h2 className="h2" id="h-privacy">

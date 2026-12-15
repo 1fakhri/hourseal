@@ -47,7 +47,7 @@ export function ReportSection() {
             <div className="report-stage">
               <InView className="shot">
                 {/* eslint-disable-next-line @next/next/no-img-element -- a fixed 2x product crop */}
-                <img src="/landing/report-portal.png" width={784} height={760} alt={k.inShotAlt} loading="lazy" decoding="async" />
+                <img src="/landing/report-portal.png" width={784} height={640} alt={k.inShotAlt} loading="lazy" decoding="async" />
               </InView>
               <article className="a4" aria-label={k.letter.label}>
                 <div className="a4-head">
@@ -72,7 +72,7 @@ export function ReportSection() {
             <div className="report-stage">
               <div className="shot">
                 {/* eslint-disable-next-line @next/next/no-img-element -- a fixed 2x product crop */}
-                <img src="/landing/report-iasc.png" width={784} height={760} alt={k.idShotAlt} loading="lazy" decoding="async" />
+                <img src="/landing/report-iasc.png" width={784} height={640} alt={k.idShotAlt} loading="lazy" decoding="async" />
               </div>
             </div>
             <div className="report-side">

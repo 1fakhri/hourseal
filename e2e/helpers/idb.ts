@@ -97,3 +97,34 @@ export async function fileBytes(page: Page, caseId: string, name: string): Promi
   );
   return Buffer.from(b64, "base64");
 }
+
+/** Every file of a case as stored on the device, ready for setInputFiles (the sample case's files are made in the browser). */
+export async function caseFiles(page: Page, caseId: string): Promise<Array<{ name: string; mimeType: string; buffer: Buffer }>> {
+  const all = await page.evaluate(
+    ([db, id]) =>
+      new Promise<Array<{ name: string; b64: string }>>((res, rej) => {
+        const req = indexedDB.open(db.name);
+        req.onerror = () => rej(req.error);
+        req.onsuccess = () => {
+          const get = req.result.transaction("files").objectStore("files").index("caseId").getAll(id);
+          get.onsuccess = async () => {
+            const out: Array<{ name: string; b64: string }> = [];
+            for (const f of get.result as Array<{ name: string; blob: Blob }>) {
+              const bytes = new Uint8Array(await f.blob.arrayBuffer());
+              let bin = "";
+              for (const x of bytes) bin += String.fromCharCode(x);
+              out.push({ name: f.name, b64: btoa(bin) });
+            }
+            res(out);
+          };
+          get.onerror = () => rej(get.error);
+        };
+      }),
+    [DB, caseId] as const,
+  );
+  return all.map((f) => ({
+    name: f.name,
+    mimeType: f.name.endsWith(".zip") ? "application/zip" : f.name.endsWith(".txt") ? "text/plain" : "image/png",
+    buffer: Buffer.from(f.b64, "base64"),
+  }));
+}

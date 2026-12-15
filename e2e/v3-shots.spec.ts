@@ -112,13 +112,22 @@ type Dropped = { name: string; mimeType: string; buffer: Buffer };
 let verifyPack: { slug: string; receipt: Dropped; chat: Dropped } | undefined;
 async function verifyAt(page: Page, state: "empty" | "green" | "red") {
   if (!verifyPack) {
-    const id = await reportAt(page, "in");
-    const pack = await seal(page, id);
-    await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. Now call 1930." })).toBeVisible({ timeout: 60_000 });
+    let slug: string;
+    if (sealHeld) {
+      // t9-final: the t7 shots already sealed this case; its pack is reused (one local seal for the whole run)
+      await page.goto(`/case/${sealHeld.id}/pack`);
+      await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. Now call 1930." })).toBeVisible({ timeout: 60_000 });
+      const href = await page.getByTestId("pack-verify-link").filter({ visible: true }).first().getAttribute("href");
+      slug = /\/verify\/([^/?#]+)/.exec(href ?? "")![1];
+    } else {
+      const id = await reportAt(page, "in");
+      slug = (await seal(page, id)).public_slug;
+      await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. Now call 1930." })).toBeVisible({ timeout: 60_000 });
+    }
     const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download the sealed files" }).click()]);
     const zip = await JSZip.loadAsync(readFileSync((await dl.path())!));
     const entry = async (name: string, mimeType: string) => ({ name, mimeType, buffer: Buffer.from(await zip.file(name)!.async("uint8array")) });
-    verifyPack = { slug: pack.public_slug, receipt: await entry("receipt-1.png", "image/png"), chat: await entry("chat-export-1.zip", "application/zip") };
+    verifyPack = { slug, receipt: await entry("receipt-1.png", "image/png"), chat: await entry("chat-export-1.zip", "application/zip") };
   }
   const { slug, receipt, chat } = verifyPack;
   await page.goto(`/verify/${slug}`);
@@ -350,6 +359,13 @@ const SCREENS: Record<V3Task, Screen[]> = {
   ],
   "t9-final": [],
 };
+// the final check: every screen of Tasks 2 to 8 once (a name shot by two tasks keeps its later version), in order;
+// the t7 seal is the run's only one (the t8 verify screens reuse its pack)
+SCREENS["t9-final"] = [
+  ...new Map(
+    (["t2-landing", "t3-public", "t4-home-evidence", "t5-check", "t6-report", "t7-seal", "t8-verify"] as const).flatMap((t) => SCREENS[t]).map((s) => [s.name, s] as const),
+  ).values(),
+];
 
 const task = process.env.V3_TASK as V3Task | undefined;
 test.skip(process.env.V3SHOTS !== "1" || !task, "set V3SHOTS=1 and V3_TASK");

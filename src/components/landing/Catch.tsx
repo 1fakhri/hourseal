@@ -27,7 +27,7 @@ export function Catch() {
         <div className="catch-shot">
           <InView className="shot">
             {/* eslint-disable-next-line @next/next/no-img-element -- a fixed 2x product crop */}
-            <img src="/landing/catch-check.png" width={1168} height={720} alt={k.shotAlt} loading="lazy" decoding="async" />
+            <img src="/landing/catch-check.png" width={1168} height={668} alt={k.shotAlt} loading="lazy" decoding="async" />
           </InView>
         </div>
       </div>

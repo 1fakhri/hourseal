@@ -230,8 +230,10 @@
     gap: 8px;
     margin-top: 24px;
     padding: 14px 16px;
+    border: 1px solid var(--line);
     border-radius: var(--r);
-    background: var(--brand-tint);
+    background: var(--well);
+    color: var(--ink);
     font-size: 15px;
     line-height: 1.5;
   }
@@ -245,10 +247,15 @@
     align-items: center;
     gap: 6px;
     min-height: 32px;
-    color: var(--accent);
-    font-weight: 520;
+    color: var(--ink);
+    font-weight: 560;
     text-decoration: underline;
-    text-underline-offset: 3px;
+    text-underline-offset: 4px;
+    text-decoration-thickness: 1px;
+    text-decoration-color: var(--line-2);
+  }
+  .sample-links a:hover {
+    text-decoration-color: currentColor;
   }
   @media (max-width: 720px) {
     .sample-links {

@@ -4,7 +4,7 @@
 
 **Try it, no sign-up:** https://hourseal.vercel.app/demo. Pick a sample case and press every button yourself; each visitor gets a fresh case.
 
-![HourSeal landing page: the headline, and the demo receipt and chat side by side, with ₹49,999 and ₹50,000 ringed in red pen and "One rupee apart. Which did you pay?"](docs/landing.png)
+![HourSeal landing page: a petrol hero, "Just been scammed? The next hour matters.", with "I just got scammed" and "Try the sample case", above the India sample case's home screen and its golden-hour clock](docs/landing.png)
 
 ## Who it's for
 
@@ -41,7 +41,7 @@ I kept the AI's job narrow on purpose: it turns a frightening chat into a timeli
 
   The AI's story only goes into the report after you've read it, and you can edit it or leave it out. If the story says you paid an account or UPI ID that isn't on your receipt, code flags it on the story card before it can go in.
 
-![Check screen: the receipt says ₹49,999, the chat says ₹50,000, and the victim chooses](docs/check-mismatch.png)
+![Check, one question per page in the India sample case: "Your receipt says ₹49,999. In the chat, you said you sent ₹50,000.", both amounts ringed in red pen, and the victim chooses which one they paid](docs/check-mismatch.png)
 
 ## Sealing and the public verify page
 
@@ -49,9 +49,11 @@ One tap sends the SHA-256 fingerprints of your files and a salted hash of your c
 
 Anyone you send it to, such as the bank, the police or a lawyer, can drop the original files on the verify page and see "unchanged since sealing" or "1 file is different". The fingerprints and the timestamp token's signature are checked in their own browser, so they don't have to trust my server. The page says what this proves (these exact files existed, unchanged, at that time) and what it doesn't (that the chat or receipt is genuine). New evidence is sealed as version 2, and version 1 stays valid.
 
-The seal itself is a guilloche rosette drawn from the pack's own fingerprint. Beside the case it gains a ring as each step is done and completes when you seal; on the verify page it turns red and cracks when a file is different.
+The seal itself is drawn from the pack's own fingerprint: each mark around its rim is one character of the hash. It is pressed while the pack is sealed, holds in petrol on the verify page when every file matches, and turns red and cracks when a file is different.
 
-![Verify page: one file is different and one unchanged, the DigiCert timestamp confirmed, and the seal cracked in red](docs/verify-tampered.png)
+**See it hold:** the India sample case is sealed at https://hourseal.vercel.app/verify/LS87ldnd5vB0UVtBxDic0g. Download its two files from that page ([receipt-1.png](public/sample/receipt-1.png) and [chat-export-1.zip](public/sample/chat-export-1.zip) are also in this repo), drop the two files back on it and the seal holds; change one byte of either and it cracks.
+
+![Verify page after an edited receipt is dropped: "1 file is different", the DigiCert timestamp still confirmed, and the seal cracked in red](docs/verify-tampered.png)
 
 The sample cases use a staged chat and synthetic receipts: I'm in Indonesia and can't make a UPI payment. Everything after that runs for real: the OCR, the labelling, the AI call, the checks and the timestamp.
 
@@ -69,7 +71,7 @@ npm run dev                       # http://localhost:3000
 - **Required in `.env.local`:** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL` (the pooler connection string) and `GEMINI_API_KEY`. The server refuses to start with a missing or placeholder value.
 - **Optional:** `GEMINI_MODELS` (model order), `TSA_PRIMARY` / `TSA_FALLBACK` (timestamp authorities), `GROQ_API_KEY` (an extra fallback provider, used only when set). `CRON_SECRET` is required in production only.
 - **Supabase:** turn on anonymous sign-ins (victims never create an account). The settings the app relies on are listed in [docs/supabase-settings.md](docs/supabase-settings.md).
-- **Demo mode:** open `/demo` and pick the India or Indonesia sample case. Each visitor gets a fresh copy, and demo cases are removed after 7 days.
+- **Sample cases:** open `/demo` and pick the India or Indonesia sample case. Each visitor gets a fresh copy, labelled "Sample case" throughout, and sample cases are removed after 7 days.
 
 ## Known limits
 

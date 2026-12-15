@@ -47,10 +47,8 @@ function rule(text: string, sel: RegExp): string {
 
 describe("v2 is removed (brief step 4)", () => {
   it("the removal grep finds nothing in src and e2e", () => {
-    // e2e/final-screenshots.spec.ts is ported in Task 9b (it still names v2's face in a comment)
-    expect(
-      offenders(/ph[o]sphor|An[e]k|Mu[k]ta|Source[_]Serif|Ka[l]am|Rob[o]to|guil[l]oche|--gr[o]und|ros[e]tte/, ["src", "e2e"], (rel) => rel === "e2e/final-screenshots.spec.ts"),
-    ).toEqual([]);
+    // no exemption since Task 9b ported e2e/final-screenshots.spec.ts to v3
+    expect(offenders(/ph[o]sphor|An[e]k|Mu[k]ta|Source[_]Serif|Ka[l]am|Rob[o]to|guil[l]oche|--gr[o]und|ros[e]tte/, ["src", "e2e"])).toEqual([]);
   });
 
   it("no Tailwind large-screen variant and no 1080 breakpoint", () => {
@@ -96,7 +94,7 @@ describe("v2 is removed (brief step 4)", () => {
       "e2e/app-screenshots.spec.ts",
     ])
       expect(existsSync(join(APP, f)), f).toBe(false);
-    // kept: 9b ports it
+    // kept and ported to v3 (Task 9b)
     expect(existsSync(join(APP, "e2e/final-screenshots.spec.ts"))).toBe(true);
   });
 });
@@ -153,7 +151,7 @@ describe("carried polish items (task-9-carry 9a)", () => {
   });
 
   it("15: one IndexedDB helper, the database named from src (no hard-coded name in the specs)", () => {
-    expect(offenders(/goldenhour/, ["e2e"], (rel) => rel === "e2e/final-screenshots.spec.ts")).toEqual([]);
+    expect(offenders(/goldenhour/, ["e2e"])).toEqual([]);
     expect(read("e2e/helpers/idb.ts")).toMatch(/from "\.\.\/\.\.\/src\/lib\/store\/schema"/);
   });
 });

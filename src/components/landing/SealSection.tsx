@@ -28,7 +28,7 @@ export function SealSection() {
             </p>
             <InView className="shot">
               {/* eslint-disable-next-line @next/next/no-img-element -- a fixed 2x product crop */}
-              <img src="/landing/verify-green.png" width={960} height={603} alt={k.holdsAlt} loading="lazy" decoding="async" />
+              <img src="/landing/verify-green.png" width={960} height={631} alt={k.holdsAlt} loading="lazy" decoding="async" />
             </InView>
           </div>
           <div className="seal-pane">
@@ -38,7 +38,7 @@ export function SealSection() {
             </p>
             <InView className="shot">
               {/* eslint-disable-next-line @next/next/no-img-element -- a fixed 2x product crop */}
-              <img src="/landing/verify-red.png" width={960} height={631} alt={k.brokenAlt} loading="lazy" decoding="async" />
+              <img src="/landing/verify-red.png" width={960} height={659} alt={k.brokenAlt} loading="lazy" decoding="async" />
             </InView>
           </div>
         </div>
