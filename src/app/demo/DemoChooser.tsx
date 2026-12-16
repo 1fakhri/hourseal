@@ -4,7 +4,8 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fmt, t } from "@/i18n";
 import { DemoStartError, startDemoCase, type DemoFail } from "@/lib/demo/start";
-import { useHydrated } from "@/components/case/hooks";
+import { useHydrated, useNow } from "@/components/case/hooks";
+import { demoTransferClock } from "@/lib/demo/timeline";
 import { Button } from "@/ui/Button";
 import { Icon } from "@/ui/Icon";
 import { cn } from "@/ui/cn";
@@ -36,6 +37,9 @@ function Stub({ r, lower = false }: { r: { ok: string; amount: string; to: strin
 
 /** Each sample case's own files, cropped: India's receipt and the chat line that disagrees with it; Indonesia's two receipts. */
 function Art({ country }: { country: Country }) {
+  // the bubble's time is the time the sample chat will show for a case opened now (a fixed 10:05 PM disagreed with it);
+  // nothing until the page runs here (the server's clock is not the visitor's moment)
+  const now = useNow(60_000);
   if (country === "in")
     return (
       <div className="dc-art" role="img" aria-label={d.art.in.label}>
@@ -44,7 +48,7 @@ function Art({ country }: { country: Country }) {
           <div className="chat-body">
             <div className="bub out">
               {c.mineBefore} {c.chat} {fmt(c.mineAfter, { utr: d.art.utr })}
-              <time>{c.mineAt}</time>
+              <time>{now ? demoTransferClock("in", new Date(now).toISOString()) : "\u00a0"}</time>
             </div>
           </div>
         </div>

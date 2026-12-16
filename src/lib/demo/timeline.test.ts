@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseWhatsAppExport } from "@/lib/chat/parse";
 import { parseTime } from "@/lib/checks/crossChecks";
-import { demoPaidAt, demoReceipts, retimeChat } from "./timeline";
+import { formatClock } from "@/lib/case/format";
+import { demoPaidAt, demoReceipts, demoTransferClock, retimeChat } from "./timeline";
 
 const fixture = (n: string) => readFileSync(resolve(process.cwd(), "src/lib/chat/__fixtures__", n), "utf8");
 const opened = "2026-11-30T09:35:27.512Z"; // 3:05 PM IST, 4:35 PM WIB
@@ -33,6 +34,12 @@ describe("India demo", () => {
   it("the 'I have transferred' message comes a minute after the receipt's time", () => {
     const sent = msgs.find((m) => m.text.includes("I have transferred ₹50,000"))!;
     expect((Date.parse(sent.at) - Date.parse(paid)) / 60_000).toBe(1);
+  });
+
+  it("the /demo chooser's bubble time is the time the chat's 'I have transferred' line shows (fix wave 15 Dec)", () => {
+    const sent = msgs.find((m) => m.text.includes("I have transferred ₹50,000"))!;
+    expect(demoTransferClock("in", opened)).toBe(formatClock(sent.at, tz));
+    expect(demoTransferClock("in", opened)).toBe("2:54 PM");
   });
 
   it("only the timestamps changed; the planted ₹49,999 vs ₹50,000 mismatch is still there", () => {

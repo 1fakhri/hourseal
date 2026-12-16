@@ -3,7 +3,7 @@
 // Only the timestamps (and the Indonesian reference numbers, which encode the transfer time) change; every message
 // and receipt line is otherwise the staged sample, including the planted ₹49,999 (receipt) vs ₹50,000 (chat)
 // mismatch and the Indonesian two-transfers-to-two-accounts story. Pure: the browser builds the files from this.
-import { formatWhen } from "@/lib/case/format";
+import { formatClock, formatWhen } from "@/lib/case/format";
 import { wallToUtc, zoneOffsetMs } from "@/lib/checks/crossChecks";
 
 type Country = "in" | "id";
@@ -80,6 +80,20 @@ export function retimeChat(text: string, country: Country, openedAt: string): st
     const w = wallOf(Math.floor(mapTime(orig, country, paid) / MIN) * MIN, tz);
     return `${p2(w.d)}/${p2(w.mo)}/${w.y}${sep}${p2(w.h)}${colon}${p2(w.mi)}${dash}`;
   });
+}
+
+/** The staged chat's "I have transferred ₹50,000 just now." line, at its original wall time. */
+const TRANSFER_LINE: Record<Country, string> = { in: "2026-11-20T22:05:00", id: "2026-11-20T21:42:00" };
+
+/**
+ * The clock the sample chat's "I have transferred" line shows in a case opened at `openedAt` ("4:52 PM"), as retimeChat
+ * dates it: the /demo chooser's preview bubble shows the same time the chat will (it showed a fixed 10:05 PM).
+ */
+export function demoTransferClock(country: Country, openedAt: string): string {
+  const tz = TZ[country];
+  const paid = Date.parse(demoPaidAt(country, openedAt));
+  const at = Math.floor(mapTime(wallMs(TRANSFER_LINE[country], tz), country, paid) / MIN) * MIN;
+  return formatClock(new Date(at).toISOString(), tz);
 }
 
 /** One synthetic receipt: the static sample (scripts/make-demo-receipt.mjs) with its changed rows redrawn. */

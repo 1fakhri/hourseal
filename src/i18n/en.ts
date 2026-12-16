@@ -116,7 +116,6 @@ export const en = {
       mineAfter: "just now. UTR {utr}",
       mineShort: "just now.",
       scammerAt: "9:52 PM",
-      mineAt: "10:05 PM",
       chat: "₹50,000",
       from: "From",
       utr: "UTR",
