@@ -707,6 +707,11 @@
   .receipt-rows span:first-child {
     color: var(--ink-3);
   }
+  /* a label never wraps ("Paid to" broke in two in What the AI sees at 1280): its value wraps instead */
+  .receipt-rows dt {
+    flex: none;
+    white-space: nowrap;
+  }
   .receipt-rows span:last-child {
     text-align: right;
     font-weight: 520;

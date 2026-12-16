@@ -12,7 +12,9 @@
   --color-well: #f7f8fa;
   --color-ink: #0b0c0f;
   --color-ink-2: #3e434d;
-  --color-ink-3: #676c78;
+  /* the lightest text: small labels and captions on the grey wells (canvas, well, brand-tint, the chat ground) and a
+     disabled button's words. At least 5:1 on every one of them (src/styles.test.ts); still clearly lighter than ink-2 */
+  --color-ink-3: #5c616c;
   --color-line: #e4e6eb;
   --color-line-2: #d3d6dd;
   /* a form control's identifying boundary (inputs, choice rows): the lightest grey at 3:1 on white (WCAG 1.4.11,

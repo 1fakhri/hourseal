@@ -67,3 +67,51 @@ describe("control boundaries", () => {
     }
   });
 });
+
+// The fix wave of 15 Dec 2026 (pitch/video/VIDEO-NOTES.md "Product findings while capturing"): small grey text read as
+// grey on grey on the wells, and a disabled "Make my report" looked faint. The lightest text token clears 5:1 on every
+// grey surface it sits on and on white, and stays lighter than ink-2 (the hierarchy ink > ink-2 > ink-3 holds).
+describe("text contrast", () => {
+  const globals = readFileSync(join(ROOT, "app/globals.css"), "utf8");
+  const token = (name: string) => /#[0-9a-f]{6}/i.exec(new RegExp(`--color-${name}:\\s*(#[0-9a-f]{6})`, "i").exec(globals)![1])![0];
+
+  it("ink-3 is at least 5:1 on paper, canvas, well, brand-tint and the chat ground", () => {
+    for (const bg of ["paper", "canvas", "well", "brand-tint", "chat"]) {
+      expect(contrast(token("ink-3"), token(bg)), bg).toBeGreaterThanOrEqual(5);
+    }
+  });
+
+  it("keeps the hierarchy: ink darker than ink-2, ink-2 darker than ink-3", () => {
+    expect(luminance(token("ink"))).toBeLessThan(luminance(token("ink-2")));
+    expect(luminance(token("ink-2"))).toBeLessThan(luminance(token("ink-3")));
+    expect(contrast(token("ink-2"), token("ink-3"))).toBeGreaterThanOrEqual(1.4);
+  });
+
+  it("a disabled button's words are ink-3 on canvas: at least 3:1, and its fill is not the primary's", () => {
+    const base = readFileSync(join(ROOT, "styles/base.css"), "utf8");
+    const rule = /\.btn:disabled,\s*\.btn\[aria-disabled="true"\] \{[^}]*\}/.exec(base)?.[0] ?? "";
+    expect(rule).toContain("background: var(--canvas)");
+    expect(rule).toContain("color: var(--ink-3)");
+    expect(contrast(token("ink-3"), token("canvas"))).toBeGreaterThanOrEqual(3);
+  });
+});
+
+// "Paid to" wrapped onto two lines in What the AI sees at 1280: a receipt's labels never wrap (their values do).
+describe("receipt labels", () => {
+  it("a receipt row's label is nowrap and does not shrink", () => {
+    const base = readFileSync(join(ROOT, "styles/base.css"), "utf8");
+    const rule = /\n {2}\.receipt-rows dt \{[^}]*\}/.exec(base)?.[0] ?? "";
+    expect(rule).toContain("white-space: nowrap");
+    expect(rule).toContain("flex: none");
+  });
+});
+
+describe("the Check pair's receipt labels", () => {
+  it("never wrap; the value takes the wrap", () => {
+    const check = readFileSync(join(ROOT, "styles/check.css"), "utf8");
+    const label = /\.pair \.receipt-rows span:first-child \{[^}]*\}/.exec(check)?.[0] ?? "";
+    expect(label).toContain("white-space: nowrap");
+    expect(label).toContain("flex: none");
+    expect(/\.pair \.receipt-rows span:last-child \{[^}]*min-width: 0;[^}]*\}/.test(check)).toBe(true);
+  });
+});

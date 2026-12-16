@@ -105,6 +105,14 @@
   .pair .r-bank {
     display: none;
   }
+  /* the slip's labels stay on one line ("Date and time" broke into three beside a long date at 1280); the value wraps */
+  .pair .receipt-rows span:first-child {
+    flex: none;
+    white-space: nowrap;
+  }
+  .pair .receipt-rows span:last-child {
+    min-width: 0;
+  }
   /* the pen's note in the gap under the pair, centred on the line between the two values */
   .pair-note {
     position: absolute;
@@ -121,6 +129,20 @@
     color: inherit;
     padding: 0;
     border-radius: 0;
+  }
+  /* the ring in a chat bubble has words on each side and lines above and below: the value takes room for its ring (ruling
+     8: the mark wraps the value with padding and never crosses neighbouring text). The padding pushes the next words
+     apart and makes its line taller, and the ring is drawn round that padded box instead of overshooting it, so the
+     amount sits inside the ellipse and "transferred" and "just" stay clear of it at every width */
+  .pair .chat .ringed {
+    padding: 0.34em 0.55em;
+    margin: 0 -0.1em;
+  }
+  .pair .chat .ringed > svg.pen-ring {
+    left: -4%;
+    top: -6%;
+    width: 108%;
+    height: 112%;
   }
   /* a value the user typed in place of a side's: said in words, no artefact */
   .typed-card {
