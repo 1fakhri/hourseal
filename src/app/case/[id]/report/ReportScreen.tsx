@@ -21,7 +21,7 @@ import { parseInput } from "@/components/review/FieldEdit";
 import { StoryCard } from "@/components/review/StoryCard";
 import { useReviewInputs, useReviewState } from "@/components/review/useReview";
 import type { LocalCase, LocalFile } from "@/lib/store/db";
-import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
+import { CaseFrame, type CaseUpdate, useCaseId } from "@/components/case/CaseFrame";
 import { CaseAside, CaseBar } from "@/components/case/CaseChrome";
 import { ActionBar } from "@/components/case/ActionBar";
 import { CaseFile } from "@/components/case/CaseFile";
@@ -39,6 +39,11 @@ import { iascCaseFileRows, reportDueRows } from "./dueRows";
 
 const p = t.report;
 const IASC_URL = "https://iasc.ojk.go.id";
+
+/** This step's page (page.tsx): the case from the URL, on the client (useCaseId). */
+export function ReportRoute() {
+  return <ReportScreen id={useCaseId()} />;
+}
 
 export function ReportScreen({ id }: { id: string }) {
   return <CaseFrame id={id}>{(c, update) => <Report c={c} update={update} />}</CaseFrame>;

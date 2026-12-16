@@ -16,7 +16,7 @@ import { chosenVictim, extractWait, initialVictim } from "@/lib/case/victim";
 import { DemoFilesError, fetchDemoFiles, loadSamples } from "@/lib/demo/files";
 import { addFile, deleteFile, saveJson, type LocalCase, type LocalFile } from "@/lib/store/db";
 import { OfflineError, postApi } from "@/lib/supabase/api";
-import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
+import { CaseFrame, type CaseUpdate, useCaseId } from "@/components/case/CaseFrame";
 import { CaseFile } from "@/components/case/CaseFile";
 import { CaseAside, CaseBar } from "@/components/case/CaseChrome";
 import { ActionBar } from "@/components/case/ActionBar";
@@ -39,6 +39,11 @@ const CONSENT_SEEN = "gh-consent-seen";
 const NOT_LOADING: OcrLoad = { loaded: 0, total: 0, ready: false };
 /** The receipt reader's first download (see preloadOcr), for the row that waits on it. */
 const useOcrLoad = () => useSyncExternalStore(onOcrLoad, ocrLoad, () => NOT_LOADING);
+
+/** This step's page (page.tsx): the case from the URL, on the client (useCaseId). */
+export function EvidenceRoute() {
+  return <EvidenceScreen id={useCaseId()} />;
+}
 
 export function EvidenceScreen({ id }: { id: string }) {
   return (
@@ -101,6 +106,18 @@ function Loaded({
   const [errors, setErrors] = useState<Err[]>([]);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
+  // the extraction's steps, brought on screen once it starts (they sit under the files and the AI panel, below the fold
+  // at 1280x720: the screen showed only the receipt and Back for the whole wait)
+  // Check is where this step goes: its route (and its code) loaded ahead, so the press of Extract lands straight on the
+  // question, never on the route's loading frame while its code downloads (the blank flash between Evidence and Check)
+  useEffect(() => {
+    router.prefetch(`/case/${c.id}/review`);
+  }, [router, c.id]);
+  const progressRef = useRef<HTMLDivElement>(null);
+  const running = !!progress && !progress.failed;
+  useEffect(() => {
+    if (running && progressRef.current) scrollUnderHeader(progressRef.current);
+  }, [running]);
   const [notice, setNotice] = useState("");
   const errId = useRef(1);
   const caseRef = useRef(c);
@@ -576,7 +593,7 @@ function Loaded({
             {e.extract.cta}
           </h2>
           {progress && (
-            <div className="flex flex-col gap-3">
+            <div ref={progressRef} className="flex flex-col gap-3">
               {!progress.failed && <ExtractTakes />}
               <StepList
                 label={e.extract.progressLabel}

@@ -1,10 +1,19 @@
 "use client";
 import type { ReactNode } from "react";
-import { usePathname } from "next/navigation";
+import { useParams, usePathname } from "next/navigation";
 import { STEPS, type StepPath } from "@/lib/case/steps";
 import type { LocalCase } from "@/lib/store/db";
 import { BareShell, CaseLoadError, CaseShell, CaseSkeleton, MissingCase } from "./CaseChrome";
 import { useLocalCase } from "./hooks";
+
+/**
+ * The case id in the URL (/case/[id]/...), read on the client. A client navigation already has the URL, so a step opened
+ * from another renders at once; a page that read `params` on the server waited for the server's answer and showed its
+ * loading frame meanwhile (the blank flash between Evidence and Check). Suspends while prerendering: the page wraps it.
+ */
+export function useCaseId(): string {
+  return useParams<{ id: string }>().id;
+}
 
 export type CaseUpdate = (next: LocalCase) => Promise<void>;
 

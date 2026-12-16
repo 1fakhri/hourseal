@@ -47,3 +47,30 @@ describe("useLocalCase: a save reaches every screen showing the case", () => {
     expect(screen.getByTestId("other").textContent).toBe("missing");
   });
 });
+
+// Fix wave 15 Dec: a blank loading frame (the top bar without the case's name and clock) flashed between Evidence and
+// Check while the new screen read the case from the device again. A screen opened on a case this tab already showed
+// starts from that copy, then reads the store, which wins.
+describe("useLocalCase: the next screen starts from the case already shown", () => {
+  it("renders ready on its first frame, then takes the stored copy", async () => {
+    stored = base;
+    const first = render(<Status id="c1" label="evidence" />);
+    await act(async () => {});
+    expect(screen.getByTestId("evidence").textContent).toBe("report");
+    first.unmount();
+
+    stored = { ...base, status: "sealed" };
+    render(<Status id="c1" label="check" />);
+    // the first frame: the copy the last screen showed, never "loading"
+    expect(screen.getByTestId("check").textContent).toBe("report");
+    await act(async () => {});
+    expect(screen.getByTestId("check").textContent).toBe("sealed");
+  });
+
+  it("a case never shown in this tab still loads first", async () => {
+    render(<Status id="c9" label="fresh" />);
+    expect(screen.getByTestId("fresh").textContent).toBe("loading");
+    await act(async () => {});
+    expect(screen.getByTestId("fresh").textContent).toBe("missing");
+  });
+});

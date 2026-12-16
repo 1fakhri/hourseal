@@ -13,7 +13,7 @@ import type { RenderedField, RenderedPlaybook } from "@/lib/playbooks/types";
 import { getCase, saveJson, type LocalCase } from "@/lib/store/db";
 import { OfflineError, postApi } from "@/lib/supabase/api";
 import { formatUtc } from "@/lib/verify/match";
-import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
+import { CaseFrame, type CaseUpdate, useCaseId } from "@/components/case/CaseFrame";
 import { CasePane } from "@/components/case/CaseChrome";
 import { CallScript } from "@/components/case/CallCard";
 import { DueList } from "@/components/case/DueRow";
@@ -39,6 +39,11 @@ export function tsaShort(tsa: string): string {
   if (/digicert/i.test(tsa)) return "DigiCert";
   if (/freetsa/i.test(tsa)) return "FreeTSA";
   return tsa.split(/[\s,]/)[0] || tsa;
+}
+
+/** This step's page (page.tsx): the case from the URL, on the client (useCaseId). */
+export function PackRoute() {
+  return <PackScreen id={useCaseId()} />;
 }
 
 export function PackScreen({ id }: { id: string }) {

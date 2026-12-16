@@ -12,8 +12,9 @@ import { deleteCase, getJson, listCases, type LocalCase } from "@/lib/store/db";
 import { AppShell, PageLine } from "@/components/app/AppShell";
 import { AppTopBar } from "@/components/app/AppTopBar";
 import { SiteFooter } from "@/components/shell/SiteFooter";
-import { useNow } from "@/components/case/hooks";
+import { forgetCase, useNow } from "@/components/case/hooks";
 import { dueText } from "@/components/case/DueRow";
+import { forgetCaseData } from "@/components/case/step";
 import { fmtNodes } from "@/ui/fmtNodes";
 import { Button } from "@/ui/Button";
 import { ButtonLink } from "@/ui/ButtonLink";
@@ -59,6 +60,8 @@ export function CasesList() {
     setDeleteFailed(false);
     try {
       await deleteCase(pending.id);
+      forgetCase(pending.id);
+      forgetCaseData(pending.id);
       setS((x) => (x.state === "ready" ? { state: "ready", cases: x.cases.filter((c) => c.id !== pending.id) } : x));
       setNotice(m.deleted);
       justDeleted.current = true;

@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { t } from "@/i18n";
 import { BareShell, CaseSkeleton } from "@/components/case/CaseChrome";
-import { PackScreen } from "./PackScreen";
+import { PackRoute } from "./PackScreen";
 
 export const metadata: Metadata = { title: t.pack.title, robots: { index: false, follow: false } };
 
-// The case and its files live on this device (IndexedDB): the server renders the shell; the client does the rest.
-export default function Page({ params }: PageProps<"/case/[id]/pack">) {
+// The case and its files live on this device (IndexedDB): the server renders the shell; the client reads the id from
+// the URL (so a step opened from another shows at once) and does the rest.
+export default function Page() {
   return (
     <Suspense
       fallback={
@@ -16,9 +17,7 @@ export default function Page({ params }: PageProps<"/case/[id]/pack">) {
         </BareShell>
       }
     >
-      {params.then(({ id }) => (
-        <PackScreen id={id} />
-      ))}
+      <PackRoute />
     </Suspense>
   );
 }

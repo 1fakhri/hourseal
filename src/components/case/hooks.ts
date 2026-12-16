@@ -57,15 +57,34 @@ export type CaseState =
  *  reaches the others for the same case (V3 final fix F1: "sealed" saved by the Seal screen after the user went home). */
 const saved = new Set<(c: LocalCase) => void>();
 
+/**
+ * The last copy of each case this tab read or saved. A case screen opened from another (Evidence to Check) starts from
+ * it, so the step opens on the case at once, never on the blank loading frame for the moment the device store takes; the
+ * store is read again straight after, and wins. Empty on the server and on a first load (the loading frame shows then).
+ */
+const known = new Map<string, LocalCase>();
+/** A case deleted from this device: no screen opens on the old copy. */
+export const forgetCase = (id: string) => void known.delete(id);
+const same = (a: LocalCase, b: LocalCase) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
 /** The case stored on this device (IndexedDB), with a saver that keeps the screen and the store in step. */
 export function useLocalCase(id: string) {
-  const [s, setS] = useState<CaseState>({ state: "loading" });
+  const [s, setS] = useState<CaseState>(() => {
+    const c = known.get(id);
+    return c ? { state: "ready", c } : { state: "loading" };
+  });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let live = true;
     getCase(id).then(
-      (c) => live && setS(c ? { state: "ready", c } : { state: "missing" }),
+      (c) => {
+        if (c) known.set(id, c);
+        else known.delete(id);
+        if (!live) return;
+        // the same case as the one already shown: keep that object (no re-render of every step below it)
+        setS((p) => (c ? (p.state === "ready" && same(p.c, c) ? p : { state: "ready", c }) : { state: "missing" }));
+      },
       () => live && setS({ state: "error" }),
     );
     const onSaved = (c: LocalCase) => {
@@ -86,6 +105,7 @@ export function useLocalCase(id: string) {
   /** Saves the next version of the case; throws if the device store refuses (the screen is unchanged). */
   const update = useCallback(async (next: LocalCase) => {
     await saveCase(next);
+    known.set(next.id, next);
     setS({ state: "ready", c: next });
     for (const f of saved) f(next);
   }, []);

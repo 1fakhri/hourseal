@@ -7,7 +7,7 @@ import { caseDeadlines, iascFormCount } from "@/lib/case/due";
 import { STEPS, stepIndex } from "@/lib/case/steps";
 import { caseTitle } from "@/lib/case/title";
 import type { LocalCase } from "@/lib/store/db";
-import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
+import { CaseFrame, type CaseUpdate, useCaseId } from "@/components/case/CaseFrame";
 import { DueRow } from "@/components/case/DueRow";
 import { CaseFile } from "@/components/case/CaseFile";
 import { CaseAside } from "@/components/case/CaseChrome";
@@ -21,6 +21,11 @@ import { ButtonAnchor, ButtonLink } from "@/ui/ButtonLink";
 import { Icon } from "@/ui/Icon";
 
 const h = t.caseHome;
+
+/** This step's page (page.tsx): the case from the URL, on the client (useCaseId). */
+export function CaseHomeRoute() {
+  return <CaseHome id={useCaseId()} />;
+}
 
 export function CaseHome({ id }: { id: string }) {
   return <CaseFrame id={id}>{(c, update) => <Home c={c} update={update} />}</CaseFrame>;

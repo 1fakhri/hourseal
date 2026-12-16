@@ -34,7 +34,7 @@ import { ActionBar } from "@/components/case/ActionBar";
 import { CaseAside, CaseBar, CaseCheckRail } from "@/components/case/CaseChrome";
 import { fadeUp, useMain } from "@/components/app/AppShell";
 import { CaseFile } from "@/components/case/CaseFile";
-import { CaseFrame, type CaseUpdate } from "@/components/case/CaseFrame";
+import { CaseFrame, type CaseUpdate, useCaseId } from "@/components/case/CaseFrame";
 import { useImageUrls, type SourceRef } from "@/components/case/SourcePane";
 import { DataError, Notice, leadBold, StepEmpty, StepHeader, useCaseData } from "@/components/case/step";
 import type { BeatCtx } from "@/components/review/Beats";
@@ -49,6 +49,11 @@ import { ButtonLink } from "@/ui/ButtonLink";
 import { Icon } from "@/ui/Icon";
 
 const r = t.review;
+
+/** This step's page (page.tsx): the case from the URL, on the client (useCaseId). */
+export function ReviewRoute() {
+  return <ReviewScreen id={useCaseId()} />;
+}
 
 export function ReviewScreen({ id }: { id: string }) {
   return <CaseFrame id={id}>{(c, update) => <Review c={c} update={update} />}</CaseFrame>;

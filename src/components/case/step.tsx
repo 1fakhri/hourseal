@@ -25,6 +25,15 @@ export type DataState =
   | { state: "ready"; data: CaseData; version: number };
 
 let loads = 0;
+
+/** The last copy of each case's data a screen in this tab showed (empty on the server and on a first load). */
+const knownData = new Map<string, { data: CaseData; version: number }>();
+/** A case deleted from this device: no screen opens on its old data. */
+export const forgetCaseData = (caseId: string) => void knownData.delete(caseId);
+/** Two copies with the same content (the token map's entries; a file's bytes by its size and type, its sha256 is listed). */
+const snapshot = (d: CaseData) =>
+  JSON.stringify(d, (_k, v: unknown) => (v instanceof Map ? [...v.entries()] : v instanceof Blob ? `blob:${v.size}:${v.type}` : v));
+const sameData = (a: CaseData, b: CaseData) => a === b || snapshot(a) === snapshot(b);
 type CaseDataHandle = DataState & {
   retry: () => void;
   set: (f: (d: CaseData) => CaseData) => void;
@@ -42,19 +51,29 @@ const SharedCaseData = createContext<{
  * with each load, so screens key their local state to it and never act on an older copy.
  */
 export function useCaseDataLoad(caseId: string | null): CaseDataHandle {
-  const [s, setS] = useState<DataState>({ state: "loading" });
+  // a screen opened from another (Evidence to Check) starts from the copy that one showed, never a loading skeleton
+  // under a nameless top bar; the device store is still read, and a different copy replaces it as a new version
+  const [s, setS] = useState<DataState>(() => {
+    const k = caseId ? knownData.get(caseId) : undefined;
+    return k ? { state: "ready", ...k } : { state: "loading" };
+  });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!caseId) return;
     let live = true;
     loadCaseData(caseId).then(
-      (data) => live && setS({ state: "ready", data, version: ++loads }),
+      // the same data as on screen: the same version, so the screen keeps its state (and its pen draws once)
+      (data) => live && setS((p) => (p.state === "ready" && sameData(p.data, data) ? p : { state: "ready", data, version: ++loads })),
       () => live && setS({ state: "error" }),
     );
     return () => {
       live = false;
     };
   }, [caseId, attempt]);
+  // the copy on screen, saves made with `set` included, is the one the next screen starts from
+  useEffect(() => {
+    if (caseId && s.state === "ready") knownData.set(caseId, { data: s.data, version: s.version });
+  }, [caseId, s]);
   const retry = useCallback(() => {
     setS({ state: "loading" });
     setAttempt((n) => n + 1);
