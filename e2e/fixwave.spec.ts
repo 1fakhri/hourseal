@@ -145,6 +145,17 @@ for (const { w, h } of SIZES) {
     await page.waitForTimeout(400);
     await shot(page, `check-mismatch-${w}`);
     expect(await ringCrossings(page)).toEqual([]);
+    // the slip's labels stay on one line, and no value runs past the slip's edge
+    expect((await lines(page, 'section[data-beat="mismatch"] .pair .receipt-rows span:first-child')).every((n) => n === 1)).toBe(true);
+    const overflow = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('section[data-beat="mismatch"] .pair .receipt')]
+        .filter((r) => r.checkVisibility())
+        .flatMap((r) => {
+          const edge = r.getBoundingClientRect().right;
+          return [...r.querySelectorAll(".receipt-rows span")].filter((x) => x.getBoundingClientRect().right > edge + 0.5).map((x) => x.textContent);
+        }),
+    );
+    expect(overflow, "receipt values past the slip's edge").toEqual([]);
 
     // the last question, "Make my report" waiting: disabled, still legible (3:1 for its text)
     await pickMismatchSide(page, "receipt");

@@ -335,6 +335,18 @@ function TypedCard({ m, ctx, use = "receipt" }: { m: MismatchItem; ctx: BeatCtx;
   );
 }
 
+/** The slip's time: the day and the clock each kept whole, the line free to break between them (the label beside it
+ *  never wraps, so a long day like "Wed 16 Dec," moves the clock to a second line instead of overflowing the slip). */
+function SlipTime({ text }: { text: string }) {
+  const at = text.lastIndexOf(", ");
+  if (at < 0) return <span className="num">{text}</span>;
+  return (
+    <>
+      <span className="num">{text.slice(0, at + 1)}</span> <span className="num">{text.slice(at + 2)}</span>
+    </>
+  );
+}
+
 /** A receipt time as the slip shows it ("20 Nov 2026, 9:41 PM"), or the words as read. */
 const slipTime = (v: string, tz: string) => (/^\d{4}-\d{2}-\d{2}T/.test(v) ? formatDayTime(v, tz) : v);
 
@@ -370,7 +382,7 @@ function ReceiptPart({ m, ctx, slot, ring, draw }: { m: MismatchItem; ctx: BeatC
   else if (ref) rows.push({ label: ctx.country === "in" ? r.mismatch.rows.utr : r.mismatch.rows.ref, value: <span className="num">{ref}</span> });
   // the ringed row always shows (r-date hides only a time that is not the question)
   if (m.kind === "time") rows.push({ label: r.mismatch.rows.time, value: ringed(<span className="num">{value}</span>) });
-  else if (time) rows.push({ label: r.mismatch.rows.time, value: <span className="num">{slipTime(time, ctx.tz)}</span>, className: "r-date" });
+  else if (time) rows.push({ label: r.mismatch.rows.time, value: <SlipTime text={slipTime(time, ctx.tz)} />, className: "r-date" });
   const payee = f?.payee?.value || f?.account?.value;
   return (
     <ReceiptSlip
