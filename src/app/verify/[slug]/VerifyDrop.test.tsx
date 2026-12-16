@@ -209,6 +209,9 @@ describe("verify verdicts in petrol and red (V3 T8)", () => {
     expect(screen.getByTestId("stamp")).toHaveTextContent(t.verify.stamp.ok);
     expect(screen.getByTestId("stamp")).toHaveClass("ok");
     expect(container.innerHTML).not.toMatch(GREEN);
+    // the title keeps its date and its time each on one line ("sealed 15 / Dec 2026" broke across lines)
+    const kept = [...screen.getByTestId("pack-title").querySelectorAll(".nowrap")].map((x) => x.textContent);
+    expect(kept).toEqual([expect.stringMatching(/^\d{1,2} [A-Z][a-z]{2} \d{4}$/), expect.stringMatching(/^\d{1,2}:\d{2} [AP]M$/)]);
   });
 
   it("unchanged: the seal holds in petrol; 'Every sealed file matches.' in petrol with the check; rows with a petrol dot", async () => {
@@ -233,7 +236,7 @@ describe("verify verdicts in petrol and red (V3 T8)", () => {
     expect(container.innerHTML).not.toMatch(GREEN);
   });
 
-  it("different: the seal broken (two halves) in red; '1 file is different' in red with the alert; the two fingerprints, the differing characters in .bad", async () => {
+  it("different: the seal broken (two halves) in red; '1 file is different' in red beside the small broken seal; the two fingerprints, the differing characters in .bad", async () => {
     const { a, files, drop, container } = await setup();
     const tampered = file("in-receipt.png", "sealed receipt byteZ");
     expect(tampered.size).toBe(a.size);
@@ -246,8 +249,22 @@ describe("verify verdicts in petrol and red (V3 T8)", () => {
     const v = screen.getByTestId("verdict");
     expect(v).toHaveClass("verdict", "broken");
     expect(within(v).getByRole("heading", { level: 2 })).toHaveTextContent("1 file is different");
-    expect(iconPaths(v)).toEqual([(ICONS.alert[1] as { d: string }).d]);
-    expect(v.querySelector("svg.icon circle")).not.toBeNull();
+    // fix wave 15 Dec: the pack's own seal, small and broken, in place of a stock alert icon in a red circle
+    expect(v.querySelector("svg.icon")).toBeNull();
+    const mark = v.querySelector<SVGSVGElement>(".verdict-mark svg.case-seal")!;
+    expect(mark).toHaveAttribute("data-mode", "broken");
+    expect(mark).toHaveAttribute("width", "40");
+    // "Confirmed" beside a broken seal is ink, never petrol (petrol is only a seal that holds)
+    expect(screen.getByTestId("stamp")).toHaveTextContent(t.verify.stamp.ok);
+    expect(screen.getByTestId("stamp")).toHaveClass("ink");
+    expect(screen.getByTestId("stamp")).not.toHaveClass("ok");
+    // the sealed file it was compared with says so (the row above names it as the closest); the other is not checked yet
+    const sealedRows = within(screen.getByRole("table", { name: t.verify.sealedFiles })).getAllByRole("row");
+    expect(sealedRows.map((r) => r.textContent)).toEqual([
+      expect.stringContaining(fmt(t.verify.comparedWith, { names: "in-receipt.png" })),
+      expect.stringContaining(t.verify.notCheckedYet),
+    ]);
+    expect(sealedRows[0]).not.toHaveTextContent(t.verify.notCheckedYet);
     // the row: what it is closest to, then both fingerprints; each character of yours that differs is marked
     const row = within(screen.getByRole("table", { name: t.verify.resultsLabel })).getAllByRole("row")[0];
     expect(row).toHaveTextContent(t.verify.row.different);

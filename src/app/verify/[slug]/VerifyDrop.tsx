@@ -1,9 +1,10 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { fmt, t } from "@/i18n";
 import { Button } from "@/ui/Button";
 import { Icon } from "@/ui/Icon";
 import { cn } from "@/ui/cn";
+import { fmtNodes } from "@/ui/fmtNodes";
 import { CaseSeal } from "@/components/seal/CaseSeal";
 import type { SealMode } from "@/lib/seal/shape";
 import { useHydrated, useTouch } from "@/ui/client";
@@ -129,6 +130,13 @@ export function VerifyDrop({ pack, sample }: { pack: PublicPack; sample?: Readon
   const different = done.filter((r) => r.verdict?.status === "different");
   const matched = new Set(unchanged.map((r) => (r.verdict as { label: string }).label));
   const unchecked = sealed.filter((f) => !matched.has(f.name));
+  // a sealed file a dropped one was compared with (its closest, and different): named in the sealed files' list, so the
+  // list and the dropped row ("The closest sealed file is …") agree
+  const comparedWith = new Map<string, string[]>();
+  for (const r of different) {
+    const near = r.verdict?.status === "different" ? r.verdict.closest : null;
+    if (near) comparedWith.set(near.name, [...(comparedWith.get(near.name) ?? []), r.name]);
+  }
   const v = verdict({
     unchanged: unchanged.length,
     different: different.length,
@@ -240,7 +248,7 @@ export function VerifyDrop({ pack, sample }: { pack: PublicPack; sample?: Readon
         </section>
       ) : (
         <>
-          <VerdictBlock ref={verdictRef} v={v} all={all} n={unchanged.length} />
+          <VerdictBlock ref={verdictRef} v={v} all={all} n={unchanged.length} hash={pack.manifestSha256} />
           <section aria-labelledby="checked-h" className="hs-block">
             <div className="block-head">
               <h2 id="checked-h" className="app-h2">
@@ -278,7 +286,14 @@ export function VerifyDrop({ pack, sample }: { pack: PublicPack; sample?: Readon
                     <span className="src">{fmt(k.kindSize, { kind: k.kind[f.kind], size: formatSize(f.size) })}</span>
                   </td>
                   <td className="r">
-                    <span className="status plain">{k.notCheckedYet}</span>
+                    <span className="status plain">
+                      {comparedWith.has(f.name) ? (
+                        // one flex item; the file name moves to the next line whole rather than break at its hyphen
+                        <span>{fmtNodes(k.comparedWith, { names: <span className="fname">{comparedWith.get(f.name)!.join(k.verdict.and)}</span> })}</span>
+                      ) : (
+                        k.notCheckedYet
+                      )}
+                    </span>
                   </td>
                 </tr>
               ))}
@@ -338,7 +353,7 @@ function Record({ pack, stamp, sealState }: { pack: PublicPack; stamp: Stamp; se
         {/* the neutral case title (no personal data): the kind of payment, the country and when it was sealed. The
             time only once the timestamp verified, and the time it proves (U3): never while checking or after it failed */}
         <h2 data-testid="pack-title" className="vh-title">
-          {stamp.state === "ok" ? packTitle({ manifest: pack.manifest, tsaTime: stamp.tsaTime }) : packTitle(pack, false)}
+          {keepTogether(stamp.state === "ok" ? packTitle({ manifest: pack.manifest, tsaTime: stamp.tsaTime }) : packTitle(pack, false))}
         </h2>
         <dl className="kv">
           {stamp.state !== "failed" && (
@@ -381,8 +396,13 @@ function Record({ pack, stamp, sealState }: { pack: PublicPack; stamp: Stamp; se
           <div>
             <dt>{k.stampLabel}</dt>
             <dd>
-              {/* petrol once confirmed (a seal that holds), red when it did not verify; announced when it settles */}
-              <span role="status" data-testid="stamp" className={cn(stamp.state === "ok" && "ok", stamp.state === "failed" && "flag", stamp.state === "checking" && "pending")}>
+              {/* petrol once confirmed, but ink beside a broken seal (petrol is only ever a seal that holds); red when it did
+                  not verify; announced when it settles */}
+              <span
+                role="status"
+                data-testid="stamp"
+                className={cn(stamp.state === "ok" && (sealState === "broken" ? "ink" : "ok"), stamp.state === "failed" && "flag", stamp.state === "checking" && "pending")}
+              >
                 {k.stamp[stamp.state]}
               </span>
               <span className="src">
@@ -401,6 +421,19 @@ function Record({ pack, stamp, sealState }: { pack: PublicPack; stamp: Stamp; se
   );
 }
 
+/** The title with its date ("15 Dec 2026") and its time ("9:19 AM") each on one line, wherever the title breaks. */
+function keepTogether(title: string): ReactNode[] {
+  return title.split(/(\d{1,2} [A-Z][a-z]{2} \d{4}|\d{1,2}:\d{2} [AP]M)/).map((part, i) =>
+    i % 2 ? (
+      <span key={i} className="nowrap">
+        {part}
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
+
 /** Per verdict: the class that colours it (verify.css) and its mark. Petrol holds, red breaks, ink-2 says nothing. */
 const TONE: Record<Exclude<VerdictKind, "none">, { tone: "holds" | "broken" | "plain"; icon: "check" | "alert"; alert?: true }> = {
   unchanged: { tone: "holds", icon: "check" },
@@ -414,17 +447,24 @@ const TONE: Record<Exclude<VerdictKind, "none">, { tone: "holds" | "broken" | "p
  * The overall verdict over the files' table (verify-green/red.html): the mark, the headline in the verdict's colour,
  * then its explanation in ink. Every sealed file matched: "Every sealed file matches." with the count under it.
  */
-function VerdictBlock({ v, all, n, ref }: { v: Verdict; all: boolean; n: number; ref: React.Ref<HTMLDivElement> }) {
+function VerdictBlock({ v, all, n, hash, ref }: { v: Verdict; all: boolean; n: number; hash: string; ref: React.Ref<HTMLDivElement> }) {
   if (v.kind === "none") return null;
   const { tone, icon, alert } = TONE[v.kind];
   const headline = all ? k.verdict.allChecked : v.headline;
   const detail = all ? fmt(k.verdict.allCheckedDetail, { n }) : v.detail;
   return (
     <div ref={ref} data-testid="verdict" data-verdict={v.kind} role={alert ? "alert" : undefined} className={cn("verdict", tone)}>
-      {v.kind !== "checking" && (
-        <span className="verdict-mark">
-          <Icon name={icon} />
+      {/* a different file: the pack's own seal, small and broken, as it is pressed above (no stock alert icon) */}
+      {v.kind === "different" ? (
+        <span className="verdict-mark seal">
+          <CaseSeal hash={hash} mode="broken" size={40} />
         </span>
+      ) : (
+        v.kind !== "checking" && (
+          <span className="verdict-mark">
+            <Icon name={icon} />
+          </span>
+        )
       )}
       <div>
         <h2>{headline}</h2>

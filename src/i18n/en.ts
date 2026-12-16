@@ -1454,6 +1454,8 @@ export const en = {
     sealedFiles: "Sealed files",
     sealedNotChecked: "{matched} of {total} sealed files checked. Names are neutral labels; the originals' names are not stored.",
     notCheckedYet: "Not checked yet",
+    // a sealed file a dropped file was compared with, and did not match (that file's row says it is different)
+    comparedWith: "Compared with your {names}",
     kindSize: "{kind}, {size}",
     // under the large seal: what its state means
     seal: {

@@ -70,7 +70,7 @@ test("before any drop, the page lists what was sealed: neutral name, kind, size,
   }
   // no verdict yet; the seal is pressed in ink, its caption says what it is
   await expect(page.getByTestId("verdict")).toHaveCount(0);
-  await expect(page.locator("svg.case-seal")).toHaveAttribute("data-mode", "ink");
+  await expect(page.locator("figure.vh-seal svg.case-seal")).toHaveAttribute("data-mode", "ink");
   await expect(page.getByText("This pack's seal, drawn from its fingerprint.")).toBeVisible();
 });
 
@@ -88,7 +88,7 @@ test('original files show "Unchanged since sealing"', async ({ page }) => {
   expect(await verdict.getByRole("heading").evaluate((el) => getComputedStyle(el).color)).toBe(PETROL);
   await expect(page.getByRole("button", { name: "Check more files" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Choose files", exact: true })).toHaveCount(0);
-  await expect(page.locator("svg.case-seal")).toHaveAttribute("data-mode", "holds");
+  await expect(page.locator("figure.vh-seal svg.case-seal")).toHaveAttribute("data-mode", "holds");
   // "It proves" stays ink: petrol is the seal and its verdict only
   expect(await color(page, "proves-heading")).toBe(INK);
   await expect(page.getByTestId("proves-body")).toHaveText(/^The 2 files you checked are, byte for byte, the files sealed at /);
@@ -113,7 +113,7 @@ test('an edited copy shows "Different from the sealed file" with both fingerprin
   await expect(verdict.getByRole("heading")).toHaveText("1 file is different");
   expect(await verdict.getByRole("heading").evaluate((el) => getComputedStyle(el).color)).toBe(RED);
   await expect(verdict).toContainText("edited-receipt.txt is not the file that was sealed");
-  await expect(page.locator("svg.case-seal")).toHaveAttribute("data-mode", "broken");
+  await expect(page.locator("figure.vh-seal svg.case-seal")).toHaveAttribute("data-mode", "broken");
   expect(await color(page, "proves-heading")).toBe(INK);
   await expect(page.getByText("Every sealed file matches.")).toHaveCount(0);
 });
@@ -254,7 +254,7 @@ test("a different file splits the seal once (400 ms); reduced motion: nothing an
   await page.goto(`/verify/${v1.slug}`);
   await stampDone(page, "Confirmed");
   await upload(page, file("edited.txt", f.edited));
-  await expect(page.locator("svg.case-seal")).toHaveAttribute("data-mode", "broken");
+  await expect(page.locator("figure.vh-seal svg.case-seal")).toHaveAttribute("data-mode", "broken");
   const anims = await sealAnimations(page);
   // the split: both halves move apart once, together, over 400 ms; nothing else on the seal (no shake on the row)
   expect(anims.map((a) => a.name).sort()).toEqual(["seal-split-l", "seal-split-r"]);
@@ -265,11 +265,11 @@ test("a different file splits the seal once (400 ms); reduced motion: nothing an
   await page.goto(`/verify/${v1.slug}`);
   await stampDone(page, "Confirmed");
   await upload(page, file("edited.txt", f.edited));
-  await expect(page.locator("svg.case-seal")).toHaveAttribute("data-mode", "broken");
+  await expect(page.locator("figure.vh-seal svg.case-seal")).toHaveAttribute("data-mode", "broken");
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
   // the next batch goes through "Check more files" (the same input)
   await page.getByLabel("Choose files to check").setInputFiles([file("receipt.txt", f.receipt), file("chat.txt", f.chat)]);
-  await expect(page.locator("svg.case-seal")).toHaveAttribute("data-mode", "holds");
+  await expect(page.locator("figure.vh-seal svg.case-seal")).toHaveAttribute("data-mode", "holds");
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
 });
 

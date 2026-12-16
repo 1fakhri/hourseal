@@ -64,6 +64,10 @@
   .verify-hero .kv dd .ok {
     color: var(--accent);
   }
+  /* "Confirmed" beside a broken seal: plain ink (petrol only ever means a seal that holds) */
+  .verify-hero .kv dd .ink {
+    color: var(--ink);
+  }
   .verify-hero .kv dd .flag {
     color: var(--red);
     font-weight: 560;
@@ -148,6 +152,13 @@
     background: var(--red);
     color: var(--paper);
   }
+  /* the broken seal as the mark: no circle behind it */
+  .verdict.broken .verdict-mark.seal {
+    background: none;
+  }
+  .verdict-mark.seal .case-seal {
+    display: block;
+  }
   .verdict.plain h2,
   .verdict.plain .verdict-mark {
     color: var(--ink-2);
@@ -215,6 +226,12 @@
   .verify-main .status.plain {
     font-weight: 450;
     color: var(--ink-2);
+  }
+  /* a file name in a status: kept whole on its line, broken anywhere only when it is wider than the column */
+  .verify-main .status .fname {
+    display: inline-block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
   .verify-main .status.broken {
     color: var(--red);
