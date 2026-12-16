@@ -199,6 +199,11 @@
   font-variant-numeric: normal;
   white-space: nowrap;
 }
+/* the case file's values wrap at their spaces: a narrow pane can't hold two UPI IDs on one line
+   ("rbi.safecustody@oksbi, mcc.verifydesk@ybl" ran past the pane at 1280 with the live AI) */
+.kv dd .num {
+  white-space: normal;
+}
 
 /* Skeletons: static shapes of what is loading (no spinner, and no loop: the clock is the only perpetual motion). */
 .gh-skeleton {

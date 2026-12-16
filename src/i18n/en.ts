@@ -1451,7 +1451,7 @@ export const en = {
       sealedHash: "Sealed fingerprint of {name}",
     },
     sealedFiles: "Sealed files",
-    sealedNotChecked: "{matched} of {total} sealed files checked. Names are neutral labels; the originals' names are not stored.",
+    sealedNotChecked: "{matched} of {total} sealed files matched. Names are neutral labels; the originals' names are not stored.",
     notCheckedYet: "Not checked yet",
     // a sealed file a dropped file was compared with, and did not match (that file's row says it is different)
     comparedWith: "Compared with your {names}",

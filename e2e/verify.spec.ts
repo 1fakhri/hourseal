@@ -56,7 +56,7 @@ test("before any drop, the page lists what was sealed: neutral name, kind, size,
   await expect(page.getByRole("button", { name: "Choose files", exact: true })).toBeEnabled({ timeout: 20_000 });
   const list = page.getByRole("region", { name: "Sealed files" });
   await expect(list).toBeVisible();
-  await expect(list.getByText("0 of 2 sealed files checked.", { exact: false })).toBeVisible();
+  await expect(list.getByText("0 of 2 sealed files matched.", { exact: false })).toBeVisible();
   const items = list.getByRole("row");
   await expect(items).toHaveCount(2);
   for (const [kind, size] of [

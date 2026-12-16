@@ -156,6 +156,16 @@ for (const { w, h } of SIZES) {
         }),
     );
     expect(overflow, "receipt values past the slip's edge").toEqual([]);
+    // the case file pane: a long value (the live AI read two UPI IDs from the chat) wraps inside the pane
+    const paneOverflow = await page.evaluate(() => {
+      const pane = [...document.querySelectorAll<HTMLElement>(".casefile")].find((p) => p.checkVisibility());
+      if (!pane) return [];
+      const dd = [...pane.querySelectorAll<HTMLElement>(".kv div")].find((d) => d.querySelector("dt")?.textContent === "Paid to")?.querySelector<HTMLElement>("dd > span");
+      if (dd) dd.textContent = "rbi.safecustody@oksbi, mcc.verifydesk@ybl";
+      const edge = pane.getBoundingClientRect().right;
+      return [...pane.querySelectorAll(".kv dd span")].filter((x) => x.getBoundingClientRect().right > edge + 0.5).map((x) => x.textContent);
+    });
+    expect(paneOverflow, "case file values past the pane's edge").toEqual([]);
 
     // the last question, "Make my report" waiting: disabled, still legible (3:1 for its text)
     await pickMismatchSide(page, "receipt");
