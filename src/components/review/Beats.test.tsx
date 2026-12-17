@@ -318,7 +318,9 @@ describe("the evidence pair and the pen (V3 T5)", () => {
     expect(pair.querySelector("#rB-b")!.contains(b)).toBe(true);
     expect(pair.querySelectorAll("svg.connector")).toHaveLength(1);
     // the pen's note, in red, and in words for a screen reader
-    expect(pair.querySelector(".pen-note")!.textContent).toBe("One rupee apart. Which did you pay?");
+    expect(pair.querySelector(".pen-note")!.textContent).toBe("One rupee apart.");
+    // the video's App finding 1: the note states the gap; the question is asked once, by the heading
+    expect(document.body.textContent!.split("Which did you pay?")).toHaveLength(2);
     // artefacts carry data-artefact (their colours are the depicted apps', never HourSeal's)
     expect(pair.querySelectorAll("[data-artefact]")).toHaveLength(2);
   });

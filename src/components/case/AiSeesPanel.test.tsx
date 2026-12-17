@@ -221,5 +221,10 @@ describe("What the AI sees: the v3 compare panes", () => {
     expect(sent.textContent).not.toContain("secure.helpdesk.mh@okaxis");
     expect(phone.querySelector(".lbl")).toBeNull();
     expect(phone.textContent).toContain("secure.helpdesk.mh@okaxis");
+    // the video's App finding 4: the note says only the labelled text is sent, then what the free plan means for it
+    const note = container.querySelector(".ai-note")!.textContent!;
+    expect(note).toMatch(/^Only the text under "Sent to the AI" goes to the AI, Google Gemini, with labels in place of /);
+    expect(note).toContain("Google may use that labelled text to improve its products; it never gets the real values behind the labels.");
+    expect(note).not.toContain("the text we send");
   });
 });

@@ -314,7 +314,7 @@ function Question({
   );
 }
 
-/** "One rupee apart. Which did you pay?": the pen's note for two amounts; none for a time or a reference. */
+/** "One rupee apart.": the pen's note for two amounts (the gap only: the heading below asks the question); none for a time or a reference. */
 function penNote(m: MismatchItem, ctx: BeatCtx): string | null {
   if (m.kind !== "amount" || m.typed) return null;
   const a = Number(m.receipt.value);

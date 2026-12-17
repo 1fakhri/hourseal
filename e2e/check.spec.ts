@@ -117,7 +117,7 @@ test("Check, India: the mismatch page, the numbers, Back, who you paid (1440, 39
   expect(d.rings.map((x) => x.text)).toEqual(["₹49,999.00", expect.stringMatching(/50,000/)]);
   for (const x of d.rings) expect([x.id, x.fits, x.visible], "1440: ring fits and shows").toEqual([x.id, true, true]);
   expect(d.connectorD).toMatch(/^M[\d.]+ [\d.]+ C /);
-  expect(d.note).toBe("One rupee apart. Which did you pay?");
+  expect(d.note).toBe("One rupee apart.");
   expect(d.noteColor).toBe(RED);
   await expect(mismatch(page).locator(".pair-cap")).toHaveText(["Your receipt", "Your chat"]);
   await audit(page, "check-mismatch 1440");

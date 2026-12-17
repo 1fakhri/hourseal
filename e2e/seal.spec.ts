@@ -63,7 +63,7 @@ test("India: sealing presses the seal mark by mark; sealed shows the call, the s
   expect(second).toBeLessThan(64);
 
   // ---- sealed (sealed.html)
-  await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. Now call 1930." })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. If you haven't yet, call 1930 now." })).toBeVisible({ timeout: 60_000 });
   await page.unroute("**/api/seal");
   await expect(page.getByTestId("pack-local-time")).toHaveText(/^Sealed \d{1,2}:\d{2} (AM|PM) IST, \d{1,2} [A-Z][a-z]{2} \d{4}$/);
   const main = page.getByRole("main");
@@ -148,7 +148,7 @@ test("India: sealing presses the seal mark by mark; sealed shows the call, the s
   await page.setViewportSize(DESKTOP);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. Now call 1930." })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. If you haven't yet, call 1930 now." })).toBeVisible({ timeout: 20_000 });
   await expect(sealIn(page, ".app-aside").locator(".seal-edge")).toHaveCSS("fill", PETROL);
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => document.getAnimations().length), "no animation under reduced motion").toBe(0);
@@ -195,7 +195,7 @@ test("leaving the sealing page mid-press: the case is sealed everywhere (no seal
   await page.setViewportSize(DESKTOP);
   await page.getByRole("navigation", { name: "Steps" }).getByRole("link", { name: "Seal" }).click();
   await page.waitForURL(new RegExp(`/case/${id}/pack$`));
-  await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. Now call 1930." })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. If you haven't yet, call 1930 now." })).toBeVisible({ timeout: 20_000 });
   // a fresh load says so too (the device store, not the screen's memory)
   await page.goto(`/case/${id}`);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

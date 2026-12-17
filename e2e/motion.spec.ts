@@ -245,7 +245,7 @@ test("reduced motion: nothing animates and every end state is there", async () =
   await expect(page.locator("main:visible .progress-steps .now .pi")).toHaveCSS("animation-name", "none");
   await still(page, "sealing");
   answer();
-  await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. Now call 1930." })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. If you haven't yet, call 1930 now." })).toBeVisible({ timeout: 20_000 });
   await page.unroute("**/api/seal");
   await expect(page.locator('.app-aside svg[viewBox="-52 -52 104 104"] .seal-edge').first()).toHaveCSS("fill", PETROL);
   await still(page, "sealed");
@@ -308,7 +308,7 @@ test("phone: every screen in one walk at 390, the checks, 320 without sideways s
     })),
     { name: "report", url: `/case/${id}/report`, ready: () => expect(page.getByRole("heading", { level: 1, name: "Your report" })).toBeVisible({ timeout: 20_000 }), details: true },
     // Seal's case file is "Your seal", in the page under the call row on a phone (Task 7): no disclosure to open
-    { name: "sealed", url: `/case/${id}/pack`, ready: () => expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. Now call 1930." })).toBeVisible({ timeout: 20_000 }) },
+    { name: "sealed", url: `/case/${id}/pack`, ready: () => expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. If you haven't yet, call 1930 now." })).toBeVisible({ timeout: 20_000 }) },
     { name: "verify", url: `/verify/${SAMPLE_VERIFY_ID}`, ready: () => expect(page.getByTestId("stamp")).toHaveText("Confirmed", { timeout: 20_000 }) },
   ];
   for (const s of screens) {

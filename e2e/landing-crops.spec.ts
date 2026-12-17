@@ -160,7 +160,7 @@ async function sealed(page: Page) {
   if (!walk.pack) {
     const id = await reportOf(page, "in");
     const pack = await seal(page, id);
-    await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. Now call 1930." })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. If you haven't yet, call 1930 now." })).toBeVisible({ timeout: 60_000 });
     const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download the sealed files" }).click()]);
     const zip = await JSZip.loadAsync(readFileSync((await dl.path())!));
     const entry = async (name: string, mimeType: string) => ({ name, mimeType, buffer: Buffer.from(await zip.file(name)!.async("uint8array")) });

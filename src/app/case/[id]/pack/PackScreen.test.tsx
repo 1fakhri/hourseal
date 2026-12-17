@@ -40,11 +40,24 @@ describe("Certificate: the v3 sealed page", () => {
   it("India: the sealed label, the H1 and the call row", async () => {
     const a = await file("f1", "chat");
     render(<Certificate c={c} data={dataOf([a], [packOf([a])])} pack={packOf([a])} />);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your evidence is sealed. Now call 1930.");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Your evidence is sealed. If you haven't yet, call 1930 now.");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).not.toMatch(/Now call 1930/);
     // 08:05 UTC is 1:35 PM in India (the case's zone)
     expect(screen.getByTestId("pack-local-time")).toHaveTextContent(/^Sealed \d{1,2}:\d{2} (AM|PM) IST, \d{1,2} [A-Z][a-z]{2} \d{4}$/);
     expect(screen.getByTestId("pack-local-time")).toHaveTextContent("Sealed 1:35 PM IST, 7 Dec 2026");
     expect(screen.getByRole("link", { name: "Call 1930" })).toHaveAttribute("href", "tel:1930");
+  });
+
+  // the video's App finding 3: the home says call 1930 first, so the sealed page never says "Now call" as if it were new;
+  // a call the case recorded is said, then the next step
+  it("India, the call recorded: the H1 says sealed, the lead says the call is done and gives the letter and the portal", async () => {
+    const a = await file("f1", "chat");
+    const { container } = render(<Certificate c={{ ...c, calledAt: "2026-12-07T08:03:00.000Z" }} data={dataOf([a], [packOf([a])])} pack={packOf([a])} />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Your evidence is sealed");
+    expect(container.querySelector(".app-lead")!.textContent).toBe(
+      "You've called 1930. Now send the letter to your bank and register on cybercrime.gov.in, with this PDF attached.",
+    );
+    expect(screen.queryByRole("link", { name: "Call 1930" })).toBeNull();
   });
 
   // V3 final fix F3: the sealed page's Call 1930 on a sample case says it is a sample; the link still dials

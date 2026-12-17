@@ -105,7 +105,7 @@ describe("sealing to sealed: the seal is whole before the sealed page", () => {
   });
   const sealing = { ...c, status: "report" as const };
   const data = { files: [], receipts: [], packs: [], fields: [] } as unknown as CaseData;
-  const sealedH1 = () => screen.queryByRole("heading", { level: 1, name: "Your evidence is sealed. Now call 1930." });
+  const sealedH1 = () => screen.queryByRole("heading", { level: 1, name: "Your evidence is sealed. If you haven't yet, call 1930 now." });
   const pressed = () => document.querySelectorAll('.sealing-seal line[opacity="1"]').length;
 
   it("a timestamp that answers at once: all 64 marks and the pressed edge show, then the sealed page", async () => {

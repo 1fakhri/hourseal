@@ -99,7 +99,7 @@ async function sealingNow(page: Page) {
 async function sealedNow(page: Page) {
   if (!sealHeld) throw new Error("the sealing shot comes first");
   sealHeld.release();
-  await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. Now call 1930." })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. If you haven't yet, call 1930 now." })).toBeVisible({ timeout: 60_000 });
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
 }
 
@@ -116,13 +116,13 @@ async function verifyAt(page: Page, state: "empty" | "green" | "red") {
     if (sealHeld) {
       // t9-final: the t7 shots already sealed this case; its pack is reused (one local seal for the whole run)
       await page.goto(`/case/${sealHeld.id}/pack`);
-      await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. Now call 1930." })).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. If you haven't yet, call 1930 now." })).toBeVisible({ timeout: 60_000 });
       const href = await page.getByTestId("pack-verify-link").filter({ visible: true }).first().getAttribute("href");
       slug = /\/verify\/([^/?#]+)/.exec(href ?? "")![1];
     } else {
       const id = await reportAt(page, "in");
       slug = (await seal(page, id)).public_slug;
-      await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. Now call 1930." })).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByRole("heading", { level: 1, name: "Your evidence is sealed. If you haven't yet, call 1930 now." })).toBeVisible({ timeout: 60_000 });
     }
     const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download the sealed files" }).click()]);
     const zip = await JSZip.loadAsync(readFileSync((await dl.path())!));

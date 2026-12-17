@@ -305,10 +305,10 @@ export function AiSeesPanel({
       {empty ? (
         <p className="small ai-note">{a.empty}</p>
       ) : (
+        // what is sent first (only the labelled text, and what the free plan means for it), then what the labels leave as is
         <p className="small ai-note">
-          {a.notHidden} {windowed && `${fmt(a.windowed, windowed)} `}
-          {receiptCount > 1 && `${a.receiptOnlyFirst} `}
-          {a.provider}
+          {a.provider} {a.notHidden} {windowed && `${fmt(a.windowed, windowed)} `}
+          {receiptCount > 1 && a.receiptOnlyFirst}
         </p>
       )}
 

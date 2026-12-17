@@ -658,7 +658,7 @@ export const en = {
         "Your chat and screenshots stay on this {device}. We never upload them.",
         "Account and card numbers, UPI IDs, phone numbers, email addresses, ID numbers, codes and most names are swapped for labels like [UPI-1] before anything is sent to the AI. The wording of the messages, amounts and dates are sent as they are.",
         "When you seal your evidence, only fingerprints of your files are stored, so anyone can check them later.",
-        "The AI is Google Gemini on its free plan, so Google may use the text we send to improve its products. In that text, labels replace your account, card and phone numbers, IDs and the names we recognise, while amounts and dates are sent as they are.",
+        "Only the labelled text goes to the AI, Google Gemini. We use Gemini's free plan, so Google may use the labelled text to improve its products; it never gets the real values behind the labels.",
       ],
       more: "Read the full privacy note",
       // {device}: "phone" under 1080 px, "device" from 1080 (a laptop is not a phone)
@@ -779,7 +779,7 @@ export const en = {
       exactNote: "Word for word, this is what this phone sends for the AI step, as our server receives it.",
       exactLabel: "The exact text sent for the AI step",
       // U8 item 3: the free tier, said plainly (names we don't recognise are not hidden: notHidden says so)
-      provider: "The AI is Google Gemini on its free plan, so Google may use the text we send to improve its products. In that text, labels replace your account, card and phone numbers, IDs and the names we recognise, while amounts and dates are sent as they are.",
+      provider: "Only the text under \"Sent to the AI\" goes to the AI, Google Gemini, with labels in place of your account, card and phone numbers, IDs and the names we recognise. We use Gemini's free plan, so Google may use that labelled text to improve its products; it never gets the real values behind the labels.",
       kinds: { UPI: "UPI ID", IFSC: "IFSC code", ACC: "account or card number", UTR: "reference", PH: "phone number", NIK: "ID or card number", EMAIL: "email address", NAME: "name", OTP: "one-time code", AADHAAR: "Aadhaar number", PAN: "PAN number", CASE: "case number", REF: "reference" } as Record<string, string>,
       receiptKeys: { amount: "Amount", currency: "Currency", time: "Time", ref: "Reference", payee: "Paid to", payer: "Paid from", bank: "Bank", account: "Account", payeeName: "Payee name", payerName: "Your name", payerBank: "Your bank", payerAccount: "Your account" } as Record<string, string>,
     },
@@ -867,8 +867,8 @@ export const en = {
       seeReceipt: "See the whole receipt",
       // V3 Check, one question per page (check-mismatch.html): the label over the sentence, the pen's note between
       // the pair and the question, and the answers as a value with where it is from
-      penNoteOne: { in: "One rupee apart. Which did you pay?", id: "One rupiah apart. Which did you pay?" },
-      penNote: "{diff} apart. Which did you pay?",
+      penNoteOne: { in: "One rupee apart.", id: "One rupiah apart." },
+      penNote: "{diff} apart.",
       as: { receipt: "as on the receipt", chat: "as in the chat", typed: "as you entered it" },
       /** an answer row's name: "₹49,999, as on the receipt" */
       answerName: "{value}, {from}",
@@ -1316,7 +1316,8 @@ export const en = {
     },
     done: "Your evidence is sealed",
     // the sealed page's H1 (build.py `sealed()`); Indonesia's names IASC, its first step
-    headCall: "Your evidence is sealed. Now call 1930.",
+    // worded for a call that may already have been made but not logged ("I've called 1930" sets calledAt; then `done`)
+    headCall: "Your evidence is sealed. If you haven't yet, call 1930 now.",
     headIasc: "Your evidence is sealed. Now report to IASC.",
     // the "Your seal" panel (build.py `sealed()`)
     yourSeal: "Your seal",
@@ -1355,6 +1356,8 @@ export const en = {
     earlier: "Earlier versions",
     earlierRow: "Version {v}, sealed {time}",
     empty: { title: "Your report comes first", body: "Confirm your details and check your report, then seal it here.", cta: "Get your report" },
+    // the lead of `done` in India, before next.in: the case recorded "I've called 1930"
+    calledDone: "You've called 1930.",
     next: {
       in: "Now send the letter to your bank and register on cybercrime.gov.in, with this PDF attached.",
       id: "Now file each IASC form, then take the police chronology and this PDF to the police.",
@@ -1387,8 +1390,8 @@ export const en = {
     },
     utcLine: "The same moment in UTC is {time}",
     authority: "Timestamp authority",
-    authorityValue: "{name}, an independent timestamp authority",
-    certificate: "Its certificate",
+    authorityValue: "{name}, an independent timestamp authority.",
+    certificate: "See its certificate",
     checking: "Checking…",
     explainer: "A timestamp authority is an independent service that signs the exact time it received a fingerprint.",
     sigOk: "The signature was checked in your browser.",

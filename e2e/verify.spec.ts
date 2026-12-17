@@ -145,7 +145,7 @@ test("shows the TSA time and name, \"Timestamp: Confirmed\" in petrol, and what 
   // the sealer's local time first, the same moment in UTC under it (UI gate 2, m12)
   await expect(page.getByTestId("tsa-time")).toHaveText(/^\d{1,2} \w{3} \d{4}, \d{1,2}:\d{2} [AP]M \S.* time$/);
   await expect(page.getByTestId("tsa-time-utc")).toContainText(utcText(v1.tsaTime));
-  await expect(page.getByTestId("tsa-name")).toHaveText(/^(FreeTSA|DigiCert), an independent timestamp authority$/);
+  await expect(page.getByTestId("tsa-name")).toHaveText(/^(FreeTSA|DigiCert), an independent timestamp authority\.$/);
   // the certificate's own name only on request (taste-8 ruling 15)
   await expect(page.getByTestId("tsa-cn")).toBeHidden();
   await page.locator("details.tsa-cert > summary").click();

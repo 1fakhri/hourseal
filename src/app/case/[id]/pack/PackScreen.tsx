@@ -544,7 +544,9 @@ export function Certificate({ c, data, pack, update, justSealed = false }: { c: 
   const headline = useHeadline(c, rendered.forms?.length ?? 0);
   const sealedLine = fmt(k.sealedLine, { time: formatSealed(pack.tsaTime, c.tz) });
   const h1 = headline === "call" ? k.headCall : headline === "done" ? k.done : k.headIasc;
-  const lead = headline === "call" ? k.call.lead : headline === "done" ? k.next[c.country] : k.iasc.lead;
+  // India's `done` is a call the case recorded ("I've called 1930"): said first, then the next step
+  const doneLead = c.country === "in" ? `${k.calledDone} ${k.next.in}` : k.next[c.country];
+  const lead = headline === "call" ? k.call.lead : headline === "done" ? doneLead : k.iasc.lead;
 
   useEffect(() => {
     if (justSealed) heading.current?.focus();

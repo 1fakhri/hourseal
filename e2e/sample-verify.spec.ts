@@ -16,7 +16,7 @@ test("the sample pack opens from its id: the record, a confirmed DigiCert timest
   await expect(page.getByTestId("stamp")).toHaveText("Confirmed", { timeout: 20_000 });
   await expect(page.getByTestId("pack-title")).toHaveText("UPI payment in India, sealed 15 Dec 2026, 9:19 AM India time");
   await expect(page.getByTestId("tsa-time-utc")).toHaveText("The same moment in UTC is 15 Dec 2026, 03:49:54 UTC");
-  await expect(page.getByTestId("tsa-name")).toHaveText("DigiCert, an independent timestamp authority");
+  await expect(page.getByTestId("tsa-name")).toHaveText("DigiCert, an independent timestamp authority.");
   await expect(page.locator("svg.case-seal")).toHaveAttribute("data-mode", "ink");
   await expect(page.getByText("This pack's seal, drawn from its fingerprint.")).toBeVisible();
   const rows = page.getByRole("region", { name: "Sealed files" }).getByRole("row");
