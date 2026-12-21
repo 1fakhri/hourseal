@@ -4,6 +4,8 @@
 
 **Try it, no sign-up:** https://hourseal.vercel.app/demo. Pick a sample case and press every button yourself; each visitor gets a fresh case.
 
+**Watch the 2-minute demo:** https://youtu.be/LwZ-YZQmCfY. Meera is a sample case and her story is illustrative; every screen in it is the real app.
+
 ![HourSeal landing page: a petrol hero, "Just been scammed? The next hour matters.", with "I just got scammed" and "Try the sample case", above the India sample case's home screen and its golden-hour clock](docs/landing.png)
 
 ## Who it's for
