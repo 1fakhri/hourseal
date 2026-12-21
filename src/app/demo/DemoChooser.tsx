@@ -1,6 +1,6 @@
 "use client";
 import { leadBold } from "@/components/case/step";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fmt, t } from "@/i18n";
 import { DemoStartError, startDemoCase, type DemoFail } from "@/lib/demo/start";
@@ -62,6 +62,23 @@ function Art({ country }: { country: Country }) {
   );
 }
 
+/** Under the busy button: the phase it is in, and after 12 s that it is still working (mounted while busy). */
+function Progress({ phase }: { phase: "case" | "open" }) {
+  const [slow, setSlow] = useState(false);
+  const ref = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    // on a phone the button sits at the bottom of the screen: the line under it is brought into view
+    ref.current?.scrollIntoView?.({ block: "nearest" });
+    const id = setTimeout(() => setSlow(true), 12_000);
+    return () => clearTimeout(id);
+  }, []);
+  return (
+    <p ref={ref} data-progress={slow ? "slow" : phase} aria-live="polite" className="text-[15px]">
+      {slow ? d.progress.slow : d.progress[phase]}
+    </p>
+  );
+}
+
 /**
  * The two sample cases (build/mockups-v3 demo.html): a card each, its own files cropped above, then the case's title,
  * what happens in it, the channel it reports to, and its own ink "Start this case" (one tap starts it). The screen's
@@ -72,6 +89,7 @@ export function DemoChooser() {
   const router = useRouter();
   const hydrated = useHydrated();
   const [busy, setBusy] = useState<Country | null>(null);
+  const [phase, setPhase] = useState<"case" | "open">("case");
   const [failed, setFailed] = useState<{ kind: DemoFail; country: Country } | null>(null);
   const lock = useRef(false);
 
@@ -79,9 +97,11 @@ export function DemoChooser() {
     if (lock.current) return;
     lock.current = true;
     setBusy(country);
+    setPhase("case");
     setFailed(null);
     try {
       const id = await startDemoCase(country);
+      setPhase("open");
       router.push(`/case/${id}/evidence?demo=1`);
     } catch (e) {
       setFailed({ kind: e instanceof DemoStartError ? e.kind : "server", country });
@@ -111,6 +131,7 @@ export function DemoChooser() {
               >
                 <span id={`demo-${tile.country}-a`}>{busy === tile.country ? d.starting : d.go}</span>
               </Button>
+              {busy === tile.country && <Progress phase={phase} />}
               {failed?.country === tile.country && (
                 <div role="alert" className="notice red">
                   <Icon name="alert" />

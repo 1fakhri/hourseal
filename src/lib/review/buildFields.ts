@@ -17,6 +17,7 @@ import { KNOWN_BANKS, parseAmounts, type Bbox, type ReceiptFields } from "@/lib/
 import { detect, digitsOf } from "@/lib/privacy/detect";
 import { detokenize, type TokenMap } from "@/lib/privacy/tokenize";
 import { chronologyText } from "@/lib/playbooks/render";
+import { maskIds, privateIds } from "./maskIds";
 import { t } from "@/i18n";
 
 // The brief's union plus the keys the playbooks need: suspect.name and receipt.dropped.
@@ -558,10 +559,12 @@ export function buildReviewFields(
   // a one-time code is never written out, in the story as in the chronology (UI gate 2, B3; found on the U4 Gemini frame)
   const story = sanitizeDisplayed(x.narrative.replace(/ ?\[OTP-\d+\]/g, ""), map, x.provider === "rules" ? "quote" : "ai");
   const toRead = (removed: boolean): CheckResult => ({ status: "needs-check", reason: READ_REASON, ...(removed ? { notes: [REMOVED_NOTE] } : {}) });
-  add("scam.narrative", story.text, textSrc, toRead(story.removed));
+  // a personal ID the chat quoted (an Aadhaar, "4821 XXXX 9034") shows its last 4 digits only (mock judging round 3)
+  const ids = privateIds(map);
+  add("scam.narrative", maskIds(story.text, ids), textSrc, toRead(story.removed));
   if (x.provider === "rules" || !x.narrative.trim()) out[out.length - 1].ownWords = true;
   const tl = displayTimeline(x, map);
-  if (tl.events.length) add("scam.timeline", chronologyText(tl.events, opts.tz, opts.country), textSrc, toRead(tl.removed));
+  if (tl.events.length) add("scam.timeline", maskIds(chronologyText(tl.events, opts.tz, opts.country), ids), textSrc, toRead(tl.removed));
 
   if (x.droppedFields?.length) {
     const names = x.droppedFields.map((k) => RECEIPT_LABELS[k]).join(", ");

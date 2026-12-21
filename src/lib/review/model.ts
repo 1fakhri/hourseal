@@ -20,6 +20,7 @@ import type { ReceiptFields } from "@/lib/ocr/receipt";
 import type { ChatMessage } from "@/lib/chat/parse";
 import { digitsOf } from "@/lib/privacy/detect";
 import type { TokenMap } from "@/lib/privacy/tokenize";
+import { maskIds, privateIds } from "./maskIds";
 import { AI_TEXT, AI_UNSURE_REASON, buildReviewFields, pairReceipt, type BuildOptions, type FieldKey, type Pay, type ReviewField } from "./buildFields";
 
 export type ReceiptInput = { fileId: string; fields: ReceiptFields };
@@ -696,7 +697,8 @@ export function applyReview(inputs: ReviewInputs, state: ReviewState): ReviewVie
     const target = overrideFor(f, "", view);
     const edited = !!o || (!!target && state.overrides.some((y) => sameTarget(y, target)));
     if (edited) view.edited.add(f.id);
-    if (o) return { ...f, value: o.value, source: { kind: "user" as const }, status: "ok" as const, reason: undefined, notes: undefined, sides: undefined, confirmed: true };
+    // the story or chronology as the user wrote it: a personal ID in it shows its last 4 digits only, as the AI's does
+    if (o) return { ...f, value: AI_TEXT.has(f.key) ? maskIds(o.value, privateIds(map)) : o.value, source: { kind: "user" as const }, status: "ok" as const, reason: undefined, notes: undefined, sides: undefined, confirmed: true };
     if (f.sides) {
       // a mismatch is settled by the user's choice of side; a mismatch confirmed before choices existed kept its own side
       const key = stableKey(f, view);

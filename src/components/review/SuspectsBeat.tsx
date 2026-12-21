@@ -3,7 +3,7 @@
 // report, then the scammer's details found in the chat, each with two compact choices (Scammer's | Not the scammer's)
 // and a count of the answered ones. A row someone was unsure about says why in a line under it. Only the user's tap
 // ever marks a row; the suggested ones can be answered together with one line button.
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { fmt, t } from "@/i18n";
 import { formatClock } from "@/lib/case/format";
 import type { ReviewField } from "@/lib/review/buildFields";
@@ -12,6 +12,7 @@ import { Button } from "@/ui/Button";
 import { Icon } from "@/ui/Icon";
 import { cn } from "@/ui/cn";
 import { Breakable } from "@/components/case/Breakable";
+import { Notice } from "@/components/case/step";
 import { TwoWay, labelOf, valueClass, type BeatCtx } from "./Beats";
 import { InlineEdit, displayValue } from "./FieldEdit";
 
@@ -52,6 +53,23 @@ export function SuspectsBody({
   const chat = rows.filter((x) => !grouped.has(x.key));
   const answered = chat.filter((x) => x.choice !== null).length;
   const restOpen = chat.filter((x) => !x.check && x.choice === null);
+  // after "Yes, these are the scammer's" (mock judging round 3): the rows it could not answer (someone was unsure
+  // about them) are said by name under the list, and the first one is brought into view with its choices focused
+  const left = chat.filter((x) => x.choice === null);
+  const [bulked, setBulked] = useState(0);
+  const leftLine =
+    bulked > 0 && left.length > 0 && restOpen.length <= 1
+      ? fmt(left.length === 1 ? s.leftOne : s.left, { n: left.length, names: left.map((x) => displayValue(x.field, ctx.country, ctx.tz)).join(", ") })
+      : null;
+  const listRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (!bulked) return;
+    const first = listRef.current?.querySelector<HTMLElement>('[data-suspect][data-choice="none"]');
+    if (!first) return;
+    first.querySelector<HTMLButtonElement>("button.choice")?.focus({ preventScroll: true });
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? true;
+    first.scrollIntoView?.({ block: "start", behavior: still ? "auto" : "smooth" });
+  }, [bulked]);
   return (
     <div className="check-q">
       <h1 className="app-h1">{s.title}</h1>
@@ -65,16 +83,34 @@ export function SuspectsBody({
             </h2>
             <span className="small">{fmt(s.answered, { n: answered, total: chat.length })}</span>
           </div>
-          <ul className="who-list">
+          <ul ref={listRef} className="who-list">
             {chat.map((row) => (
-              <WhoLine key={row.key} row={row} ctx={ctx} onChoose={onChoose} />
+              <WhoLine
+                key={row.key}
+                row={row}
+                ctx={ctx}
+                onChoose={onChoose}
+                // the rows left, by count and name, at the top of the first one (where the page brings the user)
+                lead={leftLine && row.key === left[0].key ? leftLine : undefined}
+              />
             ))}
           </ul>
           {restOpen.length > 1 && (
-            <Button variant="line" className="mt-4" onClick={onConfirmRest}>
+            <Button
+              variant="line"
+              className="mt-4"
+              onClick={() => {
+                onConfirmRest();
+                setBulked((n) => n + 1);
+              }}
+            >
               {s.confirmRest}
             </Button>
           )}
+          {/* said to a screen reader from a region that is always there (the visible line is in the row) */}
+          <p role="status" className="sr-only">
+            {leftLine}
+          </p>
         </section>
       )}
       {grouped.size > 0 && onChooseMany && <AiNames rows={aiNames} ctx={ctx} onChoose={onChoose} onChooseMany={onChooseMany} />}
@@ -118,7 +154,18 @@ function FromReceipts({ rows, ctx }: { rows: PaidRow[]; ctx: BeatCtx }) {
 }
 
 /** One detail from the chat: the value, what it is and where, why it is asked; Edit; the two choices. */
-function WhoLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; onChoose: (row: SuspectRow, c: SuspectChoice) => void }) {
+function WhoLine({
+  row,
+  ctx,
+  onChoose,
+  lead,
+}: {
+  row: SuspectRow;
+  ctx: BeatCtx;
+  onChoose: (row: SuspectRow, c: SuspectChoice) => void;
+  /** a line over the row, the whole width (the rows the bulk answer left) */
+  lead?: string;
+}) {
   const [fixing, setFixing] = useState(false);
   const qid = useId();
   const f = row.field;
@@ -128,6 +175,11 @@ function WhoLine({ row, ctx, onChoose }: { row: SuspectRow; ctx: BeatCtx; onChoo
   const label = labelFor(row, ctx);
   return (
     <li data-suspect={row.key} data-choice={row.choice ?? "none"} data-check={row.check || undefined} className="who-li">
+      {lead && (
+        <div data-left aria-hidden className="col-span-full">
+          <Notice tone="check">{lead}</Notice>
+        </div>
+      )}
       <div className="min-w-0">
         <span className={cn("who-v", not && "text-ink-3 line-through decoration-1", valueClass(f.key))}>
           <Breakable value={value} />

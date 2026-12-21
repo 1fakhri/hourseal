@@ -166,6 +166,45 @@ describe("Who did you pay?", () => {
   });
 });
 
+// Mock judging round 3: after "Yes, these are the scammer's" the rows it left were far down the page and unnamed.
+// The rows still open are said by count and by name under the list, and the first one is scrolled to, its choice focused.
+describe("Who did you pay? after the bulk answer (mock judging round 3)", () => {
+  it("says how many are left and which, and brings the first one into view", () => {
+    const { beats, ctx, inputs } = setup();
+    const scrolled: Element[] = [];
+    const had = "scrollIntoView" in Element.prototype;
+    const orig = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    try {
+      let rows = beats.suspects;
+      const { rerender } = render(
+        <SuspectsBody rows={rows} ctx={ctx} onChoose={() => {}} onConfirmRest={() => (rows = buildBeats(inputs, confirmSuggested(emptyReviewState(), beats)).suspects)} />,
+      );
+      expect(screen.queryByText(/left to answer/)).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Yes, these are the scammer's" }));
+      rerender(<SuspectsBody rows={rows} ctx={ctx} onChoose={() => {}} onConfirmRest={() => {}} />);
+      const open = rows.filter((x) => x.choice === null);
+      expect(open.length).toBeGreaterThan(0);
+      const status = screen.getByRole("status");
+      expect(status.textContent).toContain(`${open.length} left to answer`);
+      for (const x of open) expect(status.textContent).toContain(x.field.value);
+      // the first open row is the one brought into view, and focus is on its first choice
+      const first = document.querySelector('[data-suspect][data-choice="none"]')!;
+      expect(scrolled).toContain(first);
+      expect(first.contains(document.activeElement)).toBe(true);
+      // all answered: the line goes
+      const done = rows.map((x) => ({ ...x, choice: x.choice ?? ("not" as const) }));
+      rerender(<SuspectsBody rows={done} ctx={ctx} onChoose={() => {}} onConfirmRest={() => {}} />);
+      expect(screen.queryByText(/left to answer/)).toBeNull();
+    } finally {
+      if (had) Element.prototype.scrollIntoView = orig;
+      else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+});
+
 // U10 item 2 (mock-judge round 2, fix item 3): on the Indonesia sample "Who did you pay?" listed only "CS Bank
 // Nusantara"; the two scammer accounts from the receipts, already checked under "Check the numbers", were never
 // mentioned there, so the step read as if it had skipped them. They are shown at the top of the step as already

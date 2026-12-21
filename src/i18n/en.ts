@@ -333,6 +333,12 @@ export const en = {
     idChannel: "Reports to IASC, the Anti-Scam Centre run by OJK",
     go: "Start this case",
     starting: "Opening your case…",
+    // under the busy button, what is happening (mock judging round 3: a silent 5-10 s wait); each line is true of its phase
+    progress: {
+      case: "Making your sample case. This takes up to 10 seconds.",
+      open: "Case made. Opening its evidence page…",
+      slow: "Still working. On a slow connection this can take a little longer.",
+    },
     note: "Sample files and staged conversations, not real people. Everything else runs for real. The AI sees labels instead of numbers and most names, and the timestamp is real.",
     slow: "Still loading. On a slow connection this can take a moment.",
     noscript: "The sample case needs JavaScript, because your files stay in your browser and never leave it. Turn it on and reload this page.",
@@ -974,6 +980,9 @@ export const en = {
       seenUser: "entered by you",
       notNote: "Won't go in your report.",
       confirmRest: "Yes, these are the scammer's",
+      // after confirmRest: the rows it left, by name (mock judging round 3); the first sentence is bold (leadBold)
+      left: "{n} left to answer. Choose for each: {names}.",
+      leftOne: "1 left to answer. Choose for it: {names}.",
       changeOne: "Change one",
       doneChanging: "Done",
       summary: "{yes} marked as the scammer's, {no} not",
