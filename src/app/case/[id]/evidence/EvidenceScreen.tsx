@@ -565,6 +565,7 @@ function Loaded({
               />
             ))}
           </ul>
+          <p className="small">{e.files.sealedNames}</p>
         </section>
       )}
 
@@ -862,14 +863,21 @@ function HowTo({ empty }: { empty: boolean }) {
 
 /**
  * A file name on one line, shortened in the middle so the start and the extension stay readable
- * ("WhatsApp Chat with Vik…Das.txt"); never broken mid-word. The full name is in the text and the tooltip.
+ * ("WhatsApp Chat with Vik…Das.txt"); never broken mid-word. The two visible pieces are hidden from screen readers
+ * (the accessibility tree), which get the whole name once ("id-receipt-1.png", not "id-r" then "eceipt-1.png"); the
+ * tooltip has it too.
  */
 function MiddleName({ name, className }: { name: string; className?: string }) {
   const cut = Math.max(0, name.length - 12);
   return (
-    <span title={name} className={cn("flex min-w-0 whitespace-pre", className)}>
-      <span className="truncate">{name.slice(0, cut)}</span>
-      <span className="shrink-0">{name.slice(cut)}</span>
+    <span title={name} className={cn("relative flex min-w-0 whitespace-pre", className)}>
+      <span className="sr-only">{name}</span>
+      <span aria-hidden="true" className="truncate">
+        {name.slice(0, cut)}
+      </span>
+      <span aria-hidden="true" className="shrink-0">
+        {name.slice(cut)}
+      </span>
     </span>
   );
 }

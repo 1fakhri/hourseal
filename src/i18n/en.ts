@@ -734,6 +734,7 @@ export const en = {
       sealed: "Sealed in version {v}",
       notUsed: "Not used, because a newer chat export was added",
       removed: "{name} removed from this case.",
+      sealedNames: "When you seal, each file is stored under a plain name like receipt-1.png, never the name shown here.",
     },
     errors: {
       notSupported: "We can't use {name}. Add the WhatsApp export (.zip or .txt) or a screenshot (PNG, JPEG or WebP).",
